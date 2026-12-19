@@ -141,7 +141,8 @@ you allow it.
 | Argo | ARGO | Matched to the M.O.L.E: charcoal rugged tablet bezel, orange linework, amber lamp pod, white toggle lights with red captions, thin-rule title, numbered shield faces |
 | Consolidated Outland | CNOU | Matched to the Nomad: slate glass with a lit teal trim, squared type (Chakra Petch), chunky rounded lamp keys, grey toggle tabs with yellow bars, flat grey title band, buttons with white end bars, hatched idle tabs |
 | Banu | BANU | Matched to the Defender: red-black glass in a glowing coral wing frame, wide type (Michroma), solid red lamps, yellow toggle bars and active tab |
-| Aopoa / Gatac | XNAA, GAMA | Flowing teal and lime |
+| Aopoa | XNAA | Flowing teal and lime |
+| Gatac | GAMA | Matched to the Syulen: holographic violet glass in a glowing neon tube frame with a slanted corner, violet outlined lamps, HUD tags with cyan bars, pink-to-violet title band with staggered arrow boxes |
 | Vanduul / Esperia | VNCL, ESPR | Red, jagged |
 | Tumbril / Greycat | TMBL, GRIN | Desert utility, brackets |
 | Mirai / Kruger | MRAI, KRIG | Racing violet and cyan |

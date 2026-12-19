@@ -89,12 +89,21 @@ const vmfd_theme_t VMFD_THEMES[] = {
       .frame = VT_FRAME_GLASS, .gauge = VT_GAUGE_ARC, .radius = 2, .border = 1, .flags = VT_FLAG_UPPER | VT_FLAG_SEGMENTS,
       .font = VT_FONT_WIDE, .chrome = VT_CHROME_STD, .shape = VT_SHAPE_RECT, .bg2 = 0x2A0A08, .variant = VT_VAR_BANU },
 
-    { .code = "XIAN", .name = "Aopoa / Gatac", .makers = "XNAA GAMA",
+    { .code = "XIAN", .name = "Aopoa", .makers = "XNAA",
       .bg = 0x061210, .panel = 0x0B1D1A, .panel2 = 0x102A26, .line = 0x22584F,
       .text = 0xE3FBF5, .dim = 0x8FC4B8, .accent = 0x44E0C0, .on_accent = 0x01120E, .accent2 = 0xB9F27C,
       .ok = 0xB9F27C, .caution = 0xFFD166, .on_caution = 0x161000, .warning = 0xFF6B6B, .on_warning = 0x170000,
       .lamp_off = 0x10291F, .lamp_off_text = 0x82B6AA,
       .frame = VT_FRAME_ROUNDED, .gauge = VT_GAUGE_ARC, .radius = 26, .border = 1, .flags = 0 },
+
+    // Gatac: holographic glass in glowing violet neon frames, matched to the Syulen.
+    { .code = "GAMA", .name = "Gatac", .makers = "GAMA",
+      .bg = 0x0B0912, .panel = 0x171230, .panel2 = 0x2A2052, .line = 0x4A3A84,
+      .text = 0xEFE8FF, .dim = 0xB7AADD, .accent = 0xA984FF, .on_accent = 0x12062A, .accent2 = 0x62E6F2,
+      .ok = 0x62E6F2, .caution = 0xF2E04A, .on_caution = 0x1A1604, .warning = 0xFF5C7C, .on_warning = 0x1E040A,
+      .lamp_off = 0x171230, .lamp_off_text = 0xD8CCF6,
+      .frame = VT_FRAME_GLASS, .gauge = VT_GAUGE_ARC, .radius = 4, .border = 1, .flags = VT_FLAG_UPPER,
+      .font = VT_FONT_MONTSERRAT, .chrome = VT_CHROME_STD, .shape = VT_SHAPE_RECT, .bg2 = 0x1C1236, .variant = VT_VAR_GATAC },
 
     { .code = "VNCL", .name = "Vanduul / Esperia", .makers = "VNCL ESPR",
       .bg = 0x0D0505, .panel = 0x1A0909, .panel2 = 0x260D0D, .line = 0x5C1A1A,

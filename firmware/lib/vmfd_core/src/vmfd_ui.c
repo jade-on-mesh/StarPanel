@@ -1203,6 +1203,12 @@ void ui_lamp_update(lv_obj_t *l) {
             // Argo's pod: amber outlines when nominal; a caution fills amber, a warning red.
             if (s == 1) { border = T->caution; fg = T->caution; opa = LV_OPA_TRANSP; }
             else if (level > 0) { bg = col; fg = lv == 2 ? T->on_warning : T->on_caution; opa = LV_OPA_COVER; }
+        } else if (T->variant == VT_VAR_GATAC) {
+            // Syulen lamps: violet outlined pills when lit, yellow when they want attention,
+            // bare text when off.
+            if (s == 1) { bg = 0x3A2478; border = 0xB48CFF; fg = 0xE6DAFF; opa = LV_OPA_50; }
+            else if (level > 0) { bg = 0x2A2410; border = col; fg = col; opa = LV_OPA_COVER; }
+            else { fg = 0xE0D6FA; }
         } else if (T->variant == VT_VAR_DRAKE) {
             // Command Module keys: amber-outlined when lit, a cream face when they want attention, pink
             // for a warning, bare text when off.
@@ -1977,6 +1983,14 @@ static lv_obj_t *std_toggle(lv_obj_t *parent, const char *text, const char *acti
         lv_obj_set_style_radius(lt, 2, 0);
         lv_obj_t *lab = lv_obj_get_child(b, 0);
         lv_obj_align(lab, LV_ALIGN_BOTTOM_MID, 0, 0);
+    } else if (T->variant == VT_VAR_GATAC) {
+        // Gatac: a small dark tag with a cyan bar at its edge when on, as on the Syulen's HUD.
+        lv_obj_t *bar = ui_box(b);
+        lv_obj_set_size(bar, g_compact ? 3 : 4, h * 3 / 5);
+        lv_obj_add_flag(bar, LV_OBJ_FLAG_IGNORE_LAYOUT);
+        lv_obj_align(bar, LV_ALIGN_RIGHT_MID, -(g_compact ? 3 : 6), 0);
+        lv_obj_set_style_radius(bar, 1, 0);
+        lv_obj_set_style_pad_right(b, g_compact ? 8 : 14, 0);
     } else if (T->variant == VT_VAR_DRAKE) {
         // Drake: a chunky rounded key that glows orange when on, like the Command Module's side pod.
         lv_obj_set_style_radius(b, g_compact ? 4 : 7, 0);
@@ -2029,6 +2043,16 @@ static void std_toggle_style(lv_obj_t *b) {
         lv_obj_set_style_shadow_opa(lt, LV_OPA_50, 0);
         ui_set_color(lab, T->warning);
         lv_obj_align(lab, LV_ALIGN_BOTTOM_MID, 0, 0);
+    } else if (T->variant == VT_VAR_GATAC) {
+        lv_obj_set_style_bg_color(b, C(0x1D1A2C), 0);
+        lv_obj_set_style_bg_opa(b, LV_OPA_80, 0);
+        lv_obj_set_style_border_width(b, 1, 0);
+        lv_obj_set_style_border_color(b, C(0x34304A), 0);
+        lv_obj_set_style_radius(b, 2, 0);
+        lv_obj_t *bar = lv_obj_get_child(b, 1);
+        lv_obj_set_style_bg_color(bar, C(s == 1 ? T->ok : s == 2 ? T->warning : 0x34304A), 0);
+        lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
+        ui_set_color(lab, s == 1 ? T->ok : 0xB9B2DA);
     } else if (T->variant == VT_VAR_DRAKE) {
         bool on = s == 1;
         lv_obj_set_style_bg_color(b, C(on ? 0xD9824A : s == 2 ? T->warning : 0x1E1A12), 0);
@@ -2123,9 +2147,40 @@ static void std_cnou_trim_cb(lv_event_t *e) {
     }
 }
 
+// Gatac: the screen's violet neon tube, with its inner corner cut on a long slant as on the
+// Syulen's canopy screens: a wide soft glow, a bright lavender tube and a white core.
+static void std_gatac_frame_cb(lv_event_t *e) {
+    lv_obj_t *o = lv_event_get_target(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_coords(o, &a);
+    int w = lv_area_get_width(&a), h = lv_area_get_height(&a);
+    int cut = h / 7, r = g_compact ? 4 : 8;
+    lv_point_precise_t p[7] = {
+        {a.x1 + r, a.y1}, {a.x2 - w / 22, a.y1}, {a.x2, a.y1 + cut}, {a.x2, a.y2 - r},
+        {a.x2 - r, a.y2}, {a.x1 + r, a.y2}, {a.x1, a.y2 - r}};
+    lv_draw_line_dsc_t l;
+    lv_draw_line_dsc_init(&l);
+    l.round_start = l.round_end = 1;
+    for (int pass = 0; pass < 3; pass++) {
+        l.color = C(pass == 0 ? 0x8A5CFF : pass == 1 ? 0xC6A6FF : 0xF6F0FF);
+        l.width = pass == 0 ? (g_compact ? 8 : 12) : pass == 1 ? (g_compact ? 3 : 5) : 1;
+        l.opa = pass == 0 ? LV_OPA_20 : pass == 1 ? LV_OPA_COVER : LV_OPA_70;
+        for (int i = 0; i < 7; i++) {
+            l.p1 = p[i];
+            l.p2 = i == 6 ? (lv_point_precise_t){a.x1, a.y1 + r} : p[i + 1];
+            lv_draw_line(layer, &l);
+        }
+        l.p1 = (lv_point_precise_t){a.x1, a.y1 + r};
+        l.p2 = p[0];
+        lv_draw_line(layer, &l);
+    }
+}
+
 static void build_mfd_std(lv_obj_t *scr) {
     bool anvil = T->variant == VT_VAR_ANVIL, argo = T->variant == VT_VAR_ARGO, banu = T->variant == VT_VAR_BANU,
-         cnou = T->variant == VT_VAR_CNOU, drake = T->variant == VT_VAR_DRAKE;
+         cnou = T->variant == VT_VAR_CNOU, drake = T->variant == VT_VAR_DRAKE,
+         gatac = T->variant == VT_VAR_GATAC;
     int pad = g_compact ? 5 : 8;
     s_top_h = g_compact ? 28 : 40;
     int foot_h = g_compact ? 28 : 40;
@@ -2221,6 +2276,12 @@ static void build_mfd_std(lv_obj_t *scr) {
         lv_obj_set_style_outline_color(frame, C(0x46464B), 0);
         lv_obj_set_style_bg_color(frame, C(0x1C1C1F), 0);
         lv_obj_set_style_bg_opa(frame, LV_OPA_COVER, 0);
+    } else if (gatac) {
+        lv_obj_set_style_border_width(frame, 0, 0);
+        lv_obj_set_style_radius(frame, g_compact ? 4 : 8, 0);
+        lv_obj_set_style_bg_color(frame, C(0x140F26), 0);
+        lv_obj_set_style_bg_opa(frame, LV_OPA_70, 0);
+        lv_obj_add_event_cb(frame, std_gatac_frame_cb, LV_EVENT_DRAW_MAIN, NULL);
     } else if (drake) {
         // A thick charcoal CRT housing round an olive screen.
         lv_obj_set_style_border_width(frame, g_compact ? 5 : 9, 0);
@@ -2304,6 +2365,29 @@ static void build_mfd_std(lv_obj_t *scr) {
             if (ch) ui_set_color(ch, ec);
         }
         lv_obj_set_x(next, pad * 2 + body_w - pad * 2 - lv_obj_get_style_width(next, 0));
+    } else if (gatac) {
+        // A translucent pink-to-violet band, a small violet box at each end, the right one
+        // raised a step as on the Syulen.
+        lv_obj_set_style_bg_color(s_std_band, C(0xF0B4E4), 0);
+        lv_obj_set_style_bg_grad_color(s_std_band, C(0x6A4CC0), 0);
+        lv_obj_set_style_bg_grad_dir(s_std_band, LV_GRAD_DIR_HOR, 0);
+        lv_obj_set_style_bg_opa(s_std_band, LV_OPA_70, 0);
+        lv_obj_set_style_radius(s_std_band, 2, 0);
+        int bh2 = fh * 2 / 3;
+        lv_obj_set_height(s_std_band, bh2);
+        lv_obj_set_y(s_std_band, fy + (fh - bh2) / 2);
+        lv_obj_t *ends[2] = {prev, next};
+        for (int i = 0; i < 2; i++) {
+            lv_obj_set_size(ends[i], chev_w, bh2 * 3 / 4);
+            lv_obj_set_y(ends[i], fy + (fh - bh2) / 2 + (i ? -bh2 / 3 : bh2 / 8));
+            lv_obj_set_style_bg_color(ends[i], C(0x2A1A5A), 0);
+            lv_obj_set_style_bg_opa(ends[i], LV_OPA_80, 0);
+            lv_obj_set_style_radius(ends[i], 2, 0);
+            lv_obj_set_style_border_width(ends[i], 1, 0);
+            lv_obj_set_style_border_color(ends[i], C(0xA984FF), 0);
+            lv_obj_t *ch = lv_obj_get_child(ends[i], 0);
+            if (ch) ui_set_color(ch, 0xEFE8FF);
+        }
     } else if (drake) {
         // A cream band with the title in dark spaced capitals, bare chevrons either side.
         lv_obj_set_style_bg_color(s_std_band, C(0xF8E0B4), 0);
@@ -2355,6 +2439,7 @@ static void build_mfd_std(lv_obj_t *scr) {
     lv_obj_set_style_text_letter_space(s_origin_title, g_compact ? 1 : 3, 0);
     lv_obj_center(s_origin_title);
     if (drake) ui_set_color(s_origin_title, 0x2A1A0A);
+    if (gatac) ui_set_color(s_origin_title, 0xFFFFFF);
     if (argo || banu) {
         // Knock the rule out behind the title.
         lv_obj_set_style_bg_color(s_origin_title, C(argo ? 0x1C1C1F : T->bg), 0);
@@ -2458,6 +2543,15 @@ static void origin_after_page(void) {
     for (uint32_t i = 0; i < lv_obj_get_child_count(s_actions); i++) {
         lv_obj_t *b = lv_obj_get_child(s_actions, (int32_t)i);
         lv_obj_set_size(b, bw, bh);
+    }
+    if (T->variant == VT_VAR_GATAC) {
+        // Syulen buttons: violet outlined with cyan text, like HAIL.
+        for (uint32_t i = 0; i < lv_obj_get_child_count(s_actions); i++) {
+            lv_obj_t *b = lv_obj_get_child(s_actions, (int32_t)i);
+            lv_obj_set_style_radius(b, 3, 0);
+            lv_obj_set_style_border_width(b, 1, 0);
+            lv_obj_set_style_border_color(b, C(0xA984FF), 0);
+        }
     }
     if (T->variant == VT_VAR_CNOU) {
         // Nomad buttons: a dark grey slab with a white bar at each end, as on READY TO SCAN.
