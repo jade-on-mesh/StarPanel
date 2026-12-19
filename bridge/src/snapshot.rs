@@ -364,6 +364,7 @@ pub fn build(frame: &TelemetryStreamResponse, contract: Option<&TrackedContract>
     b.b(id::HAS_CONTRACT, contract.is_some());
     if let Some(d) = details {
         b.s(id::CONTRACT_TITLE, &d.title);
+        b.s(id::CONTRACT_ID, &d.contract_id);
         b.s(id::CONTRACT_GIVER, &d.giver_name);
         b.s(id::CONTRACT_OBJECTIVE, d.current_objective.as_ref().map_or("", |o| o.text.as_str()));
         b.i(id::OBJ_DONE, d.objectives_completed as i32);

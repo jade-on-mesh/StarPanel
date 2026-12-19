@@ -16,11 +16,11 @@ generic themes.
 
 ## Boards
 
-| Board | Layout | Connect |
-|---|---|---|
-| Waveshare ESP32-S3-Touch-LCD-7 (800×480) | Full MFD: 10 pages, page rail, action rail, caution strip | The port marked **USB** (native USB), not UART |
-| Elecrow CrowPanel Advance 3.5" (480×320) | The same MFD, compact | Its USB-C port |
-| ESP32-32E 4.0" "CYD" E32R40T / E32N40T (320×480) | Side panel: master caution, 10 lamps, power, gear, IFCS | Its USB-C port |
+| Board | Layout | Sound | Connect |
+|---|---|---|---|
+| Waveshare ESP32-S3-Touch-LCD-7 (800×480) | Full MFD: 17 pages, page rail, action rail, caution strip | None built in; a buzzer or vibration motor on the Sensor header's GPIO6 (pick it in SET) | The port marked **USB** (native USB), not UART |
+| Elecrow CrowPanel Advance 3.5" (480×320) | The same MFD, compact | Speaker on its SPK connector (onboard I²S amplifier) | Its USB-C port |
+| ESP32-32E 4.0" "CYD" E32R40T / E32N40T (320×480) | Side panel: master caution, 10 lamps, power, gear, IFCS | Speaker on its speaker connector (DAC and onboard amplifier) | Its USB-C port |
 
 ## Quick start (Windows 11)
 
@@ -37,19 +37,23 @@ generic themes.
    set these in **Options › Comms, FOIP, VR & Head Tracking**. Leave **Local Services Access** on
    **Local Only**: the bridge runs on the same PC, so nothing needs to listen on your network.
 
-2. **Flash the panels.** Install VS Code and the PlatformIO extension, open the `firmware`
-   folder, pick the environment for your board (`waveshare7`, `crow35` or `cyd40`) in the status
-   bar and press Upload. Or from a terminal in `firmware`:
+2. **Flash the panels.** The ready-to-flash package has one file per board, flashed at address 0
+   with esptool (or any esptool-based web flasher). See `FLASHING.md` in that package:
 
    ```
-   pio run -e waveshare7 -t upload
+   esptool --chip esp32s3 --port COM5 write_flash 0x0 VerseMFD-waveshare7.bin
+   esptool --chip esp32s3 --port COM6 write_flash 0x0 VerseMFD-crow35.bin
+   esptool --chip esp32   --port COM7 write_flash 0x0 VerseMFD-cyd40.bin
    ```
+
+   To build them yourself instead: VS Code with the PlatformIO extension, open `firmware`, pick
+   `waveshare7`, `crow35` or `cyd40` and press Upload (or `pio run -e waveshare7 -t upload`).
 
    The resistive CYD asks you to tap four corner arrows on first boot. Hold the screen while
    powering on to calibrate again.
 
-3. **Get the bridge.** Either download `versemfd-bridge.exe` from this repo's GitHub Actions
-   artifacts, or build it:
+3. **Get the bridge.** `versemfd-bridge.exe` is in the ready-to-flash package. To build it
+   yourself:
 
    ```
    winget install Rustlang.Rustup
@@ -79,40 +83,58 @@ each lap, through the SDK's own mock game server.
 | `--scan-all` | Scan every serial port |
 | `--list-ports` | Show ports with their USB ids and exit |
 | `--record-wire FILE` | Record what a panel receives, for the simulator |
-| `--ship-models` | Draw your actual ship on the hologram, from FleetYards.net's public 3D models (see below). Off by default |
-| `--model-cache DIR` | Where `--ship-models` keeps its files (default `%LOCALAPPDATA%\VerseMFD\models`) |
+| `--ship-models` | Draw your actual ship (and a target) on the hologram, from FleetYards.net models in the cache (see below). Off by default |
+| `--fetch-models SHIPS` | Download models into the cache and exit: `all`, or names, e.g. `"Cutlass Black,Gladius"` |
+| `--model-cache DIR` | Where the models are kept (default `%LOCALAPPDATA%\VerseMFD\models`) |
+| `--role COM5=FLT,NAV` | Give a panel its pages (repeatable). See **Several panels** |
+| `--mirror COM5,COM7` | These panels follow each other's page (repeatable) |
+| `--no-swap` | Let two panels show the same page |
+| `--no-record` / `--flights DIR` | Don't record flights / where to keep them (default `%LOCALAPPDATA%\VerseMFD\flights`) |
+| `--trade` | Trade prices from UEX for the TRADE page. See **Trade** |
+| `--game-log` | Read kills, deaths and destroyed ships from the game's Game.log for the combat log. See **Combat** |
+| `--voice` / `--speech` | Voice commands and spoken warnings / spoken warnings only. See **Voice** |
+| `--wake WORD` / `--tts-voice NAME` | The wake word (default `computer`) / which Windows voice speaks |
+| `--wing HOST:PORT --wing-key PHRASE --wing-handle NAME` | Join a wing through a relay. See **Wing** |
+| `--wing-relay 0.0.0.0:7741` | Run the wing relay on this PC |
 
 **Other serial devices.** The bridge only listens when it probes a port: it opens it, waits
 2.5 s for a panel's HELLO, and closes it again. A port that didn't answer is left alone for 30 s.
 If a radio or flight controller shares a COM port range with your panels, use `--port` to name
 the panels' ports and the bridge won't touch anything else.
 
-**Ship hologram.** The SHIP page draws the ship you fly as a wireframe, the way the cockpit's
-SELF STATUS screen does. Without `--ship-models` it's a generic ship of ours. With it, the bridge
-looks your ship up on [FleetYards.net](https://fleetyards.net), the community ship database,
-downloads its hologram model once (Draco-compressed GLB files are fine), keeps it in the cache
-folder, works out the outline on your PC and sends the panels only the lines. Only the ships you
-fly are asked for, and nothing goes to FleetYards but those requests.
+**Ship hologram.** The SHIP page draws the ship you fly as a solid, shaded hologram with its
+outline over it, the way the cockpit's SELF STATUS screen does. Without `--ship-models` it's a
+generic ship of ours. For your real ships, download their models from
+[FleetYards.net](https://fleetyards.net), the community ship database, once:
+`versemfd-bridge --fetch-models "Cutlass Black,Gladius,Prospector"` (or `all`, a few hundred MB).
+Then run with `--ship-models`: the bridge works out the outline and a simplified solid version on
+your PC and sends the panels only those. It never contacts FleetYards while you play, so which
+ship you fly stays on your PC.
 
 ## Pages (MFD)
 
 | Page | Shows | Buttons |
 |---|---|---|
 | FLT | Speed, compass, G, VSI, fuel, boost, altitude, mode, gear | Gear, lights, NAV/SCM, decouple, VTOL, G reset, ATC |
-| SHIP | Self status: your ship's hologram with its shield faces around it, gimbal mode, weapon group, shield and hull, each gun ready or not | Gimbal, shields, weapons, stagger, ping |
+| SHIP | Self status: your ship's solid hologram with its shield faces around it (a side flashes when hit; an area of the ship turns amber or pulses red with its system's warning light), gimbal mode, weapon group, shield and hull, each gun ready or not | Gimbal, shields, weapons, stagger, ping |
 | SYS | Shield faces (adapts to 1, 2 or 4), hull, 9 power groups | Power, shields, thrust, weapons, doors, locks, lights |
 | QT | Drive state, spool and calibration rings, destination, ETA, distance | QT mode, engage, NAV, SCM |
 | WPN | Preset, each weapon's power/ready/group, countermeasures, settings | Gimbal, stagger, lead/lag, fade, precision, charged ping (hold) |
+| CMBT | Target (name, maker, range, closing speed, aspect, hull, shield faces, subsystems, its outline turned to its aspect), a hit ring showing where hits land, a one-minute shield/hull timeline with hit and missile marks, kills/deaths, combat log | Cycle target, decoy, noise |
 | IFCS | 12 flight-control settings, tap to toggle. On Aegis and Anvil: the game's Configuration screen, FLIGHT / GUNNERY / HUD lists of switches | G reset, limiter ±, night vision, advanced HUD |
 | OPS | Context buttons for mining, salvage or scanning | Seat mode switches |
 | VIT | Vitals with a heart monitor trace, and environment | Helmet, torch, visor, mobiGlas, star map |
 | NAV | Location, jurisdiction, CrimeStat, UEC, tracked contract with countdown | Star map, mobiGlas, hail |
-| MAP | Star map in the mobiGlas's style: the system's star, planet orbits in order, belts and gateways, you on your planet or moon, the quantum destination. Tap MY LOCATION for your planet and its moons. Charted: Stanton, Pyro, Nyx | QT, lights, gear |
+| MAP | Star map in the mobiGlas's style: the system's star, planet orbits in order, belts and gateways, you on your planet or moon, the quantum destination, and your mission's waypoint. Tap MY LOCATION for your planet and its moons. Charted: Stanton, Pyro, Nyx | QT, lights, gear |
+| MSN | The tracked contract: title, giver, objectives done, time left, how long you've had it, the current objective, the place it names (with a jump to the map), and the objectives already done | mobiGlas, star map |
+| TRADE | What the terminal where you are buys and sells (price, stock), and the best runs from it for your ship's hold | Refresh |
+| WING | Who in your wing is online, ping one or all | |
+| LOG | Flight recorder: every flight recorded; play one back on the panels with pause, seek (drag the bar) and marks for quantum jumps, combat, landings and deaths; and its debrief | Play, pause, live, record |
 | PERF | FPS, frame/GPU/thread times, VRAM, ping, loss, server FPS, shard | |
-| SET | Theme picker, unknown-ship theme, night auto, follow seat mode, brightness | |
+| SET | Theme picker, unknown-ship theme, night auto, follow seat mode, screen effects, brightness, volume, what the spare pin drives | |
 
 With **Follow seat mode** on, the MFD changes page when your situation changes: VIT on foot,
-QT while the drive aligns or travels, SHIP in combat (for 20 s after the last hit, missile or
+QT while the drive aligns or travels, CMBT in combat (for 20 s after the last hit, missile or
 major shield warning), OPS in a mining/salvage/scanning seat, WPN as gunner, FLT as pilot.
 
 The star map is a chart, not a radar: the game sends where you are as names (system, planet,
@@ -181,6 +203,114 @@ theme against WCAG contrast (4.5:1), including button text on accent fills and l
 and unlit lamps. The simulator and CI fail on any miss, and the firmware reports one over the
 link at boot. Add a theme by adding one entry to `firmware/lib/vmfd_core/src/vmfd_theme.c`.
 
+## Cockpit feel: power-up, page changes, damage and sound
+
+- **Power-up.** When the ship's power comes on, each maker's screens start their own way: Drake,
+  Grey's and Consolidated Outland screens warm up like a CRT; Origin, RSI, Crusader and Mirai
+  sweep on; Aegis, Anvil, Argo, Greycat, Kruger and Tumbril print a self-test; Banu, Aopoa, Gatac,
+  Esperia and Vanduul resolve like a hologram; StarTrip fills in coloured blocks.
+- **Page changes** are each maker's too: a chevron sweep (Origin), a CRT roll (Drake), a shutter
+  (Aegis, Anvil), an iris (Banu, Esperia, Mirai), a fade (RSI, Crusader), coloured bars (StarTrip).
+- **Damage.** Screens glitch with recent hull damage, flash on a heavy hit, and flicker with a
+  low hull. When every power group drops at once (an EMP) the screens black out with static and
+  power up again when power returns. With the ship's power off they go dark. A page whose system
+  has no power is veiled: WPN says *weapons offline*, QT *quantum drive offline*, CMBT and SHIP
+  *sensors offline*. Turn all of it off with **Screen effects** in SET.
+- **Sound.** A small synthesizer on the panel, no samples: each maker has its own button click,
+  page sound and power-up (Drake's chunky relays, Origin's glass, Aegis' double tick, Aopoa's
+  bells, StarTrip's chirps...). Alerts are the same everywhere so they always mean the same thing:
+  a caution chime, a master warning, the missile tone (repeating while the warning lasts), a hit
+  thump, a sonar ping, the EMP zap. Volume is in SET. The `sounds` folder of the ready-to-flash
+  package has every sound as a WAV file.
+- **Buzzer or vibration (Waveshare 7").** It has no speaker, but its Sensor header's GPIO6 is
+  free: in SET, make it drive a passive buzzer (plays the sounds' notes) or a small vibration
+  motor through a transistor (buzzes on hits).
+
+## Several panels
+
+With more than one multifunction panel the bridge makes them work as one cockpit. Each starts on
+its own page: FLT, SYS, CMBT, NAV, WPN, MAP... in the order they connect, or the pages you give
+with `--role COM5=FLT,NAV` (the first is shown at start; see `--list-ports` for port names). Put a
+page on one panel that another already shows and the other takes your old page, so two screens
+never show the same thing (`--no-swap` turns that off). `--mirror COM5,COM7` makes panels follow
+each other. Voice page commands and *battle stations* go to the panel you touched last.
+
+## Voice
+
+`--voice` listens through your PC's microphone with Windows' built-in speech recogniser (no
+install, nothing leaves your PC): say the wake word and a command.
+
+- *computer, show map* (flight, ship, power, quantum, weapons, combat, target, mission, trade,
+  recorder, debrief, wing, settings, navigation, vitals, performance...)
+- *computer, gear down / gear up / lights on / open doors / lock doors / shields off / power on /
+  nav mode / combat mode / quantum mode / decouple / night vision / request landing / flight ready / ping*
+- *computer, status report*: hull, shields, fuel and location, spoken
+- *computer, battle stations* (or *red alert*): combat on your main panel, systems on the next
+
+Commands that set a state are skipped when the ship is already in it (no gear up when you said
+down). Spoken warnings (`--speech` on its own, or with `--voice`): power failure, incoming
+missile, hull at half and critical, shields down, hydrogen and quantum fuel low, quantum drive
+calibrated, arriving. The panel shows what it heard. If Windows has no recogniser for your
+language, the bridge says so and keeps the spoken warnings.
+
+## Flight recorder
+
+Every flight is recorded on your PC: what the panels were shown, 20 times a second, from taking a
+vehicle until you've been out of it for a few seconds. The LOG page lists them; tap one for its
+debrief (flight time, distance and top speed under your own engines, quantum jumps and distance,
+time in combat and hits taken, hull lost, kills and deaths, landings, route) and *Play* to play it
+back on the panels: pause, *Live* to go back, drag the bar to seek. Marks on the bar show quantum
+jumps, combat, landings and deaths. While playing back, the top bar says REPLAY.
+
+## Trade
+
+With `--trade` the bridge downloads UEX's whole market (every trade terminal and price, from
+[uexcorp.space](https://uexcorp.space)'s public API, prices reported by players) at start and every
+half hour, and works out on your PC which terminal you're at, what it buys and sells, and the best
+runs from it within the system for your ship's hold (the hold from the ship's FleetYards data,
+when you've downloaded its model). Nothing about you is sent to UEX: not even which station you're
+at. The SDK gives no cargo manifest, so the page doesn't know what you're carrying.
+
+## Combat
+
+The game's telemetry gives shields per face, overall hull, power and the warning lights, but no
+targets, no hit directions and no damage per part. So:
+
+- **Hits** are inferred: the side a hit came from is the shield face that dropped (quadrant
+  shields give front, back, left, right; front/back shields give two sides; bubble shields light
+  all round). Hull damage with no shield to tell the side lights all round.
+- **EMP** is inferred: every power group switching off in the same frame, while not landed.
+- **Damage areas** on the solid hologram follow the warning lights: radar on the nose, power and
+  cooling in the middle, weapons on the wings, thrusters and the quantum drive at the tail.
+- **The target** half of CMBT is ready for when CIG adds targets to the SDK. Until then only the
+  demo fills it, and the page says so.
+- **The combat log** shows incoming missiles and heavy hull hits from telemetry. With
+  `--game-log` it also shows kills, deaths and destroyed ships from the game's own Game.log, the
+  way kill trackers do. That file isn't one of the SDK's interfaces, so it's off unless you ask.
+
+## Wing
+
+See who in your wing is online and ping them: a sonar ping and a message on their panels. One of
+you runs a relay on a PC the others can reach (`--wing-relay 0.0.0.0:7741`, with that port
+forwarded if it's on a home network); everyone joins with
+`--wing HOST:7741 --wing-key "a phrase you share" --wing-handle YourName`.
+
+Your wing sees only what you typed: your handle and your pings. **No game data is shared**: not
+your ship, hull, shields or location. The Star Citizen Developer Terms keep telemetry on each
+player's own devices and forbid pooling it across players, and the SDK's documentation permits no
+such transfer. Everything is encrypted end to end (ChaCha20-Poly1305, key from the phrase with
+PBKDF2); the relay can't read or forge messages.
+
+## Data and privacy
+
+- Telemetry goes from the game to the bridge on your PC and to the panels on its USB ports, and
+  nowhere else. Flights are recorded in `%LOCALAPPDATA%\VerseMFD\flights` on your PC.
+- Nothing from the game leaves your PC. The network is used only when you ask: `--fetch-models`
+  (FleetYards, ships you name, before you play), `--trade` (UEX, the whole market, on a timer),
+  `--wing` (your handle and pings, encrypted). Voice uses Windows' own speech engine, on your PC.
+- If you share builds of VerseMFD with others, add your own support and privacy contact here, as
+  the Developer Terms ask.
+
 ## Repository
 
 | Path | Contents |
@@ -202,7 +332,13 @@ versemfd-bridge --demo --demo-ship DRAK --no-scan --record-wire drak.wire --seco
 ./build/vmfd_sim --check     # contrast check only
 ```
 
-`--t` is the time in the demo lap: 30 climb, 47 quantum travel, 68 combat, 85 mining.
+`--t` is the time in the demo lap: 30 climb, 47 quantum travel, 68 combat, 76 EMP, 85 mining.
+`--lap N` waits for a later lap (the recorder's flight list fills from lap 1).
+
+Other options: `--fx WHICH P` freezes an effect at progress P (1 power-up, 2 page change, 3 EMP,
+4 power off, 5 damage) for a screenshot; `--effects` leaves effects on (screenshots normally show
+pages at rest); `--bridge-page NAME` sends the panel a page request the way the bridge does;
+`--wav DIR` writes every sound to WAV files.
 
 `--overflow` checks every rendered page for anything drawn outside its box or off the screen, and
 for text wider than its room; `--ellipsis` also lists labels that are cut short with "…". Both
@@ -230,6 +366,12 @@ against each vendor's published pins and timings but haven't run on the hardware
 - **CYD 4.0" capacitive (E32N40T):** the touch I²C pins (SDA 32, SCL 25) are a guess from the
   I²C header; check the board's schematic.
 - **CrowPanel Advance 3.5":** pins from Elecrow's V1.2–V1.4 driver. Older revisions differ.
+  Speaker: I²S on GPIO13/11/12 with the amplifier on GPIO21 (active low), from Elecrow's audio lesson.
+- **CYD speaker:** DAC on GPIO26, amplifier enable GPIO4 (active low), from lcdwiki.
+- **Voice** needs a Windows speech recogniser for your language (Settings › Time & language ›
+  Speech). Spoken warnings work without one.
+- The firmware images are built from this source with PlatformIO's toolchain (Arduino-ESP32
+  2.0.17) but haven't been flashed to a board yet.
 
 ## Hologram and star map controls
 
@@ -244,6 +386,7 @@ On the SHIP page, drag the hologram to turn it (left and right) and tilt it (up 
   hierarchy's star level.
 - [FleetYards.net](https://fleetyards.net) for its public ship data and 3D models (with
   `--ship-models`). The models stay FleetYards'; the bridge keeps a cache on your PC only.
+- [UEX](https://uexcorp.space) for community trade prices (with `--trade`).
 - Fonts: Barlow Condensed, Saira Semi Condensed, Michroma, Chakra Petch, Orbitron, Exo 2, Titillium Web, Antonio, Audiowide, Kode Mono, Sofia Sans Condensed and Share Tech Mono, all SIL OFL 1.1 (see `firmware/lib/vmfd_core/src/fonts`). The Saira, Michroma, Audiowide and Share Tech Mono bitmaps are renamed because those names are Reserved Font Names.
 
 ## Licence notes
@@ -255,4 +398,8 @@ On the SHIP page, drag the hologram to turn it (left and right) and tilt it (up 
   written agreement (section 2 of the Developer Terms).
 - No Star Citizen artwork, icons or fonts are used or may be added (section 3).
 - A display may update itself from telemetry, but it must never send an action on its own. Every
-  action in VerseMFD comes from a touch.
+  action in VerseMFD comes from the player: a touch on a panel, or a voice command (an accessible
+  input). Page changes between panels, spoken warnings and effects never send actions.
+- Telemetry stays on the player's devices (section 5): see **Data and privacy**. That's why wing
+  mode shares no game data, trade prices are downloaded whole, and ship models are fetched
+  separately from play.

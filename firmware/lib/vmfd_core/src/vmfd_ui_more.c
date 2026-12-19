@@ -1,0 +1,972 @@
+// Pages for combat, the tracked mission, trade, the wing and the flight recorder.
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "vmfd_ui_int.h"
+
+// ---- Small helpers ----------------------------------------------------------------------------------
+
+#define FMAX 10
+#define FLEN 48
+// Splits "a|b|c" into fields. Returns the count.
+static int split(const char *s, char out[FMAX][FLEN]) {
+    int n = 0;
+    if (!s) return 0;
+    while (n < FMAX) {
+        const char *bar = strchr(s, '|');
+        size_t len = bar ? (size_t)(bar - s) : strlen(s);
+        if (len >= FLEN) len = FLEN - 1;
+        memcpy(out[n], s, len);
+        out[n][len] = 0;
+        n++;
+        if (!bar) break;
+        s = bar + 1;
+    }
+    return n;
+}
+
+static void show(lv_obj_t *o, bool on) {
+    if (!o) return;
+    if (on) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
+}
+
+static lv_obj_t *s_content, *s_rail;
+
+static lv_obj_t *columns(lv_obj_t *parent, int gap) {
+    lv_obj_t *row = ui_box(parent);
+    lv_obj_set_size(row, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(row, gap, 0);
+    return row;
+}
+
+static lv_obj_t *stack(lv_obj_t *parent, int grow) {
+    lv_obj_t *c = ui_box(parent);
+    lv_obj_set_height(c, LV_PCT(100));
+    lv_obj_set_flex_grow(c, grow);
+    lv_obj_set_width(c, 1);
+    lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(c, UI_PAD, 0);
+    return c;
+}
+
+// A themed panel that grows in its row (or column) and lays its content out in a column.
+static lv_obj_t *panel(lv_obj_t *parent, const char *title, int grow, bool in_column) {
+    lv_obj_t *c = ui_panel(parent, title);
+    lv_obj_t *p = lv_obj_get_parent(c);
+    if (in_column) {
+        lv_obj_set_width(p, LV_PCT(100));
+        lv_obj_set_height(p, 1);
+    } else {
+        lv_obj_set_height(p, LV_PCT(100));
+        lv_obj_set_width(p, 1);
+    }
+    lv_obj_set_flex_grow(p, grow);
+    lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(c, g_compact ? 2 : 4, 0);
+    return c;
+}
+
+static lv_obj_t *wrap_label(lv_obj_t *parent, const lv_font_t *f, uint32_t col, const char *t) {
+    lv_obj_t *l = ui_label(parent, f, col, t);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(l, LV_PCT(100));
+    return l;
+}
+
+// One line that ends in an ellipsis: LVGL only cuts a label short when its height is fixed.
+static void one_line(lv_obj_t *l) {
+    lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+    lv_obj_set_height(l, lv_font_get_line_height(lv_obj_get_style_text_font(l, 0)));
+}
+
+static lv_obj_t *line_label(lv_obj_t *parent, const lv_font_t *f, uint32_t col, const char *t) {
+    lv_obj_t *l = ui_label(parent, f, col, t);
+    lv_obj_set_width(l, LV_PCT(100));
+    one_line(l);
+    return l;
+}
+
+// A two-part row: name on the left, value on the right.
+static lv_obj_t *kv(lv_obj_t *parent, const lv_font_t *f, lv_obj_t **value) {
+    lv_obj_t *r = ui_box(parent);
+    lv_obj_set_size(r, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(r, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(r, 6, 0);
+    lv_obj_t *k = ui_label(r, f, T->dim, "");
+    lv_obj_set_flex_grow(k, 1);
+    lv_obj_set_width(k, 1);
+    one_line(k);
+    *value = ui_label(r, f, T->text, "");
+    return k;
+}
+
+static void small_btn_style(lv_obj_t *b, int w, int h) {
+    lv_obj_set_size(b, w, h);
+}
+
+static lv_obj_t *cmd_btn(lv_obj_t *parent, const char *text, lv_event_cb_t cb, void *user, int w, int h) {
+    lv_obj_t *b = ui_nav_btn(parent, text, cb, user, false);
+    small_btn_style(b, w, h);
+    return b;
+}
+
+// Hides the children of a column that would run past its bottom edge (call after layout).
+static void hide_overflow(lv_obj_t *col) {
+    lv_obj_update_layout(col);
+    lv_area_t a;
+    lv_obj_get_content_coords(col, &a);
+    for (uint32_t i = 0; i < lv_obj_get_child_count(col); i++) {
+        lv_obj_t *c = lv_obj_get_child(col, (int32_t)i);
+        lv_area_t ca;
+        lv_obj_get_coords(c, &ca);
+        if (ca.y2 > a.y2 + 1) lv_obj_add_flag(c, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+static float fclamp(float v, float a, float b) { return v < a ? a : v > b ? b : v; }
+
+// ---- Threat history (kept whatever page is on screen) ------------------------------------------------
+
+#define HIST 120   // two samples a second: one minute
+static int8_t s_h_shield[HIST], s_h_hull[HIST];   // 0..100, -1 unknown
+static uint8_t s_h_mark[HIST];                     // bit 0 hit, bit 1 missile
+static int s_h_head;
+static uint32_t s_h_last;
+static int32_t s_h_hitseq = -1;
+static uint32_t s_h_gen;   // changes with each sample
+
+void more_tick(void) {
+    uint32_t now = vmfd_millis();
+    if (now - s_h_last < 500) return;
+    s_h_last = now;
+    bool veh = vmfd_b(VF_VEH_PRESENT) && vmfd_link() == VMFD_LINK_LIVE;
+    float sh = vmfd_f(VF_SHIELD_LEVEL, -1), hu = vmfd_f(VF_HULL, -1);
+    int32_t hs = vmfd_i(VF_HIT_SEQ, 0);
+    int m = vmfd_i(VF_ANN_MISL, 1);
+    uint8_t mark = 0;
+    if (s_h_hitseq >= 0 && hs != s_h_hitseq) mark |= 1;
+    if (m >= 3) mark |= 2;
+    s_h_hitseq = hs;
+    s_h_head = (s_h_head + 1) % HIST;
+    s_h_shield[s_h_head] = (int8_t)(veh && sh >= 0 ? (int)(sh * 100) : -1);
+    s_h_hull[s_h_head] = (int8_t)(veh && hu >= 0 ? (int)(hu * 100) : -1);
+    s_h_mark[s_h_head] = veh ? mark : 0;
+    s_h_gen++;
+}
+
+static void timeline_draw_cb(lv_event_t *e) {
+    lv_obj_t *o = lv_event_get_target(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_content_coords(o, &a);
+    int w = lv_area_get_width(&a), h = lv_area_get_height(&a);
+    if (w < 10 || h < 8) return;
+    lv_draw_line_dsc_t l;
+    lv_draw_line_dsc_init(&l);
+    // Grid: 50 % line.
+    l.color = C(T->line);
+    l.opa = LV_OPA_50;
+    l.width = 1;
+    l.p1.x = a.x1; l.p2.x = a.x2;
+    l.p1.y = l.p2.y = a.y1 + h / 2;
+    lv_draw_line(layer, &l);
+    // Marks first, then the two traces.
+    for (int i = 0; i < HIST; i++) {
+        int idx = (s_h_head + 1 + i) % HIST;
+        int x = a.x1 + i * (w - 1) / (HIST - 1);
+        if (s_h_mark[idx]) {
+            lv_draw_rect_dsc_t r;
+            lv_draw_rect_dsc_init(&r);
+            r.bg_color = C((s_h_mark[idx] & 2) ? T->caution : T->warning);
+            r.bg_opa = LV_OPA_70;
+            lv_area_t m = {x - 1, (s_h_mark[idx] & 1) ? a.y1 : a.y2 - h / 4, x + 1, a.y2};
+            lv_draw_rect(layer, &r, &m);
+        }
+    }
+    for (int trace = 0; trace < 2; trace++) {
+        int8_t *v = trace == 0 ? s_h_shield : s_h_hull;
+        l.color = C(trace == 0 ? T->accent : T->text);
+        l.opa = LV_OPA_COVER;
+        l.width = 2;
+        int px = -1, py = -1;
+        for (int i = 0; i < HIST; i++) {
+            int idx = (s_h_head + 1 + i) % HIST;
+            if (v[idx] < 0) { px = -1; continue; }
+            int x = a.x1 + i * (w - 1) / (HIST - 1);
+            int y = a.y2 - v[idx] * (h - 3) / 100 - 1;
+            if (px >= 0 && (px != x || py != y)) {
+                l.p1.x = px; l.p1.y = py; l.p2.x = x; l.p2.y = y;
+                lv_draw_line(layer, &l);
+            }
+            px = x; py = y;
+        }
+    }
+}
+
+// The hit ring: the four sides around your ship; each lights with its shield and flashes on hits.
+static void hitring_draw_cb(lv_event_t *e) {
+    lv_obj_t *o = lv_event_get_target(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_content_coords(o, &a);
+    int w = lv_area_get_width(&a), h = lv_area_get_height(&a);
+    int r = (w < h ? w : h) / 2 - 2;
+    if (r < 10) return;
+    int cx = a.x1 + w / 2, cy = a.y1 + h / 2;
+    float faces[4] = {-1, -1, -1, -1}, hits[4] = {0};
+    int nf = vmfd_get_f4(VF_SHIELD_FACES, faces);
+    vmfd_get_f4(VF_HIT_FACES, hits);
+    static const int16_t ang[4][2] = {{230, 310}, {50, 130}, {140, 220}, {320, 40}};
+    static const char *lab[4] = {"F", "B", "L", "R"};
+    int aw = r / 4 < 5 ? 5 : r / 4;
+    for (int i = 0; i < 4; i++) {
+        lv_draw_arc_dsc_t d;
+        lv_draw_arc_dsc_init(&d);
+        d.center.x = cx; d.center.y = cy;
+        d.radius = (uint16_t)r;
+        d.width = (uint16_t)aw;
+        d.start_angle = ang[i][0]; d.end_angle = ang[i][1];
+        d.color = C(T->line);
+        d.opa = LV_OPA_40;
+        lv_draw_arc(layer, &d);
+        float f = nf == 4 ? faces[i] : nf == 2 ? faces[i < 2 ? i : 0] : nf == 1 ? faces[0] : -1;
+        if (nf == 2 && i >= 2) f = (faces[0] + faces[1]) / 2;
+        if (f > 0) {
+            d.color = C(f < 0.25f ? T->warning : f < 0.5f ? T->caution : T->accent);
+            d.opa = (lv_opa_t)(LV_OPA_30 + f * 150);
+            lv_draw_arc(layer, &d);
+        }
+        if (hits[i] > 0.03f) {
+            d.color = C(0xFFFFFF);
+            d.opa = (lv_opa_t)(hits[i] * 230);
+            d.width = (uint16_t)(aw + 4);
+            d.radius = (uint16_t)(r + 2);
+            lv_draw_arc(layer, &d);
+        }
+        // Side letter just inside the ring.
+        float mid = ((ang[i][0] + ((ang[i][1] - ang[i][0] + 360) % 360) / 2) % 360) * 0.0174533f;
+        lv_draw_label_dsc_t t;
+        lv_draw_label_dsc_init(&t);
+        t.font = F.small;
+        t.color = C(T->dim);
+        t.text = lab[i];
+        int lr = r - aw - lv_font_get_line_height(F.small) / 2 - 2;
+        int lx = cx + (int)(lr * cosf(mid)), ly = cy + (int)(lr * sinf(mid));
+        lv_area_t ta = {lx - 8, ly - lv_font_get_line_height(F.small) / 2, lx + 8, ly + lv_font_get_line_height(F.small) / 2};
+        t.align = LV_TEXT_ALIGN_CENTER;
+        lv_draw_label(layer, &t, &ta);
+    }
+}
+
+// ---- Page state ----------------------------------------------------------------------------------------
+
+static struct {
+    // combat
+    lv_obj_t *t_none, *t_body, *t_name, *t_maker, *t_holo, *t_range, *t_close, *t_aspect, *t_hull, *t_sub[6], *t_note;
+    lv_obj_t *ring, *ring_lbl, *timeline, *log[8], *kd;
+    uint32_t tl_gen;
+    // mission
+    lv_obj_t *m_none, *m_body, *m_title, *m_giver, *m_prog, *m_due, *m_age, *m_obj, *m_place, *m_place_row, *m_prev[4];
+    // trade
+    lv_obj_t *tr_msg, *tr_where, *tr_age, *tr_cargo, *tr_rows[8][4], *tr_routes[6][3], *tr_body;
+    // wing
+    lv_obj_t *w_msg, *w_state, *w_cards[6], *w_handle[6], *w_seen[6];
+    char w_names[6][FLEN];
+    // recorder
+    lv_obj_t *r_state, *r_name, *r_time, *r_bar, *r_play, *r_flights[6], *r_dbf[8][2], *r_rec;
+    int r_selected;
+    uint32_t r_last_seek;
+} M;
+
+// ---- Combat ---------------------------------------------------------------------------------------------
+
+static const char *SUB_NAMES[6] = {"PWR", "WPN", "THR", "SHD", "QDR", "CLR"};
+
+static void build_cmbt(void) {
+    int gap = UI_PAD;
+    lv_obj_t *cols = columns(s_content, gap);
+    lv_obj_t *tp = panel(cols, "target", 3, false);
+    M.t_none = ui_box(tp);
+    lv_obj_set_size(M.t_none, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_flex_flow(M.t_none, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(M.t_none, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_t *nt = ui_label(M.t_none, F.value, T->dim, ui_up("No target"));
+    (void)nt;
+    M.t_note = wrap_label(M.t_none, F.small, T->dim, "The game's telemetry doesn't share targets yet; the demo shows how this page will look.");
+    lv_obj_set_style_text_align(M.t_note, LV_TEXT_ALIGN_CENTER, 0);
+
+    M.t_body = ui_box(tp);
+    lv_obj_set_size(M.t_body, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_flex_flow(M.t_body, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(M.t_body, g_compact ? 2 : 4, 0);
+    lv_obj_t *head = ui_box(M.t_body);
+    lv_obj_set_size(head, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(head, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(head, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(head, 6, 0);
+    M.t_name = ui_label(head, F.value, T->text, "");
+    lv_obj_set_flex_grow(M.t_name, 1);
+    lv_obj_set_width(M.t_name, 1);
+    one_line(M.t_name);
+    M.t_maker = ui_chip(head, "----");
+
+    lv_obj_t *mid = ui_box(M.t_body);
+    lv_obj_set_width(mid, LV_PCT(100));
+    lv_obj_set_flex_grow(mid, 1);
+    lv_obj_set_height(mid, 1);
+    lv_obj_set_flex_flow(mid, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(mid, gap, 0);
+    M.t_holo = ui_holo_target(mid, 40, 40);
+    lv_obj_t *nums = ui_box(mid);
+    lv_obj_set_height(nums, LV_PCT(100));
+    lv_obj_set_flex_grow(nums, 1);
+    lv_obj_set_width(nums, 1);
+    lv_obj_set_flex_flow(nums, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(nums, g_compact ? 1 : 3, 0);
+    if (g_compact) {
+        // Small screen: one line each, name and value.
+        lv_obj_t *k;
+        k = kv(nums, F.small, &M.t_range); ui_set_text(k, ui_up("Range"));
+        k = kv(nums, F.small, &M.t_close); ui_set_text(k, ui_up("Closing"));
+        k = kv(nums, F.small, &M.t_aspect); ui_set_text(k, ui_up("Aspect"));
+    } else {
+        M.t_range = ui_readout(nums, "range", F.value);
+        M.t_close = ui_readout(nums, "closing", F.value);
+        M.t_aspect = ui_readout(nums, "aspect", F.body);
+    }
+    M.t_hull = ui_barrow(M.t_body, "hull");
+
+    lv_obj_t *subs = ui_box(M.t_body);
+    lv_obj_set_size(subs, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(subs, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_style_pad_column(subs, 4, 0);
+    lv_obj_set_style_pad_row(subs, 2, 0);
+    for (int i = 0; i < 6; i++) M.t_sub[i] = ui_chip(subs, SUB_NAMES[i]);
+
+    lv_obj_t *right = stack(cols, 2);
+    lv_obj_t *hp = panel(right, "hits", 3, true);
+    lv_obj_t *ringrow = ui_box(hp);
+    lv_obj_set_width(ringrow, LV_PCT(100));
+    lv_obj_set_flex_grow(ringrow, 1);
+    lv_obj_set_height(ringrow, 1);
+    lv_obj_set_flex_flow(ringrow, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(ringrow, gap, 0);
+    M.ring = ui_box(ringrow);
+    lv_obj_set_size(M.ring, 40, 40);
+    lv_obj_add_event_cb(M.ring, hitring_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
+    lv_obj_t *kcol = ui_box(ringrow);
+    lv_obj_set_height(kcol, LV_PCT(100));
+    lv_obj_set_flex_grow(kcol, 1);
+    lv_obj_set_width(kcol, 1);
+    lv_obj_set_flex_flow(kcol, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(kcol, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    {
+        lv_obj_t *k;
+        const lv_font_t *kf = g_compact ? F.small : F.body;
+        k = kv(kcol, kf, &M.ring_lbl); ui_set_text(k, ui_up(g_compact ? "Hits" : "Hits taken"));
+        k = kv(kcol, kf, &M.kd); ui_set_text(k, ui_up(g_compact ? "K / D" : "Kills / deaths"));
+    }
+    if (!g_compact) {
+        M.timeline = ui_box(hp);
+        lv_obj_set_size(M.timeline, LV_PCT(100), 46);
+        lv_obj_add_event_cb(M.timeline, timeline_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
+    }
+    lv_obj_t *lp = panel(right, "combat log", 3, true);
+    for (int i = 0; i < (g_compact ? 4 : 6); i++) M.log[i] = line_label(lp, F.small, T->text, "");
+    // The ring takes the height its row has.
+    lv_obj_update_layout(s_content);
+    int rs = lv_obj_get_content_height(ringrow);
+    int rw = lv_obj_get_content_width(ringrow) / 2;
+    if (rs > rw) rs = rw;
+    if (rs > 120) rs = 120;
+    if (rs < 30) rs = 30;
+    lv_obj_set_size(M.ring, rs, rs);
+    // The target hologram takes the height of its row; log lines that don't fit are left out.
+    int hs = lv_obj_get_content_height(mid);
+    int hw = lv_obj_get_content_width(mid) * 45 / 100;
+    if (hs > hw) hs = hw;
+    if (hs > 190) hs = 190;
+    if (hs < 30) hs = 30;
+    lv_obj_set_size(M.t_holo, hs, hs);
+    hide_overflow(lp);
+    hide_overflow(nums);
+
+    ui_action_btn(s_rail, "Cycle target", "v_target_cycle_hostile_fwd", NULL, BTN_TAP);
+    ui_action_btn(s_rail, "Decoy", "v_weapon_launch_decoy", NULL, BTN_TAP);
+    ui_action_btn(s_rail, "Noise", "v_weapon_launch_noise", NULL, BTN_TAP);
+}
+
+static float subsys(const char *s, const char *name) {
+    if (!s) return -1;
+    const char *p = strstr(s, name);
+    if (!p) return -1;
+    p = strchr(p, ':');
+    return p ? (float)atof(p + 1) : -1;
+}
+
+// Sets a readout, or on the small screen the value label of a name/value row.
+static void val_set(lv_obj_t *o, const char *text, int sev) {
+    if (!o) return;
+    if (lv_obj_check_type(o, &lv_label_class)) {
+        ui_set_text(o, text);
+        ui_set_color(o, sev == SEV_CAUTION ? T->caution : sev == SEV_WARNING ? T->warning : T->text);
+    } else {
+        ui_readout_set(o, text, sev);
+    }
+}
+
+static void update_cmbt(void) {
+    bool tgt = vmfd_b(VF_TGT_PRESENT);
+    show(M.t_none, !tgt);
+    show(M.t_body, tgt);
+    show(M.t_note, vmfd_i(VF_TGT_SOURCE, 0) == 0);
+    char b[48];
+    if (tgt) {
+        const char *n = vmfd_get_s(VF_TGT_NAME);
+        ui_set_text(M.t_name, n ? ui_up(n) : "--");
+        const char *mk = vmfd_get_s(VF_TGT_MAKER_CODE);
+        ui_chip_set(M.t_maker, mk ? mk : "----", SEV_NONE);
+        float d = vmfd_f(VF_TGT_DIST, NAN), cl = vmfd_f(VF_TGT_CLOSURE, NAN);
+        if (isfinite(d)) ui_fmt_distance(b, sizeof b, d); else snprintf(b, sizeof b, "--");
+        val_set(M.t_range, b, d < 800 ? SEV_CAUTION : SEV_NONE);
+        if (isfinite(cl)) snprintf(b, sizeof b, "%+.0f m/s", cl); else snprintf(b, sizeof b, "--");
+        val_set(M.t_close, b, cl > 150 ? SEV_CAUTION : SEV_NONE);
+        float asp = vmfd_f(VF_TGT_ASPECT, NAN);
+        const char *what = !isfinite(asp) ? "--" : fabsf(asp) < 30 ? "head on" : fabsf(asp) > 150 ? "tail" : asp < 0 ? "left side" : "right side";
+        if (isfinite(asp)) snprintf(b, sizeof b, "%s %.0f%s", what, fabsf(asp), "\xC2\xB0"); else snprintf(b, sizeof b, "--");
+        val_set(M.t_aspect, b, SEV_NONE);
+        float hu = vmfd_f(VF_TGT_HULL, -1);
+        if (hu >= 0) {
+            snprintf(b, sizeof b, "%.0f%%", hu * 100);
+            ui_barrow_set(M.t_hull, hu, b, hu < 0.25f ? SEV_GOOD : hu < 0.5f ? SEV_CAUTION : SEV_NONE);
+        }
+        const char *ss = vmfd_get_s(VF_TGT_SUBSYS);
+        for (int i = 0; i < 6; i++) {
+            float v = subsys(ss, SUB_NAMES[i]);
+            if (v < 0) { ui_chip_set(M.t_sub[i], SUB_NAMES[i], SEV_NONE); continue; }
+            snprintf(b, sizeof b, "%s %.0f", SUB_NAMES[i], v * 100);
+            ui_chip_set(M.t_sub[i], b, v < 0.25f ? SEV_WARNING : v < 0.6f ? SEV_CAUTION : SEV_OK);
+        }
+        // Keep the hologram within its row (the row settles after the first layout).
+        lv_obj_t *mid = lv_obj_get_parent(M.t_holo);
+        int room = lv_obj_get_content_height(mid), cur = lv_obj_get_height(M.t_holo);
+        int wroom = lv_obj_get_content_width(mid) * 45 / 100;
+        if (room > wroom) room = wroom;
+        if (room > 190) room = 190;
+        if (room >= 30 && room != cur) lv_obj_set_size(M.t_holo, room, room);
+        ui_holo_update(M.t_holo);
+    }
+    lv_obj_invalidate(M.ring);
+    snprintf(b, sizeof b, "%d", (int)vmfd_i(VF_HIT_SEQ, 0));
+    val_set(M.ring_lbl, b, SEV_NONE);
+    snprintf(b, sizeof b, "%d / %d", (int)vmfd_i(VF_KILLS, 0), (int)vmfd_i(VF_DEATHS, 0));
+    val_set(M.kd, b, SEV_NONE);
+    if (M.timeline && M.tl_gen != s_h_gen) {
+        M.tl_gen = s_h_gen;
+        lv_obj_invalidate(M.timeline);
+    }
+    for (int i = 0; i < 8 && M.log[i]; i++) {
+        char f[FMAX][FLEN];
+        int n = split(vmfd_get_s((uint16_t)(VF_CLOG0 + i)), f);
+        if (n < 3) { ui_set_text(M.log[i], ""); continue; }
+        char line[120];
+        snprintf(line, sizeof line, "%s  %s", f[0], f[2]);
+        ui_set_text(M.log[i], line);
+        char k = f[1][0];
+        ui_set_color(M.log[i], k == 'K' || k == 'V' ? T->ok : k == 'D' || k == 'M' ? T->warning : k == 'H' || k == 'E' ? T->caution : T->text);
+    }
+}
+
+// ---- Mission ----------------------------------------------------------------------------------------------
+
+static void map_cb(lv_event_t *e) {
+    (void)e;
+    vmfd_ui_show_page(PG_MAP);
+}
+
+static void build_msn(void) {
+    int gap = UI_PAD;
+    lv_obj_t *cols = columns(s_content, gap);
+    lv_obj_t *cp = panel(cols, "contract", 1, false);
+    M.m_none = wrap_label(cp, F.body, T->dim, "No tracked contract. Track one in your mobiGlas contract manager.");
+    M.m_body = ui_box(cp);
+    lv_obj_set_size(M.m_body, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_flex_flow(M.m_body, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(M.m_body, g_compact ? 2 : 6, 0);
+    M.m_title = wrap_label(M.m_body, F.value, T->text, "");
+    M.m_giver = line_label(M.m_body, F.body, T->dim, "");
+    M.m_prog = ui_barrow(M.m_body, "objectives");
+    M.m_due = ui_readout(M.m_body, "time left", g_compact ? F.body : F.value);
+    M.m_age = ui_readout(M.m_body, "tracked for", F.body);
+
+    lv_obj_t *op = panel(cols, "objective", 1, false);
+    M.m_obj = wrap_label(op, g_compact ? F.body : F.value, T->accent, "");
+    M.m_place_row = ui_box(op);
+    lv_obj_set_size(M.m_place_row, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(M.m_place_row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(M.m_place_row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(M.m_place_row, 6, 0);
+    M.m_place = ui_label(M.m_place_row, F.body, T->text, "");
+    lv_obj_set_flex_grow(M.m_place, 1);
+    lv_obj_set_width(M.m_place, 1);
+    one_line(M.m_place);
+    cmd_btn(M.m_place_row, "Map", map_cb, NULL, g_compact ? 56 : 80, g_compact ? 26 : 34);
+    ui_label(op, F.small, T->dim, ui_up("Done"));
+    for (int i = 0; i < 4; i++) {
+        M.m_prev[i] = line_label(op, F.small, T->dim, "");
+        lv_obj_set_style_text_decor(M.m_prev[i], LV_TEXT_DECOR_STRIKETHROUGH, 0);
+    }
+    ui_action_btn(s_rail, "mobiGlas", "mobiglas", NULL, BTN_TAP);
+    ui_action_btn(s_rail, "Star map", "v_starmap", NULL, BTN_TAP);
+}
+
+static void update_msn(void) {
+    bool has = vmfd_b(VF_HAS_CONTRACT);
+    show(M.m_none, !has);
+    show(M.m_body, has);
+    char b[64];
+    const char *t = vmfd_get_s(VF_CONTRACT_TITLE);
+    ui_set_text(M.m_title, has && t ? t : "");
+    const char *g = vmfd_get_s(VF_CONTRACT_GIVER);
+    ui_set_text(M.m_giver, has && g ? g : "");
+    int done = vmfd_i(VF_OBJ_DONE, 0), total = vmfd_i(VF_OBJ_TOTAL, 0);
+    snprintf(b, sizeof b, "%d / %d", done, total);
+    ui_barrow_set(M.m_prog, total > 0 ? (float)done / total : 0, b, SEV_NONE);
+    int64_t now = 0, ends = 0, since = 0;
+    vmfd_get_l(VF_GAME_TIME_MS, &now);
+    if (vmfd_get_l(VF_CONTRACT_ENDS_MS, &ends) && now) {
+        float left = (float)(ends - now) / 1000.0f;
+        ui_fmt_duration(b, sizeof b, left > 0 ? left : 0);
+        ui_readout_set(M.m_due, b, left < 300 ? SEV_WARNING : left < 900 ? SEV_CAUTION : SEV_NONE);
+    } else {
+        ui_readout_set(M.m_due, "no limit", SEV_NONE);
+    }
+    if (vmfd_get_l(VF_CONTRACT_SINCE_MS, &since) && now) {
+        ui_fmt_duration(b, sizeof b, (float)(now - since) / 1000.0f);
+        ui_readout_set(M.m_age, b, SEV_NONE);
+    }
+    const char *o = vmfd_get_s(VF_CONTRACT_OBJECTIVE);
+    ui_set_text(M.m_obj, has ? (o && *o ? o : "No objective shown") : "");
+    const char *pl = vmfd_get_s(VF_MSN_PLACE);
+    bool place = has && pl && *pl;
+    show(M.m_place_row, place);
+    if (place) {
+        snprintf(b, sizeof b, "%s %s", LV_SYMBOL_GPS, pl);
+        ui_set_text(M.m_place, b);
+    }
+    for (int i = 0; i < 4; i++) {
+        const char *p = vmfd_get_s((uint16_t)(VF_OBJ_PREV0 + i));
+        ui_set_text(M.m_prev[i], has && p ? p : "");
+    }
+}
+
+// ---- Trade ---------------------------------------------------------------------------------------------------
+
+static void refresh_cb(lv_event_t *e) {
+    (void)e;
+    vmfd_send_trade_refresh();
+    ui_toast("Fetching prices", SEV_NONE);
+}
+
+static void price(char *out, size_t n, const char *v) {
+    long x = atol(v);
+    if (x <= 0) { snprintf(out, n, "-"); return; }
+    ui_fmt_thousands(out, n, x);
+}
+
+static lv_obj_t *grid_row(lv_obj_t *parent, int ncols, const int *pct, lv_obj_t **cells, uint32_t col) {
+    lv_obj_t *r = ui_box(parent);
+    lv_obj_set_size(r, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(r, 4, 0);
+    for (int c = 0; c < ncols; c++) {
+        lv_obj_t *l = ui_label(r, F.small, col, "");
+        lv_obj_set_flex_grow(l, pct[c]);
+        lv_obj_set_width(l, 1);
+        one_line(l);
+        if (c > 0) lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_RIGHT, 0);
+        if (cells) cells[c] = l;
+    }
+    return r;
+}
+
+static void build_trade(void) {
+    int gap = UI_PAD;
+    lv_obj_t *col = ui_box(s_content);
+    lv_obj_set_size(col, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_flex_flow(col, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(col, gap, 0);
+    lv_obj_t *head = ui_box(col);
+    lv_obj_set_size(head, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(head, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(head, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(head, 6, 0);
+    M.tr_where = ui_label(head, F.value, T->text, "--");
+    lv_obj_set_flex_grow(M.tr_where, 1);
+    lv_obj_set_width(M.tr_where, 1);
+    one_line(M.tr_where);
+    M.tr_cargo = ui_chip(head, "--- SCU");
+    M.tr_age = ui_chip(head, "--");
+    cmd_btn(head, LV_SYMBOL_REFRESH, refresh_cb, NULL, g_compact ? 34 : 44, g_compact ? 26 : 32);
+    M.tr_msg = wrap_label(col, F.body, T->dim, "");
+
+    M.tr_body = ui_box(col);
+    lv_obj_set_width(M.tr_body, LV_PCT(100));
+    lv_obj_set_flex_grow(M.tr_body, 1);
+    lv_obj_set_height(M.tr_body, 1);
+    lv_obj_set_flex_flow(M.tr_body, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(M.tr_body, gap, 0);
+    lv_obj_t *here = panel(M.tr_body, "here", 1, false);
+    static const int pc4[4] = {5, 3, 3, 3};
+    lv_obj_t *hr = grid_row(here, 4, pc4, NULL, T->dim);
+    static const char *h4[4] = {"Commodity", "Buy", "Sell", "SCU"};
+    for (int c = 0; c < 4; c++) ui_set_text(lv_obj_get_child(hr, c), ui_up(h4[c]));
+    int rows = g_compact ? 5 : 8;
+    for (int i = 0; i < rows; i++) grid_row(here, 4, pc4, M.tr_rows[i], T->text);
+    lv_obj_t *runs = panel(M.tr_body, "best runs", 1, false);
+    static const int pc3[3] = {6, 3, 3};
+    lv_obj_t *rh = grid_row(runs, 3, pc3, NULL, T->dim);
+    static const char *h3[3] = {"Run", "aUEC/SCU", "Full hold"};
+    for (int c = 0; c < 3; c++) ui_set_text(lv_obj_get_child(rh, c), ui_up(h3[c]));
+    for (int i = 0; i < (g_compact ? 4 : 6); i++) grid_row(runs, 3, pc3, M.tr_routes[i], T->text);
+    lv_obj_t *src = line_label(runs, F.small, T->dim, "Prices: UEX, reported by players");
+    (void)src;
+}
+
+static void update_trade(void) {
+    int st = vmfd_i(VF_TRADE_STATE, 0);
+    const char *msg = NULL;
+    switch (st) {
+        case 0: msg = "Trade prices are off. Start the bridge with --trade to fetch them from UEX."; break;
+        case 1: msg = "Fetching prices..."; break;
+        case 3: msg = "No UEX trade terminal found where you are."; break;
+        case 4: msg = "Couldn't reach UEX. The bridge will try again when you move."; break;
+        default: break;
+    }
+    ui_set_text(M.tr_msg, msg ? msg : "");
+    show(M.tr_msg, msg != NULL);
+    show(M.tr_body, st == 2);
+    const char *w = vmfd_get_s(VF_TRADE_WHERE);
+    ui_set_text(M.tr_where, w && *w ? w : "--");
+    char b[48];
+    int scu = vmfd_i(VF_CARGO_SCU, -1);
+    if (scu >= 0) snprintf(b, sizeof b, "%d SCU", scu); else snprintf(b, sizeof b, "? SCU");
+    ui_chip_set(M.tr_cargo, b, SEV_NONE);
+    int age = vmfd_i(VF_TRADE_AGE_MIN, -1);
+    if (age >= 0) { if (age < 120) snprintf(b, sizeof b, "%d min old", age); else snprintf(b, sizeof b, "%d h old", age / 60); }
+    else snprintf(b, sizeof b, "--");
+    ui_chip_set(M.tr_age, b, age > 720 ? SEV_CAUTION : SEV_NONE);
+    if (st != 2) return;
+    for (int i = 0; i < 8 && M.tr_rows[i][0]; i++) {
+        char f[FMAX][FLEN];
+        int n = split(vmfd_get_s((uint16_t)(VF_TRADE0 + i)), f);
+        if (n < 5) { for (int c = 0; c < 4; c++) ui_set_text(M.tr_rows[i][c], ""); continue; }
+        ui_set_text(M.tr_rows[i][0], f[0]);
+        price(b, sizeof b, f[1]); ui_set_text(M.tr_rows[i][1], b);
+        price(b, sizeof b, f[2]); ui_set_text(M.tr_rows[i][2], b);
+        long stock = atol(f[3]) > 0 ? atol(f[3]) : atol(f[4]);
+        if (stock > 0) ui_fmt_thousands(b, sizeof b, stock); else snprintf(b, sizeof b, "-");
+        ui_set_text(M.tr_rows[i][3], b);
+        ui_set_color(M.tr_rows[i][1], atol(f[1]) > 0 ? T->accent : T->dim);
+        ui_set_color(M.tr_rows[i][2], atol(f[2]) > 0 ? T->ok : T->dim);
+    }
+    for (int i = 0; i < 6 && M.tr_routes[i][0]; i++) {
+        char f[FMAX][FLEN];
+        int n = split(vmfd_get_s((uint16_t)(VF_ROUTE0 + i)), f);
+        if (n < 5) { for (int c = 0; c < 3; c++) ui_set_text(M.tr_routes[i][c], ""); continue; }
+        char run[100];
+        snprintf(run, sizeof run, "%s %s %s", f[0], LV_SYMBOL_RIGHT, f[1]);
+        ui_set_text(M.tr_routes[i][0], run);
+        price(b, sizeof b, f[2]); ui_set_text(M.tr_routes[i][1], b);
+        price(b, sizeof b, f[3]); ui_set_text(M.tr_routes[i][2], b);
+        ui_set_color(M.tr_routes[i][2], T->ok);
+    }
+}
+
+// ---- Wing -----------------------------------------------------------------------------------------------------
+
+static void ping_cb(lv_event_t *e) {
+    int i = (int)(intptr_t)lv_event_get_user_data(e);
+    vmfd_send_wing_ping(i < 0 ? "" : M.w_names[i]);
+    ui_toast(i < 0 ? "Pinged the wing" : "Ping sent", SEV_NONE);
+}
+
+static void build_wing(void) {
+    int gap = UI_PAD;
+    lv_obj_t *col = ui_box(s_content);
+    lv_obj_set_size(col, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_flex_flow(col, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(col, gap, 0);
+    lv_obj_t *head = ui_box(col);
+    lv_obj_set_size(head, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(head, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(head, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(head, 6, 0);
+    M.w_state = ui_label(head, F.value, T->text, "--");
+    lv_obj_set_flex_grow(M.w_state, 1);
+    lv_obj_set_width(M.w_state, 1);
+    one_line(M.w_state);
+    cmd_btn(head, "Ping all", ping_cb, (void *)(intptr_t)-1, g_compact ? 84 : 110, g_compact ? 26 : 34);
+    M.w_msg = wrap_label(col, F.body, T->dim, "");
+
+    lv_obj_t *grid = ui_box(col);
+    lv_obj_set_width(grid, LV_PCT(100));
+    lv_obj_set_flex_grow(grid, 1);
+    lv_obj_set_height(grid, 1);
+    lv_obj_set_flex_flow(grid, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_style_pad_column(grid, gap, 0);
+    lv_obj_set_style_pad_row(grid, gap, 0);
+    lv_obj_add_flag(grid, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scrollbar_mode(grid, LV_SCROLLBAR_MODE_OFF);
+    lv_obj_update_layout(s_content);
+    int cw = (lv_obj_get_content_width(s_content) - gap) / 2;
+    for (int i = 0; i < 6; i++) {
+        lv_obj_t *card = ui_panel(grid, NULL);
+        lv_obj_t *outer = lv_obj_get_parent(card);
+        lv_obj_set_size(outer, cw, LV_SIZE_CONTENT);
+        lv_obj_set_flex_flow(card, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(card, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_column(card, 6, 0);
+        M.w_cards[i] = outer;
+        lv_obj_t *names = ui_box(card);
+        lv_obj_set_height(names, LV_SIZE_CONTENT);
+        lv_obj_set_flex_grow(names, 1);
+        lv_obj_set_width(names, 1);
+        lv_obj_set_flex_flow(names, LV_FLEX_FLOW_COLUMN);
+        M.w_handle[i] = line_label(names, F.body, T->text, "");
+        M.w_seen[i] = line_label(names, F.small, T->dim, "");
+        cmd_btn(card, LV_SYMBOL_BELL, ping_cb, (void *)(intptr_t)i, g_compact ? 34 : 44, g_compact ? 26 : 32);
+    }
+    lv_obj_t *note = wrap_label(col, F.small, T->dim, "Your wing sees your handle and your pings, nothing from the game.");
+    (void)note;
+}
+
+static void update_wing(void) {
+    int st = vmfd_i(VF_WING_STATE, 0);
+    const char *name = vmfd_get_s(VF_WING_NAME);
+    int n = vmfd_i(VF_WING_N, 0);
+    char b[176];
+    static const char *states[4] = {"off", "connecting", "online", "relay unreachable"};
+    snprintf(b, sizeof b, "%s  %s  %d", name && *name ? ui_up(name) : ui_up("Wing"), states[st & 3], n);
+    ui_set_text(M.w_state, b);
+    const char *msg = st == 0 ? "Wing is off. Start the bridge with --wing HOST:7741 --wing-key \"your phrase\" --wing-handle NAME; one of you also runs --wing-relay."
+                    : (n == 0 ? "No wingmates online." : NULL);
+    ui_set_text(M.w_msg, msg ? msg : "");
+    show(M.w_msg, msg != NULL);
+    for (int i = 0; i < 6; i++) {
+        char f[FMAX][FLEN];
+        int k = split(vmfd_get_s((uint16_t)(VF_WING0 + i)), f);
+        show(M.w_cards[i], k >= 2);
+        if (k < 2) { M.w_names[i][0] = 0; continue; }
+        snprintf(M.w_names[i], FLEN, "%s", f[0]);
+        ui_set_text(M.w_handle[i], f[0]);
+        int age = atoi(f[1]);
+        if (age < 10) snprintf(b, sizeof b, "%s", "online");
+        else snprintf(b, sizeof b, "heard %ds ago", age);
+        ui_set_text(M.w_seen[i], b);
+        ui_set_color(M.w_seen[i], age < 10 ? T->ok : T->dim);
+    }
+}
+
+// ---- Flight recorder ----------------------------------------------------------------------------------------
+
+static void rec_cb(lv_event_t *e) {
+    int op = (int)(intptr_t)lv_event_get_user_data(e);
+    if (op == 1) vmfd_send_recorder(1, (uint8_t)(M.r_selected < 0 ? 0 : M.r_selected), 0);
+    else if (op == 2) vmfd_send_recorder(vmfd_i(VF_REC_STATE, 0) == 2 ? 2 : 3, 0, 0);
+    else if (op == 0) vmfd_send_recorder(5, 0, 0);
+    else vmfd_send_recorder((uint8_t)op, 0, 0);
+}
+
+static void flight_cb(lv_event_t *e) {
+    int i = (int)(intptr_t)lv_event_get_user_data(e);
+    M.r_selected = i;
+    vmfd_send_recorder(7, (uint8_t)i, 0);
+    for (int k = 0; k < 6; k++)
+        if (M.r_flights[k]) lv_obj_set_style_border_width(M.r_flights[k], k == i ? 2 : 1, 0);
+}
+
+static void scrub_cb(lv_event_t *e) {
+    lv_indev_t *in = lv_indev_active();
+    if (!in) return;
+    int st = vmfd_i(VF_REC_STATE, 0);
+    float len = vmfd_f(VF_REC_LEN_S, 0);
+    if (st < 2 || len <= 0) return;
+    lv_point_t p;
+    lv_indev_get_point(in, &p);
+    lv_area_t a;
+    lv_obj_get_content_coords(lv_event_get_target(e), &a);
+    float x = fclamp((float)(p.x - a.x1) / (float)lv_area_get_width(&a), 0, 1);
+    uint32_t now = vmfd_millis();
+    if (lv_event_get_code(e) == LV_EVENT_RELEASED || now - M.r_last_seek > 150) {
+        M.r_last_seek = now;
+        vmfd_send_recorder(5, 0, x * len);
+    }
+}
+
+static void bar_draw_cb(lv_event_t *e) {
+    lv_obj_t *o = lv_event_get_target(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_content_coords(o, &a);
+    int w = lv_area_get_width(&a), h = lv_area_get_height(&a);
+    lv_draw_rect_dsc_t r;
+    lv_draw_rect_dsc_init(&r);
+    r.bg_color = C(T->lamp_off);
+    r.border_color = C(T->line);
+    r.border_width = 1;
+    r.radius = T->radius ? h / 2 : 0;
+    lv_draw_rect(layer, &r, &a);
+    int st = vmfd_i(VF_REC_STATE, 0);
+    float pos = vmfd_f(VF_REC_POS_S, 0), len = vmfd_f(VF_REC_LEN_S, 0);
+    float x = st >= 2 && len > 0 ? fclamp(pos / len, 0, 1) : st == 1 ? 1 : 0;
+    if (x > 0) {
+        lv_area_t f = a;
+        f.x2 = a.x1 + (int)(x * (w - 1));
+        r.bg_color = C(st == 1 ? T->warning : T->accent);
+        r.bg_opa = st == 1 ? LV_OPA_30 : LV_OPA_60;
+        r.border_width = 0;
+        lv_draw_rect(layer, &r, &f);
+    }
+    // Event marks.
+    const char *marks = vmfd_get_s(VF_REC_MARKS);
+    while (marks && *marks) {
+        int p = atoi(marks);
+        const char *colon = strchr(marks, ':');
+        char k = colon ? colon[1] : 'C';
+        int mx = a.x1 + p * (w - 1) / 999;
+        lv_draw_rect_dsc_t m;
+        lv_draw_rect_dsc_init(&m);
+        m.bg_color = C(k == 'C' || k == 'D' ? T->warning : k == 'Q' ? T->accent2 : T->ok);
+        lv_area_t ma = {mx - 1, a.y1 - 2, mx + 1, a.y2 + 2};
+        lv_draw_rect(layer, &m, &ma);
+        const char *comma = strchr(marks, ',');
+        marks = comma ? comma + 1 : NULL;
+    }
+}
+
+static void build_log(void) {
+    int gap = UI_PAD;
+    M.r_selected = -1;
+    lv_obj_t *col = ui_box(s_content);
+    lv_obj_set_size(col, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_flex_flow(col, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(col, gap, 0);
+    lv_obj_t *head = ui_box(col);
+    lv_obj_set_size(head, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(head, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(head, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(head, 6, 0);
+    M.r_state = ui_chip(head, "IDLE");
+    M.r_name = ui_label(head, F.body, T->text, "");
+    lv_obj_set_flex_grow(M.r_name, 1);
+    lv_obj_set_width(M.r_name, 1);
+    one_line(M.r_name);
+    M.r_time = ui_label(head, F.body, T->dim, "");
+    M.r_bar = ui_box(col);
+    lv_obj_set_size(M.r_bar, LV_PCT(100), g_compact ? 16 : 22);
+    lv_obj_add_flag(M.r_bar, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_remove_flag(M.r_bar, LV_OBJ_FLAG_SCROLL_CHAIN | LV_OBJ_FLAG_GESTURE_BUBBLE);
+    lv_obj_add_event_cb(M.r_bar, bar_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
+    lv_obj_add_event_cb(M.r_bar, scrub_cb, LV_EVENT_PRESSING, NULL);
+    lv_obj_add_event_cb(M.r_bar, scrub_cb, LV_EVENT_RELEASED, NULL);
+    lv_obj_t *btns = ui_box(col);
+    lv_obj_set_size(btns, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(btns, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(btns, gap, 0);
+    int bh = g_compact ? 26 : 34;
+    lv_obj_t *b;
+    b = cmd_btn(btns, LV_SYMBOL_PREV, rec_cb, (void *)(intptr_t)0, 1, bh); lv_obj_set_flex_grow(b, 1);
+    M.r_play = cmd_btn(btns, LV_SYMBOL_PLAY " Play", rec_cb, (void *)(intptr_t)1, 1, bh); lv_obj_set_flex_grow(M.r_play, 2);
+    b = cmd_btn(btns, LV_SYMBOL_PAUSE, rec_cb, (void *)(intptr_t)2, 1, bh); lv_obj_set_flex_grow(b, 1);
+    b = cmd_btn(btns, "Live", rec_cb, (void *)(intptr_t)4, 1, bh); lv_obj_set_flex_grow(b, 2);
+    M.r_rec = cmd_btn(btns, "Rec", rec_cb, (void *)(intptr_t)6, 1, bh); lv_obj_set_flex_grow(M.r_rec, 2);
+
+    lv_obj_t *body = ui_box(col);
+    lv_obj_set_width(body, LV_PCT(100));
+    lv_obj_set_flex_grow(body, 1);
+    lv_obj_set_height(body, 1);
+    lv_obj_set_flex_flow(body, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(body, gap, 0);
+    lv_obj_t *fl = panel(body, "flights", 2, false);
+    lv_obj_add_flag(fl, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scrollbar_mode(fl, LV_SCROLLBAR_MODE_OFF);
+    for (int i = 0; i < 6; i++) {
+        M.r_flights[i] = ui_nav_btn(fl, "", flight_cb, (void *)(intptr_t)i, false);
+        lv_obj_set_height(M.r_flights[i], g_compact ? 24 : 30);
+        lv_obj_t *l = lv_obj_get_child(M.r_flights[i], 0);
+        if (l) { lv_obj_set_width(l, LV_PCT(100)); lv_obj_set_style_text_font(l, F.small, 0); one_line(l); }
+    }
+    lv_obj_t *db = panel(body, "debrief", 3, false);
+    lv_obj_add_flag(db, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scrollbar_mode(db, LV_SCROLLBAR_MODE_AUTO);
+    for (int i = 0; i < 8; i++) M.r_dbf[i][0] = kv(db, F.small, &M.r_dbf[i][1]);
+}
+
+static void update_log(void) {
+    int st = vmfd_i(VF_REC_STATE, 0);
+    static const char *names[4] = {"IDLE", "REC", "PLAYBACK", "PAUSED"};
+    static const int sevs[4] = {SEV_NONE, SEV_WARNING, SEV_GOOD, SEV_CAUTION};
+    ui_chip_set(M.r_state, names[st & 3], sevs[st & 3]);
+    const char *n = vmfd_get_s(VF_REC_NAME);
+    ui_set_text(M.r_name, n && *n ? n : (st == 0 ? "Not recording" : ""));
+    char b[48], c[24];
+    float pos = vmfd_f(VF_REC_POS_S, 0), len = vmfd_f(VF_REC_LEN_S, 0);
+    ui_fmt_duration(b, sizeof b, pos);
+    if (st >= 2) {
+        ui_fmt_duration(c, sizeof c, len);
+        strncat(b, " / ", sizeof b - strlen(b) - 1);
+        strncat(b, c, sizeof b - strlen(b) - 1);
+    }
+    ui_set_text(M.r_time, st ? b : "");
+    lv_obj_invalidate(M.r_bar);
+    for (int i = 0; i < 6; i++) {
+        char f[FMAX][FLEN];
+        int k = split(vmfd_get_s((uint16_t)(VF_FLIGHT0 + i)), f);
+        show(M.r_flights[i], k >= 4);
+        if (k < 4) continue;
+        char t[176];
+        snprintf(t, sizeof t, "%s  %s  %s min", f[2], f[1], f[3]);
+        lv_obj_t *l = lv_obj_get_child(M.r_flights[i], 0);
+        if (l) ui_set_text(l, t);
+    }
+    for (int i = 0; i < 8; i++) {
+        char f[FMAX][FLEN];
+        int k = split(vmfd_get_s((uint16_t)(VF_DBF0 + i)), f);
+        ui_set_text(M.r_dbf[i][0], k >= 2 ? f[0] : "");
+        ui_set_text(M.r_dbf[i][1], k >= 2 ? f[1] : "");
+    }
+}
+
+// ---- Entry points -------------------------------------------------------------------------------------------
+
+void more_build(int page, lv_obj_t *content, lv_obj_t *rail) {
+    s_content = content;
+    s_rail = rail;
+    memset(&M, 0, sizeof M);
+    M.r_selected = -1;
+    switch (page) {
+        case PG_CMBT: build_cmbt(); break;
+        case PG_MSN: build_msn(); break;
+        case PG_TRADE: build_trade(); break;
+        case PG_WING: build_wing(); break;
+        case PG_LOG: build_log(); break;
+        default: break;
+    }
+}
+
+void more_update(int page) {
+    switch (page) {
+        case PG_CMBT: update_cmbt(); break;
+        case PG_MSN: update_msn(); break;
+        case PG_TRADE: update_trade(); break;
+        case PG_WING: update_wing(); break;
+        case PG_LOG: update_log(); break;
+        default: break;
+    }
+}

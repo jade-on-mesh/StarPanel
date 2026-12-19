@@ -1,4 +1,5 @@
 // VerseMFD wire protocol v1 (see protocol/PROTOCOL.md) and the field value store.
+#include <stdlib.h>
 #include <string.h>
 
 #include "vmfd_internal.h"
@@ -17,7 +18,23 @@ typedef struct {
 } slot_t;
 
 static slot_t s_slots[VMFD_FIELD_COUNT];
-static char s_strs[VMFD_FIELD_COUNT][VMFD_STR_MAX];
+// Text values live in a pool allocated at start, one slot per text field (kept off the static
+// memory, which the ESP32 without PSRAM has little of).
+static char (*s_str_pool)[VMFD_STR_MAX];
+static int16_t s_str_slot[VMFD_FIELD_COUNT];
+static char s_str_none[VMFD_STR_MAX];
+
+static void str_pool_init(void) {
+    if (s_str_pool) return;
+    int n = 0;
+    for (int i = 0; i < VMFD_FIELD_COUNT; i++) s_str_slot[i] = (int16_t)(VMFD_FIELDS[i].type == VT_STR ? n++ : -1);
+    s_str_pool = calloc((size_t)(n ? n : 1), VMFD_STR_MAX);
+}
+
+static char *str_of(int i) {
+    if (!s_str_pool || s_str_slot[i] < 0) return s_str_none;
+    return s_str_pool[s_str_slot[i]];
+}
 static uint32_t s_generation;
 
 static int index_of(uint16_t id) {
@@ -80,7 +97,7 @@ bool vmfd_get_b(uint16_t id, bool *out) {
 const char *vmfd_get_s(uint16_t id) {
     int i = index_of(id);
     if (i < 0 || !s_slots[i].present || VMFD_FIELDS[i].type != VT_STR) return NULL;
-    return s_strs[i];
+    return str_of(i);
 }
 
 int vmfd_get_f4(uint16_t id, float out[4]) {
@@ -161,6 +178,7 @@ static int s_sub_count;
 static uint8_t s_next_req = 1;
 
 void vmfd_proto_init(uint8_t kind, const char *name, const uint16_t *subs, int sub_count) {
+    str_pool_init();
     s_kind = kind;
     strncpy(s_name, name ? name : "panel", sizeof s_name - 1);
     s_subs = subs;
@@ -257,7 +275,7 @@ static void apply_state(const uint8_t *p, size_t len) {
         if (i < 0) continue;            // a field from a newer bridge: skip it
         if (type != 0 && type != VMFD_FIELDS[i].type) continue;
         s_slots[i] = tmp;
-        if (type == VT_STR) memcpy(s_strs[i], str, VMFD_STR_MAX);
+        if (type == VT_STR) memcpy(str_of(i), str, VMFD_STR_MAX);
     }
     s_generation++;
 }
@@ -289,6 +307,117 @@ static void apply_shape(const uint8_t *p, size_t len) {
         s_shape_ready_rev = rev;
         s_shape_gen++;
     }
+}
+
+// ---- Other model data (MODEL messages): the solid faces and the target's outline --------------
+// kind:u8 ‖ rev:i32 ‖ chunk:u8 ‖ chunks:u8 ‖ count:u8 ‖ items[count][stride]
+#define VMFD_FACES_MAX 360
+#define VMFD_TSEGS_MAX 720
+typedef struct {
+    int8_t *buf;
+    int stride, max;
+    int n, ready_n;
+    int32_t rev, ready_rev;
+    uint8_t next;
+    uint32_t gen;
+} model_slot_t;
+// Allocated when the first model arrives: the side panel never asks for these.
+static model_slot_t s_models[2] = {
+    {NULL, 9, VMFD_FACES_MAX, 0, 0, 0, 0, 0, 0},
+    {NULL, 6, VMFD_TSEGS_MAX, 0, 0, 0, 0, 0, 0},
+};
+
+static bool model_buf(model_slot_t *m) {
+    if (!m->buf) m->buf = calloc((size_t)m->max, (size_t)m->stride);
+    return m->buf != NULL;
+}
+
+static void apply_model(const uint8_t *p, size_t len) {
+    if (len < 9 || p[1] < 1 || p[1] > 2) return;
+    model_slot_t *m = &s_models[p[1] - 1];
+    if (!model_buf(m)) return;
+    int32_t rev = (int32_t)(p[2] | (p[3] << 8) | (p[4] << 16) | ((uint32_t)p[5] << 24));
+    uint8_t chunk = p[6], chunks = p[7], count = p[8];
+    if (len < 9u + (size_t)count * (size_t)m->stride) return;
+    if (chunk == 0 || rev != m->rev) {
+        m->rev = rev;
+        m->n = 0;
+        m->next = 0;
+    }
+    if (chunk != m->next) return;
+    for (int i = 0; i < count && m->n < m->max; i++, m->n++)
+        memcpy(m->buf + (size_t)m->n * m->stride, p + 9 + (size_t)i * m->stride, (size_t)m->stride);
+    m->next++;
+    if (m->next >= chunks) {
+        m->ready_n = m->n;
+        m->ready_rev = rev;
+        m->gen++;
+    }
+}
+
+int vmfd_faces(const int8_t (**tris)[9], uint32_t *gen) {
+    if (tris) *tris = (const int8_t (*)[9])s_models[0].buf;
+    if (gen) *gen = s_models[0].gen;
+    return s_models[0].buf ? s_models[0].ready_n : 0;
+}
+
+int vmfd_target_shape(const int8_t (**segs)[6], int32_t *rev) {
+    if (segs) *segs = (const int8_t (*)[6])s_models[1].buf;
+    if (rev) *rev = s_models[1].ready_rev;
+    return s_models[1].buf ? s_models[1].ready_n : 0;
+}
+
+void vmfd_faces_set(const int8_t (*tris)[9], int n) {
+    if (n > VMFD_FACES_MAX) n = VMFD_FACES_MAX;
+    if (!model_buf(&s_models[0])) return;
+    memcpy(s_models[0].buf, tris, (size_t)n * 9);
+    s_models[0].n = s_models[0].ready_n = n;
+    s_models[0].gen++;
+}
+
+void vmfd_target_shape_set(const int8_t (*segs)[6], int n, int32_t rev) {
+    if (n > VMFD_TSEGS_MAX) n = VMFD_TSEGS_MAX;
+    if (!model_buf(&s_models[1])) return;
+    memcpy(s_models[1].buf, segs, (size_t)n * 6);
+    s_models[1].n = s_models[1].ready_n = n;
+    s_models[1].rev = s_models[1].ready_rev = rev;
+    s_models[1].gen++;
+}
+
+// ---- Panel commands --------------------------------------------------------------------------
+
+void vmfd_send_page_shown(const char *page) {
+    uint8_t p[24];
+    size_t n = strlen(page);
+    if (n > 15) n = 15;
+    p[0] = 0x0B;
+    p[1] = 1;
+    p[2] = (uint8_t)n;
+    memcpy(p + 3, page, n);
+    send_payload(p, 3 + n);
+}
+
+void vmfd_send_recorder(uint8_t op, uint8_t arg, float pos) {
+    uint8_t p[8];
+    uint32_t u;
+    memcpy(&u, &pos, 4);
+    p[0] = 0x0B; p[1] = 2; p[2] = op; p[3] = arg;
+    p[4] = (uint8_t)u; p[5] = (uint8_t)(u >> 8); p[6] = (uint8_t)(u >> 16); p[7] = (uint8_t)(u >> 24);
+    send_payload(p, 8);
+}
+
+void vmfd_send_wing_ping(const char *handle) {
+    uint8_t p[72];
+    size_t n = handle ? strlen(handle) : 0;
+    if (n > 63) n = 63;
+    p[0] = 0x0B; p[1] = 3; p[2] = (uint8_t)n;
+    if (n) memcpy(p + 3, handle, n);
+    send_payload(p, 3 + n);
+}
+
+void vmfd_send_trade_refresh(void) {
+    uint8_t p[2] = {0x0B, 4};
+    send_payload(p, 2);
 }
 
 int vmfd_shape(const int8_t (**segs)[6], int32_t *rev) {
@@ -329,6 +458,18 @@ static void handle_payload(const uint8_t *p, size_t len) {
             break;
         case 0x09:
             apply_shape(p, len);
+            break;
+        case 0x0A:  // PAGE: show this page
+            if (len >= 2 && (size_t)p[1] + 2 <= len) {
+                char name[16];
+                size_t n = p[1] > 15 ? 15 : p[1];
+                memcpy(name, p + 2, n);
+                name[n] = 0;
+                vmfd_ui_on_page(name);
+            }
+            break;
+        case 0x0C:
+            apply_model(p, len);
             break;
         default: break;  // PING and unknown
     }

@@ -164,9 +164,95 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_OBJ_DONE               0x0B04  /* i32: Objectives completed */
 #define VF_OBJ_TOTAL              0x0B05  /* i32: Objectives total */
 #define VF_CONTRACT_ENDS_MS       0x0B06  /* i64: Deadline, UTC ms */
+#define VF_CONTRACT_ID            0x0B07  /* str: Contract definition id (stable across accepts) */
+#define VF_OBJ_PREV0              0x0B08  /* str: The objective before the current one (the bridge keeps the ones the HUD showed) */
+#define VF_OBJ_PREV1              0x0B09  /* str: Earlier objective */
+#define VF_OBJ_PREV2              0x0B0A  /* str: Earlier objective */
+#define VF_OBJ_PREV3              0x0B0B  /* str: Earliest objective kept */
+#define VF_CONTRACT_SINCE_MS      0x0B0C  /* i64: When the bridge first saw this contract tracked, UTC ms */
+#define VF_MSN_PLACE              0x0B0D  /* str: A known place named in the current objective (for the star map marker); empty if none */
 #define VF_STICK_SHAKER           0x0C00  /* f32: Stall warning 0..1 */
 #define VF_GUNFIRE                0x0C01  /* f32: Recoil 0..1 */
 #define VF_TURRET_PRESENT         0x0D00  /* bool: Operating a manned turret */
+#define VF_HIT_FACES              0x0E00  /* f32x4: Recent hit strength 0..1 per side: front, back, left, right (decays over about 2 s) */
+#define VF_HIT_SEQ                0x0E01  /* i32: Hits detected so far this session */
+#define VF_DMG_PULSE              0x0E02  /* f32: Recent hull loss 0..1, decaying: drives the screens' damage effects */
+#define VF_EMP                    0x0E03  /* bool: Whole-ship power cut: every power group dropped in the same frame */
+#define VF_KILLS                  0x0E04  /* i32: Kills this session (from the game log) */
+#define VF_DEATHS                 0x0E05  /* i32: Deaths this session */
+#define VF_CLOG_SEQ               0x0E06  /* i32: Changes when a combat log line is added */
+#define VF_CLOG0                  0x0E10  /* str: Combat log, newest first: "hh:mm|kind|text"; kind K kill, D death, V vehicle destroyed, H hit, M missile */
+#define VF_CLOG1                  0x0E11  /* str: Combat log line */
+#define VF_CLOG2                  0x0E12  /* str: Combat log line */
+#define VF_CLOG3                  0x0E13  /* str: Combat log line */
+#define VF_CLOG4                  0x0E14  /* str: Combat log line */
+#define VF_CLOG5                  0x0E15  /* str: Combat log line */
+#define VF_CLOG6                  0x0E16  /* str: Combat log line */
+#define VF_CLOG7                  0x0E17  /* str: Combat log line */
+#define VF_TGT_PRESENT            0x0F00  /* bool: A target is selected */
+#define VF_TGT_NAME               0x0F01  /* str: Target display name */
+#define VF_TGT_CLASS              0x0F02  /* str: Target class name */
+#define VF_TGT_MAKER_CODE         0x0F03  /* str: Target maker code */
+#define VF_TGT_DIST               0x0F04  /* f32: Range m */
+#define VF_TGT_CLOSURE            0x0F05  /* f32: Closing speed m/s (positive = closing) */
+#define VF_TGT_HULL               0x0F06  /* f32: Target hull 0..1 */
+#define VF_TGT_SHIELD_FACES       0x0F07  /* f32x4: Target shield faces 0..1 (front, back, left, right) */
+#define VF_TGT_SUBSYS             0x0F08  /* str: Subsystems "PWR:0.8|WPN:0.4|THR:1|SHD:0|QDR:1|CLR:0.9" */
+#define VF_TGT_SOURCE             0x0F09  /* u8: 1 demo, 2 game */
+#define VF_TGT_ASPECT             0x0F0A  /* f32: Angle of the target's nose from the line to you, degrees (0 = head on) */
+#define VF_TGT_CREW               0x0F0B  /* str: Pilot or crew label */
+#define VF_TGT_REV                0x0F0C  /* i32: Revision of the target outline sent (model kind 2); 0 = none */
+#define VF_TRADE_STATE            0x1000  /* u8: 0 off, 1 fetching, 2 ready, 3 no terminal here, 4 error */
+#define VF_TRADE_WHERE            0x1001  /* str: Terminal the prices are for */
+#define VF_CARGO_SCU              0x1002  /* i32: Cargo capacity of the ship, SCU (FleetYards) */
+#define VF_TRADE0                 0x1003  /* str: Commodity here: "Name|buy|sell|stock SCU|demand SCU" (0 = not traded that way) */
+#define VF_TRADE1                 0x1004  /* str: Commodity here */
+#define VF_TRADE2                 0x1005  /* str: Commodity here */
+#define VF_TRADE3                 0x1006  /* str: Commodity here */
+#define VF_TRADE4                 0x1007  /* str: Commodity here */
+#define VF_TRADE5                 0x1008  /* str: Commodity here */
+#define VF_TRADE6                 0x1009  /* str: Commodity here */
+#define VF_TRADE7                 0x100A  /* str: Commodity here */
+#define VF_ROUTE0                 0x100B  /* str: Best run from here: "Commodity|destination|margin per SCU|profit for a full hold|distance Gm" */
+#define VF_ROUTE1                 0x100C  /* str: Run from here */
+#define VF_ROUTE2                 0x100D  /* str: Run from here */
+#define VF_ROUTE3                 0x100E  /* str: Run from here */
+#define VF_ROUTE4                 0x100F  /* str: Run from here */
+#define VF_ROUTE5                 0x1010  /* str: Run from here */
+#define VF_TRADE_AGE_MIN          0x1011  /* i32: Age of the newest price report, minutes */
+#define VF_REC_STATE              0x1100  /* u8: 0 off, 1 recording, 2 playing back, 3 paused */
+#define VF_REC_POS_S              0x1101  /* f32: Playback position s (while recording: length so far) */
+#define VF_REC_LEN_S              0x1102  /* f32: Length of the flight played back */
+#define VF_REC_NAME               0x1103  /* str: Flight being recorded or played */
+#define VF_FLIGHT0                0x1104  /* str: Recent flights, newest first: "id|ship|start local time|minutes" */
+#define VF_FLIGHT1                0x1105  /* str: Recent flight */
+#define VF_FLIGHT2                0x1106  /* str: Recent flight */
+#define VF_FLIGHT3                0x1107  /* str: Recent flight */
+#define VF_FLIGHT4                0x1108  /* str: Recent flight */
+#define VF_FLIGHT5                0x1109  /* str: Recent flight */
+#define VF_DBF0                   0x110A  /* str: Debrief line for the flight shown: "Label|value" */
+#define VF_DBF1                   0x110B  /* str: Debrief line */
+#define VF_DBF2                   0x110C  /* str: Debrief line */
+#define VF_DBF3                   0x110D  /* str: Debrief line */
+#define VF_DBF4                   0x110E  /* str: Debrief line */
+#define VF_DBF5                   0x110F  /* str: Debrief line */
+#define VF_DBF6                   0x1110  /* str: Debrief line */
+#define VF_DBF7                   0x1111  /* str: Debrief line */
+#define VF_REC_MARKS              0x1112  /* str: Event marks on the timeline: "pos:kind,pos:kind" (pos 0..999; kinds Q quantum, C combat, L landing, D death) */
+#define VF_WING_STATE             0x1200  /* u8: 0 off, 1 connecting, 2 online, 3 error */
+#define VF_WING_NAME              0x1201  /* str: Wing name */
+#define VF_WING_N                 0x1202  /* i32: Wingmates online (not counting you) */
+#define VF_WING0                  0x1203  /* str: Wingmate online: "handle|seconds since last heard" */
+#define VF_WING1                  0x1204  /* str: Wingmate */
+#define VF_WING2                  0x1205  /* str: Wingmate */
+#define VF_WING3                  0x1206  /* str: Wingmate */
+#define VF_WING4                  0x1207  /* str: Wingmate */
+#define VF_WING5                  0x1208  /* str: Wingmate */
+#define VF_PING_SEQ               0x1209  /* i32: Changes on every ping received */
+#define VF_PING_FROM              0x120A  /* str: Who pinged (their handle) */
+#define VF_VOICE_STATE            0x1300  /* u8: 0 off, 1 waiting for the wake word, 2 listening, 3 heard */
+#define VF_VOICE_TEXT             0x1301  /* str: Last command heard */
+#define VF_VOICE_SEQ              0x1302  /* i32: Changes on every command heard */
 
-#define VMFD_FIELD_COUNT 161
+#define VMFD_FIELD_COUNT 247
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

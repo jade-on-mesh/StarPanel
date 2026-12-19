@@ -4,12 +4,19 @@
 //! Unofficial and independent. Not endorsed or supported by Cloud Imperium Games or Roberts
 //! Space Industries. Uses the Star Citizen SDK crates under the Star Citizen Developer Terms.
 
+mod coord;
 mod demo;
+mod extras;
 mod fields_gen;
+mod gamelog;
 mod panels;
 mod passphrase;
+mod recorder;
 mod shipmodel;
 mod snapshot;
+mod trade;
+mod voice;
+mod wing;
 mod wire;
 
 use std::path::PathBuf;
@@ -58,11 +65,15 @@ struct Args {
     /// Scan every serial port, not only ESP32-style USB serial chips.
     #[arg(long)]
     scan_all: bool,
-    /// Draw your actual ship on the panels' hologram, using FleetYards.net's public 3D models.
-    /// Off by default: the bridge then contacts FleetYards (only for the ships you fly) and keeps the
-    /// files in a cache folder on this PC. Without it the panels show a generic ship.
+    /// Draw your actual ship (and a target's) on the panels' hologram, from FleetYards.net's public
+    /// 3D models downloaded beforehand with --fetch-models. Uses the cache only: the bridge never
+    /// tells FleetYards which ship you're flying. Without it the panels show a generic ship.
     #[arg(long)]
     ship_models: bool,
+    /// Download ship models from FleetYards.net into the cache and exit: "all" (every ship; a few
+    /// hundred MB) or names separated by commas, e.g. --fetch-models "Cutlass Black,Gladius".
+    #[arg(long, value_name = "SHIPS")]
+    fetch_models: Option<String>,
     /// Where --ship-models keeps its files. Default: %LOCALAPPDATA%\VerseMFD\models.
     #[arg(long, value_name = "DIR")]
     model_cache: Option<PathBuf>,
@@ -81,6 +92,62 @@ struct Args {
     /// List serial ports and exit.
     #[arg(long)]
     list_ports: bool,
+
+    /// Give a panel its pages, first one shown at start: --role COM5=FLT,NAV (repeatable).
+    #[arg(long = "role", value_name = "PORT=PAGES")]
+    roles: Vec<String>,
+    /// Make panels follow each other's page: --mirror COM5,COM7 (repeatable).
+    #[arg(long = "mirror", value_name = "PORTS")]
+    mirrors: Vec<String>,
+    /// Let two panels show the same page (by default the other panel swaps to your old page).
+    #[arg(long)]
+    no_swap: bool,
+
+    /// Don't record flights.
+    #[arg(long)]
+    no_record: bool,
+    /// Where flights are recorded. Default: %LOCALAPPDATA%\VerseMFD\flights.
+    #[arg(long, value_name = "DIR")]
+    flights: Option<PathBuf>,
+    /// Read kills, deaths and destroyed ships from the game's own Game.log for the combat log.
+    /// Off by default: Game.log isn't one of the SDK's interfaces.
+    #[arg(long)]
+    game_log: bool,
+
+    /// Trade prices from UEX (uexcorp.space) for the TRADE page. Contacts api.uexcorp.uk when you
+    /// arrive somewhere new.
+    #[arg(long)]
+    trade: bool,
+
+    /// See who in your wing is online and ping them, through a relay: --wing HOST:7741 (needs
+    /// --wing-key and --wing-handle). Only your handle and pings are sent: no game data.
+    #[arg(long, value_name = "HOST:PORT")]
+    wing: Option<String>,
+    /// The wing's shared phrase. Only bridges with the same phrase can read each other.
+    #[arg(long, value_name = "PHRASE")]
+    wing_key: Option<String>,
+    /// A name for the wing shown on the panels.
+    #[arg(long, value_name = "NAME", default_value = "Wing")]
+    wing_name: String,
+    /// The name your wing sees (typed here: nothing from the game is shared with your wing).
+    #[arg(long, value_name = "NAME", default_value = "")]
+    wing_handle: String,
+    /// Also run a wing relay here, e.g. --wing-relay 0.0.0.0:7741 (others need to reach this PC).
+    #[arg(long, value_name = "ADDR")]
+    wing_relay: Option<String>,
+
+    /// Voice commands and spoken warnings on this PC ("computer, show map").
+    #[arg(long)]
+    voice: bool,
+    /// Spoken warnings only (no microphone).
+    #[arg(long)]
+    speech: bool,
+    /// The wake word for voice commands.
+    #[arg(long, value_name = "WORD", default_value = "computer")]
+    wake: String,
+    /// Part of the name of the Windows voice to speak with, e.g. "Zira".
+    #[arg(long, value_name = "NAME")]
+    tts_voice: Option<String>,
 }
 
 enum Source {
@@ -101,6 +168,15 @@ async fn main() -> Result<()> {
     let args = Args::parse();
     if args.list_ports {
         panels::list_ports();
+        return Ok(());
+    }
+
+    if let Some(which) = &args.fetch_models {
+        let dir = args.model_cache.clone().unwrap_or_else(shipmodel::FleetYards::default_dir);
+        let fy = shipmodel::FleetYards::new(dir.clone())?;
+        println!("Downloading ship models from FleetYards.net into {}", dir.display());
+        let n = fy.fetch(which)?;
+        println!("{n} model(s) cached. Run the bridge with --ship-models to use them.");
         return Ok(());
     }
 
@@ -172,15 +248,20 @@ async fn main() -> Result<()> {
     // Panels.
     let (pub_tx, pub_rx) = watch::channel(Published::initial());
     let (act_tx, mut act_rx) = mpsc::channel::<ActionRequest>(64);
+    let (cmd_tx, mut cmd_rx) = mpsc::unbounded_channel::<wire::PanelCmd>();
+    let roles = args.roles.iter().filter_map(|r| coord::parse_role(r)).collect();
+    let mirrors = args.mirrors.iter().map(|m| m.split(',').map(|p| p.trim().to_owned()).filter(|p| !p.is_empty()).collect()).collect();
+    let coord = Arc::new(std::sync::Mutex::new(coord::Coord::new(roles, mirrors, !args.no_swap)));
+    let shared = panels::Shared { coord: Arc::clone(&coord), cmds: cmd_tx.clone() };
     if !args.no_scan {
         let cfg = panels::DiscoveryConfig { explicit_ports: args.ports.clone(), scan_all: args.scan_all, baud: args.baud };
-        let (p, a) = (pub_rx.clone(), act_tx.clone());
-        std::thread::spawn(move || panels::discover_forever(cfg, p, a, VERSION));
+        let (p, a, sh) = (pub_rx.clone(), act_tx.clone(), shared.clone());
+        std::thread::spawn(move || panels::discover_forever(cfg, p, a, sh, VERSION));
     }
     if let Some(path) = &args.record_wire {
         let link = panels::RecordLink::create(path).with_context(|| format!("can't create {}", path.display()))?;
-        let (p, a) = (pub_rx.clone(), act_tx.clone());
-        std::thread::spawn(move || panels::run_session(Box::new(link), p, a, VERSION, Vec::new()));
+        let (p, a, sh) = (pub_rx.clone(), act_tx.clone(), shared.clone());
+        std::thread::spawn(move || panels::run_session(Box::new(link), p, a, sh, VERSION, Vec::new()));
         tracing::info!("recording the panel byte stream to {}", path.display());
     }
 
@@ -222,24 +303,29 @@ async fn main() -> Result<()> {
         });
     }
 
-    // Ship outlines: the generic one at once, real ones from FleetYards on a worker thread.
-    let generic = Arc::new(shipmodel::generic_outline());
-    let outlines: Arc<std::sync::Mutex<std::collections::HashMap<String, Option<Arc<shipmodel::Outline>>>>> = Default::default();
+    // Ship models: the generic one at once, real ones from FleetYards on a worker thread.
+    let generic = shipmodel::generic_model();
+    let generic_target = {
+        let o = &generic.outline;
+        Arc::new(shipmodel::Outline { rev: shipmodel::rev_for("generic-target"), segs: o.segs.clone() })
+    };
+    type Models = Arc<std::sync::Mutex<std::collections::HashMap<String, Option<shipmodel::ShipModel>>>>;
+    let models: Models = Default::default();
     let model_tx = if args.ship_models {
         let dir = args.model_cache.clone().unwrap_or_else(shipmodel::FleetYards::default_dir);
         let fy = shipmodel::FleetYards::new(dir.clone())?;
-        tracing::info!("ship models from FleetYards.net, cached in {}", dir.display());
+        tracing::info!("ship models from the cache in {} (download more with --fetch-models)", dir.display());
         let (tx, rx) = std::sync::mpsc::channel::<String>();
-        let store = Arc::clone(&outlines);
+        let store = Arc::clone(&models);
         std::thread::spawn(move || {
             while let Ok(class) = rx.recv() {
-                let got = match fy.outline(&class) {
-                    Ok(Some(o)) => {
-                        tracing::info!(class, segments = o.segs.len(), "ship outline ready");
-                        Some(Arc::new(o))
+                let got = match fy.model(&class) {
+                    Ok(Some(m)) => {
+                        tracing::info!(class, segments = m.outline.segs.len(), faces = m.faces.tris.len(), "ship model ready");
+                        Some(m)
                     }
                     Ok(None) => {
-                        tracing::info!(class, "FleetYards has no model of this ship; using the generic one");
+                        tracing::info!(class, "no model of this ship in the cache (see --fetch-models); using the generic one");
                         None
                     }
                     Err(e) => {
@@ -247,7 +333,7 @@ async fn main() -> Result<()> {
                         None
                     }
                 };
-                store.lock().expect("outlines").insert(class, got);
+                store.lock().expect("models").insert(shipmodel::class_key(&class), got);
             }
         });
         Some(tx)
@@ -255,6 +341,69 @@ async fn main() -> Result<()> {
         None
     };
     let mut asked: std::collections::HashSet<String> = Default::default();
+    let mut model_for = |class: &str| -> Option<shipmodel::ShipModel> {
+        let key = shipmodel::class_key(class);
+        if let Some(tx) = &model_tx {
+            if asked.insert(key.clone()) {
+                let _ = tx.send(class.to_owned());
+            }
+        }
+        models.lock().expect("models").get(&key).cloned().flatten()
+    };
+
+    // Extras: derived combat values, game log, recorder, trade, wing, voice.
+    let is_demo = matches!(source, Source::Demo(_));
+    let mut extras = extras::Extras::default();
+    let (log_tx, log_rx) = std::sync::mpsc::channel::<gamelog::LogEvent>();
+    if args.game_log && matches!(source, Source::Game) {
+        gamelog::follow(args.game_dir.clone(), log_tx);
+    } else {
+        drop(log_tx);
+    }
+    let flights_dir = if args.no_record {
+        None
+    } else if is_demo && args.flights.is_none() {
+        let d = std::env::temp_dir().join("versemfd-demo-flights");
+        let _ = std::fs::remove_dir_all(&d);
+        Some(d)
+    } else {
+        Some(args.flights.clone().unwrap_or_else(recorder::default_dir))
+    };
+    if let Some(d) = &flights_dir {
+        tracing::info!("flights are recorded in {}", d.display());
+    }
+    let mut rec = recorder::Recorder::new(flights_dir);
+    let mut trade = if args.trade && !is_demo { Some(trade::Trade::start()) } else { None };
+    if let Some(relay_addr) = args.wing_relay.clone() {
+        tokio::spawn(async move {
+            if let Err(e) = wing::relay(relay_addr).await {
+                tracing::error!("wing relay stopped: {e:#}");
+            }
+        });
+    }
+    let mut wing = match (&args.wing, &args.wing_key) {
+        (Some(addr), Some(key)) if !is_demo && !args.wing_handle.is_empty() => Some(wing::Wing::start(addr.clone(), key, args.wing_name.clone())),
+        (Some(_), None) => bail!("--wing needs --wing-key (the phrase your wing shares)"),
+        (Some(_), Some(_)) if args.wing_handle.is_empty() && !is_demo => bail!("--wing needs --wing-handle (the name your wing sees)"),
+        _ => None,
+    };
+    let mut voice = if args.voice || args.speech {
+        match voice::Voice::start(&args.wake, args.voice, args.tts_voice.as_deref()) {
+            Ok(v) => {
+                tracing::info!("voice started{}", if args.voice { format!("; say \"{} show map\"", args.wake) } else { String::new() });
+                Some(v)
+            }
+            Err(e) => {
+                tracing::warn!("voice isn't available: {e:#}");
+                None
+            }
+        }
+    } else {
+        None
+    };
+    let mut announcer = voice::Announcer::default();
+    let (mut voice_state, mut voice_text, mut voice_seq) = (0u8, String::new(), 0i32);
+    let mut demo_logged: f32 = -1.0;
 
     // Publish loop.
     let mut frames = receivers.frames.clone();
@@ -263,7 +412,8 @@ async fn main() -> Result<()> {
     let mut last_seq: Option<u64> = None;
     let mut last_new_frame = Instant::now();
     let mut published = Published::initial();
-    let mut tick = tokio::time::interval(Duration::from_millis(250));
+    let mut live = Arc::new(snapshot::Snapshot::empty());
+    let mut tick = tokio::time::interval(Duration::from_millis(50));
     let mut recheck_pass = tokio::time::interval(Duration::from_secs(10));
     let deadline = args.seconds.map(|s| Instant::now() + Duration::from_secs(s));
     let is_game = matches!(source, Source::Game);
@@ -300,6 +450,7 @@ async fn main() -> Result<()> {
         if deadline.is_some_and(|d| Instant::now() >= d) {
             break;
         }
+        let now = std::time::Instant::now();
 
         let status = status_rx.borrow().clone();
         let log = format!("{status:?}");
@@ -318,6 +469,22 @@ async fn main() -> Result<()> {
             task.reconnect_now();
         }
 
+        // Panel commands.
+        let mut trade_force = false;
+        while let Ok(c) = cmd_rx.try_recv() {
+            match c {
+                wire::PanelCmd::Recorder { op, arg, pos } => rec.command(op, arg, pos),
+                wire::PanelCmd::WingPing(to) => {
+                    if let Some(w) = &wing {
+                        w.ping(&args.wing_handle, &to);
+                    }
+                }
+                wire::PanelCmd::TradeRefresh => trade_force = true,
+                wire::PanelCmd::PageShown(_) => {}
+            }
+        }
+
+        // A new live frame: build the snapshot and the derived values.
         let frame = frames.borrow_and_update().clone();
         if let Some(f) = &frame {
             let seq = f.header.as_ref().map(|h| h.sequence);
@@ -334,31 +501,143 @@ async fn main() -> Result<()> {
                     published.events.drain(..keep);
                 }
                 let mut snap = snapshot::build(f, contract.current());
-                let class = match snap.get(fields_gen::id::VEH_CLASS) {
-                    wire::Value::Str(c) if !c.is_empty() => Some(c.clone()),
-                    _ => None,
+                let player = match snap.get(fields_gen::id::PLAYER) {
+                    wire::Value::Str(p) => p.clone(),
+                    _ => String::new(),
                 };
-                published.outline = class.map(|c| {
-                    let key = shipmodel::class_key(&c);
-                    if let Some(tx) = &model_tx {
-                        if asked.insert(key.clone()) {
-                            let _ = tx.send(c.clone());
+                let game_ms = match snap.get(fields_gen::id::GAME_TIME_MS) {
+                    wire::Value::I64(v) => *v,
+                    _ => 0,
+                };
+                while let Ok(e) = log_rx.try_recv() {
+                    if let Some((kind, text)) = gamelog::describe(&e, &player) {
+                        let at = match &e {
+                            gamelog::LogEvent::ActorDeath { utc_ms, .. } | gamelog::LogEvent::VehicleDestroyed { utc_ms, .. } => *utc_ms,
+                        };
+                        extras.push_log(if at > 0 { at } else { game_ms }, kind, text);
+                    }
+                }
+                if is_demo {
+                    let (_, t) = demo::lap_time(game_ms);
+                    if t < demo_logged {
+                        demo_logged = -1.0;
+                    }
+                    for (at, kind, text) in demo::LOG_SCRIPT {
+                        if t >= *at && demo_logged < *at {
+                            extras.push_log(game_ms, *kind, *text);
                         }
                     }
-                    outlines.lock().expect("outlines").get(&key).cloned().flatten().unwrap_or_else(|| Arc::clone(&generic))
-                });
-                match &published.outline {
-                    Some(o) => snap.put(fields_gen::id::SHAPE_REV, wire::Value::I32(o.rev)),
-                    None => snap.put(fields_gen::id::SHAPE_REV, wire::Value::Absent),
+                    demo_logged = t;
                 }
-                published.snap = Arc::new(snap);
+                extras.apply(&mut snap, now);
+                if is_demo {
+                    let (_, t) = demo::lap_time(game_ms);
+                    demo::target_fields(t, &mut snap);
+                }
+                rec.record(&snap, now);
+                if let Some(a) = announcer.check(&snap, now) {
+                    if let Some(v) = &mut voice {
+                        v.say(&a);
+                    }
+                }
+                live = Arc::new(snap);
             }
         } else if contract.clear() {
-            published.snap = Arc::new(snapshot::Snapshot::empty());
+            live = Arc::new(snapshot::Snapshot::empty());
         }
+
+        // Voice commands.
+        if let Some(v) = &mut voice {
+            while let Ok(h) = v.rx.try_recv() {
+                match h {
+                    voice::Heard::Ready => voice_state = 1,
+                    voice::Heard::NoRecognizer(why) => {
+                        tracing::warn!("voice commands aren't available: {why}");
+                        voice_state = 0;
+                    }
+                    voice::Heard::Phrase(text, conf) => {
+                        let Some((phrase, cmd)) = v.command_for(&text) else { continue };
+                        if conf < 0.55 {
+                            tracing::info!("voice: heard \"{text}\" but not clearly enough ({conf:.2})");
+                            continue;
+                        }
+                        tracing::info!("voice: {phrase}");
+                        voice_state = 3;
+                        voice_text = phrase.to_owned();
+                        voice_seq = voice_seq.wrapping_add(1);
+                        match cmd {
+                            voice::Cmd::Page(p) => coord.lock().expect("coord").show_on_primary(p),
+                            voice::Cmd::BattleStations => {
+                                coord.lock().expect("coord").battle_stations();
+                                v.say("Battle stations.");
+                            }
+                            voice::Cmd::Status => v.say(&voice::status_report(&live)),
+                            voice::Cmd::Action { action, field, want } => {
+                                if want.is_some_and(|w| field != 0 && voice::already(&live, field, w)) {
+                                    continue;
+                                }
+                                let req = ActionRequest { panel: "voice".into(), action: action.to_owned(), hold_ms: 0, reply: Box::new(|_| {}) };
+                                let _ = act_tx.try_send(req);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // What the panels see: the live snapshot, or the flight being played back.
+        let mut snap = match rec.playback_frame(now) {
+            Some(s) => s,
+            None => (*live).clone(),
+        };
+        rec.publish(&mut snap);
+        if is_demo {
+            let game_ms = match live.get(fields_gen::id::GAME_TIME_MS) {
+                wire::Value::I64(v) => *v,
+                _ => 0,
+            };
+            let (_, t) = demo::lap_time(game_ms);
+            let place = match live.get(fields_gen::id::LOC_PLACE) {
+                wire::Value::Str(p) => p.clone(),
+                _ => String::new(),
+            };
+            trade::demo_info(&place).publish(&mut snap, Some(46));
+            wing::publish_state(&wing::demo_state(t), "Demo wing", &mut snap, "");
+        }
+        let class = match snap.get(fields_gen::id::VEH_CLASS) {
+            wire::Value::Str(c) if !c.is_empty() => Some(c.clone()),
+            _ => None,
+        };
+        let model = class.as_deref().map(|c| model_for(c).unwrap_or_else(|| generic.clone()));
+        if let Some(t) = &mut trade {
+            t.feed(&live, model.as_ref().and_then(|m| m.cargo_scu), trade_force);
+            t.info.lock().expect("trade").publish(&mut snap, model.as_ref().and_then(|m| m.cargo_scu));
+        }
+        if let Some(w) = &mut wing {
+            w.feed(&args.wing_handle, now);
+            w.publish(&mut snap, &args.wing_handle);
+        }
+        if voice.is_some() {
+            snap.put(fields_gen::id::VOICE_STATE, wire::Value::U8(voice_state.min(3)));
+            snap.put(fields_gen::id::VOICE_TEXT, wire::Value::Str(voice_text.clone()));
+            snap.put(fields_gen::id::VOICE_SEQ, wire::Value::I32(voice_seq));
+        }
+        match &model {
+            Some(m) => snap.put(fields_gen::id::SHAPE_REV, wire::Value::I32(m.outline.rev)),
+            None => snap.put(fields_gen::id::SHAPE_REV, wire::Value::Absent),
+        }
+        let target = match (snap.get(fields_gen::id::TGT_PRESENT), snap.get(fields_gen::id::TGT_CLASS)) {
+            (wire::Value::Bool(true), wire::Value::Str(c)) => Some(model_for(c).map(|m| m.outline).unwrap_or_else(|| Arc::clone(&generic_target))),
+            _ => None,
+        };
+        snap.put(fields_gen::id::TGT_REV, target.as_ref().map_or(wire::Value::Absent, |t| wire::Value::I32(t.rev)));
+        published.model = model;
+        published.target = target;
+        published.snap = Arc::new(snap);
 
         published.link = match status {
             ConnectionStatus::Unauthenticated => LinkState::Rejected,
+            _ if rec.playing() => LinkState::Live,
             ConnectionStatus::Connected if frame.is_some() => {
                 if last_new_frame.elapsed() > Duration::from_secs(5) { LinkState::Stale } else { LinkState::Live }
             }

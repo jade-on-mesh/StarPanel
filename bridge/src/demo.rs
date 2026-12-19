@@ -27,6 +27,16 @@ pub const SHIPS: &[DemoShip] = &[
     DemoShip { name: "Argo MOLE", class: "ARGO_MOLE", maker: "Argo Astronautics", shield_faces: 4 },
 ];
 
+/// The demo's start time: frame `seq` carries `START_MS + seq * FRAME_MS` as its game time.
+pub const START_MS: i64 = 1_797_000_000_000;
+
+/// Lap number and time into the lap for a demo frame's game time.
+pub fn lap_time(game_time_ms: i64) -> (usize, f32) {
+    let per_lap = (LAP_S * 1000.0) as i64 / FRAME_MS as i64;
+    let i = ((game_time_ms - START_MS) / FRAME_MS as i64 - 1).max(0);
+    ((i / per_lap) as usize, (i % per_lap) as f32 * FRAME_MS as f32 / 1000.0)
+}
+
 pub fn ship_by_code(code: &str) -> Option<&'static DemoShip> {
     let code = code.to_ascii_uppercase();
     SHIPS.iter().find(|s| s.class.split('_').next().unwrap_or("") == code)
@@ -59,7 +69,7 @@ fn loc(id: &str, name: &str) -> pb::LocationName {
 pub fn frames(ships: &[&'static DemoShip]) -> Vec<pb::TelemetryStreamResponse> {
     let per_lap = (LAP_S * 1000.0 / FRAME_MS as f32) as usize;
     let mut out = Vec::with_capacity(per_lap * ships.len());
-    let start_ms: i64 = 1_797_000_000_000;
+    let start_ms: i64 = START_MS;
     let mut seq: u64 = 1;
     for (lap, ship) in ships.iter().enumerate() {
         for i in 0..per_lap {
@@ -173,8 +183,9 @@ pub fn frame_at(ship: &DemoShip, lap: usize, t: f32, seq: u64, time_ms: i64) -> 
     let g_cur = if combat { 1.0 + 4.6 * ((t * 1.3).sin().abs()) } else if t < 38.0 && t > 15.0 { 1.4 } else { 1.0 };
     let g_peak = if t >= 60.0 { 5.6 } else { 1.6 };
 
-    // Power-up between 11 s and 14 s.
-    let power_on = |at: f32| seated && t >= at;
+    // Power-up between 11 s and 14 s; an EMP knocks everything out for two seconds at 76 s.
+    let emp = within(t, 76.0, 78.0);
+    let power_on = |at: f32| seated && t >= at && !emp;
     let power = pb::VehiclePowerState {
         powerplants: power_on(11.0),
         engines: power_on(12.6),
@@ -502,4 +513,47 @@ pub const DEMO_ACTIONS: &[(&str, &str)] = &[
     ("visor_wipe", "player"),
     ("toggle_flashlight", "player"),
     ("toggleEquipHelmet", "player"),
+];
+
+/// The demo's target during the combat section (the SDK has no targets; the demo makes one up).
+pub fn target_fields(t: f32, snap: &mut crate::snapshot::Snapshot) -> bool {
+    use crate::fields_gen::id;
+    use crate::wire::Value;
+    let on = within(t, 61.0, 79.0);
+    snap.put(id::TGT_PRESENT, Value::Bool(on));
+    if !on {
+        for f in [id::TGT_NAME, id::TGT_CLASS, id::TGT_MAKER_CODE, id::TGT_DIST, id::TGT_CLOSURE, id::TGT_HULL, id::TGT_SHIELD_FACES, id::TGT_SUBSYS, id::TGT_SOURCE, id::TGT_ASPECT, id::TGT_CREW] {
+            snap.put(f, Value::Absent);
+        }
+        return false;
+    }
+    let x = (t - 61.0) / 18.0;
+    // Two passes: range closes, opens, closes again.
+    let range = 600.0 + 2600.0 * (0.5 + 0.5 * (x * std::f32::consts::TAU * 1.0 + 0.3).cos()) * (1.0 - 0.6 * x);
+    let closure = 2600.0 * (1.0 - 0.6 * x) * 0.5 * std::f32::consts::TAU / 18.0 * (x * std::f32::consts::TAU + 0.3).sin()
+        + 2600.0 * 0.6 / 18.0 * (0.5 + 0.5 * (x * std::f32::consts::TAU + 0.3).cos());
+    let hull = 1.0 - 0.75 * ramp(t, 66.0, 78.5);
+    let sh = |k: f32| clamp01(1.0 - k * ramp(t, 62.0, 72.0));
+    snap.put(id::TGT_NAME, Value::Str("Vanduul Scythe".into()));
+    snap.put(id::TGT_CLASS, Value::Str("VNCL_Scythe".into()));
+    snap.put(id::TGT_MAKER_CODE, Value::Str("VNCL".into()));
+    snap.put(id::TGT_DIST, Value::F32(range));
+    snap.put(id::TGT_CLOSURE, Value::F32(closure));
+    snap.put(id::TGT_HULL, Value::F32(hull));
+    snap.put(id::TGT_SHIELD_FACES, Value::F32x4(vec![sh(1.0), sh(0.3), sh(0.7), sh(0.5)]));
+    let pwr = 1.0 - 0.5 * ramp(t, 70.0, 77.0);
+    let wpn = 1.0 - 0.9 * ramp(t, 68.0, 75.0);
+    let thr = 1.0 - 0.4 * ramp(t, 72.0, 78.0);
+    let shd = sh(1.0);
+    snap.put(id::TGT_SUBSYS, Value::Str(format!("PWR:{pwr:.2}|WPN:{wpn:.2}|THR:{thr:.2}|SHD:{shd:.2}|QDR:1.00|CLR:{:.2}", 1.0 - 0.3 * ramp(t, 70.0, 78.0))));
+    snap.put(id::TGT_SOURCE, Value::U8(1));
+    snap.put(id::TGT_ASPECT, Value::F32((x * 540.0 + 20.0) % 360.0 - 180.0));
+    snap.put(id::TGT_CREW, Value::Str("Vanduul raider".into()));
+    true
+}
+
+/// Combat log lines the demo adds at fixed times: (time into the lap, kind, text).
+pub const LOG_SCRIPT: &[(f32, char, &str)] = &[
+    (78.6, 'K', "Killed Vanduul raider (Laser Repeater S3)"),
+    (78.7, 'V', "VNCL Scythe destroyed"),
 ];

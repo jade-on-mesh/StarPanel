@@ -6,6 +6,14 @@
 
 #define VMFD_LAYOUT VMFD_LAYOUT_MFD
 #define VMFD_PANEL_NAME "CrowPanel 3.5 MFD"
+// Speaker: the onboard I2S amplifier (V1.2 and later), enabled by pulling GPIO21 low. Pins from
+// Elecrow's lesson "Microphone Record Playback".
+#define BOARD_AUDIO_I2S 1
+#define BOARD_I2S_BCLK 13
+#define BOARD_I2S_WS 11
+#define BOARD_I2S_DOUT 12
+#define BOARD_AMP_EN 21
+#define BOARD_AMP_EN_ON LOW
 
 static void board_pre_init(void) {}
 
@@ -73,7 +81,7 @@ public:
             cfg.pin_rst = 48;
             cfg.bus_shared = false;
             cfg.offset_rotation = 0;
-            cfg.i2c_port = I2C_NUM_0;
+            cfg.i2c_port = 0;
             cfg.pin_sda = GPIO_NUM_15;
             cfg.pin_scl = GPIO_NUM_16;
             cfg.freq = 400000;

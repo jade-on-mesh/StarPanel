@@ -14,6 +14,12 @@ pub mod msg {
     pub const PING: u8 = 0x07;
     pub const LOG: u8 = 0x08;
     pub const SHAPE: u8 = 0x09;
+    /// Bridge to panel: show this page (by its short name, e.g. "FLT").
+    pub const PAGE: u8 = 0x0A;
+    /// Panel to bridge: a command (page changed, flight recorder, wing ping, ...).
+    pub const PANEL: u8 = 0x0B;
+    /// Bridge to panel: model data other than the outline (solid faces, the target's outline).
+    pub const MODEL: u8 = 0x0C;
 }
 
 /// Link state sent in every STATE message.
@@ -90,6 +96,28 @@ impl Value {
                 }
             }
         }
+    }
+
+    /// Reads a value written by `encode`.
+    pub fn decode(r: &mut Reader) -> Option<Value> {
+        Some(match r.u8()? {
+            0 => Value::Absent,
+            1 => Value::Bool(r.u8()? != 0),
+            2 => Value::U8(r.u8()?),
+            3 => Value::I32(r.u32()? as i32),
+            4 => Value::F32(f32::from_bits(r.u32()?)),
+            5 => {
+                let lo = r.u32()? as u64;
+                let hi = r.u32()? as u64;
+                Value::I64((lo | (hi << 32)) as i64)
+            }
+            6 => Value::Str(r.str()?),
+            7 => {
+                let n = r.u8()?.min(4);
+                Value::F32x4((0..n).map(|_| r.u32().map(f32::from_bits)).collect::<Option<Vec<_>>>()?)
+            }
+            _ => return None,
+        })
     }
 
     /// Encoded size in bytes, including the type code.
@@ -243,6 +271,19 @@ impl<'a> Reader<'a> {
         self.pos += 2;
         Some(u16::from_le_bytes([b[0], b[1]]))
     }
+    pub fn u32(&mut self) -> Option<u32> {
+        let b = self.data.get(self.pos..self.pos + 4)?;
+        self.pos += 4;
+        Some(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    }
+    pub fn at_end(&self) -> bool {
+        self.pos >= self.data.len()
+    }
+    pub fn f32(&mut self) -> Option<f32> {
+        let b = self.data.get(self.pos..self.pos + 4)?;
+        self.pos += 4;
+        Some(f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    }
     pub fn str(&mut self) -> Option<String> {
         let n = self.u8()? as usize;
         let b = self.data.get(self.pos..self.pos + n)?;
@@ -304,6 +345,34 @@ pub enum FromPanel {
     Action { req: u8, hold_ms: u16, action: String },
     Ping,
     Log(String),
+    Cmd(PanelCmd),
+}
+
+/// Commands a panel sends besides actions.
+#[derive(Debug, PartialEq, Clone)]
+pub enum PanelCmd {
+    /// The player switched pages on the panel (or the panel followed the seat mode).
+    PageShown(String),
+    /// Flight recorder: 1 play flight `arg` (index in the list), 2 pause, 3 resume, 4 back to live,
+    /// 5 seek to `pos` seconds, 6 start/stop recording, 7 show debrief of flight `arg`.
+    Recorder { op: u8, arg: u8, pos: f32 },
+    /// Ping a wingmate by handle ("" = the whole wing).
+    WingPing(String),
+    /// Fetch trade prices again.
+    TradeRefresh,
+}
+
+pub mod cmd {
+    pub const PAGE_SHOWN: u8 = 1;
+    pub const RECORDER: u8 = 2;
+    pub const WING_PING: u8 = 3;
+    pub const TRADE_REFRESH: u8 = 4;
+}
+
+pub fn page(name: &str) -> Vec<u8> {
+    let mut p = vec![msg::PAGE];
+    put_str(&mut p, name, 15);
+    p
 }
 
 pub fn parse_from_panel(payload: &[u8]) -> Option<FromPanel> {
@@ -329,6 +398,21 @@ pub fn parse_from_panel(payload: &[u8]) -> Option<FromPanel> {
         }
         msg::PING => Some(FromPanel::Ping),
         msg::LOG => Some(FromPanel::Log(r.str()?)),
+        msg::PANEL => {
+            let c = match r.u8()? {
+                cmd::PAGE_SHOWN => PanelCmd::PageShown(r.str()?),
+                cmd::RECORDER => {
+                    let op = r.u8()?;
+                    let arg = r.u8()?;
+                    let pos = r.f32().unwrap_or(0.0);
+                    PanelCmd::Recorder { op, arg, pos }
+                }
+                cmd::WING_PING => PanelCmd::WingPing(r.str().unwrap_or_default()),
+                cmd::TRADE_REFRESH => PanelCmd::TradeRefresh,
+                _ => return None,
+            };
+            Some(FromPanel::Cmd(c))
+        }
         _ => None,
     }
 }

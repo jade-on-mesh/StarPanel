@@ -1,0 +1,601 @@
+// Screen effects: each maker's power-up sequence, page transitions, damage glitches, the EMP
+// blackout, a dark screen when the ship's power is off, and "offline" veils over pages whose
+// system has no power. Plus the sounds that go with them and with the ship's alerts.
+//
+// Everything draws on one layer above the UI (lv_layer_top) and never takes touches, so the panel
+// stays usable under any effect. Effects are cheap on purpose: covers are solid rectangles that
+// shrink (only the uncovered strip redraws), glitch bars are small objects.
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "vmfd_audio.h"
+#include "vmfd_ui_int.h"
+
+enum { BOOT_CRT, BOOT_SWEEP, BOOT_TEXT, BOOT_HOLO, BOOT_LCARS };
+enum { TR_NONE, TR_CHEVRON, TR_ROLL, TR_SHUTTER, TR_IRIS, TR_FADE, TR_LCARS };
+enum { M_IDLE, M_BOOT, M_EMP, M_OFF, M_TRANS, M_FLASH };
+
+typedef struct {
+    const char *code;
+    uint8_t profile, boot, trans;
+} fx_style_t;
+
+static const fx_style_t STYLES[] = {
+    {"DRAK", VMFD_PROF_DRAKE, BOOT_CRT, TR_ROLL},       {"ORIG", VMFD_PROF_ORIGIN, BOOT_SWEEP, TR_CHEVRON},
+    {"AEGS", VMFD_PROF_AEGIS, BOOT_TEXT, TR_SHUTTER},   {"ANVL", VMFD_PROF_ANVIL, BOOT_TEXT, TR_SHUTTER},
+    {"RSI", VMFD_PROF_RSI, BOOT_SWEEP, TR_FADE},        {"RSIZ", VMFD_PROF_RSI, BOOT_SWEEP, TR_FADE},
+    {"MISC", VMFD_PROF_MISC, BOOT_TEXT, TR_FADE},       {"CRUS", VMFD_PROF_CRUSADER, BOOT_SWEEP, TR_FADE},
+    {"ARGO", VMFD_PROF_ARGO, BOOT_TEXT, TR_SHUTTER},    {"CNOU", VMFD_PROF_DRAKE, BOOT_CRT, TR_ROLL},
+    {"BANU", VMFD_PROF_BANU, BOOT_HOLO, TR_IRIS},       {"XIAN", VMFD_PROF_AOPOA, BOOT_HOLO, TR_IRIS},
+    {"GAMA", VMFD_PROF_AOPOA, BOOT_HOLO, TR_IRIS},      {"GRIN", VMFD_PROF_ARGO, BOOT_TEXT, TR_SHUTTER},
+    {"GREY", VMFD_PROF_GREYS, BOOT_CRT, TR_ROLL},       {"KRIG", VMFD_PROF_ANVIL, BOOT_TEXT, TR_SHUTTER},
+    {"VNCL", VMFD_PROF_VANDUUL, BOOT_HOLO, TR_IRIS},    {"ESPR", VMFD_PROF_ESPERIA, BOOT_HOLO, TR_IRIS},
+    {"TMBL", VMFD_PROF_ARGO, BOOT_TEXT, TR_SHUTTER},    {"RACE", VMFD_PROF_CRUSADER, BOOT_SWEEP, TR_IRIS},
+    {"TRIP", VMFD_PROF_TRIP, BOOT_LCARS, TR_LCARS},     {"GLASS", VMFD_PROF_DEFAULT, BOOT_SWEEP, TR_FADE},
+    {"STEAM", VMFD_PROF_RETRO, BOOT_CRT, TR_FADE},      {"PHOS", VMFD_PROF_RETRO, BOOT_CRT, TR_ROLL},
+    {"VECT", VMFD_PROF_RETRO, BOOT_CRT, TR_ROLL},       {"NIGHT", VMFD_PROF_DEFAULT, BOOT_SWEEP, TR_FADE},
+    {"HIVIS", VMFD_PROF_DEFAULT, BOOT_SWEEP, TR_NONE},
+};
+
+static fx_style_t style(void) {
+    for (size_t i = 0; i < sizeof STYLES / sizeof STYLES[0]; i++)
+        if (!strcmp(STYLES[i].code, T->code)) return STYLES[i];
+    fx_style_t d = {"", VMFD_PROF_DEFAULT, BOOT_SWEEP, TR_FADE};
+    return d;
+}
+
+int fx_sound_profile(void) { return style().profile; }
+
+#define BARS 7
+static lv_obj_t *s_full, *s_veil, *s_veil_label, *s_bars[BARS];
+static lv_obj_t *s_content_ref;
+static int s_mode = M_IDLE;
+static uint32_t s_t0, s_dur;
+static int s_trans_style;
+static lv_area_t s_trans_area;
+static uint32_t s_rng = 0x1234567u;
+static char s_boot_lines[6][40];
+static int s_boot_nlines;
+static bool s_forced;   // a test hook froze the effect at a set progress
+static float s_forced_p;
+
+static uint32_t rnd(void) {
+    s_rng ^= s_rng << 13;
+    s_rng ^= s_rng >> 17;
+    s_rng ^= s_rng << 5;
+    return s_rng;
+}
+
+static bool fx_on(void) { return g_settings.effects != 0; }
+
+static float progress(void) {
+    if (s_forced) return s_forced_p;
+    if (!s_dur) return 1;
+    float p = (float)(vmfd_millis() - s_t0) / (float)s_dur;
+    return p < 0 ? 0 : p > 1 ? 1 : p;
+}
+
+static void fill(lv_layer_t *layer, int x1, int y1, int x2, int y2, uint32_t col, lv_opa_t opa) {
+    if (x2 < x1 || y2 < y1 || opa == 0) return;
+    lv_draw_rect_dsc_t d;
+    lv_draw_rect_dsc_init(&d);
+    d.bg_color = C(col);
+    d.bg_opa = opa;
+    d.radius = 0;
+    lv_area_t a = {x1, y1, x2, y2};
+    lv_draw_rect(layer, &d, &a);
+}
+
+static void tri(lv_layer_t *layer, float x1, float y1, float x2, float y2, float x3, float y3, uint32_t col, lv_opa_t opa) {
+    lv_draw_triangle_dsc_t d;
+    lv_draw_triangle_dsc_init(&d);
+    d.bg_color = C(col);
+    d.bg_opa = opa;
+    d.p[0].x = x1; d.p[0].y = y1;
+    d.p[1].x = x2; d.p[1].y = y2;
+    d.p[2].x = x3; d.p[2].y = y3;
+    lv_draw_triangle(layer, &d);
+}
+
+static void text(lv_layer_t *layer, int x, int y, const char *t, uint32_t col, lv_opa_t opa, const lv_font_t *font) {
+    lv_draw_label_dsc_t d;
+    lv_draw_label_dsc_init(&d);
+    d.font = font;
+    d.color = C(col);
+    d.opa = opa;
+    d.text = t;
+    d.text_local = 1;
+    lv_area_t a = {x, y, x + g_w, y + lv_font_get_line_height(font)};
+    lv_draw_label(layer, &d, &a);
+}
+
+static void text_centered(lv_layer_t *layer, const lv_area_t *box, const char *t, uint32_t col, lv_opa_t opa, const lv_font_t *font) {
+    lv_point_t sz;
+    lv_text_get_size(&sz, t, font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    int x = (box->x1 + box->x2) / 2 - sz.x / 2, y = (box->y1 + box->y2) / 2 - sz.y / 2;
+    text(layer, x, y, t, col, opa, font);
+}
+
+// The area outside an octagon centred in `a`, with half-size r: four rectangles and four corners.
+static void outside_octagon(lv_layer_t *layer, const lv_area_t *a, float rx, float ry, uint32_t col) {
+    float cx = (a->x1 + a->x2) / 2.0f, cy = (a->y1 + a->y2) / 2.0f;
+    float c = (rx < ry ? rx : ry) * 0.42f;   // corner cut
+    int l = (int)(cx - rx), r = (int)(cx + rx), t = (int)(cy - ry), b = (int)(cy + ry);
+    fill(layer, a->x1, a->y1, a->x2, t, col, LV_OPA_COVER);
+    fill(layer, a->x1, b, a->x2, a->y2, col, LV_OPA_COVER);
+    fill(layer, a->x1, t, l, b, col, LV_OPA_COVER);
+    fill(layer, r, t, a->x2, b, col, LV_OPA_COVER);
+    tri(layer, l, t, l + c, t, l, t + c, col, LV_OPA_COVER);
+    tri(layer, r, t, r - c, t, r, t + c, col, LV_OPA_COVER);
+    tri(layer, l, b, l + c, b, l, b - c, col, LV_OPA_COVER);
+    tri(layer, r, b, r - c, b, r, b - c, col, LV_OPA_COVER);
+}
+
+static void draw_boot(lv_layer_t *layer, float p) {
+    lv_area_t s = {0, 0, g_w - 1, g_h - 1};
+    int w = g_w, h = g_h, cx = w / 2, cy = h / 2;
+    uint32_t black = 0x000000, glow = T->accent, bright = T->text;
+    switch (style().boot) {
+        case BOOT_CRT: {
+            // A dot grows into a line, the line opens into the picture, then the screen settles.
+            if (p < 0.12f) {
+                float q = p / 0.12f;
+                fill(layer, 0, 0, w - 1, h - 1, black, LV_OPA_COVER);
+                int half = (int)(q * w / 2);
+                fill(layer, cx - half, cy - 1, cx + half, cy + 1, bright, LV_OPA_COVER);
+                fill(layer, cx - half, cy - 4, cx + half, cy + 4, glow, LV_OPA_30);
+            } else if (p < 0.45f) {
+                float q = (p - 0.12f) / 0.33f;
+                q = q * q * (3 - 2 * q);
+                int half = (int)(2 + q * h / 2);
+                fill(layer, 0, 0, w - 1, cy - half, black, LV_OPA_COVER);
+                fill(layer, 0, cy + half, w - 1, h - 1, black, LV_OPA_COVER);
+                fill(layer, 0, cy - half, w - 1, cy + half, bright, (lv_opa_t)(LV_OPA_60 * (1 - q)));
+                fill(layer, 0, cy - half - 2, w - 1, cy - half, glow, LV_OPA_80);
+                fill(layer, 0, cy + half, w - 1, cy + half + 2, glow, LV_OPA_80);
+            } else {
+                float q = (p - 0.45f) / 0.55f;
+                // Phosphor settling: dark bands drift down and fade.
+                lv_opa_t o = (lv_opa_t)(LV_OPA_50 * (1 - q));
+                int off = (int)(q * 60) % 12;
+                for (int y = off; y < h; y += 12) fill(layer, 0, y, w - 1, y + 3, black, o);
+                if (q < 0.5f) fill(layer, 0, 0, w - 1, h - 1, glow, (lv_opa_t)(LV_OPA_20 * (1 - q * 2)));
+            }
+            break;
+        }
+        case BOOT_SWEEP: {
+            // A bright edge sweeps across, revealing the screen behind it.
+            float q = p < 0.75f ? p / 0.75f : 1;
+            q = q * q * (3 - 2 * q);
+            int x = (int)(q * (w + 40)) - 20;
+            fill(layer, x + 10, 0, w - 1, h - 1, black, LV_OPA_COVER);
+            fill(layer, x - 2, 0, x + 2, h - 1, bright, LV_OPA_90);
+            fill(layer, x - 12, 0, x + 10, h - 1, glow, LV_OPA_30);
+            fill(layer, x - 40, 0, x - 12, h - 1, glow, LV_OPA_10);
+            if (p > 0.75f) fill(layer, 0, 0, w - 1, h - 1, glow, (lv_opa_t)(LV_OPA_20 * (1 - (p - 0.75f) / 0.25f)));
+            break;
+        }
+        case BOOT_TEXT: {
+            // A self-test printout, then the page wipes in from the top.
+            const lv_font_t *f = g_compact ? F.small : F.label;
+            int lh = lv_font_get_line_height(f) + 2;
+            if (p < 0.7f) {
+                fill(layer, 0, 0, w - 1, h - 1, black, LV_OPA_COVER);
+                int shown = (int)(p / 0.7f * (s_boot_nlines + 1));
+                int y = h / 6;
+                for (int i = 0; i < s_boot_nlines && i < shown; i++, y += lh) text(layer, w / 10, y, s_boot_lines[i], i == 0 ? bright : glow, LV_OPA_COVER, f);
+                if (((vmfd_millis() / 250) & 1) || s_forced) fill(layer, w / 10, y + 2, w / 10 + lh / 2, y + lh - 2, glow, LV_OPA_COVER);
+            } else {
+                float q = (p - 0.7f) / 0.3f;
+                int y = (int)(q * h);
+                fill(layer, 0, y, w - 1, h - 1, black, LV_OPA_COVER);
+                fill(layer, 0, y - 2, w - 1, y, glow, LV_OPA_COVER);
+            }
+            break;
+        }
+        case BOOT_HOLO: {
+            // Strips resolve out of the dark, shimmering, in a scattered order.
+            int strips = 16, sh = (h + strips - 1) / strips;
+            for (int i = 0; i < strips; i++) {
+                float at = ((i * 7) % strips) / (float)strips * 0.6f;
+                float q = (p - at) / 0.35f;
+                if (q >= 1) continue;
+                int y1 = i * sh, y2 = y1 + sh - 1;
+                if (q <= 0) { fill(layer, 0, y1, w - 1, y2, black, LV_OPA_COVER); continue; }
+                fill(layer, 0, y1, w - 1, y2, black, (lv_opa_t)(LV_OPA_COVER * (1 - q)));
+                fill(layer, 0, y1, w - 1, y1 + 1, glow, (lv_opa_t)(LV_OPA_70 * (1 - q)));
+            }
+            // Sparkle.
+            for (int k = 0; k < 40 && p < 0.9f; k++) {
+                int x = (int)(rnd() % (uint32_t)w), y = (int)(rnd() % (uint32_t)h);
+                fill(layer, x, y, x + 1, y + 1, glow, LV_OPA_80);
+            }
+            break;
+        }
+        case BOOT_LCARS: {
+            // Coloured blocks fill the screen in reading order, then clear the same way.
+            static const uint32_t pal[5] = {0xFF9C00, 0xCC99CC, 0x9999FF, 0xFFCC66, 0xCC6666};
+            int cols = 6, rows = 5, bw = w / cols, bh = h / rows;
+            for (int r = 0; r < rows; r++)
+                for (int c = 0; c < cols; c++) {
+                    int i = r * cols + c, n = rows * cols;
+                    float on = i / (float)n * 0.45f, off = 0.5f + i / (float)n * 0.45f;
+                    int x1 = c * bw, y1 = r * bh, x2 = (c == cols - 1) ? w - 1 : x1 + bw - 1, y2 = (r == rows - 1) ? h - 1 : y1 + bh - 1;
+                    if (p < off) fill(layer, x1, y1, x2, y2, black, LV_OPA_COVER);
+                    if (p >= on && p < off) {
+                        lv_draw_rect_dsc_t d;
+                        lv_draw_rect_dsc_init(&d);
+                        d.bg_color = C(pal[(i * 3) % 5]);
+                        d.radius = bh / 2 < 18 ? bh / 2 : 18;
+                        lv_area_t a = {x1 + 3, y1 + 3, x2 - 3, y2 - 3};
+                        lv_draw_rect(layer, &d, &a);
+                    }
+                }
+            break;
+        }
+    }
+    (void)s;
+}
+
+static void draw_trans(lv_layer_t *layer, float p) {
+    lv_area_t a = s_trans_area;
+    int w = lv_area_get_width(&a), h = lv_area_get_height(&a);
+    uint32_t bg = T->bg;
+    float q = p * p * (3 - 2 * p);
+    switch (s_trans_style) {
+        case TR_CHEVRON: {
+            int x = a.x1 + (int)(q * (w + h / 2));
+            int k = h / 4;
+            fill(layer, x, a.y1, a.x2, a.y2, bg, LV_OPA_COVER);
+            tri(layer, x - k, a.y1, x, a.y1, x, a.y1 + h / 2, bg, LV_OPA_COVER);
+            tri(layer, x - k, a.y2, x, a.y2, x, a.y1 + h / 2, bg, LV_OPA_COVER);
+            // The chevron's lit edge.
+            lv_draw_line_dsc_t l;
+            lv_draw_line_dsc_init(&l);
+            l.color = C(T->accent);
+            l.width = 2;
+            l.p1.x = x - k; l.p1.y = a.y1; l.p2.x = x; l.p2.y = a.y1 + h / 2;
+            lv_draw_line(layer, &l);
+            l.p1.x = x; l.p1.y = a.y1 + h / 2; l.p2.x = x - k; l.p2.y = a.y2;
+            lv_draw_line(layer, &l);
+            break;
+        }
+        case TR_ROLL: {
+            int y = a.y1 + (int)(q * h);
+            fill(layer, a.x1, y, a.x2, a.y2, bg, LV_OPA_COVER);
+            fill(layer, a.x1, y - 2, a.x2, y, T->accent, LV_OPA_COVER);
+            fill(layer, a.x1, y - 8, a.x2, y - 2, T->accent, LV_OPA_20);
+            break;
+        }
+        case TR_SHUTTER: {
+            int half = (int)((1 - q) * h / 2);
+            int cy = (a.y1 + a.y2) / 2;
+            fill(layer, a.x1, a.y1, a.x2, a.y1 + half, bg, LV_OPA_COVER);
+            fill(layer, a.x1, a.y2 - half, a.x2, a.y2, bg, LV_OPA_COVER);
+            if (half > 2) {
+                fill(layer, a.x1, a.y1 + half - 2, a.x2, a.y1 + half, T->accent2, LV_OPA_COVER);
+                fill(layer, a.x1, a.y2 - half, a.x2, a.y2 - half + 2, T->accent2, LV_OPA_COVER);
+            }
+            (void)cy;
+            break;
+        }
+        case TR_IRIS: {
+            float rx = 6 + q * w * 0.75f, ry = 6 + q * h * 0.75f;
+            outside_octagon(layer, &a, rx, ry, bg);
+            break;
+        }
+        case TR_FADE:
+            fill(layer, a.x1, a.y1, a.x2, a.y2, bg, (lv_opa_t)(LV_OPA_COVER * (1 - q)));
+            break;
+        case TR_LCARS: {
+            static const uint32_t pal[4] = {0xFF9C00, 0xCC99CC, 0x9999FF, 0xFFCC66};
+            int bands = 6, bh = h / bands;
+            for (int i = 0; i < bands; i++) {
+                float qi = (p - i * 0.07f) / 0.6f;
+                qi = qi < 0 ? 0 : qi > 1 ? 1 : qi;
+                int x = a.x1 + (int)(qi * w);
+                int y1 = a.y1 + i * bh, y2 = i == bands - 1 ? a.y2 : y1 + bh - 1;
+                fill(layer, x, y1, a.x2, y2, bg, LV_OPA_COVER);
+                if (qi < 1) {
+                    lv_draw_rect_dsc_t d;
+                    lv_draw_rect_dsc_init(&d);
+                    d.bg_color = C(pal[i % 4]);
+                    d.radius = bh / 2;
+                    lv_area_t b = {x - 2, y1 + 2, x + bh, y2 - 2};
+                    lv_draw_rect(layer, &d, &b);
+                }
+            }
+            break;
+        }
+        default: break;
+    }
+}
+
+static void full_draw_cb(lv_event_t *e) {
+    lv_layer_t *layer = lv_event_get_layer(e);
+    float p = progress();
+    switch (s_mode) {
+        case M_BOOT: draw_boot(layer, p); break;
+        case M_TRANS: draw_trans(layer, p); break;
+        case M_EMP: {
+            // Black, with static and the odd flash of the picture coming back.
+            bool peek = !s_forced && (rnd() % 100) < 6;
+            if (!peek) fill(layer, 0, 0, g_w - 1, g_h - 1, 0x000000, LV_OPA_COVER);
+            for (int k = 0; k < 9; k++) {
+                int y = (int)(rnd() % (uint32_t)g_h), hh = 1 + (int)(rnd() % 3u);
+                int x = (int)(rnd() % (uint32_t)(g_w / 2)), ww = g_w / 4 + (int)(rnd() % (uint32_t)(g_w / 2));
+                fill(layer, x, y, x + ww, y + hh, (rnd() & 1) ? T->text : T->warning, (lv_opa_t)(LV_OPA_20 + rnd() % 60));
+            }
+            lv_area_t box = {0, g_h / 2 - 20, g_w - 1, g_h / 2 + 20};
+            if ((vmfd_millis() / 400) & 1 || s_forced) text_centered(layer, &box, ui_up("Power bus fault"), T->warning, LV_OPA_COVER, F.label);
+            break;
+        }
+        case M_OFF: {
+            fill(layer, 0, 0, g_w - 1, g_h - 1, 0x000000, LV_OPA_80);
+            lv_area_t box = {0, 0, g_w - 1, g_h - 1};
+            text_centered(layer, &box, ui_up("Ship power off"), T->dim, LV_OPA_COVER, F.label);
+            break;
+        }
+        case M_FLASH:
+            fill(layer, 0, 0, g_w - 1, g_h - 1, p < 0.4f ? 0xFFFFFF : 0x000000, p < 0.4f ? LV_OPA_30 : LV_OPA_40);
+            break;
+        default: break;
+    }
+}
+
+static lv_obj_t *layer_obj(void) {
+    lv_obj_t *o = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(o);
+    lv_obj_remove_flag(o, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN | LV_OBJ_FLAG_IGNORE_LAYOUT);
+    return o;
+}
+
+void fx_build(lv_obj_t *content) {
+    s_content_ref = content;
+    s_full = layer_obj();
+    lv_obj_set_size(s_full, g_w, g_h);
+    lv_obj_set_pos(s_full, 0, 0);
+    lv_obj_add_event_cb(s_full, full_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
+    s_veil = layer_obj();
+    lv_obj_set_style_bg_color(s_veil, C(T->bg), 0);
+    lv_obj_set_style_bg_opa(s_veil, LV_OPA_80, 0);
+    s_veil_label = ui_label(s_veil, F.label, T->dim, "");
+    lv_obj_center(s_veil_label);
+    for (int i = 0; i < BARS; i++) {
+        s_bars[i] = layer_obj();
+        lv_obj_set_style_bg_opa(s_bars[i], LV_OPA_60, 0);
+    }
+    // Keep a running effect running across a theme rebuild.
+    if (s_mode != M_IDLE) lv_obj_remove_flag(s_full, LV_OBJ_FLAG_HIDDEN);
+    vmfd_audio_set_profile(fx_sound_profile());
+    vmfd_audio_set_volume(g_settings.volume);
+}
+
+static void set_mode(int mode, uint32_t dur) {
+    s_mode = mode;
+    s_t0 = vmfd_millis();
+    s_dur = dur;
+    s_forced = false;
+    if (!s_full) return;
+    if (mode == M_IDLE) lv_obj_add_flag(s_full, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_remove_flag(s_full, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_invalidate(s_full);
+}
+
+static void boot_text(void) {
+    const char *maker = vmfd_get_s(VF_VEH_MAKER);
+    const char *ship = vmfd_get_s(VF_VEH_NAME);
+    char m[40];
+    snprintf(m, sizeof m, "%s", maker && *maker ? maker : "Flight systems");
+    snprintf(s_boot_lines[0], sizeof s_boot_lines[0], "%s", ui_up(m));
+    snprintf(s_boot_lines[1], sizeof s_boot_lines[1], "%s", ui_up("Power bus ........ ok"));
+    snprintf(s_boot_lines[2], sizeof s_boot_lines[2], "%s", ui_up("IFCS link ........ ok"));
+    snprintf(s_boot_lines[3], sizeof s_boot_lines[3], "%s", ui_up("Sensor array ..... ok"));
+    snprintf(s_boot_lines[4], sizeof s_boot_lines[4], "%s", ui_up("Shield emitters .. ok"));
+    snprintf(s_boot_lines[5], sizeof s_boot_lines[5], "%.39s", ship ? ui_up(ship) : "");
+    s_boot_nlines = 6;
+}
+
+void fx_boot(void) {
+    if (!fx_on()) { vmfd_audio_play(VMFD_SND_BOOT); return; }
+    boot_text();
+    static const uint16_t dur[5] = {1500, 1100, 2000, 1500, 1500};
+    set_mode(M_BOOT, dur[style().boot]);
+    vmfd_audio_play(VMFD_SND_BOOT);
+}
+
+void fx_page_changed(lv_obj_t *content) {
+    vmfd_audio_play(VMFD_SND_PAGE);
+    if (!fx_on() || !content || s_mode == M_BOOT || s_mode == M_EMP || s_mode == M_OFF) return;
+    int st = style().trans;
+    if (st == TR_NONE) return;
+    lv_obj_update_layout(content);
+    lv_obj_get_coords(content, &s_trans_area);
+    s_trans_style = st;
+    set_mode(M_TRANS, st == TR_LCARS ? 360 : st == TR_FADE ? 220 : 280);
+}
+
+// ---- Alerts and sounds ------------------------------------------------------------------------
+
+static int8_t s_ann_prev[10];
+static int32_t s_hit_prev = -1, s_ping_prev = -1, s_voice_prev = -1;
+static uint32_t s_missile_next, s_last_hit_snd;
+static int8_t s_pwr_prev = -1;
+static bool s_emp_prev, s_veh_prev;
+static float s_dmg_prev;
+
+static void alerts(void) {
+    if (vmfd_link() != VMFD_LINK_LIVE) return;
+    uint32_t now = vmfd_millis();
+    for (int i = 0; i < 10; i++) {
+        int v = vmfd_i((uint16_t)(VF_ANN_PWR + i), 1);
+        int was = s_ann_prev[i];
+        if (was && v != was) {
+            bool major = v == 5 || v == 6, minor = v == 3 || v == 4;
+            bool was_major = was == 5 || was == 6, was_minor = was == 3 || was == 4;
+            if (major && !was_major && VF_ANN_PWR + i != VF_ANN_MISL && VF_ANN_PWR + i != VF_ANN_HIT) vmfd_audio_play(VMFD_SND_WARNING);
+            else if (minor && !was_minor && !was_major) vmfd_audio_play(VMFD_SND_CAUTION);
+        }
+        s_ann_prev[i] = (int8_t)v;
+    }
+    int misl = vmfd_i(VF_ANN_MISL, 1);
+    if ((misl == 5 || misl == 6 || misl == 3 || misl == 4) && (int32_t)(now - s_missile_next) >= 0) {
+        vmfd_audio_play(VMFD_SND_MISSILE);
+        s_missile_next = now + 700;
+    }
+    int32_t hs = vmfd_i(VF_HIT_SEQ, 0);
+    if (s_hit_prev >= 0 && hs != s_hit_prev && now - s_last_hit_snd > 250) {
+        vmfd_audio_play(VMFD_SND_HIT);
+        s_last_hit_snd = now;
+    }
+    s_hit_prev = hs;
+    int32_t ps = vmfd_i(VF_PING_SEQ, 0);
+    if (s_ping_prev >= 0 && ps != s_ping_prev) {
+        vmfd_audio_play(VMFD_SND_PING);
+        const char *from = vmfd_get_s(VF_PING_FROM);
+        char t[112];
+        snprintf(t, sizeof t, "Ping from %s", from && *from ? from : "your wing");
+        ui_toast(t, SEV_CAUTION);
+    }
+    s_ping_prev = ps;
+    int32_t vs = vmfd_i(VF_VOICE_SEQ, 0);
+    if (s_voice_prev >= 0 && vs != s_voice_prev) {
+        vmfd_audio_play(VMFD_SND_VOICE);
+        const char *t = vmfd_get_s(VF_VOICE_TEXT);
+        if (t) {
+            char m[80];
+            snprintf(m, sizeof m, "Voice: %s", t);
+            ui_toast(m, SEV_GOOD);
+        }
+    }
+    s_voice_prev = vs;
+}
+
+// ---- The tick -----------------------------------------------------------------------------------
+
+static void veil(void) {
+    if (!s_veil) return;
+    const char *msg = NULL;
+    int page = ui_current_page();
+    bool live = vmfd_link() == VMFD_LINK_LIVE && vmfd_b(VF_VEH_PRESENT) && fx_on();
+    bool b;
+    if (live) {
+        if (page == PG_WPN && vmfd_get_b(VF_PWR_WEAPONS, &b) && !b) msg = "Weapons offline";
+        else if (page == PG_QT && vmfd_i(VF_QT_STATE, 0) == 1) msg = "Quantum drive offline";
+        else if ((page == PG_CMBT || page == PG_SHIP) && vmfd_get_b(VF_PWR_SENSORS, &b) && !b) msg = "Sensors offline";
+    }
+    if (!msg || !s_content_ref || s_mode == M_OFF || s_mode == M_EMP) {
+        lv_obj_add_flag(s_veil, LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
+    lv_area_t a;
+    lv_obj_get_coords(s_content_ref, &a);
+    lv_obj_set_pos(s_veil, a.x1, a.y1);
+    lv_obj_set_size(s_veil, lv_area_get_width(&a), lv_area_get_height(&a));
+    ui_set_text(s_veil_label, ui_up(msg));
+    lv_obj_center(s_veil_label);
+    lv_obj_remove_flag(s_veil, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void glitch(float dmg, float hull, bool force) {
+    int want = 0;
+    if ((fx_on() && s_mode == M_IDLE) || force) {
+        want = (int)(dmg * (BARS + 1));
+        if (hull >= 0 && hull < 0.3f && (rnd() % 100) < 12) want += 1;
+        if (want > BARS) want = BARS;
+    }
+    for (int i = 0; i < BARS; i++) {
+        lv_obj_t *b = s_bars[i];
+        if (!b) continue;
+        if (i >= want || (rnd() % 100) < 35) {
+            lv_obj_add_flag(b, LV_OBJ_FLAG_HIDDEN);
+            continue;
+        }
+        int h = 1 + (int)(rnd() % 6u), y = (int)(rnd() % (uint32_t)(g_h - h));
+        int w = g_w / 6 + (int)(rnd() % (uint32_t)(g_w * 5 / 6)), x = (int)(rnd() % (uint32_t)(g_w - w + 1));
+        uint32_t cols[4] = {T->text, T->accent, T->warning, T->bg};
+        lv_obj_set_style_bg_color(b, C(cols[rnd() % 4]), 0);
+        lv_obj_set_style_bg_opa(b, (lv_opa_t)(LV_OPA_30 + rnd() % 50), 0);
+        lv_obj_set_pos(b, x, y);
+        lv_obj_set_size(b, w, h);
+        lv_obj_remove_flag(b, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+void fx_tick(void) {
+    if (!s_full) return;
+    uint32_t now = vmfd_millis();
+    alerts();
+    bool live = vmfd_link() == VMFD_LINK_LIVE;
+    bool veh = live && vmfd_b(VF_VEH_PRESENT);
+    bool pwr_known, pwr = true;
+    pwr_known = veh && vmfd_get_b(VF_PWR_PLANTS, &pwr);
+    bool emp = veh && vmfd_b(VF_EMP);
+    float hull = vmfd_f(VF_HULL, -1);
+    float dmg = vmfd_f(VF_DMG_PULSE, 0);
+
+    // Power and EMP.
+    if (emp && !s_emp_prev) {
+        vmfd_audio_play(VMFD_SND_EMP);
+        if (fx_on()) set_mode(M_EMP, 0);
+    }
+    if (pwr_known) {
+        if (s_pwr_prev == 1 && !pwr && !emp) {
+            vmfd_audio_play(VMFD_SND_POWER_DOWN);
+            if (fx_on()) set_mode(M_OFF, 0);
+        }
+        if ((s_pwr_prev == 0 || (s_emp_prev && !emp)) && pwr) fx_boot();
+        s_pwr_prev = pwr ? 1 : 0;
+    } else if (!veh) {
+        s_pwr_prev = -1;
+    }
+    if (veh && !s_veh_prev && pwr_known && pwr) fx_boot();   // a panel joining a powered ship
+    if (s_mode == M_EMP && !emp) set_mode(M_IDLE, 0);
+    if (s_mode == M_OFF && (pwr || !pwr_known || emp)) set_mode(emp ? M_EMP : M_IDLE, 0);
+    if (!s_veh_prev && veh && pwr_known && !pwr && fx_on()) set_mode(M_OFF, 0);
+    if (!veh && (s_mode == M_OFF || s_mode == M_EMP)) set_mode(M_IDLE, 0);
+    s_emp_prev = emp;
+    s_veh_prev = veh;
+
+    // A heavy hit flashes the whole screen.
+    if (fx_on() && dmg > 0.45f && s_dmg_prev <= 0.45f && s_mode == M_IDLE) set_mode(M_FLASH, 140);
+    s_dmg_prev = dmg;
+
+    // Timed effects end; running ones redraw.
+    if ((s_mode == M_BOOT || s_mode == M_TRANS || s_mode == M_FLASH) && !s_forced && now - s_t0 >= s_dur) set_mode(M_IDLE, 0);
+    if (s_mode == M_BOOT || s_mode == M_TRANS || s_mode == M_EMP || s_mode == M_FLASH) {
+        if (s_mode == M_TRANS) lv_obj_invalidate_area(s_full, &s_trans_area);
+        else lv_obj_invalidate(s_full);
+    }
+    static uint32_t last_glitch;
+    if (now - last_glitch >= 60) {
+        last_glitch = now;
+        glitch(veh ? dmg : 0, veh ? hull : -1, false);
+        veil();
+    }
+}
+
+// ---- Test hooks (simulator) -----------------------------------------------------------------------
+
+// Shows an effect frozen at progress p: 1 boot, 2 transition, 3 EMP, 4 power off, 5 damage bars.
+void vmfd_ui_fx_freeze(int which, float p) {
+    if (!s_full) return;
+    if (which == 5) {
+        glitch(0.9f, 0.2f, true);
+        return;
+    }
+    if (which == 1) { boot_text(); set_mode(M_BOOT, 1000); }
+    if (which == 2) {
+        lv_obj_update_layout(s_content_ref);
+        lv_obj_get_coords(s_content_ref, &s_trans_area);
+        s_trans_style = style().trans;
+        set_mode(M_TRANS, 300);
+    }
+    if (which == 3) set_mode(M_EMP, 0);
+    if (which == 4) set_mode(M_OFF, 0);
+    s_forced = true;
+    s_forced_p = p;
+    lv_obj_invalidate(s_full);
+}

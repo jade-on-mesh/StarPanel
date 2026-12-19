@@ -15,6 +15,8 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
+use std::sync::Arc;
+
 use anyhow::{anyhow, bail, Context, Result};
 
 /// The crease angle, as Starglance uses for the same models.
@@ -152,6 +154,104 @@ pub fn outline_from_mesh(m: &Mesh, rev: i32) -> Outline {
     outline_from_edges(&crease_edges(m), rev)
 }
 
+/// Triangles sent for the solid hologram. 9 bytes each, 50 to a message.
+pub const FACE_BUDGET: usize = 360;
+pub const FACES_PER_CHUNK: usize = 50;
+
+/// A coarse solid version of the ship for the shaded hologram, in the outline's coordinates.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Faces {
+    pub rev: i32,
+    pub tris: Vec<[i8; 9]>,
+}
+
+/// Simplifies a mesh by vertex clustering: vertices snap to a grid and merge, collapsed triangles
+/// drop out, and the grid coarsens until the result fits the budget. Crude, but it keeps the
+/// silhouette and never makes holes bigger than a grid cell.
+pub fn faces_from_mesh(m: &Mesh, rev: i32) -> Faces {
+    if m.pos.is_empty() || m.tri.is_empty() {
+        return Faces { rev, tris: Vec::new() };
+    }
+    let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+    for p in &m.pos {
+        for k in 0..3 {
+            lo[k] = lo[k].min(p[k]);
+            hi[k] = hi[k].max(p[k]);
+        }
+    }
+    let size = (0..3).map(|k| hi[k] - lo[k]).fold(0.0f32, f32::max).max(1e-6);
+    let centre = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, (lo[2] + hi[2]) / 2.0];
+    let norm: Vec<[f32; 3]> = m.pos.iter().map(|p| [0, 1, 2].map(|k| (p[k] - centre[k]) / size * 254.0)).collect();
+    let mut best: Vec<[i8; 9]> = Vec::new();
+    for cells in [40usize, 32, 26, 22, 18, 15, 13, 11, 9, 8, 7, 6, 5] {
+        let cell = 254.0 / cells as f32;
+        let mut clusters: std::collections::HashMap<[i32; 3], (usize, [f32; 3], u32)> = Default::default();
+        let mut of_vertex = Vec::with_capacity(norm.len());
+        for p in &norm {
+            let key = [0, 1, 2].map(|k| (p[k] / cell).floor() as i32);
+            let n = clusters.len();
+            let e = clusters.entry(key).or_insert((n, [0.0; 3], 0));
+            for k in 0..3 {
+                e.1[k] += p[k];
+            }
+            e.2 += 1;
+            of_vertex.push(e.0);
+        }
+        let mut centres = vec![[0i8; 3]; clusters.len()];
+        for (_, (i, sum, n)) in clusters.iter() {
+            centres[*i] = [0, 1, 2].map(|k| (sum[k] / *n as f32).round().clamp(-127.0, 127.0) as i8);
+        }
+        let mut seen = std::collections::HashSet::new();
+        let mut tris: Vec<([i8; 9], f32)> = Vec::new();
+        for t in &m.tri {
+            let c = [of_vertex[t[0] as usize], of_vertex[t[1] as usize], of_vertex[t[2] as usize]];
+            if c[0] == c[1] || c[1] == c[2] || c[0] == c[2] {
+                continue;
+            }
+            let mut key = c;
+            key.sort_unstable();
+            if !seen.insert(key) {
+                continue;
+            }
+            let (a, b, d) = (centres[c[0]], centres[c[1]], centres[c[2]]);
+            let f = |v: [i8; 3]| [v[0] as f32, v[1] as f32, v[2] as f32];
+            let area = norm3(cross(sub(f(b), f(a)), sub(f(d), f(a))));
+            if area < 0.5 {
+                continue;
+            }
+            tris.push(([a[0], a[1], a[2], b[0], b[1], b[2], d[0], d[1], d[2]], area));
+        }
+        if tris.len() <= FACE_BUDGET {
+            best = tris.into_iter().map(|t| t.0).collect();
+            break;
+        }
+        if cells == 5 {
+            tris.sort_by(|a, b| b.1.total_cmp(&a.1));
+            best = tris.into_iter().take(FACE_BUDGET).map(|t| t.0).collect();
+        }
+    }
+    Faces { rev, tris: best }
+}
+
+fn norm3(a: [f32; 3]) -> f32 {
+    (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt()
+}
+
+/// Everything the panels get about one ship model.
+#[derive(Clone, Debug)]
+pub struct ShipModel {
+    pub outline: Arc<Outline>,
+    pub faces: Arc<Faces>,
+    /// Cargo capacity in SCU, when the model data has it.
+    pub cargo_scu: Option<i32>,
+}
+
+pub fn generic_model() -> ShipModel {
+    let m = generic_ship();
+    let rev = rev_for("generic");
+    ShipModel { outline: Arc::new(outline_from_mesh(&m, rev)), faces: Arc::new(faces_from_mesh(&m, rev)), cargo_scu: None }
+}
+
 /// A stable revision for a ship class (never 0, which means "no outline").
 pub fn rev_for(key: &str) -> i32 {
     let mut h: u32 = 0x811c_9dc5;
@@ -251,6 +351,7 @@ pub fn generic_ship() -> Mesh {
     m
 }
 
+#[cfg(test)]
 pub fn generic_outline() -> Outline {
     outline_from_mesh(&generic_ship(), rev_for("generic"))
 }
@@ -442,9 +543,8 @@ impl FleetYards {
             .is_some_and(|age| age < Duration::from_secs(days * 86400))
     }
 
-    /// Class name ("AEGS_Gladius") to FleetYards slug, from its model list (cached a week).
-    fn slug_for(&self, class: &str) -> Result<Option<String>> {
-        let key = class_key(class);
+    /// Downloads FleetYards' model list (every ship, cached a week). Network.
+    fn refresh_index(&self) -> Result<()> {
         let idx_path = self.dir.join("index.json");
         if !Self::fresh(&idx_path, INDEX_DAYS) {
             let mut map = serde_json::Map::new();
@@ -462,32 +562,92 @@ impl FleetYards {
             }
             std::fs::write(&idx_path, serde_json::to_vec(&map)?)?;
         }
-        let map: serde_json::Value = serde_json::from_slice(&std::fs::read(&idx_path)?)?;
-        Ok(map.get(&key).and_then(|v| v.as_str()).map(str::to_owned))
+        Ok(())
     }
 
-    /// The outline of a ship class, or None when FleetYards has no model of it.
-    pub fn outline(&self, class: &str) -> Result<Option<Outline>> {
+    fn index(&self) -> Option<serde_json::Map<String, serde_json::Value>> {
+        let v: serde_json::Value = serde_json::from_slice(&std::fs::read(self.dir.join("index.json")).ok()?).ok()?;
+        v.as_object().cloned()
+    }
+
+    /// Downloads ships' models into the cache: "all", or names separated by commas ("Cutlass Black,
+    /// Gladius"), matched against FleetYards' ship ids. Run by the player, separately from flying,
+    /// so which ship they fly never leaves their PC. Returns how many models are cached.
+    pub fn fetch(&self, which: &str) -> Result<usize> {
+        self.refresh_index()?;
+        let index = self.index().unwrap_or_default();
+        let norm = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
+        let wanted: Vec<String> = which.split(',').map(norm).filter(|w| !w.is_empty()).collect();
+        let all = wanted.iter().any(|w| w == "all");
+        let mut slugs: Vec<String> = index
+            .iter()
+            .filter(|(id, slug)| all || wanted.iter().any(|w| norm(id).contains(w) || slug.as_str().is_some_and(|s| norm(s).contains(w))))
+            .filter_map(|(_, slug)| slug.as_str().map(str::to_owned))
+            .collect();
+        slugs.sort();
+        slugs.dedup();
+        if slugs.is_empty() {
+            bail!("no FleetYards ship matches \"{which}\"");
+        }
+        let mut ok = 0;
+        for (i, slug) in slugs.iter().enumerate() {
+            match self.download(slug) {
+                Ok(true) => {
+                    ok += 1;
+                    println!("[{}/{}] {slug}", i + 1, slugs.len());
+                }
+                Ok(false) => println!("[{}/{}] {slug}: no hologram model", i + 1, slugs.len()),
+                Err(e) => println!("[{}/{}] {slug}: {e:#}", i + 1, slugs.len()),
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        Ok(ok)
+    }
+
+    /// Downloads one model (its data and hologram) unless it's cached. Network.
+    fn download(&self, slug: &str) -> Result<bool> {
+        let glb_path = self.dir.join(format!("{}.glb", sanitize(slug)));
+        let json_path = self.dir.join(format!("{}.json", sanitize(slug)));
+        let model: serde_json::Value = if Self::fresh(&json_path, 30) {
+            serde_json::from_slice(&std::fs::read(&json_path)?)?
+        } else {
+            let v: serde_json::Value = self.get(&format!("{FY}/models/{slug}/"))?.into_json()?;
+            std::fs::write(&json_path, serde_json::to_vec(&v)?)?;
+            v
+        };
+        if glb_path.exists() {
+            return Ok(true);
+        }
+        let media = model.get("media").cloned().unwrap_or_default();
+        let url = ["holoLite", "holo"]
+            .iter()
+            .find_map(|k| media.get(*k).and_then(|m| m.get("url")).and_then(|u| u.as_str()).map(str::to_owned));
+        let Some(url) = url else { return Ok(false) };
+        let mut buf = Vec::new();
+        std::io::Read::take(self.get(&url)?.into_reader(), 64 << 20).read_to_end_compat(&mut buf)?;
+        std::fs::write(&glb_path, &buf)?;
+        Ok(true)
+    }
+
+    /// The model of a ship class from the cache, or None when it hasn't been downloaded (see
+    /// `fetch`). Never touches the network.
+    pub fn model(&self, class: &str) -> Result<Option<ShipModel>> {
         let key = class_key(class);
         if key.is_empty() {
             return Ok(None);
         }
-        let Some(slug) = self.slug_for(class)? else { return Ok(None) };
+        let Some(slug) = self.index().and_then(|m| m.get(&key).and_then(|v| v.as_str()).map(str::to_owned)) else { return Ok(None) };
         let glb_path = self.dir.join(format!("{}.glb", sanitize(&slug)));
+        let json_path = self.dir.join(format!("{}.json", sanitize(&slug)));
         if !glb_path.exists() {
-            let model: serde_json::Value = self.get(&format!("{FY}/models/{slug}/"))?.into_json()?;
-            let media = model.get("media").cloned().unwrap_or_default();
-            let url = ["holoLite", "holo"]
-                .iter()
-                .find_map(|k| media.get(*k).and_then(|m| m.get("url")).and_then(|u| u.as_str()).map(str::to_owned));
-            let Some(url) = url else { return Ok(None) };
-            let mut buf = Vec::new();
-            std::io::Read::take(self.get(&url)?.into_reader(), 64 << 20).read_to_end_compat(&mut buf)?;
-            std::fs::write(&glb_path, &buf)?;
+            return Ok(None);
         }
+        let model: serde_json::Value = std::fs::read(&json_path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let cargo_scu = model.get("cargo").and_then(|c| c.as_f64()).map(|c| c.round() as i32);
         let bytes = std::fs::read(&glb_path)?;
         let mesh = mesh_from_glb(&bytes)?;
-        Ok(Some(outline_from_mesh(&mesh, rev_for(&key))))
+        let rev = rev_for(&key);
+        Ok(Some(ShipModel { outline: Arc::new(outline_from_mesh(&mesh, rev)), faces: Arc::new(faces_from_mesh(&mesh, rev)), cargo_scu }))
     }
 }
 
@@ -538,6 +698,38 @@ pub fn shape_payloads(o: &Outline) -> Vec<Vec<u8>> {
         .collect()
 }
 
+/// MODEL messages: `kind:u8 ‖ rev:i32 ‖ chunk:u8 ‖ chunks:u8 ‖ count:u8 ‖ items[count][stride]`.
+/// Kind 1: solid faces (9 bytes each); kind 2: the target's outline (6 bytes each).
+pub fn model_payloads(kind: u8, rev: i32, items: &[&[i8]], per_chunk: usize) -> Vec<Vec<u8>> {
+    let chunks: Vec<&[&[i8]]> = if items.is_empty() { vec![&[][..]] } else { items.chunks(per_chunk).collect() };
+    let n = chunks.len() as u8;
+    chunks
+        .iter()
+        .enumerate()
+        .map(|(i, c)| {
+            let mut p = vec![crate::wire::msg::MODEL, kind];
+            p.extend_from_slice(&rev.to_le_bytes());
+            p.push(i as u8);
+            p.push(n);
+            p.push(c.len() as u8);
+            for item in *c {
+                p.extend(item.iter().map(|&v| v as u8));
+            }
+            p
+        })
+        .collect()
+}
+
+pub fn faces_payloads(f: &Faces) -> Vec<Vec<u8>> {
+    let items: Vec<&[i8]> = f.tris.iter().map(|t| &t[..]).collect();
+    model_payloads(1, f.rev, &items, FACES_PER_CHUNK)
+}
+
+pub fn target_payloads(o: &Outline) -> Vec<Vec<u8>> {
+    let items: Vec<&[i8]> = o.segs.iter().map(|t| &t[..]).collect();
+    model_payloads(2, o.rev, &items, SEGS_PER_CHUNK)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -580,6 +772,37 @@ mod tests {
             assert!((y0 - 1.0).abs() < 0.01 && (y1 - 3.0).abs() < 0.01, "{f}: y {y0}..{y1}");
             assert_eq!(crease_edges(&m).len(), 12, "{f}");
         }
+    }
+
+    #[test]
+    fn generic_faces_fit_the_budget_and_the_frame() {
+        let f = faces_from_mesh(&generic_ship(), 7);
+        assert!(f.tris.len() > 40 && f.tris.len() <= FACE_BUDGET, "{} faces", f.tris.len());
+        for p in faces_payloads(&f) {
+            assert!(p.len() + 4 <= crate::wire::MAX_FRAME);
+        }
+    }
+
+    #[test]
+    fn a_dense_mesh_is_simplified_to_the_budget() {
+        // A finely tessellated sphere: thousands of triangles.
+        let mut m = Mesh { pos: Vec::new(), tri: Vec::new() };
+        let (nu, nv) = (90u32, 60u32);
+        for j in 0..=nv {
+            for i in 0..nu {
+                let (th, ph) = (i as f32 / nu as f32 * 6.2832, j as f32 / nv as f32 * 3.1416);
+                m.pos.push([ph.sin() * th.cos(), ph.cos(), ph.sin() * th.sin()]);
+            }
+        }
+        for j in 0..nv {
+            for i in 0..nu {
+                let (a, b) = (j * nu + i, j * nu + (i + 1) % nu);
+                m.tri.push([a, b, a + nu]);
+                m.tri.push([b, b + nu, a + nu]);
+            }
+        }
+        let f = faces_from_mesh(&m, 1);
+        assert!(f.tris.len() > 100 && f.tris.len() <= FACE_BUDGET, "{} faces", f.tris.len());
     }
 
     #[test]

@@ -24,14 +24,24 @@ pub struct Published {
     /// Increases by one per game event; `events` holds the most recent ones with their numbers.
     pub event_seq: u64,
     pub events: Vec<(u64, u8)>,
-    /// The outline of the ship flown, for the hologram; None without a vehicle.
-    pub outline: Option<Arc<crate::shipmodel::Outline>>,
+    /// The model of the ship flown (outline and solid faces), for the hologram; None without a vehicle.
+    pub model: Option<crate::shipmodel::ShipModel>,
+    /// The target's outline, when there's a target.
+    pub target: Option<Arc<crate::shipmodel::Outline>>,
 }
 
 impl Published {
     pub fn initial() -> Self {
-        Self { snap: Arc::new(Snapshot::empty()), link: LinkState::NoGame, event_seq: 0, events: Vec::new(), outline: None }
+        Self { snap: Arc::new(Snapshot::empty()), link: LinkState::NoGame, event_seq: 0, events: Vec::new(), model: None, target: None }
     }
+}
+
+/// What sessions share besides the published state: the page coordinator and the channel for
+/// panel commands.
+#[derive(Clone)]
+pub struct Shared {
+    pub coord: Arc<Mutex<crate::coord::Coord>>,
+    pub cmds: mpsc::UnboundedSender<wire::PanelCmd>,
 }
 
 /// A request from a panel to trigger a game action.
@@ -131,8 +141,29 @@ pub fn run_session(
     mut link: Box<dyn PanelLink>,
     mut published: watch::Receiver<Published>,
     actions: mpsc::Sender<ActionRequest>,
+    shared: Shared,
     version: &str,
     first_bytes: Vec<u8>,
+) {
+    let mut coord_id: Option<u64> = None;
+    let leave = |id: Option<u64>| {
+        if let Some(id) = id {
+            shared.coord.lock().expect("coord").leave(id);
+        }
+    };
+    run_session_inner(&mut link, &mut published, &actions, &shared, version, first_bytes, &mut coord_id);
+    leave(coord_id);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_session_inner(
+    link: &mut Box<dyn PanelLink>,
+    published: &mut watch::Receiver<Published>,
+    actions: &mpsc::Sender<ActionRequest>,
+    shared: &Shared,
+    version: &str,
+    first_bytes: Vec<u8>,
+    coord_id: &mut Option<u64>,
 ) {
     let port = link.name();
     let mut decoder = wire::Decoder::default();
@@ -146,6 +177,9 @@ pub fn run_session(
     let mut last_rx = Instant::now();
     let mut event_seen = published.borrow().event_seq;
     let mut shape_sent: i32 = 0;
+    let mut faces_sent: i32 = 0;
+    let mut target_sent: i32 = 0;
+    let mut wants_models = true;
     let replies: Arc<Mutex<Vec<Vec<u8>>>> = Arc::new(Mutex::new(Vec::new()));
     let mut buf = [0u8; 1024];
     let mut pending_in = first_bytes;
@@ -175,8 +209,15 @@ pub fn run_session(
                         Some(ids) => ids.iter().filter_map(|id| index_of(*id)).collect(),
                     };
                     tracing::info!(port, panel = name, kind, fields = indices.len(), "panel connected");
+                    wants_models = kind == 1;
+                    if kind == 1 && name != "recorder" && coord_id.is_none() {
+                        *coord_id = Some(shared.coord.lock().expect("coord").join(&port));
+                    }
                     panel_name = name;
                     subs = Some(indices);
+                    shape_sent = 0;
+                    faces_sent = 0;
+                    target_sent = 0;
                     last_sent.iter_mut().for_each(|v| *v = None);
                     last_link = None;
                     last_full = Instant::now() - FULL_RESEND;
@@ -200,6 +241,15 @@ pub fn run_session(
                     }
                 }
                 Some(FromPanel::Ping) => {}
+                Some(FromPanel::Cmd(wire::PanelCmd::PageShown(page))) => {
+                    if let Some(id) = *coord_id {
+                        shared.coord.lock().expect("coord").shown(id, &page);
+                    }
+                }
+                Some(FromPanel::Cmd(c)) => {
+                    tracing::info!(port, panel = panel_name, "panel command {c:?}");
+                    let _ = shared.cmds.send(c);
+                }
                 Some(FromPanel::Log(text)) => tracing::info!(port, panel = panel_name, "panel log: {text}"),
                 None => {}
             }
@@ -245,13 +295,33 @@ pub fn run_session(
                 }
                 last_link = Some(pubd.link);
             }
-            // The ship's outline: once per session, and again whenever it changes.
-            if let Some(o) = &pubd.outline {
-                if o.rev != shape_sent {
-                    for payload in crate::shipmodel::shape_payloads(o) {
+            // The ship's outline and solid faces: once per session, and again whenever they change.
+            if let Some(m) = &pubd.model {
+                if m.outline.rev != shape_sent {
+                    for payload in crate::shipmodel::shape_payloads(&m.outline) {
                         out.extend(wire::frame(&payload));
                     }
-                    shape_sent = o.rev;
+                    shape_sent = m.outline.rev;
+                }
+                if wants_models && m.faces.rev != faces_sent {
+                    for payload in crate::shipmodel::faces_payloads(&m.faces) {
+                        out.extend(wire::frame(&payload));
+                    }
+                    faces_sent = m.faces.rev;
+                }
+            }
+            if let Some(t) = &pubd.target {
+                if wants_models && t.rev != target_sent {
+                    for payload in crate::shipmodel::target_payloads(t) {
+                        out.extend(wire::frame(&payload));
+                    }
+                    target_sent = t.rev;
+                }
+            }
+            if let Some(id) = *coord_id {
+                let pending = shared.coord.lock().expect("coord").take_pending(id);
+                if let Some(page) = pending {
+                    out.extend(wire::frame(&wire::page(&page)));
                 }
             }
             for &(seq, code) in &pubd.events {
@@ -335,6 +405,7 @@ pub fn discover_forever(
     cfg: DiscoveryConfig,
     published: watch::Receiver<Published>,
     actions: mpsc::Sender<ActionRequest>,
+    shared: Shared,
     version: &'static str,
 ) {
     let active: Arc<Mutex<HashSet<String>>> = Arc::new(Mutex::new(HashSet::new()));
@@ -359,9 +430,9 @@ pub fn discover_forever(
                 Some((link, first)) => {
                     not_panels.remove(&name);
                     active.lock().expect("active").insert(name.clone());
-                    let (published, actions, active) = (published.clone(), actions.clone(), Arc::clone(&active));
+                    let (published, actions, active, shared) = (published.clone(), actions.clone(), Arc::clone(&active), shared.clone());
                     thread::spawn(move || {
-                        run_session(Box::new(link), published, actions, version, first);
+                        run_session(Box::new(link), published, actions, shared, version, first);
                         active.lock().expect("active").remove(&name);
                     });
                 }

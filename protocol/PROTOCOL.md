@@ -24,6 +24,9 @@ Each frame is `COBS(payload ‖ crc16)` followed by one `0x00` byte.
 | `0x07` | PING | both | empty. The bridge pings once a second; a panel that hears nothing for 3 s shows BRIDGE LOST. |
 | `0x08` | LOG | panel → bridge | `text:str`. The bridge prints it. |
 | `0x09` | SHAPE | bridge → panel | `rev:i32 ‖ chunk:u8 ‖ chunks:u8 ‖ count:u8 ‖ segs:i8[count][6]`. The flown ship's outline for the hologram, up to 80 segments a message, sent once per session and again when it changes. Each segment is `x1 y1 z1 x2 y2 z2` in -127..127 on glTF's axes (Y up, nose towards -Z); the panel turns, tilts and zooms it. The `shape_rev` field names the outline that goes with the current ship. |
+| `0x0A` | PAGE | bridge → panel | `name:str`. Show this page (its short name, e.g. `FLT`). Sent by the bridge's panel coordinator (roles, swaps, mirrors, voice). |
+| `0x0B` | PANEL | panel → bridge | `cmd:u8 ‖ args`. 1 page shown `name:str` (after any page change); 2 flight recorder `op:u8 ‖ arg:u8 ‖ pos:f32` (1 play flight `arg`, 2 pause, 3 resume, 4 back to live, 5 seek to `pos` s, 6 start/stop recording, 7 show debrief of flight `arg`); 3 wing ping `handle:str` (empty = everyone); 4 fetch trade prices again. |
+| `0x0C` | MODEL | bridge → panel | `kind:u8 ‖ rev:i32 ‖ chunk:u8 ‖ chunks:u8 ‖ count:u8 ‖ items`. Kind 1: the flown ship's solid faces, triangles `x1 y1 z1 x2 y2 z2 x3 y3 z3` (9 bytes, up to 50 a message, at most 360) in the outline's space. Kind 2: the target's outline, segments as in SHAPE; `tgt_rev` names it. Only multifunction panels (kind 1 in HELLO) get these. |
 
 **HELLO.** A panel sends HELLO about once a second until it gets WELCOME, and again after
 any reset. `kind`: 1 = MFD, 2 = side panel. `count = 0xFFFF` with no ids means "every field".

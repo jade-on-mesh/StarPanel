@@ -23,7 +23,10 @@ typedef struct {
     uint8_t night_auto;   // switch to NIGHT while the canopy night vision is on
     uint8_t auto_page;    // follow the seat's operator mode
     uint8_t brightness;   // 10..100
-    uint8_t reserved[10];
+    uint8_t volume;       // 0..100, 0 = silent
+    uint8_t effects;      // 0 off, 1 on: power-up, page transitions, damage
+    uint8_t aux_pin;      // what the board's spare pin drives: 0 nothing, 1 buzzer, 2 vibration motor
+    uint8_t reserved[7];
     // Per-maker override: indexed by the maker theme AUTO would pick; 0 = that maker's own theme,
     // else the index + 1 of the theme to use instead (normally one of the generic themes).
     uint8_t maker_theme[48];
@@ -32,6 +35,8 @@ typedef struct {
 bool vmfd_board_load_settings(vmfd_settings_t *s);   // false = use defaults
 void vmfd_board_save_settings(const vmfd_settings_t *s);
 void vmfd_board_set_brightness(uint8_t pct);
+bool vmfd_board_has_speaker(void);          // a speaker or buzzer the volume setting applies to
+const char *vmfd_board_aux_pin_name(void);  // the spare pin for a buzzer or vibration motor, NULL = none
 
 // ---- Layouts --------------------------------------------------------------------------------
 typedef enum {
@@ -43,6 +48,7 @@ typedef enum {
 void vmfd_core_init(vmfd_layout_t layout, int width, int height, const char *panel_name);
 void vmfd_core_rx(const uint8_t *data, size_t len);  // feed every byte from the bridge
 void vmfd_core_tick(void);                           // call often (every 5-20 ms)
+vmfd_settings_t *vmfd_core_settings(void);           // the settings in use (the board reads a few)
 
 // ---- Value store ----------------------------------------------------------------------------
 bool vmfd_get_f(uint16_t id, float *out);
@@ -62,6 +68,13 @@ int vmfd_shape(const int8_t (**segs)[6], int32_t *rev);
 uint32_t vmfd_shape_generation(void);
 void vmfd_shape_set(const int8_t (*segs)[6], int n, int32_t rev);
 
+// Solid faces of the ship (triangles x1,y1,z1,x2,y2,z2,x3,y3,z3, same space as the outline) and the
+// target's outline. `gen` changes whenever the faces do.
+int vmfd_faces(const int8_t (**tris)[9], uint32_t *gen);
+int vmfd_target_shape(const int8_t (**segs)[6], int32_t *rev);
+void vmfd_faces_set(const int8_t (*tris)[9], int n);
+void vmfd_target_shape_set(const int8_t (*segs)[6], int n, int32_t rev);
+
 // ---- Link -----------------------------------------------------------------------------------
 typedef enum {
     VMFD_LINK_NO_BRIDGE = 255,
@@ -76,9 +89,27 @@ vmfd_link_t vmfd_link(void);
 // Sends a game action the player touched. hold_ms 0 = tap.
 void vmfd_send_action(const char *action, uint16_t hold_ms);
 
+// Panel commands: the page shown now; flight recorder (op: 1 play flight arg, 2 pause, 3 resume,
+// 4 back to live, 5 seek to pos s, 6 start/stop recording, 7 show debrief of flight arg); ping a
+// wingmate ("" = everyone); fetch trade prices again.
+void vmfd_send_page_shown(const char *page);
+void vmfd_send_recorder(uint8_t op, uint8_t arg, float pos);
+void vmfd_send_wing_ping(const char *handle);
+void vmfd_send_trade_refresh(void);
+
 // ---- Hooks the UI implements, called by the protocol ------------------------------------------
 void vmfd_ui_on_event(uint8_t event);
 void vmfd_ui_on_action_result(uint8_t req, uint8_t status);
+void vmfd_ui_on_page(const char *name);   // the bridge asks for a page (by short name)
+
+// ---- Sound (vmfd_audio.c) -------------------------------------------------------------------------
+// The board pulls 16 kHz mono samples with vmfd_audio_render from its audio task (or polls
+// vmfd_audio_tone for a buzzer). The UI queues sounds with vmfd_audio_play.
+#define VMFD_AUDIO_RATE 16000
+void vmfd_audio_render(int16_t *out, int n);
+uint16_t vmfd_audio_tone(void);          // Hz of the loudest voice now, 0 = silent (buzzers)
+bool vmfd_audio_haptic(void);            // true while a vibration pulse should run
+bool vmfd_audio_busy(void);              // something is playing (boards gate their amplifier)
 
 // ---- Testing hooks (simulator) ------------------------------------------------------------------
 int vmfd_theme_count(void);
@@ -93,6 +124,8 @@ void vmfd_ui_holo_view(float yaw, float pitch, float zoom);
 void vmfd_ui_map_camera(float rot, float tilt, float zoom);   // star map camera (degrees, 0.15..1, 1 = fit)   // hologram camera (degrees, 1 = fit)   // star map: 0 system, 1 your planet and its moons
 int vmfd_theme_check_all(char *report, size_t size);  // number of contrast failures
 void vmfd_ui_set_dead(bool dead);
+void vmfd_ui_set_effects(int on);
+void vmfd_ui_fx_freeze(int which, float p);   // 1 power-up, 2 page change, 3 EMP, 4 power off, 5 damage
 
 #ifdef __cplusplus
 }

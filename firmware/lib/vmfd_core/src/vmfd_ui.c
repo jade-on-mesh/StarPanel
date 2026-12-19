@@ -5,6 +5,7 @@
 #include <string.h>
 #include <ctype.h>
 
+#include "vmfd_audio.h"
 #include "vmfd_ui_int.h"
 
 const vmfd_theme_t *T;
@@ -538,7 +539,11 @@ void ui_fmt_duration(char *out, size_t n, float s) {
 }
 
 void ui_fmt_speed(char *out, size_t n, float mps, const char **unit) {
-    if (mps >= 100000.0f) {
+    if (mps >= 10000000.0f) {
+        // Quantum speeds: thousands of km/s read better as a fraction of light speed.
+        snprintf(out, n, "%.2f", mps / 299792458.0f);
+        *unit = "c";
+    } else if (mps >= 100000.0f) {
         ui_fmt_thousands(out, n, (long long)(mps / 1000.0f));
         *unit = "km/s";
     } else {
@@ -821,8 +826,102 @@ typedef struct {
     uint8_t nfaces;     // 0 (no shield data), 1, 2 or 4: Front, Back, Left, Right (the game's order)
     bool shields_on;
     bool show_shields;
-    uint32_t gen;
+    bool target;        // shows the target (its outline, shields and aspect), not your ship
+    uint32_t gen, fgen;
+    int16_t hits[4];    // recent hit strength per side, 0..1000
+    uint8_t zones[5];   // annunciator state per area: nose, centre, wings, tail, drive
+    int16_t aspect;
+    uint8_t pulse;
 } holo_t;
+
+// Areas of the ship the annunciators colour on the solid hologram.
+enum { Z_NOSE, Z_CORE, Z_WING, Z_TAIL, Z_DRIVE };
+static int zone_of(float x, float z) {
+    if (z < -55) return Z_NOSE;
+    if (z > 70) return Z_DRIVE;
+    if (z > 40) return Z_TAIL;
+    if (x > 48 || x < -48) return Z_WING;
+    return Z_CORE;
+}
+static uint32_t mix_rgb(uint32_t a, uint32_t b, int t /*0..256*/) {
+    int r = ((a >> 16) & 255) * (256 - t) + ((b >> 16) & 255) * t;
+    int g = ((a >> 8) & 255) * (256 - t) + ((b >> 8) & 255) * t;
+    int bl = (a & 255) * (256 - t) + (b & 255) * t;
+    return (uint32_t)(((r >> 8) << 16) | ((g >> 8) << 8) | (bl >> 8));
+}
+
+// Solid faces, painter's algorithm: projected once, sorted far to near, flat shaded.
+#define HOLO_TRIS 360
+typedef struct {
+    float p[HOLO_TRIS][6];
+    float depth[HOLO_TRIS];
+    int16_t order[HOLO_TRIS];
+    uint16_t shade[HOLO_TRIS];
+    uint8_t zone[HOLO_TRIS];
+} solid_scratch_t;
+static solid_scratch_t *s_solid;   // allocated on first use (PSRAM on the boards that have it)
+#define s_tp (s_solid->p)
+#define s_tdepth (s_solid->depth)
+#define s_torder (s_solid->order)
+#define s_tshade (s_solid->shade)
+#define s_tzone (s_solid->zone)
+
+static void draw_solid(lv_layer_t *layer, const holo_t *h, const int8_t (*tris)[9], int n, int cx, int cy, float k,
+                       float cy_, float sy_, float cp, float sp, uint32_t hull) {
+    if (n > HOLO_TRIS) n = HOLO_TRIS;
+    if (!s_solid) s_solid = lv_malloc(sizeof *s_solid);
+    if (!s_solid) return;
+    // Light from above, a little left and towards the viewer.
+    const float lx = -0.35f, ly = 0.8f, lz = 0.5f;
+    for (int i = 0; i < n; i++) {
+        float vx[3], vy[3], vz[3];
+        float mx = 0, mz = 0, dsum = 0;
+        for (int e = 0; e < 3; e++) {
+            float x = tris[i][e * 3], y = tris[i][e * 3 + 1], z = tris[i][e * 3 + 2];
+            mx += x; mz += z;
+            float x1 = x * cy_ + z * sy_, z1 = -x * sy_ + z * cy_;
+            float up = y * cp - z1 * sp, depth = y * sp + z1 * cp;
+            float persp = 1.0f / (1.0f + depth * 0.0014f);
+            s_tp[i][e * 2] = cx + x1 * k * persp;
+            s_tp[i][e * 2 + 1] = cy - up * k * persp;
+            vx[e] = x1; vy[e] = up; vz[e] = depth;
+            dsum += depth;
+        }
+        s_tdepth[i] = dsum;
+        s_torder[i] = (int16_t)i;
+        float ax = vx[1] - vx[0], ay = vy[1] - vy[0], az = vz[1] - vz[0];
+        float bx = vx[2] - vx[0], by = vy[2] - vy[0], bz = vz[2] - vz[0];
+        float nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+        float len = sqrtf(nx * nx + ny * ny + nz * nz);
+        float d = len > 0 ? fabsf((nx * lx + ny * ly + nz * lz) / len) : 0.5f;
+        s_tshade[i] = (uint16_t)(60 + d * 196);
+        s_tzone[i] = (uint8_t)zone_of(mx / 3, mz / 3);
+    }
+    // Far first: deeper (larger depth = nearer the viewer) drawn last. Insertion sort: n is small.
+    for (int i = 1; i < n; i++) {
+        int16_t v = s_torder[i];
+        float dv = s_tdepth[v];
+        int j = i - 1;
+        while (j >= 0 && s_tdepth[s_torder[j]] > dv) { s_torder[j + 1] = s_torder[j]; j--; }
+        s_torder[j + 1] = v;
+    }
+    bool pulse = (vmfd_millis() / 300) & 1;
+    lv_draw_triangle_dsc_t d;
+    lv_draw_triangle_dsc_init(&d);
+    uint32_t dark = T->bg;
+    for (int o = 0; o < n; o++) {
+        int i = s_torder[o];
+        uint32_t base = hull;
+        uint8_t zs = h->zones[s_tzone[i]];
+        if (zs >= 5) base = mix_rgb(hull, T->warning, pulse ? 230 : 150);
+        else if (zs >= 3) base = mix_rgb(hull, T->caution, 170);
+        uint32_t col = mix_rgb(dark, base, s_tshade[i]);
+        d.bg_color = C(col);
+        d.bg_opa = LV_OPA_80;
+        for (int e = 0; e < 3; e++) { d.p[e].x = s_tp[i][e * 2]; d.p[e].y = s_tp[i][e * 2 + 1]; }
+        lv_draw_triangle(layer, &d);
+    }
+}
 
 // The view, shared by every hologram so a turn on one page holds on the next. Yaw turns the ship
 // about its vertical axis; pitch is the camera's height, 0 level behind the ship, 90 straight down.
@@ -868,7 +967,7 @@ static void holo_draw_cb(lv_event_t *e) {
             d.width = (uint16_t)aw;
             d.rounded = aegis ? 0 : 1;
             // The faces turn with the ship: front stays at its nose.
-            int rot = (int)(-s_holo_yaw);
+            int rot = (int)(h->target ? -(180 - h->aspect) : -s_holo_yaw);
             if (n == 1) { d.start_angle = 0; d.end_angle = 360; }
             else if (n == 2) { d.start_angle = (a2[i][0] + rot + 720) % 360; d.end_angle = (a2[i][1] + rot + 720) % 360; }
             else { d.start_angle = (a4[i][0] + rot + 720) % 360; d.end_angle = (a4[i][1] + rot + 720) % 360; }
@@ -882,12 +981,24 @@ static void holo_draw_cb(lv_event_t *e) {
                 d.opa = (lv_opa_t)(LV_OPA_20 + (LV_OPA_70 - LV_OPA_20) * v / 1000);
                 lv_draw_arc(layer, &d);
             }
+            // A hit on this side flashes its arc.
+            int hit = 0;
+            if (n == 4) hit = h->hits[i];
+            else if (n == 2) hit = h->hits[i];
+            else for (int q = 0; q < 4; q++) if (h->hits[q] > hit) hit = h->hits[q];
+            if (hit > 30) {
+                d.color = C(0xFFFFFF);
+                d.opa = (lv_opa_t)(hit * 200 / 1000);
+                d.width = (uint16_t)(aw + 2);
+                lv_draw_arc(layer, &d);
+                d.width = (uint16_t)aw;
+            }
         }
         r -= aw + (aegis ? r / 10 : 4);
     }
 
     const int8_t (*segs)[6];
-    int n = vmfd_shape(&segs, NULL);
+    int n = h->target ? vmfd_target_shape(&segs, NULL) : vmfd_shape(&segs, NULL);
     if (!n) {
         // No outline yet: a simple dart, so the widget is never blank.
         static const int8_t dart[6][6] = {{0, 0, -120, 80, 0, 90}, {80, 0, 90, 0, 0, 50}, {0, 0, 50, -80, 0, 90},
@@ -896,19 +1007,26 @@ static void holo_draw_cb(lv_event_t *e) {
         n = 6;
     }
     // Turn (yaw), tilt (pitch), then a mild perspective so the far side reads as further away.
-    float ya = s_holo_yaw * 0.0174533f, pa = s_holo_pitch * 0.0174533f;
+    float yaw = h->target ? 180.0f - h->aspect : s_holo_yaw, pitch = h->target ? 28.0f : s_holo_pitch;
+    float zoom = h->target ? 1.0f : s_holo_zoom;
+    float ya = yaw * 0.0174533f, pa = pitch * 0.0174533f;
     float cy_ = cosf(ya), sy_ = sinf(ya), cp = cosf(pa), sp = sinf(pa);
-    float k = (float)r / 127.0f * s_holo_zoom * 0.95f;
+    float k = (float)r / 127.0f * zoom * 0.95f;
     lv_draw_line_dsc_t l;
     lv_draw_line_dsc_init(&l);
     uint32_t hull = aegis ? (T->variant == VT_VAR_ANVIL ? 0xF0E4E2 : 0xEDE6D2) : (T->frame == VT_FRAME_GLASS ? T->text : T->accent2);
     if (T->flags & VT_FLAG_LIGHT) hull = T->text;
     l.color = C(hull);
     bool dense = n > 300;
+    // The solid ship under its outline (not on wireframe themes, and not for the target).
+    const int8_t (*tris)[9];
+    int nt = (h->target || (T->flags & VT_FLAG_OUTLINE)) ? 0 : vmfd_faces(&tris, NULL);
+    if (nt) draw_solid(layer, h, tris, nt, cx, cy, k, cy_, sy_, cp, sp, mix_rgb(T->text, hull, 90));
     // Project every segment once into a small stack buffer per batch.
     for (int pass = 0; pass < 2; pass++) {
         l.width = pass == 0 ? 3 : 1;
-        l.opa = pass == 0 ? LV_OPA_10 : (dense ? LV_OPA_60 : LV_OPA_90);
+        l.opa = pass == 0 ? LV_OPA_10 : (dense || nt ? LV_OPA_60 : LV_OPA_90);
+        if (pass == 0 && nt) continue;
         if (pass == 0 && (T->flags & VT_FLAG_LIGHT)) continue;
         for (int i = 0; i < n; i++) {
             float sx[2], sy2[2];
@@ -940,7 +1058,7 @@ static void holo_draw_cb(lv_event_t *e) {
         d.color = C(T->caution);
         int rr = (w < hh ? w : hh) / 2 - 4;
         for (int i = 0; i < h->nfaces && i < 4; i++) {
-            int a = (h->nfaces == 4 ? ang4[i] : ang2[i]) - (int)s_holo_yaw;
+            int a = (h->nfaces == 4 ? ang4[i] : ang2[i]) - (int)yaw;
             int v = h->faces[i] < 0 ? 0 : h->faces[i] / 10;
             snprintf(t, sizeof t, "%d", v);
             d.text = t;
@@ -1033,17 +1151,57 @@ void ui_holo_update(lv_obj_t *o) {
     bool dirty = false;
     uint32_t g = vmfd_shape_generation();
     if (g != st->gen) { st->gen = g; dirty = true; }
+    uint32_t fg = 0;
+    vmfd_faces(NULL, &fg);
+    if (st->target) { int32_t r = 0; vmfd_target_shape(NULL, &r); fg = (uint32_t)r; }
+    if (fg != st->fgen) { st->fgen = fg; dirty = true; }
     float f[4];
-    int n = vmfd_get_f4(VF_SHIELD_FACES, f);
+    if (!st->target) {
+        float hv[4] = {0};
+        int hn = vmfd_get_f4(VF_HIT_FACES, hv);
+        for (int i = 0; i < 4; i++) {
+            int v = i < hn ? (int)(hv[i] * 1000) : 0;
+            if (abs(v - st->hits[i]) > 40 || (v == 0 && st->hits[i])) { st->hits[i] = (int16_t)v; dirty = true; }
+        }
+        static const uint16_t zf[5][2] = {{VF_ANN_RADR, VF_ANN_RADR}, {VF_ANN_PWR, VF_ANN_COOL}, {VF_ANN_WPN, VF_ANN_WPN},
+                                          {VF_ANN_THR, VF_ANN_THR}, {VF_ANN_THR, VF_ANN_QDRV}};
+        bool warn = false;
+        for (int z = 0; z < 5; z++) {
+            int a = vmfd_i(zf[z][0], 1), b = vmfd_i(zf[z][1], 1);
+            if (a < 3) a = 0;
+            if (b < 3) b = 0;
+            int worst = a > b ? a : b;
+            if (worst != st->zones[z]) { st->zones[z] = (uint8_t)worst; dirty = true; }
+            if (worst >= 5) warn = true;
+        }
+        // Warning areas pulse.
+        uint8_t ph = (uint8_t)((vmfd_millis() / 300) & 1);
+        if (warn && ph != st->pulse) { st->pulse = ph; dirty = true; }
+    } else {
+        int a = (int)vmfd_f(VF_TGT_ASPECT, 0);
+        if (abs(a - st->aspect) >= 2) { st->aspect = (int16_t)a; dirty = true; }
+    }
+    int n = vmfd_get_f4(st->target ? VF_TGT_SHIELD_FACES : VF_SHIELD_FACES, f);
     if (n != st->nfaces) { st->nfaces = (uint8_t)n; dirty = true; }
     for (int i = 0; i < n && i < 4; i++) {
         int v = (int)(f[i] * 1000);
         if (v != st->faces[i]) { st->faces[i] = (int16_t)v; dirty = true; }
     }
     bool on = true;
-    vmfd_get_b(VF_PWR_SHIELD_GEN, &on);
+    if (!st->target) vmfd_get_b(VF_PWR_SHIELD_GEN, &on);
     if (on != st->shields_on) { st->shields_on = on; dirty = true; }
     if (dirty) lv_obj_invalidate(o);
+}
+
+// A hologram of the target: its outline turned to its aspect, with its shield faces.
+lv_obj_t *ui_holo_target(lv_obj_t *parent, int w, int h) {
+    lv_obj_t *o = ui_holo(parent, w, h, true);
+    holo_t *st = lv_obj_get_user_data(o);
+    st->target = true;
+    // No camera buttons: the target's own aspect sets the view.
+    while (lv_obj_get_child_count(o)) lv_obj_delete(lv_obj_get_child(o, 0));
+    lv_obj_remove_flag(o, LV_OBJ_FLAG_CLICKABLE);
+    return o;
 }
 
 lv_obj_t *ui_hudbar(lv_obj_t *parent, int w, int h) {
@@ -1620,7 +1778,17 @@ typedef struct {
     char text[24];
 } btn_t;
 
+static void click_sound_cb(lv_event_t *e) {
+    (void)e;
+    vmfd_audio_play(VMFD_SND_CLICK);
+}
+
+void ui_click_sound(lv_obj_t *obj) {
+    lv_obj_add_event_cb(obj, click_sound_cb, LV_EVENT_PRESSED, NULL);
+}
+
 static void btn_style_base(lv_obj_t *b) {
+    ui_click_sound(b);
     if (T->shape != VT_SHAPE_RECT) ui_shape(b, T->shape);
     lv_obj_set_style_radius(b, T->frame == VT_FRAME_ELBOW ? LV_RADIUS_CIRCLE : T->radius / 2, 0);
     lv_obj_set_style_bg_color(b, C(T->panel2), 0);
@@ -1870,6 +2038,8 @@ void vmfd_ui_on_event(uint8_t ev) {
 }
 
 void vmfd_ui_set_dead(bool dead) { s_dead = dead; }
+vmfd_settings_t *vmfd_core_settings(void) { return &g_settings; }
+void vmfd_ui_set_effects(int on) { g_settings.effects = (uint8_t)(on ? 1 : 0); }
 
 void ui_save_settings(void) { vmfd_board_save_settings(&g_settings); }
 
@@ -1889,14 +2059,22 @@ static void fit_hdg_spd(void);
 static void build_rail(void) {
     if (!s_rail) return;
     lv_obj_clean(s_rail);
-    // Twelve pages share the rail's height; buttons shrink to fit rather than scroll.
+    // The pages share the rail's height; buttons shrink to fit, down to a size a finger can still
+    // hit, and the rail scrolls past that (keeping the page shown in view).
     lv_obj_update_layout(s_rail);
     int gap = lv_obj_get_style_pad_row(s_rail, 0);
     int h = (lv_obj_get_content_height(s_rail) - gap * (PG_COUNT - 1)) / PG_COUNT;
-    if (h < 18) h = 18;
+    int min_h = g_compact ? 24 : 22;
+    if (h < min_h) h = min_h;
+    lv_obj_t *sel = NULL;
     for (int i = 0; i < PG_COUNT; i++) {
         lv_obj_t *b = ui_nav_btn(s_rail, PAGE_NAMES[i], nav_cb, (void *)(intptr_t)i, i == s_page);
         if (h < (g_compact ? 30 : 40)) lv_obj_set_height(b, h);
+        if (i == s_page) sel = b;
+    }
+    if (sel) {
+        lv_obj_update_layout(s_rail);
+        lv_obj_scroll_to_view(sel, LV_ANIM_OFF);
     }
 }
 
@@ -2072,7 +2250,8 @@ static void picker_open_cb(lv_event_t *e) {
     lv_obj_set_style_pad_column(s_picker, UI_PAD * 2, 0);
     lv_obj_set_flex_flow(s_picker, LV_FLEX_FLOW_ROW_WRAP);
     lv_obj_set_flex_align(s_picker, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    int bw = (lv_area_get_width(&a) - UI_PAD * 8) / 2, bh = g_compact ? 30 : 42;
+    lv_obj_add_flag(s_picker, LV_OBJ_FLAG_SCROLLABLE);
+    int bw = (lv_area_get_width(&a) - UI_PAD * 12) / 3, bh = g_compact ? 30 : 40;
     for (int i = 0; i < PG_COUNT; i++) {
         lv_obj_t *b = ui_nav_btn(s_picker, PAGE_TITLES[i], picker_pick_cb, (void *)(intptr_t)i, i == s_page);
         lv_obj_set_size(b, bw, bh);
@@ -4217,6 +4396,7 @@ void ui_rebuild(void) {
     else panel_build(scr);
     if (T->flags & VT_FLAG_SCAN) scanlines(scr);
     build_overlays();
+    fx_build(g_layout == VMFD_LAYOUT_MFD ? s_content : NULL);
     ui_fit_all(scr);
     ui_fit_all(lv_layer_top());
 }
@@ -4249,7 +4429,10 @@ static void update_chrome(void) {
             case VMFD_LINK_CONNECTING: t = "CONNECT"; sev = SEV_CAUTION; break;
             case VMFD_LINK_STALE: t = "STALE"; sev = SEV_CAUTION; break;
             case VMFD_LINK_REJECTED: t = "PASS?"; sev = SEV_WARNING; break;
-            default: if (vmfd_i(VF_GAME_STATE, 3) != 3) { t = vmfd_i(VF_GAME_STATE, 3) == 2 ? "LOADING" : "MENU"; sev = SEV_NONE; } break;
+            default:
+                if (vmfd_i(VF_REC_STATE, 0) >= 2) { t = "REPLAY"; sev = SEV_CAUTION; }
+                else if (vmfd_i(VF_GAME_STATE, 3) != 3) { t = vmfd_i(VF_GAME_STATE, 3) == 2 ? "LOADING" : "MENU"; sev = SEV_NONE; }
+                break;
         }
         ui_chip_set(s_top_link, t, sev);
     }
@@ -4295,7 +4478,7 @@ static int flight_phase(void) {
     int qt = vmfd_i(VF_QT_STATE, 0);
     if (loco == 1 || loco == 2) return PG_SELF;
     if (qt == 3 || qt == 4 || op == 8) return PG_QT;
-    if ((int32_t)(s_combat_until - now) > 0) return PG_SHIP;
+    if ((int32_t)(s_combat_until - now) > 0) return PG_CMBT;
     if (op == 6 || op == 7 || op == 9 || op == 11) return PG_OPS;
     if (op == 3 || op == 4 || op == 5) return PG_WPN;
     if (op == 2) return PG_FLT;
@@ -4321,9 +4504,11 @@ void vmfd_ui_tick(void) {
         s_theme = want;
         ui_rebuild();
     }
+    fx_tick();
     uint32_t now = vmfd_millis();
     if (now - s_last_update < 50) return;
     s_last_update = now;
+    more_tick();
     auto_page();
     update_chrome();
     if (g_layout == VMFD_LAYOUT_MFD) {
@@ -4352,9 +4537,12 @@ void vmfd_ui_init(vmfd_layout_t layout, int w, int h) {
     g_h = h;
     g_compact = (w < 700 && h < 700);
     memset(&g_settings, 0, sizeof g_settings);
-    if (!vmfd_board_load_settings(&g_settings) || g_settings.version != 2) {
+    if (!vmfd_board_load_settings(&g_settings) || g_settings.version != 3) {
         memset(&g_settings, 0, sizeof g_settings);
-        g_settings.version = 2;
+        g_settings.version = 3;
+        g_settings.volume = 60;
+        g_settings.effects = 1;
+        g_settings.aux_pin = 0;
         g_settings.theme = 0;
         int glass = vmfd_theme_by_code("GLASS");
         g_settings.fallback = (uint8_t)(glass >= 0 ? glass : 0);
@@ -4390,11 +4578,25 @@ const char *vmfd_ui_page_name(int p) { return (p >= 0 && p < PG_COUNT) ? PAGE_NA
 
 void vmfd_ui_show_page(int page) {
     if (page < 0 || page >= PG_COUNT || g_layout != VMFD_LAYOUT_MFD) return;
+    bool changed = page != s_page;
     s_page = page;
     if (!s_content) return;
     if (s_picker) { lv_obj_delete(s_picker); s_picker = NULL; }
     build_rail();
     build_page();
+    vmfd_send_page_shown(PAGE_NAMES[page]);
+    if (changed) fx_page_changed(s_content);
+}
+
+int ui_current_page(void) { return s_page; }
+
+void vmfd_ui_on_page(const char *name) {
+    for (int i = 0; i < PG_COUNT; i++)
+        if (!strcmp(PAGE_NAMES[i], name)) {
+            if (i != s_page || !s_content) vmfd_ui_show_page(i);
+            else vmfd_send_page_shown(PAGE_NAMES[i]);
+            return;
+        }
 }
 
 int vmfd_theme_check_all(char *report, size_t size) {

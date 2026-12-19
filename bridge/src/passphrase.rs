@@ -60,6 +60,22 @@ pub fn passphrase_in(xml: &str) -> Option<String> {
     None
 }
 
+/// The game's channel folders (LIVE, PTU, ...) that exist, for the given install folder or the
+/// default installs.
+pub fn channel_dirs(game_dir: Option<&Path>) -> Vec<PathBuf> {
+    let roots: Vec<PathBuf> = match game_dir {
+        Some(dir) => {
+            let mut v = vec![dir.to_path_buf()];
+            for ch in ["LIVE", "PTU", "EPTU", "TECH-PREVIEW"] {
+                v.push(dir.join(ch));
+            }
+            v
+        }
+        None => DEFAULT_ROOTS.iter().map(PathBuf::from).collect(),
+    };
+    roots.into_iter().filter(|r| r.is_dir()).collect()
+}
+
 /// Searches the given install folder (or the default installs) for a saved passphrase.
 pub fn lookup(game_dir: Option<&Path>) -> Option<(String, PathBuf)> {
     let roots: Vec<PathBuf> = match game_dir {

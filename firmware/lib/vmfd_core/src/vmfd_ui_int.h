@@ -83,6 +83,7 @@ lv_obj_t *ui_radio(lv_obj_t *parent, int size);     // group selector circle
 void ui_radio_set(lv_obj_t *r, bool on);
 lv_obj_t *ui_holo(lv_obj_t *parent, int w, int h, bool shields);  // ship outline with shield arcs
 void ui_holo_update(lv_obj_t *o);
+lv_obj_t *ui_holo_target(lv_obj_t *parent, int w, int h);  // the target, turned to its aspect
 void ui_view_buttons(lv_obj_t *o, lv_event_cb_t cb);   // +, - and reset; cb gets 1, -1 or 0
 lv_obj_t *ui_hudbar(lv_obj_t *parent, int w, int h); // green-blue-magenta HUD bar, range 0..1000
 void ui_tick_label(lv_obj_t *label);                // thin accent tick at the left of a list item
@@ -122,7 +123,7 @@ int st_esp(void);
 int st_gsafe(void);
 
 // MFD pages (vmfd_ui_pages.c).
-enum { PG_FLT, PG_SHIP, PG_SYS, PG_QT, PG_WPN, PG_IFCS, PG_OPS, PG_SELF, PG_NAV, PG_MAP, PG_PERF, PG_SET, PG_COUNT };
+enum { PG_FLT, PG_SHIP, PG_SYS, PG_QT, PG_WPN, PG_CMBT, PG_IFCS, PG_OPS, PG_SELF, PG_NAV, PG_MAP, PG_MSN, PG_TRADE, PG_WING, PG_LOG, PG_PERF, PG_SET, PG_COUNT };
 extern const char *const PAGE_NAMES[PG_COUNT];
 extern const char *const PAGE_TITLES[PG_COUNT];
 void pages_build(int page, lv_obj_t *content, lv_obj_t *rail);
@@ -138,6 +139,20 @@ void shipmap_update_map(void);
 void shipmap_reset(void);
 void ui_weapon_short(char *out, size_t n, const char *name);  // "CF-337 Panther Repeater" -> "Panther"
 #define VT_GAME_STYLE (T->chrome == VT_CHROME_ORIGIN || T->chrome == VT_CHROME_STD)
+
+// Combat, mission, trade, wing and flight recorder pages (vmfd_ui_more.c).
+void more_build(int page, lv_obj_t *content, lv_obj_t *rail);
+void more_update(int page);
+void more_tick(void);   // keeps histories (threat timeline) whatever page is shown
+
+// Effects and sounds (vmfd_ui_fx.c).
+void fx_build(lv_obj_t *content);
+void fx_tick(void);
+void fx_boot(void);
+void fx_page_changed(lv_obj_t *content);
+int fx_sound_profile(void);
+int ui_current_page(void);
+void ui_click_sound(lv_obj_t *obj);   // a click from the maker's sound profile when pressed
 
 // Side panel (vmfd_ui_panel.c).
 void panel_build(lv_obj_t *scr);

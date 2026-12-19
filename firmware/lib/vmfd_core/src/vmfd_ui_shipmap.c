@@ -222,6 +222,54 @@ static void draw_you(lv_layer_t *layer, int x, int y, int r) {
     lv_draw_triangle(layer, &t);
 }
 
+// A mission waypoint: a diamond in the caution colour.
+static void draw_waypoint(lv_layer_t *layer, int x, int y, int r, const char *label, const lv_font_t *f) {
+    lv_draw_triangle_dsc_t t;
+    lv_draw_triangle_dsc_init(&t);
+    t.bg_color = C(T->caution);
+    t.bg_opa = LV_OPA_COVER;
+    t.p[0].x = x; t.p[0].y = y - r; t.p[1].x = x + r; t.p[1].y = y; t.p[2].x = x; t.p[2].y = y + r;
+    lv_draw_triangle(layer, &t);
+    t.p[1].x = x - r;
+    lv_draw_triangle(layer, &t);
+    draw_text(layer, x, y - r - lv_font_get_line_height(f) / 2 - 1, label, f, T->caution, LV_OPA_COVER, true);
+}
+
+// The mission waypoint on a chart. pos(i) gives a body's position on the view shown,
+// or false when it isn't on it.
+typedef bool (*body_pos_fn)(int idx, int32_t *x, int32_t *y, void *ctx);
+static void draw_markers(lv_layer_t *layer, const chart_t *c, body_pos_fn pos, void *ctx, const lv_font_t *f) {
+    if (!c) return;
+    const char *mp = vmfd_get_s(VF_MSN_PLACE);
+    int mi = body_index(c, mp);
+    int32_t x, y;
+    if (mi >= 0 && vmfd_b(VF_HAS_CONTRACT) && pos(mi, &x, &y, ctx)) draw_waypoint(layer, x - 16, y - 10, g_compact ? 4 : 6, "MSN", f);
+}
+
+typedef struct { const chart_t *c; int cx, cy; float step; int planet; } pos_ctx_t;
+
+// System view: a moon shows at its planet.
+static bool sys_pos(int idx, int32_t *x, int32_t *y, void *v) {
+    pos_ctx_t *p = v;
+    const chart_body_t *b = &p->c->bodies[idx];
+    while (b->parent >= 0) b = &p->c->bodies[b->parent];
+    if (b->kind == BK_BELT) return false;
+    float rx = p->step * (b->orbit + 0.3f), ry = rx * TILT;
+    ell_point(p->cx, p->cy, rx, ry, b->angle, x, y);
+    return true;
+}
+
+// Local view: the planet in the middle and its moons.
+static bool local_pos(int idx, int32_t *x, int32_t *y, void *v) {
+    pos_ctx_t *p = v;
+    const chart_body_t *b = &p->c->bodies[idx];
+    if (idx == p->planet) { *x = p->cx; *y = p->cy; return true; }
+    if (b->parent != p->planet) return false;
+    float rx = p->step * (b->orbit + 0.9f), ry = rx * TILT;
+    ell_point(p->cx, p->cy, rx, ry, b->angle, x, y);
+    return true;
+}
+
 static void map_draw_cb(lv_event_t *e) {
     lv_obj_t *o = lv_event_get_target(e);
     lv_layer_t *layer = lv_event_get_layer(e);
@@ -325,6 +373,8 @@ static void map_draw_cb(lv_event_t *e) {
             draw_dot(layer, x, y, g_compact ? 6 : 9, T->accent, LV_OPA_COVER, true);
         }
         if (!c) draw_text(layer, cx, a.y2 - 12, "No chart for this system", tiny, faint, LV_OPA_COVER, true);
+        pos_ctx_t pc = {c, cx, cy, step, -1};
+        draw_markers(layer, c, sys_pos, &pc, tiny);
     } else {
         // Local view: the planet you're at, its moons, and you.
         const chart_body_t *p = &c->bodies[W.planet];
@@ -361,6 +411,8 @@ static void map_draw_cb(lv_event_t *e) {
         }
         draw_you(layer, you_x, you_y, g_compact ? 6 : 9);
         if (W.place) draw_text(layer, you_x + (g_compact ? 10 : 14), you_y - (g_compact ? 10 : 14), W.place, tiny, T->ok, LV_OPA_COVER, false);
+        pos_ctx_t pc = {c, cx, cy, step, W.planet};
+        draw_markers(layer, c, local_pos, &pc, tiny);
     }
 }
 
@@ -388,7 +440,7 @@ static void map_zoom_cb(lv_event_t *e) {
 
 static uint32_t map_key(void) {
     uint32_t h = 2166136261u;
-    const uint16_t ids[] = {VF_LOC_SYSTEM, VF_LOC_L2, VF_LOC_L3, VF_LOC_L4, VF_LOC_L5, VF_QT_DEST};
+    const uint16_t ids[] = {VF_LOC_SYSTEM, VF_LOC_L2, VF_LOC_L3, VF_LOC_L4, VF_LOC_L5, VF_QT_DEST, VF_MSN_PLACE};
     for (size_t i = 0; i < sizeof ids / sizeof ids[0]; i++) {
         const char *s = vmfd_get_s(ids[i]);
         for (; s && *s; s++) h = (h ^ (uint8_t)*s) * 16777619u;

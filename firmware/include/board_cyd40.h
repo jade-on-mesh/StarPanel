@@ -6,6 +6,11 @@
 
 #define VMFD_LAYOUT VMFD_LAYOUT_PANEL
 #define VMFD_PANEL_NAME "CYD 4.0 side panel"
+// Speaker: the ESP32's DAC on GPIO26 into the onboard amplifier, which GPIO4 enables when low
+// (lcdwiki.com/4.0inch_ESP32-32E_Display).
+#define BOARD_AUDIO_DAC 1
+#define BOARD_AMP_EN 4
+#define BOARD_AMP_EN_ON LOW
 
 static void board_pre_init(void) {
     // RGB status LED off (common anode, active low).

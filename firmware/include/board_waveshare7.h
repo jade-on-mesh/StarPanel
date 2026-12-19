@@ -8,6 +8,10 @@
 
 #define VMFD_LAYOUT VMFD_LAYOUT_MFD
 #define VMFD_PANEL_NAME "Waveshare 7in MFD"
+// No speaker. The Sensor header's GPIO6 is free: settings can make it drive a passive buzzer or a
+// vibration motor (through a transistor; the pin gives 3.3 V and a few mA).
+#define BOARD_AUX_PIN 6
+#define BOARD_AUX_NAME "Sensor header GPIO6"
 
 // CH422G: writing to I2C "address" 0x24 sets the mode, 0x38 sets outputs EXIO0..7.
 #define CH422G_MODE 0x24
@@ -21,7 +25,7 @@
 static uint8_t g_exio;
 
 static void ch422g_write(uint8_t addr, uint8_t value) {
-    lgfx::i2c::transactionWrite(I2C_NUM_0, addr, &value, 1, 400000);
+    lgfx::i2c::transactionWrite(0, addr, &value, 1, 400000);
 }
 
 static void ch422g_set(uint8_t bits, bool on) {
@@ -31,7 +35,7 @@ static void ch422g_set(uint8_t bits, bool on) {
 
 // Resets the LCD and touch through the expander. GT911 INT (GPIO4) low during reset selects 0x5D.
 static void board_pre_init(void) {
-    lgfx::i2c::init(I2C_NUM_0, 8, 9);
+    lgfx::i2c::init(0, 8, 9);
     ch422g_write(CH422G_MODE, 0x01);  // EXIO pins as outputs
     g_exio = EXIO_SD_CS;              // SD deselected, USB selected, backlight off
     ch422g_write(CH422G_OUT, g_exio);
@@ -114,7 +118,7 @@ public:
             cfg.pin_rst = -1;
             cfg.bus_shared = false;
             cfg.offset_rotation = 0;
-            cfg.i2c_port = I2C_NUM_0;
+            cfg.i2c_port = 0;
             cfg.pin_sda = GPIO_NUM_8;
             cfg.pin_scl = GPIO_NUM_9;
             cfg.freq = 400000;

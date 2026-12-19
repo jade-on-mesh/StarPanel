@@ -321,12 +321,184 @@ pub mod id {
     pub const OBJ_TOTAL: u16 = 0x0B05;
     /// Deadline, UTC ms
     pub const CONTRACT_ENDS_MS: u16 = 0x0B06;
+    /// Contract definition id (stable across accepts)
+    pub const CONTRACT_ID: u16 = 0x0B07;
+    /// The objective before the current one (the bridge keeps the ones the HUD showed)
+    pub const OBJ_PREV0: u16 = 0x0B08;
+    /// Earlier objective
+    pub const OBJ_PREV1: u16 = 0x0B09;
+    /// Earlier objective
+    pub const OBJ_PREV2: u16 = 0x0B0A;
+    /// Earliest objective kept
+    pub const OBJ_PREV3: u16 = 0x0B0B;
+    /// When the bridge first saw this contract tracked, UTC ms
+    pub const CONTRACT_SINCE_MS: u16 = 0x0B0C;
+    /// A known place named in the current objective (for the star map marker); empty if none
+    pub const MSN_PLACE: u16 = 0x0B0D;
     /// Stall warning 0..1
     pub const STICK_SHAKER: u16 = 0x0C00;
     /// Recoil 0..1
     pub const GUNFIRE: u16 = 0x0C01;
     /// Operating a manned turret
     pub const TURRET_PRESENT: u16 = 0x0D00;
+    /// Recent hit strength 0..1 per side: front, back, left, right (decays over about 2 s)
+    pub const HIT_FACES: u16 = 0x0E00;
+    /// Hits detected so far this session
+    pub const HIT_SEQ: u16 = 0x0E01;
+    /// Recent hull loss 0..1, decaying: drives the screens' damage effects
+    pub const DMG_PULSE: u16 = 0x0E02;
+    /// Whole-ship power cut: every power group dropped in the same frame
+    pub const EMP: u16 = 0x0E03;
+    /// Kills this session (from the game log)
+    pub const KILLS: u16 = 0x0E04;
+    /// Deaths this session
+    pub const DEATHS: u16 = 0x0E05;
+    /// Changes when a combat log line is added
+    pub const CLOG_SEQ: u16 = 0x0E06;
+    /// Combat log, newest first: "hh:mm|kind|text"; kind K kill, D death, V vehicle destroyed, H hit, M missile
+    pub const CLOG0: u16 = 0x0E10;
+    /// Combat log line
+    pub const CLOG1: u16 = 0x0E11;
+    /// Combat log line
+    pub const CLOG2: u16 = 0x0E12;
+    /// Combat log line
+    pub const CLOG3: u16 = 0x0E13;
+    /// Combat log line
+    pub const CLOG4: u16 = 0x0E14;
+    /// Combat log line
+    pub const CLOG5: u16 = 0x0E15;
+    /// Combat log line
+    pub const CLOG6: u16 = 0x0E16;
+    /// Combat log line
+    pub const CLOG7: u16 = 0x0E17;
+    /// A target is selected
+    pub const TGT_PRESENT: u16 = 0x0F00;
+    /// Target display name
+    pub const TGT_NAME: u16 = 0x0F01;
+    /// Target class name
+    pub const TGT_CLASS: u16 = 0x0F02;
+    /// Target maker code
+    pub const TGT_MAKER_CODE: u16 = 0x0F03;
+    /// Range m
+    pub const TGT_DIST: u16 = 0x0F04;
+    /// Closing speed m/s (positive = closing)
+    pub const TGT_CLOSURE: u16 = 0x0F05;
+    /// Target hull 0..1
+    pub const TGT_HULL: u16 = 0x0F06;
+    /// Target shield faces 0..1 (front, back, left, right)
+    pub const TGT_SHIELD_FACES: u16 = 0x0F07;
+    /// Subsystems "PWR:0.8|WPN:0.4|THR:1|SHD:0|QDR:1|CLR:0.9"
+    pub const TGT_SUBSYS: u16 = 0x0F08;
+    /// 1 demo, 2 game
+    pub const TGT_SOURCE: u16 = 0x0F09;
+    /// Angle of the target's nose from the line to you, degrees (0 = head on)
+    pub const TGT_ASPECT: u16 = 0x0F0A;
+    /// Pilot or crew label
+    pub const TGT_CREW: u16 = 0x0F0B;
+    /// Revision of the target outline sent (model kind 2); 0 = none
+    pub const TGT_REV: u16 = 0x0F0C;
+    /// 0 off, 1 fetching, 2 ready, 3 no terminal here, 4 error
+    pub const TRADE_STATE: u16 = 0x1000;
+    /// Terminal the prices are for
+    pub const TRADE_WHERE: u16 = 0x1001;
+    /// Cargo capacity of the ship, SCU (FleetYards)
+    pub const CARGO_SCU: u16 = 0x1002;
+    /// Commodity here: "Name|buy|sell|stock SCU|demand SCU" (0 = not traded that way)
+    pub const TRADE0: u16 = 0x1003;
+    /// Commodity here
+    pub const TRADE1: u16 = 0x1004;
+    /// Commodity here
+    pub const TRADE2: u16 = 0x1005;
+    /// Commodity here
+    pub const TRADE3: u16 = 0x1006;
+    /// Commodity here
+    pub const TRADE4: u16 = 0x1007;
+    /// Commodity here
+    pub const TRADE5: u16 = 0x1008;
+    /// Commodity here
+    pub const TRADE6: u16 = 0x1009;
+    /// Commodity here
+    pub const TRADE7: u16 = 0x100A;
+    /// Best run from here: "Commodity|destination|margin per SCU|profit for a full hold|distance Gm"
+    pub const ROUTE0: u16 = 0x100B;
+    /// Run from here
+    pub const ROUTE1: u16 = 0x100C;
+    /// Run from here
+    pub const ROUTE2: u16 = 0x100D;
+    /// Run from here
+    pub const ROUTE3: u16 = 0x100E;
+    /// Run from here
+    pub const ROUTE4: u16 = 0x100F;
+    /// Run from here
+    pub const ROUTE5: u16 = 0x1010;
+    /// Age of the newest price report, minutes
+    pub const TRADE_AGE_MIN: u16 = 0x1011;
+    /// 0 off, 1 recording, 2 playing back, 3 paused
+    pub const REC_STATE: u16 = 0x1100;
+    /// Playback position s (while recording: length so far)
+    pub const REC_POS_S: u16 = 0x1101;
+    /// Length of the flight played back
+    pub const REC_LEN_S: u16 = 0x1102;
+    /// Flight being recorded or played
+    pub const REC_NAME: u16 = 0x1103;
+    /// Recent flights, newest first: "id|ship|start local time|minutes"
+    pub const FLIGHT0: u16 = 0x1104;
+    /// Recent flight
+    pub const FLIGHT1: u16 = 0x1105;
+    /// Recent flight
+    pub const FLIGHT2: u16 = 0x1106;
+    /// Recent flight
+    pub const FLIGHT3: u16 = 0x1107;
+    /// Recent flight
+    pub const FLIGHT4: u16 = 0x1108;
+    /// Recent flight
+    pub const FLIGHT5: u16 = 0x1109;
+    /// Debrief line for the flight shown: "Label|value"
+    pub const DBF0: u16 = 0x110A;
+    /// Debrief line
+    pub const DBF1: u16 = 0x110B;
+    /// Debrief line
+    pub const DBF2: u16 = 0x110C;
+    /// Debrief line
+    pub const DBF3: u16 = 0x110D;
+    /// Debrief line
+    pub const DBF4: u16 = 0x110E;
+    /// Debrief line
+    pub const DBF5: u16 = 0x110F;
+    /// Debrief line
+    pub const DBF6: u16 = 0x1110;
+    /// Debrief line
+    pub const DBF7: u16 = 0x1111;
+    /// Event marks on the timeline: "pos:kind,pos:kind" (pos 0..999; kinds Q quantum, C combat, L landing, D death)
+    pub const REC_MARKS: u16 = 0x1112;
+    /// 0 off, 1 connecting, 2 online, 3 error
+    pub const WING_STATE: u16 = 0x1200;
+    /// Wing name
+    pub const WING_NAME: u16 = 0x1201;
+    /// Wingmates online (not counting you)
+    pub const WING_N: u16 = 0x1202;
+    /// Wingmate online: "handle|seconds since last heard"
+    pub const WING0: u16 = 0x1203;
+    /// Wingmate
+    pub const WING1: u16 = 0x1204;
+    /// Wingmate
+    pub const WING2: u16 = 0x1205;
+    /// Wingmate
+    pub const WING3: u16 = 0x1206;
+    /// Wingmate
+    pub const WING4: u16 = 0x1207;
+    /// Wingmate
+    pub const WING5: u16 = 0x1208;
+    /// Changes on every ping received
+    pub const PING_SEQ: u16 = 0x1209;
+    /// Who pinged (their handle)
+    pub const PING_FROM: u16 = 0x120A;
+    /// 0 off, 1 waiting for the wake word, 2 listening, 3 heard
+    pub const VOICE_STATE: u16 = 0x1300;
+    /// Last command heard
+    pub const VOICE_TEXT: u16 = 0x1301;
+    /// Changes on every command heard
+    pub const VOICE_SEQ: u16 = 0x1302;
 }
 
 pub const FIELDS: &[(u16, &str, Ty)] = &[
@@ -488,7 +660,93 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x0B04, "obj_done", Ty::I32),
     (0x0B05, "obj_total", Ty::I32),
     (0x0B06, "contract_ends_ms", Ty::I64),
+    (0x0B07, "contract_id", Ty::Str),
+    (0x0B08, "obj_prev0", Ty::Str),
+    (0x0B09, "obj_prev1", Ty::Str),
+    (0x0B0A, "obj_prev2", Ty::Str),
+    (0x0B0B, "obj_prev3", Ty::Str),
+    (0x0B0C, "contract_since_ms", Ty::I64),
+    (0x0B0D, "msn_place", Ty::Str),
     (0x0C00, "stick_shaker", Ty::F32),
     (0x0C01, "gunfire", Ty::F32),
     (0x0D00, "turret_present", Ty::Bool),
+    (0x0E00, "hit_faces", Ty::F32x4),
+    (0x0E01, "hit_seq", Ty::I32),
+    (0x0E02, "dmg_pulse", Ty::F32),
+    (0x0E03, "emp", Ty::Bool),
+    (0x0E04, "kills", Ty::I32),
+    (0x0E05, "deaths", Ty::I32),
+    (0x0E06, "clog_seq", Ty::I32),
+    (0x0E10, "clog0", Ty::Str),
+    (0x0E11, "clog1", Ty::Str),
+    (0x0E12, "clog2", Ty::Str),
+    (0x0E13, "clog3", Ty::Str),
+    (0x0E14, "clog4", Ty::Str),
+    (0x0E15, "clog5", Ty::Str),
+    (0x0E16, "clog6", Ty::Str),
+    (0x0E17, "clog7", Ty::Str),
+    (0x0F00, "tgt_present", Ty::Bool),
+    (0x0F01, "tgt_name", Ty::Str),
+    (0x0F02, "tgt_class", Ty::Str),
+    (0x0F03, "tgt_maker_code", Ty::Str),
+    (0x0F04, "tgt_dist", Ty::F32),
+    (0x0F05, "tgt_closure", Ty::F32),
+    (0x0F06, "tgt_hull", Ty::F32),
+    (0x0F07, "tgt_shield_faces", Ty::F32x4),
+    (0x0F08, "tgt_subsys", Ty::Str),
+    (0x0F09, "tgt_source", Ty::U8),
+    (0x0F0A, "tgt_aspect", Ty::F32),
+    (0x0F0B, "tgt_crew", Ty::Str),
+    (0x0F0C, "tgt_rev", Ty::I32),
+    (0x1000, "trade_state", Ty::U8),
+    (0x1001, "trade_where", Ty::Str),
+    (0x1002, "cargo_scu", Ty::I32),
+    (0x1003, "trade0", Ty::Str),
+    (0x1004, "trade1", Ty::Str),
+    (0x1005, "trade2", Ty::Str),
+    (0x1006, "trade3", Ty::Str),
+    (0x1007, "trade4", Ty::Str),
+    (0x1008, "trade5", Ty::Str),
+    (0x1009, "trade6", Ty::Str),
+    (0x100A, "trade7", Ty::Str),
+    (0x100B, "route0", Ty::Str),
+    (0x100C, "route1", Ty::Str),
+    (0x100D, "route2", Ty::Str),
+    (0x100E, "route3", Ty::Str),
+    (0x100F, "route4", Ty::Str),
+    (0x1010, "route5", Ty::Str),
+    (0x1011, "trade_age_min", Ty::I32),
+    (0x1100, "rec_state", Ty::U8),
+    (0x1101, "rec_pos_s", Ty::F32),
+    (0x1102, "rec_len_s", Ty::F32),
+    (0x1103, "rec_name", Ty::Str),
+    (0x1104, "flight0", Ty::Str),
+    (0x1105, "flight1", Ty::Str),
+    (0x1106, "flight2", Ty::Str),
+    (0x1107, "flight3", Ty::Str),
+    (0x1108, "flight4", Ty::Str),
+    (0x1109, "flight5", Ty::Str),
+    (0x110A, "dbf0", Ty::Str),
+    (0x110B, "dbf1", Ty::Str),
+    (0x110C, "dbf2", Ty::Str),
+    (0x110D, "dbf3", Ty::Str),
+    (0x110E, "dbf4", Ty::Str),
+    (0x110F, "dbf5", Ty::Str),
+    (0x1110, "dbf6", Ty::Str),
+    (0x1111, "dbf7", Ty::Str),
+    (0x1112, "rec_marks", Ty::Str),
+    (0x1200, "wing_state", Ty::U8),
+    (0x1201, "wing_name", Ty::Str),
+    (0x1202, "wing_n", Ty::I32),
+    (0x1203, "wing0", Ty::Str),
+    (0x1204, "wing1", Ty::Str),
+    (0x1205, "wing2", Ty::Str),
+    (0x1206, "wing3", Ty::Str),
+    (0x1207, "wing4", Ty::Str),
+    (0x1208, "wing5", Ty::Str),
+    (0x1209, "ping_seq", Ty::I32),
+    (0x120A, "ping_from", Ty::Str),
+    (0x1300, "voice_state", Ty::U8),
+    (0x1301, "voice_text", Ty::Str),
+    (0x1302, "voice_seq", Ty::I32),
 ];

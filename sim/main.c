@@ -12,6 +12,7 @@
 #include "vmfd_core.h"
 #include "vmfd_internal.h"
 #include "vmfd_theme.h"
+#include "vmfd_audio.h"
 
 static uint32_t s_now;
 static uint16_t *s_fb;
@@ -24,6 +25,57 @@ uint32_t vmfd_millis(void) { return s_now; }
 bool vmfd_board_load_settings(vmfd_settings_t *s) { if (s_have_settings) *s = s_settings; return s_have_settings; }
 void vmfd_board_save_settings(const vmfd_settings_t *s) { s_settings = *s; s_have_settings = true; }
 void vmfd_board_set_brightness(uint8_t pct) { (void)pct; }
+bool vmfd_board_has_speaker(void) { return true; }
+const char *vmfd_board_aux_pin_name(void) { return "Sensor pin (GPIO6)"; }
+
+// Renders every sound to a WAV file: each maker's click, page and power-up, and the shared alerts.
+static void write_wav(const char *path, const int16_t *s, int n) {
+    FILE *f = fopen(path, "wb");
+    if (!f) { perror(path); exit(1); }
+    uint32_t rate = VMFD_AUDIO_RATE, bytes = (uint32_t)n * 2, riff = 36 + bytes, fmt = 16, br = rate * 2;
+    uint16_t pcm = 1, ch = 1, align = 2, bits = 16;
+    fwrite("RIFF", 1, 4, f); fwrite(&riff, 4, 1, f); fwrite("WAVEfmt ", 1, 8, f); fwrite(&fmt, 4, 1, f);
+    fwrite(&pcm, 2, 1, f); fwrite(&ch, 2, 1, f); fwrite(&rate, 4, 1, f); fwrite(&br, 4, 1, f); fwrite(&align, 2, 1, f); fwrite(&bits, 2, 1, f);
+    fwrite("data", 1, 4, f); fwrite(&bytes, 4, 1, f); fwrite(s, 2, (size_t)n, f);
+    fclose(f);
+}
+
+static void render_sounds(const char *dir) {
+    static const char *prof[VMFD_PROF_COUNT] = {"default", "drake", "origin", "aegis", "anvil", "rsi", "misc", "argo", "crusader",
+                                                "banu", "vanduul", "esperia", "aopoa", "greys", "startrip", "retro"};
+    static const char *alerts[] = {"caution", "warning", "missile", "hit", "ping", "emp", "denied", "power_down", "voice"};
+    mkdir(dir, 0755);
+    int n = VMFD_AUDIO_RATE * 3;
+    int16_t *buf = malloc((size_t)n * 2);
+    vmfd_audio_set_volume(80);
+    char path[512];
+    for (int p = 0; p < VMFD_PROF_COUNT; p++) {
+        // One file per maker: click, click, page, then the power-up.
+        vmfd_audio_set_profile(p);
+        memset(buf, 0, (size_t)n * 2);
+        int at = 0, chunk = 256;
+        int cues[4] = {0, VMFD_AUDIO_RATE / 4, VMFD_AUDIO_RATE / 2, VMFD_AUDIO_RATE};
+        int sounds[4] = {VMFD_SND_CLICK, VMFD_SND_CLICK, VMFD_SND_PAGE, VMFD_SND_BOOT};
+        int next = 0;
+        while (at < n) {
+            while (next < 4 && cues[next] <= at) vmfd_audio_play(sounds[next++]);
+            vmfd_audio_render(buf + at, at + chunk <= n ? chunk : n - at);
+            at += chunk;
+        }
+        snprintf(path, sizeof path, "%s/maker_%02d_%s.wav", dir, p, prof[p]);
+        write_wav(path, buf, n);
+    }
+    for (int a = 0; a < (int)(sizeof alerts / sizeof alerts[0]); a++) {
+        int len = VMFD_AUDIO_RATE * 3 / 2;
+        memset(buf, 0, (size_t)len * 2);
+        vmfd_audio_play(VMFD_SND_CAUTION + a);
+        for (int at = 0; at < len; at += 256) vmfd_audio_render(buf + at, at + 256 <= len ? 256 : len - at);
+        snprintf(path, sizeof path, "%s/alert_%s.wav", dir, alerts[a]);
+        write_wav(path, buf, len);
+    }
+    free(buf);
+    printf("wrote sounds to %s\n", dir);
+}
 
 static uint32_t tick_cb(void) { return s_now; }
 
@@ -172,8 +224,12 @@ static double demo_t(void) {
     return fmod(s, 100.0);
 }
 
-// Feeds chunks until the demo reaches lap time t (seconds). Returns false at end of file.
+// Feeds chunks until the demo reaches lap time t (seconds) in lap s_lap (0 = the first). Returns
+// false at end of file.
+static int s_lap;
 static bool play_until(wire_t *w, double t) {
+    int lap = 0;
+    double prev = -1;
     while (w->pos + 6 <= w->len) {
         uint32_t ts = (uint32_t)w->data[w->pos] | (uint32_t)w->data[w->pos + 1] << 8 | (uint32_t)w->data[w->pos + 2] << 16 | (uint32_t)w->data[w->pos + 3] << 24;
         uint16_t n = (uint16_t)(w->data[w->pos + 4] | w->data[w->pos + 5] << 8);
@@ -182,7 +238,9 @@ static bool play_until(wire_t *w, double t) {
         vmfd_core_rx(w->data + w->pos + 6, n);
         w->pos += 6 + n;
         double dt = demo_t();
-        if (dt >= t && dt < t + 5) return true;
+        if (prev >= 0 && dt + 50 < prev) lap++;
+        if (dt >= 0) prev = dt;
+        if (lap >= s_lap && dt >= t && dt < t + 5) return true;
     }
     return false;
 }
@@ -202,6 +260,9 @@ int main(int argc, char **argv) {
     double t = 50;
     int w = 800, h = 480, link_test = 0, dead = 0, check_only = 0, map_view = 0;
     float hyaw = 0, hpitch = 52, hzoom = 1, mrot = 0, mtilt = 0.42f, mzoom = 1;
+    int fx_which = 0, effects = 0;
+    const char *bridge_page = NULL;
+    float fx_p = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--wire")) wire_path = argv[++i];
         else if (!strcmp(argv[i], "--t")) t = atof(argv[++i]);
@@ -221,6 +282,11 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--overflow")) s_overflow = 1;
         else if (!strcmp(argv[i], "--ellipsis")) s_overflow = 2;
         else if (!strcmp(argv[i], "--scroll") && i + 1 < argc) s_scroll = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--fx") && i + 2 < argc) { fx_which = atoi(argv[++i]); fx_p = (float)atof(argv[++i]); }
+        else if (!strcmp(argv[i], "--effects")) effects = 1;
+        else if (!strcmp(argv[i], "--lap") && i + 1 < argc) s_lap = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--bridge-page") && i + 1 < argc) bridge_page = argv[++i];
+        else if (!strcmp(argv[i], "--wav") && i + 1 < argc) { render_sounds(argv[++i]); return 0; }
     }
 
     char report[8192] = {0};
@@ -243,6 +309,8 @@ int main(int argc, char **argv) {
     s_now = 10000;
     bool panel = !strcmp(layout, "panel");
     vmfd_core_init(panel ? VMFD_LAYOUT_PANEL : VMFD_LAYOUT_MFD, w, h, "sim");
+    // Screenshots show pages at rest: effects stay off unless asked for (--effects, --fx).
+    vmfd_ui_set_effects(effects);
     vmfd_ui_map_view(map_view);
     vmfd_ui_holo_view(hyaw, hpitch, hzoom);
     vmfd_ui_map_camera(mrot, mtilt, mzoom);
@@ -254,11 +322,25 @@ int main(int argc, char **argv) {
         printf("at demo t=%.2f s, ship %s\n", demo_t(), vmfd_get_s(VF_VEH_NAME) ? vmfd_get_s(VF_VEH_NAME) : "(none)");
     }
     vmfd_ui_set_dead(dead);
+    if (bridge_page) {
+        // The bridge asks for a page: a real PAGE frame through the protocol.
+        uint8_t p[24], frame[64];
+        size_t n = strlen(bridge_page);
+        p[0] = 0x0A;
+        p[1] = (uint8_t)n;
+        memcpy(p + 2, bridge_page, n);
+        size_t fl = vmfd_frame_encode(p, n + 2, frame, sizeof frame);
+        vmfd_core_rx(frame, fl);
+        settle(4);
+        page = "current";
+    }
 
     int t0 = 0, t1 = vmfd_theme_count();
     if (strcmp(theme, "all") && strcmp(theme, "auto")) { t0 = vmfd_theme_by_code(theme); t1 = t0 + 1; if (t0 < 0) { fprintf(stderr, "no theme %s\n", theme); return 1; } }
     int p0 = 0, p1 = panel ? 1 : vmfd_ui_page_count();
-    if (!panel && strcmp(page, "all")) {
+    if (!panel && !strcmp(page, "current")) {
+        p0 = -2; p1 = -1;
+    } else if (!panel && strcmp(page, "all")) {
         p0 = -1;
         for (int i = 0; i < vmfd_ui_page_count(); i++) if (!strcmp(vmfd_ui_page_name(i), page)) p0 = i;
         if (p0 < 0) { fprintf(stderr, "no page %s\n", page); return 1; }
@@ -267,11 +349,12 @@ int main(int argc, char **argv) {
     for (int ti = t0; ti < t1; ti++) {
         vmfd_ui_force_theme(strcmp(theme, "auto") ? ti : -1);
         for (int pi = p0; pi < p1; pi++) {
-            if (!panel) vmfd_ui_show_page(pi);
+            if (!panel && pi >= 0) vmfd_ui_show_page(pi);
             settle(4);
             if (s_scroll) { scroll_first(lv_screen_active()); settle(2); }
+            if (fx_which) { vmfd_ui_fx_freeze(fx_which, fx_p); lv_obj_invalidate(lv_screen_active()); lv_refr_now(NULL); }
             char path[512];
-            snprintf(path, sizeof path, "%s/%s%s_%s.ppm", out, prefix, strcmp(theme, "auto") ? vmfd_theme_code(ti) : "AUTO", panel ? "PANEL" : vmfd_ui_page_name(pi));
+            snprintf(path, sizeof path, "%s/%s%s_%s.ppm", out, prefix, strcmp(theme, "auto") ? vmfd_theme_code(ti) : "AUTO", panel ? "PANEL" : pi >= 0 ? vmfd_ui_page_name(pi) : "CURRENT");
             write_ppm(path);
             if (s_overflow) {
                 char tag[96];

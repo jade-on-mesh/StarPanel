@@ -3,12 +3,14 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "vmfd_audio.h"
 #include "vmfd_ui_int.h"
 
-const char *const PAGE_NAMES[PG_COUNT] = {"FLT", "SHIP", "SYS", "QT", "WPN", "IFCS", "OPS", "VIT", "NAV", "MAP", "PERF", "SET"};
-const char *const PAGE_TITLES[PG_COUNT] = {"Flight", "Self status", "Power management", "Quantum", "Weapon config",
-                                           "Configuration", "Operator mode", "Vitals", "Navigation", "Star map",
-                                           "Diagnostics", "Settings"};
+const char *const PAGE_NAMES[PG_COUNT] = {"FLT", "SHIP", "SYS", "QT", "WPN", "CMBT", "IFCS", "OPS", "VIT", "NAV", "MAP",
+                                          "MSN", "TRADE", "WING", "LOG", "PERF", "SET"};
+const char *const PAGE_TITLES[PG_COUNT] = {"Flight", "Self status", "Power management", "Quantum", "Weapon config", "Combat",
+                                           "Configuration", "Operator mode", "Vitals", "Navigation", "Star map", "Mission",
+                                           "Trade", "Wing", "Flight recorder", "Diagnostics", "Settings"};
 
 // Widget handles for the page on screen. Reset on every build.
 static struct {
@@ -1608,6 +1610,22 @@ static void toggle_cb(lv_event_t *e) {
     ui_save_settings();
 }
 
+static void volume_cb(lv_event_t *e) {
+    lv_obj_t *sl = lv_event_get_current_target(e);
+    g_settings.volume = (uint8_t)lv_slider_get_value(sl);
+    vmfd_audio_set_volume(g_settings.volume);
+    if (lv_event_get_code(e) == LV_EVENT_RELEASED) {
+        ui_save_settings();
+        vmfd_audio_play(VMFD_SND_CLICK);
+    }
+}
+static void aux_cb(lv_event_t *e) {
+    g_settings.aux_pin = (uint8_t)((g_settings.aux_pin + 1) % 3);
+    ui_save_settings();
+    if (g_settings.aux_pin == 2) vmfd_audio_haptic_pulse(200);
+    lv_async_call(rebuild_settings, NULL);
+    (void)e;
+}
 static void bright_cb(lv_event_t *e) {
     lv_obj_t *sl = lv_event_get_current_target(e);
     g_settings.brightness = (uint8_t)lv_slider_get_value(sl);
@@ -1713,8 +1731,9 @@ void settings_build(lv_obj_t *content) {
     snprintf(fb, sizeof fb, "Unknown ships: %s", VMFD_THEMES[g_settings.fallback % VMFD_THEME_COUNT].name);
     lv_obj_t *fbb = ui_nav_btn(opts, fb, fallback_cb, NULL, false);
     lv_obj_set_width(fbb, LV_PCT(100));
-    struct { const char *name; uint8_t *flag; } toggles[2] = {{"Night red with night vision", &g_settings.night_auto}, {"Follow seat mode", &g_settings.auto_page}};
-    for (int i = 0; i < 2; i++) {
+    struct { const char *name; uint8_t *flag; } toggles[3] = {{"Night red with night vision", &g_settings.night_auto}, {"Follow seat mode", &g_settings.auto_page},
+                                                              {"Screen effects (power-up, page changes, damage)", &g_settings.effects}};
+    for (int i = 0; i < 3; i++) {
         lv_obj_t *r = ui_row(opts, 8);
         lv_obj_t *sw = lv_switch_create(r);
         lv_obj_set_size(sw, g_compact ? 40 : 50, g_compact ? 22 : 26);
@@ -1736,6 +1755,27 @@ void settings_build(lv_obj_t *content) {
     lv_obj_set_style_bg_color(sl, C(T->text), LV_PART_KNOB);
     lv_obj_add_event_cb(sl, bright_cb, LV_EVENT_VALUE_CHANGED, NULL);
     lv_obj_add_event_cb(sl, bright_cb, LV_EVENT_RELEASED, NULL);
+    if (vmfd_board_has_speaker()) {
+        lv_obj_t *vr = ui_row(opts, 8);
+        ui_label(vr, F.body, T->text, ui_up("Volume"));
+        lv_obj_t *vs = lv_slider_create(vr);
+        lv_obj_set_flex_grow(vs, 1);
+        lv_slider_set_range(vs, 0, 100);
+        lv_slider_set_value(vs, g_settings.volume, LV_ANIM_OFF);
+        lv_obj_set_style_bg_color(vs, C(T->panel2), 0);
+        lv_obj_set_style_bg_color(vs, C(T->accent), LV_PART_INDICATOR);
+        lv_obj_set_style_bg_color(vs, C(T->text), LV_PART_KNOB);
+        lv_obj_add_event_cb(vs, volume_cb, LV_EVENT_VALUE_CHANGED, NULL);
+        lv_obj_add_event_cb(vs, volume_cb, LV_EVENT_RELEASED, NULL);
+    }
+    const char *aux = vmfd_board_aux_pin_name();
+    if (aux) {
+        static const char *modes[3] = {"nothing", "a buzzer", "a vibration motor"};
+        char ab[96];
+        snprintf(ab, sizeof ab, "%s drives: %s", aux, modes[g_settings.aux_pin % 3]);
+        lv_obj_t *abb = ui_nav_btn(opts, ab, aux_cb, NULL, false);
+        lv_obj_set_width(abb, LV_PCT(100));
+    }
     lv_obj_t *note = ui_label(opts, F.small, T->dim, "VerseMFD - unofficial, not endorsed by Cloud Imperium Games.");
     lv_obj_set_width(note, LV_PCT(100));
 }
@@ -2082,6 +2122,7 @@ void pages_build(int page, lv_obj_t *content, lv_obj_t *rail) {
         case PG_NAV: build_nav(); break;
         case PG_PERF: build_perf(); break;
         case PG_SET: settings_build(content); break;
+        case PG_CMBT: case PG_MSN: case PG_TRADE: case PG_WING: case PG_LOG: more_build(page, content, rail); break;
         default: break;
     }
     pages_update(page);
@@ -2100,6 +2141,7 @@ void pages_update(int page) {
         case PG_SELF: update_self(); break;
         case PG_NAV: update_nav(); break;
         case PG_PERF: update_perf(); break;
+        case PG_CMBT: case PG_MSN: case PG_TRADE: case PG_WING: case PG_LOG: more_update(page); break;
         default: break;
     }
 }
