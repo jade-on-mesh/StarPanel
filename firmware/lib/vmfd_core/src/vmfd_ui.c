@@ -56,6 +56,15 @@ LV_FONT_DECLARE(vmfd_cp_28)
 LV_FONT_DECLARE(vmfd_cp_32)
 LV_FONT_DECLARE(vmfd_cp_40)
 LV_FONT_DECLARE(vmfd_cp_48)
+LV_FONT_DECLARE(vmfd_kode_12)
+LV_FONT_DECLARE(vmfd_kode_14)
+LV_FONT_DECLARE(vmfd_kode_16)
+LV_FONT_DECLARE(vmfd_kode_20)
+LV_FONT_DECLARE(vmfd_kode_24)
+LV_FONT_DECLARE(vmfd_kode_28)
+LV_FONT_DECLARE(vmfd_kode_32)
+LV_FONT_DECLARE(vmfd_kode_40)
+LV_FONT_DECLARE(vmfd_kode_48)
 LV_FONT_DECLARE(vmfd_mono_12)
 LV_FONT_DECLARE(vmfd_mono_14)
 LV_FONT_DECLARE(vmfd_mono_16)
@@ -150,6 +159,13 @@ static const lv_font_t *font_size(int px) {
             case 12: return &vmfd_exo_12; case 14: return &vmfd_exo_14; case 16: return &vmfd_exo_16;
             case 20: return &vmfd_exo_20; case 24: return &vmfd_exo_24; case 28: return &vmfd_exo_28;
             case 32: return &vmfd_exo_32; case 40: return &vmfd_exo_40; default: return &vmfd_exo_48;
+        }
+    }
+    if (T && T->font == VT_FONT_KODE) {
+        switch (px) {
+            case 12: return &vmfd_kode_12; case 14: return &vmfd_kode_14; case 16: return &vmfd_kode_16;
+            case 20: return &vmfd_kode_20; case 24: return &vmfd_kode_24; case 28: return &vmfd_kode_28;
+            case 32: return &vmfd_kode_32; case 40: return &vmfd_kode_40; default: return &vmfd_kode_48;
         }
     }
     if (T && T->font == VT_FONT_MONO) {
@@ -267,10 +283,10 @@ const char *ui_up(const char *s) {
 }
 
 lv_obj_t *ui_label(lv_obj_t *parent, const lv_font_t *font, uint32_t color, const char *text) {
-    if (T && (T->variant == VT_VAR_ANVIL || T->variant == VT_VAR_DRAKE)) {
-        // Anvil's screens set their capitals wide; Drake's CRTs space their monospace out.
+    if (T && (T->variant == VT_VAR_ANVIL || T->variant == VT_VAR_DRAKE || T->variant == VT_VAR_GREYS)) {
+        // Anvil's screens set their capitals wide; Drake's and Grey's CRTs space their monospace out.
         lv_obj_t *l0 = lv_label_create(parent);
-        lv_obj_set_style_text_letter_space(l0, (T->variant == VT_VAR_DRAKE && !g_compact) ? 2 : 1, 0);
+        lv_obj_set_style_text_letter_space(l0, ((T->variant == VT_VAR_DRAKE || T->variant == VT_VAR_GREYS) && !g_compact) ? 2 : 1, 0);
         lv_obj_set_style_text_font(l0, font, 0);
         lv_obj_set_style_text_color(l0, C(color), 0);
         lv_label_set_text(l0, text ? text : "");
@@ -1310,6 +1326,12 @@ void ui_lamp_update(lv_obj_t *l) {
             if (s == 1) { bg = 0x3A2478; border = 0xB48CFF; fg = 0xE6DAFF; opa = LV_OPA_50; }
             else if (level > 0) { bg = 0x2A2410; border = col; fg = col; opa = LV_OPA_COVER; }
             else { fg = 0xE0D6FA; }
+        } else if (T->variant == VT_VAR_GREYS) {
+            // Basher keys: green-outlined with green names when lit, a yellow face when they want
+            // attention, red for a warning, bare white names when off.
+            if (s == 1) { bg = 0x0C1A0A; border = 0x8CF07A; fg = 0x9CF28A; opa = LV_OPA_COVER; }
+            else if (level > 0) { bg = lv == 2 ? T->warning : 0xF2E85A; border = bg; fg = lv == 2 ? T->on_warning : 0x1A1804; opa = LV_OPA_COVER; }
+            else { fg = 0xD8DCD0; }
         } else if (T->variant == VT_VAR_DRAKE) {
             // Command Module keys: amber-outlined when lit, a cream face when they want attention, pink
             // for a warning, bare text when off.
@@ -2226,6 +2248,9 @@ static lv_obj_t *std_toggle(lv_obj_t *parent, const char *text, const char *acti
         lv_obj_align(bar, LV_ALIGN_RIGHT_MID, -(g_compact ? 3 : 6), 0);
         lv_obj_set_style_radius(bar, 1, 0);
         lv_obj_set_style_pad_right(b, g_compact ? 8 : 14, 0);
+    } else if (T->variant == VT_VAR_GREYS) {
+        // Grey's Market: a square black key that rings and glows green when on, like the Basher's keypad.
+        lv_obj_set_style_radius(b, 3, 0);
     } else if (T->variant == VT_VAR_DRAKE) {
         // Drake: a chunky rounded key that glows orange when on, like the Command Module's side pod.
         lv_obj_set_style_radius(b, g_compact ? 4 : 7, 0);
@@ -2364,6 +2389,20 @@ static void std_toggle_style(lv_obj_t *b) {
         lv_obj_set_style_bg_color(bar, C(s == 1 ? T->ok : s == 2 ? T->warning : 0x34304A), 0);
         lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
         ui_set_color(lab, s == 1 ? T->ok : 0xB9B2DA);
+    } else if (T->variant == VT_VAR_GREYS) {
+        bool on = s == 1;
+        lv_obj_set_style_bg_color(b, C(on ? 0x16301A : s == 2 ? 0x3A1410 : 0x0A0C0A), 0);
+        lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(b, on ? 2 : 1, 0);
+        lv_obj_set_style_border_color(b, C(on ? 0x8CF07A : s == 2 ? T->warning : 0x262A24), 0);
+        lv_obj_set_style_shadow_color(b, C(0x6CE060), 0);
+        lv_obj_set_style_shadow_width(b, on ? 12 : 0, 0);
+        lv_obj_set_style_shadow_opa(b, LV_OPA_50, 0);
+        ui_set_color(lab, on ? 0xB6FFA0 : s == 2 ? T->warning : 0x74C064);
+        lv_obj_set_style_text_letter_space(lab, 0, 0);
+        lv_label_set_long_mode(lab, LV_LABEL_LONG_CLIP);
+        lv_obj_set_style_pad_hor(b, 0, 0);
+        lv_obj_center(lab);
     } else if (T->variant == VT_VAR_DRAKE) {
         bool on = s == 1;
         lv_obj_set_style_bg_color(b, C(on ? 0xD9824A : s == 2 ? T->warning : 0x1E1A12), 0);
@@ -2536,6 +2575,50 @@ static void tmbl_frame_cb(lv_event_t *e) {
     }
 }
 
+static void greys_frame_cb(lv_event_t *e) {
+    // Three small amber lights set in each side of the Basher's screen housing.
+    lv_obj_t *o = lv_event_get_target(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_coords(o, &a);
+    int bw = lv_obj_get_style_border_width(o, 0);
+    int r = g_compact ? 1 : 2, gap = g_compact ? 9 : 16;
+    int cy = a.y1 + lv_area_get_height(&a) * 2 / 5;
+    lv_draw_rect_dsc_t d;
+    lv_draw_rect_dsc_init(&d);
+    d.bg_color = C(0xFFB648);
+    d.bg_opa = LV_OPA_COVER;
+    d.radius = 1;
+    d.shadow_color = C(0xFF9A30);
+    d.shadow_width = g_compact ? 4 : 8;
+    d.shadow_opa = LV_OPA_70;
+    for (int side = 0; side < 2; side++) {
+        int cx = side ? a.x2 - bw / 2 : a.x1 + bw / 2;
+        for (int k = -1; k <= 1; k++) {
+            lv_area_t dot = {cx - r, cy + k * gap - r - 1, cx + r, cy + k * gap + r + 1};
+            lv_draw_rect(layer, &d, &dot);
+        }
+    }
+}
+
+static void greys_bar_cb(lv_event_t *e) {
+    // Fine vertical striping across the lit footer bar, like the Basher's tube.
+    lv_obj_t *o = lv_event_get_target(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_coords(o, &a);
+    lv_draw_line_dsc_t l;
+    lv_draw_line_dsc_init(&l);
+    l.color = C(0x3E8A30);
+    l.opa = LV_OPA_30;
+    l.width = 1;
+    for (int x = a.x1 + 1; x < a.x2; x += 3) {
+        l.p1 = (lv_point_precise_t){x, a.y1};
+        l.p2 = (lv_point_precise_t){x, a.y2};
+        lv_draw_line(layer, &l);
+    }
+}
+
 static void build_mfd_std(lv_obj_t *scr) {
     bool anvil = T->variant == VT_VAR_ANVIL, argo = T->variant == VT_VAR_ARGO, banu = T->variant == VT_VAR_BANU,
          cnou = T->variant == VT_VAR_CNOU, drake = T->variant == VT_VAR_DRAKE,
@@ -2543,7 +2626,7 @@ static void build_mfd_std(lv_obj_t *scr) {
          kruger = T->variant == VT_VAR_KRUGER, misc = T->variant == VT_VAR_MISC,
          mirai = T->variant == VT_VAR_MIRAI, rsi = T->variant == VT_VAR_RSI,
          rsiz = T->variant == VT_VAR_RSIZ, tmbl = T->variant == VT_VAR_TUMBRIL,
-         vncl = T->variant == VT_VAR_VANDUUL;
+         vncl = T->variant == VT_VAR_VANDUUL, greys = T->variant == VT_VAR_GREYS;
     int pad = g_compact ? 5 : 8;
     s_top_h = g_compact ? 28 : 40;
     int foot_h = g_compact ? 28 : 40;
@@ -2562,29 +2645,31 @@ static void build_mfd_std(lv_obj_t *scr) {
         lv_obj_set_style_bg_grad_stop(scr, 255, 0);
     }
 
-    if (argo) {
+    if (argo || greys) {
         // Argo: heading and range at the left; the lamps in a small 5 x 2 pod at the top right,
-        // as on the M.O.L.E's dash.
-        s_top_h = g_compact ? 46 : 52;
+        // as on the M.O.L.E's dash. Grey's Market: the same 5 x 2 key pod, in rusty metal, as
+        // on the Basher's dash.
+        s_top_h = g_compact ? 46 : greys ? 60 : 52;
         int pod_w = g_compact ? 250 : 330, pod_h = s_top_h - 6;
         lv_obj_t *pod = ui_box(scr);
         lv_obj_set_pos(pod, g_w - pad - pod_w, 3);
         lv_obj_set_size(pod, pod_w, pod_h);
-        lv_obj_set_style_bg_color(pod, C(0x0E0E10), 0);
+        lv_obj_set_style_bg_color(pod, C(greys ? 0x0C0E0B : 0x0E0E10), 0);
         lv_obj_set_style_bg_opa(pod, LV_OPA_COVER, 0);
         lv_obj_set_style_radius(pod, g_compact ? 5 : 8, 0);
-        lv_obj_set_style_border_width(pod, 2, 0);
-        lv_obj_set_style_border_color(pod, C(0x3A3A3E), 0);
+        lv_obj_set_style_border_width(pod, greys ? (g_compact ? 2 : 4) : 2, 0);
+        lv_obj_set_style_border_color(pod, C(greys ? 0x4A3624 : 0x3A3A3E), 0);
         lv_obj_set_style_pad_all(pod, 3, 0);
         lv_obj_set_flex_flow(pod, LV_FLEX_FLOW_ROW_WRAP);
         lv_obj_set_flex_align(pod, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER);
         static const char *names[10] = {"PWR", "WPN", "THR", "SHLD", "PROX", "QTM", "RADR", "MISL", "COOL", "HIT"};
         static const uint8_t idx[10] = {0, 1, 2, 3, 7, 5, 6, 9, 4, 8};
-        int lw = (pod_w - 6 - 4 * 4) / 5, lh = (pod_h - 6 - 3) / 2;
+        int pb = greys ? (g_compact ? 0 : 4) : 0;
+        int lw = (pod_w - 6 - pb - 4 * 4) / 5, lh = (pod_h - 6 - pb - 3) / 2;
         for (int i = 0; i < 10; i++) {
             lv_obj_t *l = ui_lamp(pod, names[i], (uint16_t)(VF_ANN_PWR + idx[i]), lw, lh);
-            lv_obj_set_style_radius(l, 2, 0);
-            lv_obj_set_style_border_width(l, 1, 0);
+            lv_obj_set_style_radius(l, greys ? 3 : 2, 0);
+            lv_obj_set_style_border_width(l, greys && !g_compact ? 2 : 1, 0);
             s_strip_lamps[idx[i]] = l;
         }
         lv_obj_t *mid = ui_row(scr, g_compact ? 8 : 16);
@@ -2722,6 +2807,19 @@ static void build_mfd_std(lv_obj_t *scr) {
         lv_obj_set_style_bg_color(frame, C(0x140F26), 0);
         lv_obj_set_style_bg_opa(frame, LV_OPA_70, 0);
         lv_obj_add_event_cb(frame, std_gatac_frame_cb, LV_EVENT_DRAW_MAIN, NULL);
+    } else if (greys) {
+        // A thick rusty housing round a black-green CRT, with amber lights down each side.
+        lv_obj_set_style_border_width(frame, g_compact ? 6 : 11, 0);
+        lv_obj_set_style_border_color(frame, C(0x3E2E20), 0);
+        lv_obj_set_style_border_opa(frame, LV_OPA_COVER, 0);
+        lv_obj_set_style_radius(frame, g_compact ? 5 : 8, 0);
+        lv_obj_set_style_outline_width(frame, 2, 0);
+        lv_obj_set_style_outline_color(frame, C(0x6A5038), 0);
+        lv_obj_set_style_bg_color(frame, C(0x0E1A0C), 0);
+        lv_obj_set_style_bg_grad_color(frame, C(0x070C06), 0);
+        lv_obj_set_style_bg_grad_dir(frame, LV_GRAD_DIR_VER, 0);
+        lv_obj_set_style_bg_opa(frame, LV_OPA_COVER, 0);
+        lv_obj_add_event_cb(frame, greys_frame_cb, LV_EVENT_DRAW_MAIN_END, NULL);
     } else if (drake) {
         // A thick charcoal CRT housing round an olive screen.
         lv_obj_set_style_border_width(frame, g_compact ? 5 : 9, 0);
@@ -3020,6 +3118,25 @@ static void build_mfd_std(lv_obj_t *scr) {
             lv_obj_t *ch = lv_obj_get_child(ends[i], 0);
             if (ch) ui_set_color(ch, 0xEFE8FF);
         }
+    } else if (greys) {
+        // A lit green bar, finely striped like the tube, with the title in dark spaced capitals;
+        // bare green chevrons either side, a thin green rule along the top.
+        lv_obj_set_style_bg_color(s_std_band, C(0x9CF28A), 0);
+        lv_obj_set_style_bg_grad_color(s_std_band, C(0x7CE06A), 0);
+        lv_obj_set_style_bg_grad_dir(s_std_band, LV_GRAD_DIR_VER, 0);
+        lv_obj_set_style_bg_opa(s_std_band, LV_OPA_COVER, 0);
+        lv_obj_set_style_radius(s_std_band, 0, 0);
+        lv_obj_add_event_cb(s_std_band, greys_bar_cb, LV_EVENT_DRAW_MAIN_END, NULL);
+        int bh2 = fh * 3 / 5;
+        lv_obj_set_height(s_std_band, bh2);
+        lv_obj_set_y(s_std_band, fy + (fh - bh2) / 2);
+        lv_obj_t *ends[2] = {prev, next};
+        for (int i = 0; i < 2; i++) {
+            lv_obj_set_style_bg_opa(ends[i], LV_OPA_TRANSP, 0);
+            lv_obj_set_style_border_width(ends[i], 0, 0);
+            lv_obj_t *ch = lv_obj_get_child(ends[i], 0);
+            if (ch) ui_set_color(ch, T->accent);
+        }
     } else if (drake) {
         // A cream band with the title in dark spaced capitals, bare chevrons either side.
         lv_obj_set_style_bg_color(s_std_band, C(0xF8E0B4), 0);
@@ -3071,6 +3188,7 @@ static void build_mfd_std(lv_obj_t *scr) {
     lv_obj_set_style_text_letter_space(s_origin_title, g_compact ? 1 : 3, 0);
     lv_obj_center(s_origin_title);
     if (drake) ui_set_color(s_origin_title, 0x2A1A0A);
+    if (greys) ui_set_color(s_origin_title, 0x0A1606);
     if (gatac) ui_set_color(s_origin_title, 0xFFFFFF);
     if (kruger) ui_set_color(s_origin_title, 0x7FF0B8);
     if (misc) ui_set_color(s_origin_title, 0xF2DCA0);
@@ -3166,17 +3284,18 @@ static void build_mfd_std(lv_obj_t *scr) {
         lv_obj_set_style_border_color(s_caps, C(0x2A3330), 0);
         lv_obj_set_style_pad_ver(s_caps, g_compact ? 6 : 14, 0);
     }
-    if (drake) {
-        // The Command Module's side pod: a 2 x 4 keypad of glowing keys.
+    if (drake || greys) {
+        // The Command Module's side pod: a 2 x 4 keypad of glowing keys. Grey's Market: the
+        // Basher's tilted keypad, black keys in a rusty pod.
         lv_obj_set_flex_flow(s_caps, LV_FLEX_FLOW_ROW_WRAP);
         lv_obj_set_flex_align(s_caps, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
         lv_obj_set_style_pad_row(s_caps, g_compact ? 6 : 12, 0);
         lv_obj_set_style_pad_top(s_caps, g_compact ? 4 : 10, 0);
-        lv_obj_set_style_bg_color(s_caps, C(0x15120D), 0);
+        lv_obj_set_style_bg_color(s_caps, C(greys ? 0x14110C : 0x15120D), 0);
         lv_obj_set_style_bg_opa(s_caps, LV_OPA_COVER, 0);
-        lv_obj_set_style_radius(s_caps, g_compact ? 8 : 14, 0);
-        lv_obj_set_style_border_width(s_caps, 2, 0);
-        lv_obj_set_style_border_color(s_caps, C(0x2E271C), 0);
+        lv_obj_set_style_radius(s_caps, greys ? (g_compact ? 6 : 10) : (g_compact ? 8 : 14), 0);
+        lv_obj_set_style_border_width(s_caps, greys ? (g_compact ? 3 : 5) : 2, 0);
+        lv_obj_set_style_border_color(s_caps, C(greys ? 0x4A3624 : 0x2E271C), 0);
         int kw = (col_w - (g_compact ? 9 : 15)) / 2, kh = g_compact ? 30 : 46;
         std_toggle(s_caps, "CPLD", "v_ifcs_vector_decoupling_toggle", st_coupled, kw, kh);
         std_toggle(s_caps, "VTOL", "v_vtol_toggle", st_vtol, kw, kh);
@@ -3218,6 +3337,15 @@ static void origin_after_page(void) {
     for (uint32_t i = 0; i < lv_obj_get_child_count(s_actions); i++) {
         lv_obj_t *b = lv_obj_get_child(s_actions, (int32_t)i);
         lv_obj_set_size(b, bw, bh);
+    }
+    if (T->variant == VT_VAR_GREYS) {
+        // Basher buttons: square, green outlined, like the NO TARGET / READY TO SCAN boxes.
+        for (uint32_t i = 0; i < lv_obj_get_child_count(s_actions); i++) {
+            lv_obj_t *b = lv_obj_get_child(s_actions, (int32_t)i);
+            lv_obj_set_style_radius(b, 0, 0);
+            lv_obj_set_style_border_width(b, 1, 0);
+            lv_obj_set_style_border_color(b, C(0x6CC85C), 0);
+        }
     }
     if (T->variant == VT_VAR_VANDUUL) {
         // Scythe buttons: violet outlined.

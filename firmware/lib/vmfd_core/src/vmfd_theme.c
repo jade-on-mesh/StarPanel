@@ -131,6 +131,17 @@ const vmfd_theme_t VMFD_THEMES[] = {
       .font = VT_FONT_ORB, .chrome = VT_CHROME_STD, .shape = VT_SHAPE_RECT, .bg2 = 0, .variant = VT_VAR_GREYCAT },
 
     // Kruger Intergalactic: mint on black in rounded screens, round lamps, matched to the L-22.
+    // Grey's Market: green phosphor on a scanlined black-green CRT in a rusty housing, a lit
+    // green footer bar with dark capitals and blocky monospace type. Matched to in-game
+    // reference screenshots (Basher cockpit). Ships are GLSN_*, parts GREY_*.
+    { .code = "GREY", .name = "Grey's Market", .makers = "GLSN GREY",
+      .bg = 0x080C07, .panel = 0x101A0E, .panel2 = 0x1A2A16, .line = 0x4E8A40,
+      .text = 0x9CF28A, .dim = 0x74C064, .accent = 0x8CF07A, .on_accent = 0x0A1606, .accent2 = 0xB6FFA0,
+      .ok = 0x8CF07A, .caution = 0xF2E85A, .on_caution = 0x1A1804, .warning = 0xFF5A4A, .on_warning = 0x1E0604,
+      .lamp_off = 0x111611, .lamp_off_text = 0xD8DCD0,
+      .frame = VT_FRAME_GLASS, .gauge = VT_GAUGE_BAR, .radius = 0, .border = 1, .flags = VT_FLAG_UPPER | VT_FLAG_SCAN,
+      .font = VT_FONT_KODE, .chrome = VT_CHROME_STD, .shape = VT_SHAPE_RECT, .bg2 = 0x0E160C, .variant = VT_VAR_GREYS },
+
     { .code = "KRIG", .name = "Kruger", .makers = "KRIG",
       .bg = 0x040807, .panel = 0x0C1412, .panel2 = 0x16231F, .line = 0x2E4A40,
       .text = 0xDDF7E6, .dim = 0x9CC4AE, .accent = 0x5FE0A0, .on_accent = 0x02140A, .accent2 = 0xBDF2D2,

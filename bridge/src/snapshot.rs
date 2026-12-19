@@ -82,7 +82,7 @@ impl Builder {
 
 /// Known ship-maker codes, as the game prefixes its vehicle class names.
 const MAKER_CODES: &[&str] = &[
-    "AEGS", "ANVL", "XNAA", "ARGO", "BANU", "CNOU", "CRUS", "DRAK", "ESPR", "GAMA", "GRIN", "KRIG",
+    "AEGS", "ANVL", "XNAA", "ARGO", "BANU", "CNOU", "CRUS", "DRAK", "ESPR", "GAMA", "GLSN", "GREY", "GRIN", "KRIG",
     "MRAI", "MISC", "ORIG", "RSI", "TMBL", "VNCL",
 ];
 
@@ -99,6 +99,8 @@ const MAKER_WORDS: &[(&str, &str)] = &[
     ("ESPERIA", "ESPR"),
     ("GATAC", "GAMA"),
     ("GREYCAT", "GRIN"),
+    ("GREY'S", "GLSN"),
+    ("GREYS", "GLSN"),
     ("KRUGER", "KRIG"),
     ("MIRAI", "MRAI"),
     ("MISC", "MISC"),
@@ -388,6 +390,8 @@ mod tests {
         assert_eq!(maker_code("Unknown_Thing", "Origin Jumpworks"), "ORIG");
         assert_eq!(maker_code("", "Roberts Space Industries"), "RSI");
         assert_eq!(maker_code("", ""), "");
+        assert_eq!(maker_code("GLSN_Basher", "whatever"), "GLSN");
+        assert_eq!(maker_code("", "Grey's Market"), "GLSN");
     }
 
     #[test]

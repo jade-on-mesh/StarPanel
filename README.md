@@ -146,6 +146,7 @@ you allow it.
 | Gatac | GAMA | Matched to the Syulen: holographic violet glass in a glowing neon tube frame with a slanted corner, violet outlined lamps, HUD tags with cyan bars, pink-to-violet title band with staggered arrow boxes |
 | Vanduul / Esperia | VNCL, ESPR | Matched to the Scythe: smoky glass panes with no bezel, white bold italic type, slanted violet neon lamp keys with yellow for attention, lavender pill tags that glow violet when on, navy title band outlined in blue. Esperia's Vanduul replicas share it. |
 | Tumbril | TMBL | Matched to the Cyclone: charcoal screens with cut top corners in a chunky mustard housing with an orange glow along the top, cyan-lit lamp keys, dark switch keys with cyan lights, silver title band between cyan-outlined boxes, red for settings that are off |
+| Grey's Market | GLSN, GREY | Matched to the Basher: green phosphor on a scanlined CRT in a thick rusty housing with amber side lights, blocky monospace type (Kode Mono), a 5 x 2 key pod, a black keypad that rings green, a lit striped green title bar with dark capitals, green and red block switches |
 | Greycat | GRIN | Matched to the UTV: cream and orange on black glass in a chunky grey housing with orange trim, rounded-square type (Orbitron), solid orange lamp tiles, tan utility buttons, tan-ruled title band between orange arrow tiles, red lights for settings that are off |
 | Mirai | MRAI | Matched to the Guardian MX: deep navy hexagonal screens with glowing magenta side edges, slanted light-blue lamp tabs, light-blue HUD tags with magenta bars, navy title band between double-chevron boxes, pink for settings that are off |
 | Kruger | KRIG | Matched to the L-22 Alpha Wolf: mint on black in deeply rounded screens, rounded geometric type (Exo 2), round lamp buttons, side pods with right-set switch names and small bars, mint-tinted title band, olive idle tabs |
@@ -216,7 +217,7 @@ On the SHIP page, drag the hologram to turn it (left and right) and tilt it (up 
   hierarchy's star level.
 - [FleetYards.net](https://fleetyards.net) for its public ship data and 3D models (with
   `--ship-models`). The models stay FleetYards'; the bridge keeps a cache on your PC only.
-- Fonts: Barlow Condensed, Saira Semi Condensed, Michroma, Chakra Petch, Orbitron, Exo 2 and Share Tech Mono, all SIL OFL 1.1 (see `firmware/lib/vmfd_core/src/fonts`). The Saira, Michroma and Share Tech Mono bitmaps are renamed because those names are Reserved Font Names.
+- Fonts: Barlow Condensed, Saira Semi Condensed, Michroma, Chakra Petch, Orbitron, Exo 2, Kode Mono and Share Tech Mono, all SIL OFL 1.1 (see `firmware/lib/vmfd_core/src/fonts`). The Saira, Michroma and Share Tech Mono bitmaps are renamed because those names are Reserved Font Names.
 
 ## Licence notes
 

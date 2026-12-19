@@ -1773,6 +1773,13 @@ static void build_cfg_std(void) {
             lv_obj_set_style_bg_opa(t, LV_OPA_COVER, 0);
             ui_set_color(lv_obj_get_child(t, 0), on ? 0xFFFFFF : 0xCFC2F4);
         }
+        if (T->variant == VT_VAR_GREYS) {
+            // Basher tabs: green names on the tube, the chosen one on a dark green block.
+            lv_obj_set_style_radius(t, 0, 0);
+            lv_obj_set_style_bg_color(t, C(on ? 0x2A4A22 : 0x0C140A), 0);
+            lv_obj_set_style_bg_opa(t, LV_OPA_COVER, 0);
+            ui_set_color(lv_obj_get_child(t, 0), on ? 0xC8FFB4 : T->text);
+        }
         if (T->variant == VT_VAR_DRAKE) {
             // Command Module tabs: the chosen one a cream block, the others bare amber text.
             lv_obj_set_style_radius(t, 0, 0);
@@ -1833,7 +1840,7 @@ static void update_cfg_std(void) {
     for (int i = 0; i < 8 && s_cfg_sw[i]; i++) {
         int st = cfg_state(&rows[i]);
         lv_obj_t *sw = s_cfg_sw[i], *knob = lv_obj_get_child(sw, 0);
-        bool sq = anvil || T->variant == VT_VAR_DRAKE || T->variant == VT_VAR_GREYCAT;
+        bool sq = anvil || T->variant == VT_VAR_DRAKE || T->variant == VT_VAR_GREYCAT || T->variant == VT_VAR_GREYS;
         uint32_t on_col = anvil ? T->accent : T->variant == VT_VAR_VANDUUL ? 0xA890FF : T->variant == VT_VAR_TUMBRIL ? 0x4FD8F0 : T->variant == VT_VAR_RSIZ ? 0xF0F2FA : T->variant == VT_VAR_RSI ? 0xF2F4F6 : T->variant == VT_VAR_MIRAI ? 0x5CD8FF : T->variant == VT_VAR_MISC ? 0x46D1AE : T->variant == VT_VAR_CNOU ? 0xE6EEEE : T->variant == VT_VAR_GATAC ? 0xD9C8FF : T->ok;
         lv_obj_set_style_border_color(sw, C(st == 1 ? on_col : T->dim), 0);
         lv_obj_set_style_bg_color(sw, C(on_col), 0);
@@ -1856,6 +1863,15 @@ static void update_cfg_std(void) {
                 lv_obj_set_style_border_color(sw, C(T->warning), 0);
                 lv_obj_set_style_bg_color(knob, C(T->warning), 0);
             }
+        }
+        if (T->variant == VT_VAR_GREYS) {
+            // The Basher's switch: a green block in a green slot when on, a red block in a
+            // dark red slot when off.
+            bool on = st == 1;
+            lv_obj_set_style_border_color(sw, C(on ? 0x8CF07A : 0xA8342A), 0);
+            lv_obj_set_style_bg_color(sw, C(on ? 0x2A5A22 : 0x3A1210), 0);
+            lv_obj_set_style_bg_opa(sw, LV_OPA_COVER, 0);
+            lv_obj_set_style_bg_color(knob, C(on ? 0xA8FF94 : 0xFF4A3A), 0);
         }
         if (T->variant == VT_VAR_TUMBRIL && st != 1) {
             // The Cyclone shows an off setting in red, as on "Enable headlights".

@@ -9,6 +9,7 @@ open-licence (SIL OFL 1.1) typefaces. Symbols fall back to LVGL's built-in Monts
 | `vmfd_sq_*.c` | Converted from Saira Semi Condensed SemiBold (The Saira Project Authors), OFL 1.1, see `OFL-Saira.txt`. "Saira" is a Reserved Font Name, so the converted bitmaps carry a name of their own. | Aegis, Anvil |
 | `vmfd_barlow_c_*.c` | Barlow Condensed SemiBold (The Barlow Project Authors), OFL 1.1, see `OFL-Barlow.txt` | Argo |
 | `vmfd_wide_*.c` | Converted from Michroma (The Michroma Project Authors), OFL 1.1, see `OFL-Michroma.txt` | Banu |
+| `vmfd_kode_*.c` | Kode Mono SemiBold (The Kode Mono Project Authors), OFL 1.1, see `OFL-KodeMono.txt` | Grey's Market |
 
 Regenerate a size:
 
