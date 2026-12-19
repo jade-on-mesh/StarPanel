@@ -49,11 +49,13 @@ pub struct Published {
     pub model: Option<crate::shipmodel::ShipModel>,
     /// The target's outline, when there's a target.
     pub target: Option<Arc<crate::shipmodel::Outline>>,
+    /// The player is dead: a panel that joins now shows KIA too.
+    pub dead: bool,
 }
 
 impl Published {
     pub fn initial() -> Self {
-        Self { snap: Arc::new(Snapshot::empty()), link: LinkState::NoGame, event_seq: 0, events: Vec::new(), model: None, target: None }
+        Self { snap: Arc::new(Snapshot::empty()), link: LinkState::NoGame, event_seq: 0, events: Vec::new(), model: None, target: None, dead: false }
     }
 }
 
@@ -226,6 +228,7 @@ fn run_session_inner(
     let mut last_ping = Instant::now();
     let mut last_rx = Instant::now();
     let mut event_seen = published.borrow().event_seq;
+    let mut dead_told = !published.borrow().dead;
     let mut shape_sent: i32 = 0;
     let mut faces_sent: i32 = 0;
     let mut target_sent: i32 = 0;
@@ -391,6 +394,10 @@ fn run_session_inner(
                     Some((page, None)) => out.extend(wire::frame(&wire::page(&page))),
                     None => {}
                 }
+            }
+            if !dead_told {
+                out.extend(wire::frame(&wire::event(2)));
+                dead_told = true;
             }
             for &(seq, code) in &pubd.events {
                 if seq > event_seen {

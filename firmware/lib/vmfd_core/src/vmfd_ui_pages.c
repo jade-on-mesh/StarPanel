@@ -488,13 +488,13 @@ static void update_flt_origin(void) {
 // ---- SYS ------------------------------------------------------------------------------------------
 
 static const struct { const char *name; const char *shortname; uint16_t field; const char *action; } POWER[9] = {
-    {"Plants", "Plant", VF_PWR_PLANTS, "v_power_toggle"},
+    {"Power plants", "Pwr plant", VF_PWR_PLANTS, "v_power_toggle"},
     {"Engines", "Eng", VF_PWR_ENGINES, "v_power_toggle_thrusters"},
     {"Weapons", "Wpn", VF_PWR_WEAPONS, "v_power_toggle_weapons"},
     {"Shld gen", "Sh gen", VF_PWR_SHIELD_GEN, "v_power_toggle_shields"},
     {"Shld emit", "Sh emit", VF_PWR_SHIELD_EMIT, NULL},
     {"Coolers", "Cool", VF_PWR_COOLERS, NULL},
-    {"Life", "Life", VF_PWR_LIFE, NULL},
+    {"Life support", "Life sup", VF_PWR_LIFE, NULL},
     {"Gravity", "Grav", VF_PWR_GRAVITY, NULL},
     {"Sensors", "Sens", VF_PWR_SENSORS, NULL},
 };

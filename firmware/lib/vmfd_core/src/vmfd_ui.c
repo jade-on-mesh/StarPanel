@@ -7,6 +7,11 @@
 
 #include "vmfd_audio.h"
 #include "vmfd_ui_int.h"
+#include "src/widgets/label/lv_label_private.h"
+#include "src/misc/lv_text_private.h"
+#ifndef LV_LABEL_DOT_END_INV
+#define LV_LABEL_DOT_END_INV 0xFFFFFFFF  /* as in lv_label.c */
+#endif
 
 const vmfd_theme_t *T;
 vmfd_fonts_t F;
@@ -298,6 +303,9 @@ static int step_down(int px) {
     return 12;
 }
 
+// The smallest text, below every theme's 12 px: only for words that would otherwise be cut short.
+#define FIT_MIN_PX 10
+
 // ---- Keeping text inside its box ---------------------------------------------------------------
 // A label whose text is wider or taller than the box it sits in steps down through the theme's
 // font sizes until it fits; if even the smallest is too wide, it ends in an ellipsis. Labels that
@@ -307,10 +315,45 @@ static int font_px(const lv_font_t *f) {
     static const int sizes[] = {12, 14, 16, 20, 24, 28, 32, 40, 48};
     for (int i = 0; i < 9; i++) if (font_size(sizes[i]) == f) return sizes[i];
     if (f == &lv_font_unscii_16) return 16;  // the bitmap mono face steps down to the theme's 14
+    if (f == &lv_font_montserrat_10) return FIT_MIN_PX;
     return 0;
 }
 
 static void fit_label(lv_obj_t *l, bool dots);
+
+// A label's whole text. In dot mode LVGL writes the "..." into the text it keeps (saving the
+// letters it covered), so lv_label_get_text gives the shortened text: put the letters back.
+static const char *full_text(lv_obj_t *l, char *buf, size_t n) {
+    lv_label_t *lb = (lv_label_t *)l;
+    if (lb->long_mode != LV_LABEL_LONG_DOT || lb->dot_end == LV_LABEL_DOT_END_INV || !lb->text) return lb->text;
+    uint32_t byte_i = lv_text_encoded_get_byte_id(lb->text, lb->dot_end - LV_LABEL_DOT_NUM);
+    const char *saved = lb->dot_tmp_alloc ? lb->dot.tmp_ptr : lb->dot.tmp;
+    if (!saved || byte_i >= n) return lb->text;
+    memcpy(buf, lb->text, byte_i);
+    snprintf(buf + byte_i, n - byte_i, "%s", saved);
+    return buf;
+}
+
+// A label's own font and letter spacing, kept when fitting first makes it smaller.
+typedef struct { lv_obj_t *label; const lv_font_t *font; int32_t ls; } fit_own_t;
+static void fit_own_free_cb(lv_event_t *e) { ((fit_own_t *)lv_event_get_user_data(e))->label = NULL; }
+
+// Remember a label's own size (and spacing) before fitting first changes it, for ui_set_text to
+// go back to.
+static void remember_own(lv_obj_t *l) {
+    if (lv_obj_get_user_data(l)) return;
+    static fit_own_t owns[160];
+    static int n_owns;
+    fit_own_t *o = NULL;
+    for (int i = 0; i < n_owns; i++) if (!owns[i].label) { o = &owns[i]; break; }
+    if (!o && n_owns < (int)(sizeof owns / sizeof owns[0])) o = &owns[n_owns++];
+    if (!o) return;
+    o->label = l;
+    o->font = lv_obj_get_style_text_font(l, 0);
+    o->ls = lv_obj_get_style_text_letter_space(l, 0);
+    lv_obj_set_user_data(l, o);
+    lv_obj_add_event_cb(l, fit_own_free_cb, LV_EVENT_DELETE, o);
+}
 
 void ui_fit_label(lv_obj_t *l) { fit_label(l, false); }
 
@@ -320,7 +363,8 @@ static void fit_label(lv_obj_t *l, bool dots) {
     if (!p) return;
     bool content_w = lv_obj_get_style_width(l, 0) == LV_SIZE_CONTENT;
     if (content_w && lv_obj_get_style_width(p, 0) == LV_SIZE_CONTENT && lv_obj_get_style_height(p, 0) == LV_SIZE_CONTENT) return;
-    const char *txt = lv_label_get_text(l);
+    char whole[160];
+    const char *txt = full_text(l, whole, sizeof whole);
     if (!txt || !*txt) return;
     // Wrapping text finds its own lines; a single word cannot wrap, so it is fitted like the rest.
     if (!content_w && lv_label_get_long_mode(l) == LV_LABEL_LONG_WRAP && (strchr(txt, ' ') || strchr(txt, '\n'))) return;
@@ -339,16 +383,41 @@ static void fit_label(lv_obj_t *l, bool dots) {
     int lh = lv_font_get_line_height(f);
     sz.y -= lh - lh * (caps ? 6 : 8) / 10;
     if (sz.x <= room_w + 1 && sz.y <= room_h + 2) return;
+    // A name of two or more words that is too wide (a tile's "Power plants") goes onto two lines
+    // first, when its box has the height to spare: only for text set once, as pages are built.
+    if (dots && content_w && sz.x > room_w + 1 && !strchr(txt, '\n') && strchr(txt, ' ') && strlen(txt) < sizeof whole) {
+        int others = 0;
+        for (uint32_t i = 0; i < lv_obj_get_child_count(p); i++) {
+            lv_obj_t *c = lv_obj_get_child(p, (int32_t)i);
+            if (c != l && !lv_obj_has_flag(c, LV_OBJ_FLAG_HIDDEN)) others += lv_obj_get_height(c);
+        }
+        int line = lv_font_get_line_height(f);
+        if (room_h != LV_COORD_MAX && others + 2 * line + lsp <= room_h) {
+            // Break at the space nearest the middle.
+            char two[160];
+            snprintf(two, sizeof two, "%s", txt);
+            int len = (int)strlen(two), best = -1;
+            for (int i = 0; i < len; i++) if (two[i] == ' ' && (best < 0 || abs(i - len / 2) < abs(best - len / 2))) best = i;
+            two[best] = '\n';
+            lv_label_set_text(l, two);
+            lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+            snprintf(whole, sizeof whole, "%s", two);
+            txt = whole;
+            lv_text_get_size(&sz, txt, f, ls, lsp, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+            if (sz.x <= room_w + 1) return;
+        }
+    }
     int px = font_px(f);
-    while (px > 12 && (sz.x > room_w + 1 || sz.y > room_h + 2)) {
-        px = step_down(px);
-        f = font_size(px);
+    while (px > FIT_MIN_PX && (sz.x > room_w + 1 || sz.y > room_h + 2)) {
+        px = px > 12 ? step_down(px) : FIT_MIN_PX;
+        f = px == FIT_MIN_PX ? &lv_font_montserrat_10 : font_size(px);
         if (ls > 0) ls--;
         lv_text_get_size(&sz, txt, f, ls, lsp, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
         lh = lv_font_get_line_height(f);
         sz.y -= lh - lh * (caps ? 6 : 8) / 10;
     }
     if (px) {
+        remember_own(l);
         lv_obj_set_style_text_font(l, f, 0);
         lv_obj_set_style_text_letter_space(l, ls, 0);
     }
@@ -495,8 +564,16 @@ lv_obj_t *ui_label(lv_obj_t *parent, const lv_font_t *font, uint32_t color, cons
 
 void ui_set_text(lv_obj_t *label, const char *text) {
     if (!label) return;
-    const char *cur = lv_label_get_text(label);
+    char whole[160];
+    const char *cur = lv_obj_check_type(label, &lv_label_class) ? full_text(label, whole, sizeof whole) : lv_label_get_text(label);
     if (cur && text && strcmp(cur, text) == 0) return;
+    // New text starts from the label's own size again, so a short word isn't left small because
+    // a long one came before it.
+    const fit_own_t *own = lv_obj_get_user_data(label);
+    if (own && own->label == label && lv_obj_check_type(label, &lv_label_class) && lv_obj_get_style_text_font(label, 0) != own->font) {
+        lv_obj_set_style_text_font(label, own->font, 0);
+        lv_obj_set_style_text_letter_space(label, own->ls, 0);
+    }
     lv_label_set_text(label, text ? text : "");
     lv_obj_t *p = lv_obj_get_parent(label);
     if (p && lv_obj_get_width(p) > 0) ui_fit_label(label);  // only once its box has a real size
@@ -2042,6 +2119,11 @@ void vmfd_ui_on_event(uint8_t ev) {
 }
 
 void vmfd_ui_set_dead(bool dead) { s_dead = dead; }
+static void dead_tap_cb(lv_event_t *e) {
+    (void)e;
+    s_dead = false;
+    if (s_dead_tint) lv_obj_add_flag(s_dead_tint, LV_OBJ_FLAG_HIDDEN);
+}
 vmfd_settings_t *vmfd_core_settings(void) { return &g_settings; }
 void vmfd_ui_set_effects(int on) { g_settings.effects = (uint8_t)(on ? 1 : 0); }
 
@@ -4368,6 +4450,15 @@ static void build_overlays(void) {
     lv_obj_set_style_bg_opa(s_dead_tint, LV_OPA_30, 0);
     lv_obj_t *kia = ui_label(s_dead_tint, F.huge, T->warning, "KIA");
     lv_obj_center(kia);
+    lv_obj_t *hint = ui_label(s_dead_tint, F.small, T->warning, "Tap to dismiss");
+    lv_obj_set_style_bg_color(hint, C(T->bg), 0);
+    lv_obj_set_style_bg_opa(hint, LV_OPA_COVER, 0);
+    lv_obj_set_style_pad_hor(hint, 8, 0);
+    lv_obj_set_style_pad_ver(hint, 3, 0);
+    lv_obj_align(hint, LV_ALIGN_CENTER, 0, 44);
+    // Normally the respawn clears it; a tap does too, in case the game never says so.
+    lv_obj_add_flag(s_dead_tint, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(s_dead_tint, dead_tap_cb, LV_EVENT_CLICKED, NULL);
     lv_obj_add_flag(s_dead_tint, LV_OBJ_FLAG_HIDDEN);
 
     s_overlay = ui_box(top);

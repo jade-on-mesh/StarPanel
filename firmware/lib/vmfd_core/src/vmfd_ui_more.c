@@ -683,20 +683,33 @@ static void build_trade(void) {
     lv_obj_set_flex_flow(M.tr_body, LV_FLEX_FLOW_ROW);
     lv_obj_set_style_pad_column(M.tr_body, gap, 0);
     lv_obj_t *here = panel(M.tr_body, "here", 1, false);
-    static const int pc4[4] = {5, 3, 3, 3};
+    // The name gets the room: prices and stock are a few digits.
+    static const int pc4[4] = {8, 3, 3, 4};
     lv_obj_t *hr = grid_row(here, 4, pc4, NULL, T->dim);
     static const char *h4[4] = {"Commodity", "Buy", "Sell", "SCU"};
     for (int c = 0; c < 4; c++) ui_set_text(lv_obj_get_child(hr, c), ui_up(h4[c]));
     int rows = g_compact ? 5 : 8;
     for (int i = 0; i < rows; i++) grid_row(here, 4, pc4, M.tr_rows[i], T->text);
     lv_obj_t *runs = panel(M.tr_body, "best runs", 1, false);
-    static const int pc3[3] = {6, 3, 3};
+    static const int pc3[3] = {8, 3, 4};
     lv_obj_t *rh = grid_row(runs, 3, pc3, NULL, T->dim);
     static const char *h3[3] = {"Run", "aUEC/SCU", "Full hold"};
     for (int c = 0; c < 3; c++) ui_set_text(lv_obj_get_child(rh, c), ui_up(h3[c]));
-    for (int i = 0; i < (g_compact ? 4 : 6); i++) grid_row(runs, 3, pc3, M.tr_routes[i], T->text);
+    // Each run takes two lines: the commodity, and where to take it underneath.
+    for (int i = 0; i < (g_compact ? 2 : 4); i++) {
+        lv_obj_t *r = grid_row(runs, 3, pc3, M.tr_routes[i], T->text);
+        lv_obj_set_style_pad_bottom(r, g_compact ? 1 : 3, 0);
+        lv_obj_set_height(M.tr_routes[i][0], 2 * lv_font_get_line_height(lv_obj_get_style_text_font(M.tr_routes[i][0], 0)));
+    }
     lv_obj_t *src = line_label(runs, F.small, T->dim, "Prices: UEX, reported by players");
     (void)src;
+    // As many runs as the panel has room for (themes with taller frames fit fewer).
+    lv_obj_update_layout(runs);
+    for (int i = (g_compact ? 2 : 4) - 1; i > 0 && lv_obj_get_scroll_bottom(runs) > 0; i--) {
+        lv_obj_delete(lv_obj_get_parent(M.tr_routes[i][0]));
+        for (int c = 0; c < 3; c++) M.tr_routes[i][c] = NULL;
+        lv_obj_update_layout(runs);
+    }
 }
 
 static void update_trade(void) {
@@ -741,7 +754,7 @@ static void update_trade(void) {
         int n = split(vmfd_get_s((uint16_t)(VF_ROUTE0 + i)), f);
         if (n < 5) { for (int c = 0; c < 3; c++) ui_set_text(M.tr_routes[i][c], ""); continue; }
         char run[100];
-        snprintf(run, sizeof run, "%s %s %s", f[0], LV_SYMBOL_RIGHT, f[1]);
+        snprintf(run, sizeof run, "%s\n" LV_SYMBOL_RIGHT " %s", f[0], f[1]);
         ui_set_text(M.tr_routes[i][0], run);
         price(b, sizeof b, f[2]); ui_set_text(M.tr_routes[i][1], b);
         price(b, sizeof b, f[3]); ui_set_text(M.tr_routes[i][2], b);

@@ -15,6 +15,7 @@ mod passphrase;
 mod paths;
 mod recorder;
 mod shipmodel;
+mod life;
 mod situation;
 #[cfg(windows)]
 mod tray;
@@ -594,6 +595,7 @@ async fn main() -> Result<()> {
     let mut frames = receivers.frames.clone();
     let mut status_rx = receivers.status.clone();
     let mut contract = ContractLatch::default();
+    let mut life = life::Life::default();
     let mut last_seq: Option<u64> = None;
     let mut last_new_frame = Instant::now();
     let mut published = Published::initial();
@@ -680,15 +682,20 @@ async fn main() -> Result<()> {
                 last_seq = seq;
                 last_new_frame = Instant::now();
                 contract.absorb(f);
-                if let Some(ev) = &f.events {
-                    for e in &ev.events {
-                        published.event_seq += 1;
-                        published.events.push((published.event_seq, e.r#type.clamp(0, 255) as u8));
-                    }
-                    let keep = published.events.len().saturating_sub(16);
-                    published.events.drain(..keep);
+                let codes: Vec<u8> = f.events.iter().flat_map(|ev| ev.events.iter().map(|e| e.r#type.clamp(0, 255) as u8)).collect();
+                for &c in &codes {
+                    published.event_seq += 1;
+                    published.events.push((published.event_seq, c));
                 }
                 let mut snap = snapshot::build(f, contract.current());
+                if life.update(&codes, &snap) {
+                    tracing::info!("back alive without a respawn event from the game: clearing KIA");
+                    published.event_seq += 1;
+                    published.events.push((published.event_seq, life::RESPAWN));
+                }
+                published.dead = life.dead();
+                let keep = published.events.len().saturating_sub(16);
+                published.events.drain(..keep);
                 let player = match snap.get(fields_gen::id::PLAYER) {
                     wire::Value::Str(p) => p.clone(),
                     _ => String::new(),
