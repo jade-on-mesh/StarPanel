@@ -348,12 +348,26 @@ it once when it boots. When there's one, the panel says so, and **Settings → U
 versions with buttons:
 
 - **Check for updates** asks GitHub now.
-- **Update bridge to x.y.z** downloads `starpanel-bridge.exe` from the release, checks it against the
-  release's `SHA256SUMS`, swaps it in and restarts the bridge with the same options.
-- **Update this panel to x.y.z** closes the panel's connection, downloads its
-  `StarPanel-<board>-app.bin`, checks it, and flashes it over the USB cable (the same way esptool
-  does, at 0x10000). Only the app is written, so the panel keeps its settings. Keep the cable in;
-  the panel restarts when it's done.
+- **Update bridge to x.y.z** downloads the bridge (or `StarPanel.exe` for the app) from the release,
+  checks it against the release's `SHA256SUMS`, swaps it in and restarts with the same options. If
+  StarPanel lives in a folder you can't write to, such as `C:\Program Files`, Windows asks for
+  permission once. A folder of your own, such as `%LOCALAPPDATA%\Programs\StarPanel`, needs no prompt.
+- **Update this panel to x.y.z** works two ways:
+  - **Over Wi-Fi**, when the panel has a network set up (**Set up Wi-Fi** under Updates: pick your
+    network and type its password on the panel). The panel downloads
+    `StarPanel-<board>-ota.bin` itself over HTTPS into its spare app slot and restarts into it. If
+    the new firmware doesn't start, the panel goes back to the old one. The CYD 4.0" has no spare
+    slot, so it always updates through the PC.
+  - **Through the PC** otherwise: the bridge closes the panel's connection, downloads the full
+    `StarPanel-<board>.bin`, checks it, and writes its partition table and app over the USB cable.
+    The panel's settings and Wi-Fi network are kept. Keep the cable in; the panel restarts when
+    it's done.
+
+From 0.3.2 the 8 MB panels use bigger app slots (`firmware/partitions_8mb_ota.csv`). Bridges older
+than 0.3.2 can't make that change, so update the bridge first, then the panels.
+
+On Windows, StarPanel keeps an icon in the notification area: click it to open the window,
+right-click for **Open data folder** and **Quit StarPanel**.
 
 Both buttons ask for a second tap. Nothing is installed without one. On the command line:
 `--update` updates the bridge now, `--no-update-check` turns the automatic check off, and

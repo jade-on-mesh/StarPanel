@@ -16,6 +16,8 @@ mod paths;
 mod recorder;
 mod shipmodel;
 mod situation;
+#[cfg(windows)]
+mod tray;
 mod snapshot;
 mod trade;
 mod voice;
@@ -415,6 +417,8 @@ async fn main() -> Result<()> {
     if app_mode {
         let key = app::new_key();
         app::serve(app::Ctx { updater: updater.clone(), upd: upd_tx.clone(), key: key.clone() })?;
+        #[cfg(windows)]
+        tray::start(key.clone());
         if !background {
             app::open_window(&key);
         }

@@ -3,7 +3,7 @@
 #pragma once
 
 // This firmware's version; releases on GitHub are tagged v<this>.
-#define VMFD_FW_VERSION "0.3.1"
+#define VMFD_FW_VERSION "0.3.2"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -46,6 +46,16 @@ const char *vmfd_board_id(void);            // the board's id in release file na
 bool vmfd_board_updates_itself(void);
 void vmfd_board_update_self(void);
 const char *vmfd_board_link_hint(void);     // what to do while there's no bridge (weak default: USB)
+// Optional Wi-Fi updates straight from GitHub (weak defaults: not supported). The board joins the
+// network only while it scans or updates.
+bool vmfd_board_wifi_supported(void);
+const char *vmfd_board_wifi_ssid(void);                      // "" = no network set up
+void vmfd_board_wifi_save(const char *ssid, const char *pass);  // ssid "" forgets the network
+void vmfd_board_wifi_scan(void);                             // starts a scan
+int vmfd_board_wifi_scan_result(char (*names)[33], int max); // -1 still scanning, else how many (strongest first)
+void vmfd_board_wifi_update(int op);                         // 1 check, 2 download and install
+// 0 idle, 1 working, 2 up to date, 3 newer available, 4 downloading, 5 installed (restarting), 6 failed
+int vmfd_board_wifi_status(char *msg, size_t n, int *pct, char *latest, size_t latest_n);
 
 // ---- Layouts --------------------------------------------------------------------------------
 typedef enum {

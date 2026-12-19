@@ -85,13 +85,13 @@ jobs:
           BOOTAPP=$(find ~/.platformio/packages/framework-arduinoespressif32 -name boot_app0.bin | head -1)
           python -m esptool --chip $CHIP merge_bin --flash_mode dio --flash_freq 80m --flash_size $FS -o $B/StarPanel-${{ matrix.env }}.bin \
             $BOOT $B/bootloader.bin 0x8000 $B/partitions.bin 0xe000 $BOOTAPP 0x10000 $B/firmware.bin
-          cp $B/firmware.bin $B/StarPanel-${{ matrix.env }}-app.bin
+          cp $B/firmware.bin $B/StarPanel-${{ matrix.env }}-ota.bin
       - uses: actions/upload-artifact@v4
         with:
           name: starpanel-firmware-${{ matrix.env }}
           path: |
             firmware/.pio/build/${{ matrix.env }}/StarPanel-${{ matrix.env }}.bin
-            firmware/.pio/build/${{ matrix.env }}/StarPanel-${{ matrix.env }}-app.bin
+            firmware/.pio/build/${{ matrix.env }}/StarPanel-${{ matrix.env }}-ota.bin
 
   # The Android app: the panel core (C) plus a small Java app. Signed with the repository's key when
   # the ANDROID_KEYSTORE_B64 secret (and its passwords) are set, else with a debug key.
@@ -167,7 +167,7 @@ jobs:
           mkdir -p bundle/StarPanel/firmware bundle/StarPanel/licenses
           cp dist/StarPanel.exe dist/starpanel-bridge.exe bundle/StarPanel/
           cp dist/StarPanel-*.bin bundle/StarPanel/firmware/
-          rm -f bundle/StarPanel/firmware/*-app.bin
+          rm -f bundle/StarPanel/firmware/*-ota.bin
           cp -r licenses/* bundle/StarPanel/licenses/
           cp LICENSE bundle/StarPanel/licenses/StarPanel-LICENSE.txt 2>/dev/null || true
           cp LEGAL.md bundle/StarPanel/NOTICES.md
@@ -180,7 +180,7 @@ jobs:
           cp dist/StarPanel-linux-x86_64 $L/StarPanel
           cp dist/starpanel-bridge-linux-x86_64 $L/starpanel-bridge
           cp dist/StarPanel-*.bin $L/firmware/
-          rm -f $L/firmware/*-app.bin
+          rm -f $L/firmware/*-ota.bin
           cp -r licenses/* $L/licenses/
           cp LICENSE $L/licenses/StarPanel-LICENSE.txt 2>/dev/null || true
           cp LEGAL.md $L/NOTICES.md

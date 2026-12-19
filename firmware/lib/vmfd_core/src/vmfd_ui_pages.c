@@ -1691,6 +1691,23 @@ static bool ver_newer(const char *a, const char *b) {
 }
 
 __attribute__((weak)) bool vmfd_board_updates_itself(void) { return false; }
+__attribute__((weak)) bool vmfd_board_wifi_supported(void) { return false; }
+__attribute__((weak)) const char *vmfd_board_wifi_ssid(void) { return ""; }
+__attribute__((weak)) void vmfd_board_wifi_save(const char *ssid, const char *pass) { (void)ssid; (void)pass; }
+__attribute__((weak)) void vmfd_board_wifi_scan(void) {}
+__attribute__((weak)) int vmfd_board_wifi_scan_result(char (*names)[33], int max) { (void)names; (void)max; return 0; }
+__attribute__((weak)) void vmfd_board_wifi_update(int op) { (void)op; }
+__attribute__((weak)) int vmfd_board_wifi_status(char *msg, size_t n, int *pct, char *latest, size_t ln) {
+    if (n) msg[0] = 0;
+    if (ln) latest[0] = 0;
+    *pct = 0;
+    return 0;
+}
+
+static bool wifi_on(void) {
+    const char *s = vmfd_board_wifi_ssid();
+    return vmfd_board_wifi_supported() && s && *s;
+}
 __attribute__((weak)) void vmfd_board_update_self(void) {}
 
 static bool board_in_release(void) {
@@ -1705,7 +1722,7 @@ static bool board_in_release(void) {
 }
 
 static struct {
-    lv_obj_t *ver, *msg, *bar, *b_bridge, *b_panel, *l_bridge, *l_panel;
+    lv_obj_t *ver, *msg, *bar, *b_bridge, *b_panel, *l_bridge, *l_panel, *wifi;
     int armed;          // 2 bridge, 3 panel: the next tap confirms
     uint32_t armed_ms;
 } U;
@@ -1728,8 +1745,9 @@ static void upd_cb(lv_event_t *e) {
     int op = (int)(intptr_t)lv_event_get_user_data(e);
     uint32_t now = lv_tick_get();
     if (op == 1) {
-        vmfd_send_update(1);
-        ui_toast("Checking for updates", SEV_NONE);
+        if (wifi_on()) vmfd_board_wifi_update(1);
+        if (vmfd_link() != VMFD_LINK_NO_BRIDGE) vmfd_send_update(1);
+        ui_toast(wifi_on() ? "Checking over Wi-Fi" : "Checking for updates", SEV_NONE);
         return;
     }
     if (U.armed != op || now - U.armed_ms > 5000) {
@@ -1744,9 +1762,188 @@ static void upd_cb(lv_event_t *e) {
         ui_toast("Updating the bridge", SEV_NONE);
     } else if (vmfd_board_updates_itself()) {
         vmfd_board_update_self();
+    } else if (wifi_on()) {
+        vmfd_board_wifi_update(2);
+        ui_toast("Downloading over Wi-Fi", SEV_NONE);
     } else {
         upd_overlay();
         vmfd_send_update(3);
+    }
+}
+
+// ---- Wi-Fi setup (for updates straight from GitHub) ---------------------------------------------
+
+static struct {
+    lv_obj_t *root, *list, *ta, *kb, *title, *pick;
+    lv_timer_t *poll;
+    char ssid[33];
+    char names[16][33];
+    int stage;   // 0 choosing a network, 1 typing the name, 2 typing the password
+} WF;
+
+// Changes to the screen run after the touch that asked for them (LVGL mustn't delete a widget
+// inside its own event).
+static void wifi_close_now(void *u) {
+    (void)u;
+    if (WF.root) lv_obj_delete(WF.root);  // its delete handler tidies the rest
+}
+static void wifi_close(void) { lv_async_call(wifi_close_now, NULL); }
+
+// The screen can also be deleted by a theme rebuild (a new ship while it's open): forget it then.
+static void wifi_deleted_cb(lv_event_t *e) {
+    if (lv_event_get_target(e) != WF.root) return;
+    if (WF.poll) lv_timer_delete(WF.poll);
+    memset(&WF, 0, sizeof WF);
+}
+static void wifi_close_cb(lv_event_t *e) { (void)e; wifi_close(); }
+
+static void wifi_show_list(void);
+static void wifi_ask(int stage);
+
+static void wifi_ask_now(void *u) {
+    if (WF.root) wifi_ask((int)(intptr_t)u);
+}
+static void wifi_list_now(void *u) {
+    (void)u;
+    if (WF.root) wifi_show_list();
+}
+
+static void wifi_pick_cb(lv_event_t *e) {
+    int i = (int)(intptr_t)lv_event_get_user_data(e);
+    if (i < 0) { WF.ssid[0] = 0; lv_async_call(wifi_ask_now, (void *)(intptr_t)1); return; }   // "Other network"
+    snprintf(WF.ssid, sizeof WF.ssid, "%s", WF.names[i]);
+    lv_async_call(wifi_ask_now, (void *)(intptr_t)2);
+}
+
+static void wifi_poll_cb(lv_timer_t *t) {
+    (void)t;
+    if (!WF.list || WF.stage != 0) return;
+    int n = vmfd_board_wifi_scan_result(WF.names, 16);
+    if (n < 0) return;
+    lv_timer_pause(WF.poll);
+    lv_obj_clean(WF.list);
+    if (n == 0) ui_label(WF.list, F.small, T->dim, "No networks found. Scan again, or type the name.");
+    for (int i = 0; i < n; i++) {
+        lv_obj_t *b = ui_nav_btn(WF.list, WF.names[i], wifi_pick_cb, (void *)(intptr_t)i, !strcmp(WF.names[i], vmfd_board_wifi_ssid()));
+        lv_obj_set_height(b, g_compact ? 28 : 36);
+    }
+    lv_obj_t *o = ui_nav_btn(WF.list, "Other network...", wifi_pick_cb, (void *)(intptr_t)-1, false);
+    lv_obj_set_height(o, g_compact ? 28 : 36);
+}
+
+static void wifi_scan_cb(lv_event_t *e) {
+    (void)e;
+    if (!WF.list) return;
+    lv_obj_clean(WF.list);
+    ui_label(WF.list, F.small, T->dim, "Scanning...");
+    vmfd_board_wifi_scan();
+    lv_timer_resume(WF.poll);
+}
+
+static void wifi_forget_cb(lv_event_t *e) {
+    (void)e;
+    vmfd_board_wifi_save("", "");
+    ui_toast("Wi-Fi forgotten: updates come through the PC", SEV_NONE);
+    wifi_close();
+}
+
+static void wifi_kb_cb(lv_event_t *e) {
+    lv_event_code_t c = lv_event_get_code(e);
+    if (c == LV_EVENT_CANCEL) { lv_async_call(wifi_list_now, NULL); return; }
+    if (c != LV_EVENT_READY) return;
+    const char *v = lv_textarea_get_text(WF.ta);
+    if (WF.stage == 1) {
+        if (!*v) return;
+        snprintf(WF.ssid, sizeof WF.ssid, "%s", v);
+        lv_async_call(wifi_ask_now, (void *)(intptr_t)2);
+        return;
+    }
+    vmfd_board_wifi_save(WF.ssid, v);
+    char m[80];
+    snprintf(m, sizeof m, "Updates will use %s", WF.ssid);
+    ui_toast(m, SEV_GOOD);
+    wifi_close();
+}
+
+static void wifi_ask(int stage) {
+    WF.stage = stage;
+    lv_obj_clean(WF.list);
+    lv_obj_add_flag(WF.list, LV_OBJ_FLAG_HIDDEN);
+    char t[80];
+    if (stage == 1) snprintf(t, sizeof t, "%s", ui_up("Network name"));
+    else snprintf(t, sizeof t, "%s %s", ui_up("Password for"), WF.ssid);
+    ui_set_text(WF.title, t);
+    WF.ta = lv_textarea_create(WF.root);
+    lv_textarea_set_one_line(WF.ta, true);
+    lv_textarea_set_password_mode(WF.ta, stage == 2);
+    lv_textarea_set_max_length(WF.ta, stage == 1 ? 32 : 63);
+    lv_obj_set_width(WF.ta, LV_PCT(100));
+    lv_obj_set_style_bg_color(WF.ta, C(T->panel2), 0);
+    lv_obj_set_style_text_color(WF.ta, C(T->text), 0);
+    lv_obj_set_style_border_color(WF.ta, C(T->accent), 0);
+    lv_obj_set_style_text_font(WF.ta, &lv_font_montserrat_16, 0);
+    WF.kb = lv_keyboard_create(WF.root);
+    lv_obj_set_size(WF.kb, LV_PCT(100), g_compact ? 150 : 230);
+    lv_obj_set_style_bg_color(WF.kb, C(T->panel), 0);
+    lv_obj_set_style_bg_color(WF.kb, C(T->panel2), LV_PART_ITEMS);
+    lv_obj_set_style_text_color(WF.kb, C(T->text), LV_PART_ITEMS);
+    lv_obj_set_style_border_color(WF.kb, C(T->line), LV_PART_ITEMS);
+    lv_keyboard_set_textarea(WF.kb, WF.ta);
+    lv_obj_add_event_cb(WF.kb, wifi_kb_cb, LV_EVENT_ALL, NULL);
+}
+
+static void wifi_show_list(void) {
+    if (WF.ta) { lv_obj_delete(WF.ta); WF.ta = NULL; }
+    if (WF.kb) { lv_obj_delete(WF.kb); WF.kb = NULL; }
+    WF.stage = 0;
+    ui_set_text(WF.title, ui_up("Wi-Fi for updates"));
+    lv_obj_remove_flag(WF.list, LV_OBJ_FLAG_HIDDEN);
+    wifi_scan_cb(NULL);
+}
+
+static void wifi_open_cb(lv_event_t *e) {
+    (void)e;
+    if (WF.root) return;
+    WF.root = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(WF.root);
+    lv_obj_set_size(WF.root, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_style_bg_color(WF.root, C(T->bg), 0);
+    lv_obj_set_style_bg_opa(WF.root, LV_OPA_COVER, 0);
+    lv_obj_set_style_pad_all(WF.root, g_compact ? 6 : 12, 0);
+    lv_obj_set_style_pad_row(WF.root, 6, 0);
+    lv_obj_set_flex_flow(WF.root, LV_FLEX_FLOW_COLUMN);
+    lv_obj_add_flag(WF.root, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(WF.root, wifi_deleted_cb, LV_EVENT_DELETE, NULL);
+    lv_obj_t *head = ui_row(WF.root, 6);
+    lv_obj_set_width(head, LV_PCT(100));
+    lv_obj_set_flex_align(head, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    WF.title = ui_label(head, F.body, T->text, ui_up("Wi-Fi for updates"));
+    lv_obj_set_flex_grow(WF.title, 1);
+    lv_label_set_long_mode(WF.title, LV_LABEL_LONG_DOT);
+    lv_obj_t *btns = ui_row(head, 6);
+    lv_obj_set_width(btns, LV_SIZE_CONTENT);
+    lv_obj_t *b;
+    b = ui_nav_btn(btns, "Scan", wifi_scan_cb, NULL, false); lv_obj_set_size(b, g_compact ? 60 : 90, g_compact ? 26 : 34);
+    if (*vmfd_board_wifi_ssid()) { b = ui_nav_btn(btns, "Forget", wifi_forget_cb, NULL, false); lv_obj_set_size(b, g_compact ? 66 : 96, g_compact ? 26 : 34); }
+    b = ui_nav_btn(btns, "Close", wifi_close_cb, NULL, false); lv_obj_set_size(b, g_compact ? 60 : 90, g_compact ? 26 : 34);
+    lv_obj_t *note = ui_label(WF.root, F.small, T->dim, "The panel joins this network only to check for and download updates from GitHub.");
+    lv_obj_set_width(note, LV_PCT(100));
+    lv_label_set_long_mode(note, LV_LABEL_LONG_WRAP);
+    WF.list = ui_col(WF.root, 4);
+    lv_obj_set_width(WF.list, LV_PCT(100));
+    lv_obj_set_flex_grow(WF.list, 1);
+    lv_obj_add_flag(WF.list, LV_OBJ_FLAG_SCROLLABLE);
+    WF.poll = lv_timer_create(wifi_poll_cb, 300, NULL);
+    wifi_scan_cb(NULL);
+}
+
+// Simulator: the Wi-Fi setup screen, on its network list (0) or the password keyboard (2).
+void vmfd_ui_test_wifi_setup(int stage) {
+    wifi_open_cb(NULL);
+    if (stage == 2) {
+        vmfd_board_wifi_scan_result(WF.names, 16);
+        snprintf(WF.ssid, sizeof WF.ssid, "%s", WF.names[0]);
+        wifi_ask(2);
     }
 }
 
@@ -1773,6 +1970,16 @@ static void updates_build(lv_obj_t *parent) {
     U.l_bridge = lv_obj_get_child(U.b_bridge, 0);
     U.b_panel = ui_nav_btn(row, "Update this panel", upd_cb, (void *)(intptr_t)3, false);
     U.l_panel = lv_obj_get_child(U.b_panel, 0);
+    if (vmfd_board_wifi_supported()) {
+        lv_obj_t *wr = ui_row(parent, 6);
+        lv_obj_set_width(wr, LV_PCT(100));
+        lv_obj_set_flex_align(wr, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        U.wifi = ui_label(wr, F.small, T->dim, "");
+        lv_obj_set_flex_grow(U.wifi, 1);
+        lv_label_set_long_mode(U.wifi, LV_LABEL_LONG_WRAP);
+        lv_obj_t *wb = ui_nav_btn(wr, "Set up Wi-Fi", wifi_open_cb, NULL, false);
+        lv_obj_set_size(wb, g_compact ? 110 : 160, g_compact ? 28 : 36);
+    }
 }
 
 static void settings_update(void) {
@@ -1782,19 +1989,40 @@ static void settings_update(void) {
     int st = vmfd_i(VF_UPD_STATE, 0);
     bool linked = vmfd_link() != VMFD_LINK_NO_BRIDGE;
     char b[160];
-    snprintf(b, sizeof b, "Panel %s  ·  Bridge %s  ·  Newest %s", VMFD_FW_VERSION, bridge && *bridge ? bridge : "?",
+    snprintf(b, sizeof b, "Panel %s  |  Bridge %s  |  Newest %s", VMFD_FW_VERSION, bridge && *bridge ? bridge : "?",
              latest && *latest ? latest : "?");
     ui_set_text(U.ver, b);
     const char *msg = vmfd_get_s(VF_UPD_MSG);
-    if (!linked) msg = "Connect the bridge to check for updates.";
+    if (!linked) msg = wifi_on() ? "Check for updates to look over Wi-Fi." : "Connect the bridge to check for updates.";
     else if (!msg || !*msg) msg = st == 0 ? "Not checked yet." : "";
     ui_set_text(U.msg, msg);
     ui_set_color(U.msg, st == 6 ? T->caution : st == 3 ? T->ok : T->dim);
     bool busy = st == 4 || st == 5;
     show_obj(U.bar, busy);
     if (busy) lv_bar_set_value(U.bar, (int)vmfd_f(VF_UPD_PCT, 0), LV_ANIM_OFF);
-    bool bridge_new = linked && !busy && ver_newer(latest, bridge);
     bool panel_new = linked && !busy && ver_newer(latest, VMFD_FW_VERSION) && board_in_release();
+    if (wifi_on()) {
+        // Wi-Fi set up: the panel checks and downloads by itself.
+        char wm[96], wl[24];
+        int pct = 0;
+        int ws = vmfd_board_wifi_status(wm, sizeof wm, &pct, wl, sizeof wl);
+        bool wbusy = ws == 1 || ws == 4 || ws == 5;
+        if (*wm) {
+            ui_set_text(U.msg, wm);
+            ui_set_color(U.msg, ws == 6 ? T->caution : ws == 3 ? T->ok : T->dim);
+        }
+        show_obj(U.bar, ws == 4);
+        if (ws == 4) lv_bar_set_value(U.bar, pct, LV_ANIM_OFF);
+        if (*wl) latest = wl;
+        panel_new = !wbusy && ws == 3;
+        busy = busy || wbusy;
+    }
+    if (U.wifi) {
+        char w[80];
+        snprintf(w, sizeof w, "Wi-Fi: %s", wifi_on() ? vmfd_board_wifi_ssid() : "not set up (updates come through the PC)");
+        ui_set_text(U.wifi, w);
+    }
+    bool bridge_new = linked && !busy && ver_newer(latest, bridge);
     show_obj(U.b_bridge, bridge_new);
     show_obj(U.b_panel, panel_new);
     if (U.armed && lv_tick_get() - U.armed_ms > 5000) U.armed = 0;

@@ -73,14 +73,14 @@
 #define LV_USE_SWITCH 1
 #define LV_USE_IMAGE 1
 #define LV_USE_ANIMIMG 0
-#define LV_USE_BUTTONMATRIX 0
+#define LV_USE_BUTTONMATRIX 1
 #define LV_USE_CALENDAR 0
 #define LV_USE_CANVAS 1
 #define LV_USE_CHART 0
 #define LV_USE_CHECKBOX 0
 #define LV_USE_DROPDOWN 0
 #define LV_USE_IMAGEBUTTON 0
-#define LV_USE_KEYBOARD 0
+#define LV_USE_KEYBOARD 1
 #define LV_USE_LED 0
 #define LV_USE_LIST 0
 #define LV_USE_MENU 0
@@ -91,7 +91,7 @@
 #define LV_USE_SPINNER 0
 #define LV_USE_TABLE 0
 #define LV_USE_TABVIEW 0
-#define LV_USE_TEXTAREA 0
+#define LV_USE_TEXTAREA 1
 #define LV_USE_TILEVIEW 0
 #define LV_USE_WIN 0
 

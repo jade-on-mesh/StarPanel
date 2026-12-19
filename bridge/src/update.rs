@@ -7,8 +7,8 @@
 //!   release's `SHA256SUMS`, puts it in place of the running copy (Windows lets a running exe be
 //!   renamed, not overwritten) and starts it again with the same options.
 //! - **A panel** is flashed over its USB cable: the bridge closes the panel's session, downloads
-//!   `StarPanel-<board>-app.bin`, checks it, and writes it at 0x10000 with espflash (the same way
-//!   esptool does). Only the app is written, so the panel keeps its settings.
+//!   `StarPanel-<board>.bin`, checks it, and writes its partition table and app with espflash (the same way
+//!   esptool does). Settings (nvs) and the bootloader are left alone, so the panel keeps its settings.
 //!
 //! Nothing is ever installed without a person pressing the button on a panel (or passing
 //! `--update` on the command line). Turn the automatic check off with `--no-update-check`.
@@ -65,7 +65,7 @@ impl Release {
         let mut b: Vec<String> = self
             .assets
             .keys()
-            .filter_map(|n| n.strip_prefix("StarPanel-")?.strip_suffix("-app.bin").map(str::to_owned))
+            .filter_map(|n| n.strip_prefix("StarPanel-")?.strip_suffix("-ota.bin").map(str::to_owned))
             .collect();
         b.sort();
         b
@@ -305,15 +305,17 @@ impl Updater {
         if board.is_empty() {
             bail!("this panel's firmware is too old to say which board it is: flash it once with esptool");
         }
-        let name = format!("StarPanel-{board}-app.bin");
+        // The full image: its partition table comes along, so a panel moves to the current layout
+        // (0.3.2 made the app slots bigger) without losing its settings.
+        let name = format!("StarPanel-{board}.bin");
         self.set(State::Downloading, format!("Downloading {name}"), 0.0);
         let data = self.download(&name)?;
-        if data.first() != Some(&0xE9) {
-            bail!("{name} isn't an ESP32 app image");
+        if data.len() <= crate::update::APP_OFFSET as usize || data[crate::update::APP_OFFSET as usize] != 0xE9 || data[0x8000] != 0xAA {
+            bail!("{name} isn't a full ESP32 image");
         }
         self.set(State::Installing, format!("Flashing the panel on {port}"), 0.0);
         tracing::info!(port, board, bytes = data.len(), "flashing panel firmware");
-        flash::write_app(port, &data, |done, total| {
+        flash::write_update(port, &data, |done, total| {
             self.set(State::Installing, format!("Flashing the panel on {port}"), 100.0 * done as f32 / total.max(1) as f32);
         })
     }
@@ -384,12 +386,22 @@ fn install_over(exe: &std::path::Path, data: &[u8]) -> Result<()> {
         let stem = name.trim_end_matches(".exe");
         let new = dir.join(format!("{stem}.new.exe"));
         let old = dir.join(format!("{stem}.old.exe"));
-        std::fs::write(&new, data).with_context(|| format!("writing {}", new.display()))?;
-        let _ = std::fs::remove_file(&old);
-        std::fs::rename(exe, &old).context("moving the running bridge aside")?;
-        if let Err(e) = std::fs::rename(&new, exe) {
-            let _ = std::fs::rename(&old, exe);
-            return Err(e).context("putting the new bridge in place");
+        match std::fs::write(&new, data) {
+            Ok(()) => {
+                let _ = std::fs::remove_file(&old);
+                std::fs::rename(exe, &old).context("moving the running bridge aside")?;
+                if let Err(e) = std::fs::rename(&new, exe) {
+                    let _ = std::fs::rename(&old, exe);
+                    return Err(e).context("putting the new bridge in place");
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                // Installed where only an administrator may write (C:\Program Files): stage the new
+                // exe in StarPanel's own folder and let Windows ask for permission just to swap the
+                // files. StarPanel itself restarts as you, not as administrator.
+                elevated_swap(exe, &old, data)?;
+            }
+            Err(e) => return Err(e).with_context(|| format!("writing {}", new.display())),
         }
     }
     #[cfg(not(windows))]
@@ -404,6 +416,33 @@ fn install_over(exe: &std::path::Path, data: &[u8]) -> Result<()> {
             let _ = std::fs::remove_file(&new);
             return Err(e).context("putting the new bridge in place");
         }
+    }
+    Ok(())
+}
+
+/// Swaps `exe` for `data` with administrator permission (a Windows prompt), for installs in a
+/// protected folder. Checks the result: the prompt can be declined.
+#[cfg(windows)]
+fn elevated_swap(exe: &std::path::Path, old: &std::path::Path, data: &[u8]) -> Result<()> {
+    use std::os::windows::process::CommandExt;
+    let staged_dir = crate::paths::data_dir().join("update");
+    std::fs::create_dir_all(&staged_dir).context("making the update folder")?;
+    let staged = staged_dir.join(exe.file_name().unwrap_or_default());
+    std::fs::write(&staged, data).with_context(|| format!("writing {}", staged.display()))?;
+    // cmd: remove the old aside copy, move the running exe aside, copy the new one in.
+    let q = |p: &std::path::Path| format!("\"{}\"", p.display());
+    let cmd = format!("del /f /q {old} 2>nul & move /y {exe} {old} >nul && copy /y {new} {exe} >nul || move /y {old} {exe} >nul", old = q(old), exe = q(exe), new = q(&staged));
+    // PowerShell single quotes: double any quote in the paths.
+    let ps = format!("Start-Process -FilePath 'cmd.exe' -ArgumentList '/c {}' -Verb RunAs -Wait -WindowStyle Hidden", cmd.replace('\'', "''"));
+    let status = std::process::Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", &ps])
+        .creation_flags(0x0800_0000)
+        .status()
+        .context("asking Windows for permission")?;
+    let _ = std::fs::remove_file(&staged);
+    let now = std::fs::read(exe).unwrap_or_default();
+    if !status.success() || now != data {
+        bail!("Windows didn't give permission to replace StarPanel in {} (the prompt was declined)", exe.parent().map(|p| p.display().to_string()).unwrap_or_default());
     }
     Ok(())
 }
@@ -470,8 +509,20 @@ pub mod flash {
         Ok(())
     }
 
-    pub fn write_app(port: &str, data: &[u8], progress: impl FnMut(usize, usize)) -> Result<()> {
-        write(connect(port)?, super::APP_OFFSET, data, progress)
+    /// Partition table and boot slot choice (otadata), the same on every supported board.
+    pub const TABLE_OFFSET: usize = 0x8000;
+    pub const OTADATA_OFFSET: usize = 0xE000;
+
+    /// Updates a panel from a full image (as merged from 0x0) without touching its settings
+    /// (nvs, 0x9000-0xDFFF) or bootloader: writes the partition table, then otadata and the app
+    /// in one run. Clearing otadata makes the board start this app even if a Wi-Fi update last
+    /// put it on the other slot.
+    pub fn write_update(port: &str, image: &[u8], progress: impl FnMut(usize, usize)) -> Result<()> {
+        let mut f = connect(port)?;
+        let mut none = Progress { total: 0, f: |_, _| {} };
+        f.write_bin_to_flash(TABLE_OFFSET as u32, &image[TABLE_OFFSET..TABLE_OFFSET + 0x1000], &mut none)
+            .map_err(|e| anyhow!("writing the partition table: {e}"))?;
+        write(f, OTADATA_OFFSET as u32, &image[OTADATA_OFFSET..], progress)
     }
 }
 
@@ -496,8 +547,8 @@ mod tests {
             "tag_name": "v0.3.0", "name": "Wings",
             "assets": [
                 {"name": "starpanel-bridge.exe", "browser_download_url": "https://github.com/jade-on-mesh/StarPanel/releases/download/v0.3.0/starpanel-bridge.exe"},
-                {"name": "StarPanel-cyd40-app.bin", "browser_download_url": "https://github.com/jade-on-mesh/StarPanel/releases/download/v0.3.0/StarPanel-cyd40-app.bin"},
-                {"name": "StarPanel-waveshare7-app.bin", "browser_download_url": "https://github.com/jade-on-mesh/StarPanel/releases/download/v0.3.0/StarPanel-waveshare7-app.bin"},
+                {"name": "StarPanel-cyd40-ota.bin", "browser_download_url": "https://github.com/jade-on-mesh/StarPanel/releases/download/v0.3.0/StarPanel-cyd40-ota.bin"},
+                {"name": "StarPanel-waveshare7-ota.bin", "browser_download_url": "https://github.com/jade-on-mesh/StarPanel/releases/download/v0.3.0/StarPanel-waveshare7-ota.bin"},
                 {"name": "evil.bin", "browser_download_url": "https://example.com/evil.bin"}
             ]
         });
@@ -508,7 +559,7 @@ mod tests {
         assert!(!r.assets.contains_key("evil.bin"));
         let h = sha256_hex(b"abc");
         assert_eq!(h, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
-        let sums = parse_sums(&format!("{h}  StarPanel-cyd40-app.bin\n{h} *starpanel-bridge.exe\nnot a line\n"));
+        let sums = parse_sums(&format!("{h}  StarPanel-cyd40-ota.bin\n{h} *starpanel-bridge.exe\nnot a line\n"));
         assert_eq!(sums.get("starpanel-bridge.exe"), Some(&h));
         assert_eq!(sums.len(), 2);
     }

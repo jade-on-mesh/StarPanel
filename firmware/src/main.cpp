@@ -1,6 +1,7 @@
 // StarPanel panel firmware entry point: board drivers + LVGL + the StarPanel core.
 // Unofficial and independent; not endorsed or supported by Cloud Imperium Games.
 #include <Arduino.h>
+#include <stdarg.h>
 #include <Preferences.h>
 #include <lvgl.h>
 
@@ -24,6 +25,12 @@
 
 static LGFX lcd;
 static Preferences prefs;
+
+// The display and its draw buffers (a Wi-Fi update swaps them for one small buffer for a while).
+static lv_display_t *s_disp;
+static void *s_buf1, *s_buf2;
+static size_t s_buf_bytes;
+static volatile int s_flush_pending;
 
 // ---- Hooks for the core ---------------------------------------------------------------------------
 
@@ -205,11 +212,13 @@ static void flush_task(void *arg) {
         if (xQueueReceive(s_flush_q, &j, portMAX_DELAY) != pdTRUE) continue;
         push_strip(&j.area, j.px);
         lv_display_flush_ready(j.disp);
+        s_flush_pending--;
     }
 }
 
 static void flush_cb(lv_display_t *disp, const lv_area_t *a, uint8_t *px) {
     flush_job_t j = {disp, *a, px};
+    s_flush_pending++;
     xQueueSend(s_flush_q, &j, portMAX_DELAY);
 }
 #else
@@ -253,6 +262,267 @@ static void touch_calibration(void) {
 }
 #endif
 
+// ---- Wi-Fi updates (boards with two app slots) -----------------------------------------------------
+// The panel joins the network only to scan, check or update. It reads the newest version from the
+// redirect GitHub gives for "latest release", downloads StarPanel-<board>-ota.bin from it over
+// HTTPS (checked against the certificate bundle), writes it into the other app slot and restarts.
+#ifdef BOARD_WIFI_OTA
+#include <WiFi.h>
+#include "esp_http_client.h"
+#include "esp_https_ota.h"
+// The IDF certificate bundle (built into the core). Arduino's WiFiClientSecure has a header of the
+// same name that hides the IDF one, so declare the function here.
+extern "C" esp_err_t esp_crt_bundle_attach(void *conf);
+
+#define REPO_URL "https://github.com/jade-on-mesh/StarPanel"
+
+static char s_wifi_ssid[33], s_wifi_pass[64];
+static SemaphoreHandle_t s_wifi_lock;
+static int s_wifi_state, s_wifi_pct;
+static char s_wifi_msg[96], s_wifi_latest[24];
+static volatile int s_wifi_req;                 // 1 check, 2 install, 3 scan
+static char s_scan[16][33];
+static volatile int s_scan_n;                   // -1 scanning
+static volatile int s_mem_req, s_mem_done;      // 1 shrink the screen buffers, 2 restore them
+static char s_location[256];
+
+static void wifi_set(int state, int pct, const char *fmt, ...) {
+    char m[96];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(m, sizeof m, fmt, ap);
+    va_end(ap);
+    xSemaphoreTake(s_wifi_lock, portMAX_DELAY);
+    s_wifi_state = state;
+    s_wifi_pct = pct;
+    snprintf(s_wifi_msg, sizeof s_wifi_msg, "%s", m);
+    xSemaphoreGive(s_wifi_lock);
+}
+
+// Runs on the UI thread: TLS needs internal RAM, which the screen's two big buffers mostly fill.
+static void mem_service(void) {
+    int req = s_mem_req;
+    if (!req) return;
+    lv_refr_now(s_disp);
+    while (s_flush_pending > 0) delay(1);
+    int w = lcd.width();
+    if (req == 1 && s_buf2) {
+        size_t small = (size_t)w * 16 * 2;
+        void *b = heap_caps_malloc(small, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+        if (b) {
+            lv_display_set_buffers(s_disp, b, NULL, small, LV_DISPLAY_RENDER_MODE_PARTIAL);
+            heap_caps_free(s_buf1);
+            heap_caps_free(s_buf2);
+            s_buf1 = b;
+            s_buf2 = NULL;
+        }
+    } else if (req == 2 && !s_buf2) {
+        void *b1 = heap_caps_malloc(s_buf_bytes, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+        void *b2 = heap_caps_malloc(s_buf_bytes, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+        if (b1 && b2) {
+            lv_display_set_buffers(s_disp, b1, b2, s_buf_bytes, LV_DISPLAY_RENDER_MODE_PARTIAL);
+            heap_caps_free(s_buf1);
+            s_buf1 = b1;
+            s_buf2 = b2;
+        } else {
+            heap_caps_free(b1);
+            heap_caps_free(b2);
+        }
+    }
+    s_mem_req = 0;
+    s_mem_done = req;
+}
+
+static bool mem(int op) {
+    s_mem_done = 0;
+    s_mem_req = op;
+    for (int i = 0; i < 300 && s_mem_done != op; i++) vTaskDelay(pdMS_TO_TICKS(10));
+    return s_mem_done == op;
+}
+
+static bool newer(const char *a, const char *b) {
+    int x[3] = {0}, y[3] = {0};
+    sscanf(a, "%d.%d.%d", &x[0], &x[1], &x[2]);
+    sscanf(b, "%d.%d.%d", &y[0], &y[1], &y[2]);
+    for (int i = 0; i < 3; i++) if (x[i] != y[i]) return x[i] > y[i];
+    return false;
+}
+
+static esp_err_t http_evt(esp_http_client_event_t *e) {
+    if (e->event_id == HTTP_EVENT_ON_HEADER && e->header_key && !strcasecmp(e->header_key, "Location"))
+        snprintf(s_location, sizeof s_location, "%s", e->header_value);
+    return ESP_OK;
+}
+
+static bool latest_version(char *out, size_t n) {
+    s_location[0] = 0;
+    esp_http_client_config_t c = {};
+    c.url = REPO_URL "/releases/latest";
+    c.method = HTTP_METHOD_HEAD;
+    c.crt_bundle_attach = esp_crt_bundle_attach;
+    c.disable_auto_redirect = true;
+    c.event_handler = http_evt;
+    c.timeout_ms = 15000;
+    c.buffer_size = 2048;
+    c.buffer_size_tx = 1024;
+    esp_http_client_handle_t h = esp_http_client_init(&c);
+    if (!h) return false;
+    esp_err_t r = esp_http_client_perform(h);
+    int st = esp_http_client_get_status_code(h);
+    esp_http_client_cleanup(h);
+    const char *t = strstr(s_location, "/tag/v");
+    if (r != ESP_OK || (st != 301 && st != 302) || !t) return false;
+    snprintf(out, n, "%s", t + 6);
+    out[strcspn(out, "?#/")] = 0;
+    return *out != 0;
+}
+
+static bool join(void) {
+    wifi_set(1, 0, "Joining %s", s_wifi_ssid);
+    WiFi.persistent(false);
+    WiFi.mode(WIFI_STA);
+    WiFi.begin(s_wifi_ssid, s_wifi_pass);
+    for (int i = 0; i < 200 && WiFi.status() != WL_CONNECTED; i++) vTaskDelay(pdMS_TO_TICKS(100));
+    if (WiFi.status() == WL_CONNECTED) return true;
+    wifi_set(6, 0, "Can't join %s: check the password, or that it's in range", s_wifi_ssid);
+    return false;
+}
+
+static void wifi_off(void) {
+    WiFi.disconnect(true);
+    WiFi.mode(WIFI_OFF);
+}
+
+static void install(const char *version) {
+    char url[200];
+    snprintf(url, sizeof url, REPO_URL "/releases/download/v%s/StarPanel-%s-ota.bin", version, VMFD_BOARD_ID);
+    wifi_set(4, 0, "Downloading %s", version);
+    esp_http_client_config_t c = {};
+    c.url = url;
+    c.crt_bundle_attach = esp_crt_bundle_attach;
+    c.timeout_ms = 20000;
+    c.buffer_size = 4096;
+    c.buffer_size_tx = 2048;   // GitHub's download redirect is a long URL
+    c.keep_alive_enable = true;
+    esp_https_ota_config_t oc = {};
+    oc.http_config = &c;
+    esp_https_ota_handle_t oh = NULL;
+    esp_err_t r = esp_https_ota_begin(&oc, &oh);
+    if (r != ESP_OK) {
+        wifi_set(6, 0, "Download failed (%s)", esp_err_to_name(r));
+        return;
+    }
+    int total = esp_https_ota_get_image_size(oh);
+    while ((r = esp_https_ota_perform(oh)) == ESP_ERR_HTTPS_OTA_IN_PROGRESS) {
+        int got = esp_https_ota_get_image_len_read(oh);
+        int pct = total > 0 ? got * 100 / total : 0;
+        wifi_set(4, pct, "Downloading %s: %d%%", version, pct);
+    }
+    if (r == ESP_OK && esp_https_ota_is_complete_data_received(oh)) {
+        r = esp_https_ota_finish(oh);
+        if (r == ESP_OK) {
+            wifi_set(5, 100, "Installed %s: restarting", version);
+            vTaskDelay(pdMS_TO_TICKS(1500));
+            esp_restart();
+        }
+        wifi_set(6, 0, "The download didn't check out (%s)", esp_err_to_name(r));
+    } else {
+        esp_https_ota_abort(oh);
+        wifi_set(6, 0, "Download failed (%s)", esp_err_to_name(r));
+    }
+}
+
+static void wifi_task(void *arg) {
+    (void)arg;
+    for (;;) {
+        int req = s_wifi_req;
+        if (!req) { vTaskDelay(pdMS_TO_TICKS(100)); continue; }
+        s_wifi_req = 0;
+        mem(1);
+        if (req == 3) {
+            WiFi.mode(WIFI_STA);
+            WiFi.disconnect();
+            int n = WiFi.scanNetworks();
+            int k = 0;
+            // Strongest first, each name once.
+            for (int pass = 0; pass < n && k < 16; pass++) {
+                int best = -1;
+                for (int i = 0; i < n; i++) {
+                    String id = WiFi.SSID(i);
+                    if (id.length() == 0) continue;
+                    bool seen = false;
+                    for (int j = 0; j < k; j++) if (id == s_scan[j]) seen = true;
+                    if (seen) continue;
+                    if (best < 0 || WiFi.RSSI(i) > WiFi.RSSI(best)) best = i;
+                }
+                if (best < 0) break;
+                snprintf(s_scan[k++], 33, "%s", WiFi.SSID(best).c_str());
+            }
+            WiFi.scanDelete();
+            wifi_off();
+            s_scan_n = k;
+        } else if (join()) {
+            wifi_set(1, 0, "Checking GitHub");
+            char v[24];
+            if (!latest_version(v, sizeof v)) {
+                wifi_set(6, 0, "Couldn't reach GitHub from %s", s_wifi_ssid);
+            } else {
+                xSemaphoreTake(s_wifi_lock, portMAX_DELAY);
+                snprintf(s_wifi_latest, sizeof s_wifi_latest, "%s", v);
+                xSemaphoreGive(s_wifi_lock);
+                if (!newer(v, VMFD_FW_VERSION)) wifi_set(2, 0, "Up to date (%s)", VMFD_FW_VERSION);
+                else if (req == 1) wifi_set(3, 0, "%s is available over Wi-Fi", v);
+                else install(v);
+            }
+            wifi_off();
+        }
+        mem(2);
+    }
+}
+
+extern "C" bool vmfd_board_wifi_supported(void) { return true; }
+extern "C" const char *vmfd_board_wifi_ssid(void) { return s_wifi_ssid; }
+extern "C" void vmfd_board_wifi_save(const char *ssid, const char *pass) {
+    snprintf(s_wifi_ssid, sizeof s_wifi_ssid, "%s", ssid ? ssid : "");
+    snprintf(s_wifi_pass, sizeof s_wifi_pass, "%s", pass ? pass : "");
+    prefs.putString("wifi_ssid", s_wifi_ssid);
+    prefs.putString("wifi_pass", s_wifi_pass);
+    wifi_set(0, 0, "");
+}
+extern "C" void vmfd_board_wifi_scan(void) {
+    s_scan_n = -1;
+    s_wifi_req = 3;
+}
+extern "C" int vmfd_board_wifi_scan_result(char (*names)[33], int max) {
+    int n = s_scan_n;
+    if (n < 0) return -1;
+    for (int i = 0; i < n && i < max; i++) memcpy(names[i], s_scan[i], 33);
+    return n < max ? n : max;
+}
+extern "C" void vmfd_board_wifi_update(int op) {
+    int st = s_wifi_state;
+    if (st == 1 || st == 4 || st == 5 || s_wifi_req) return;  // already at it
+    s_wifi_req = op;
+    wifi_set(1, 0, "Starting Wi-Fi");
+}
+extern "C" int vmfd_board_wifi_status(char *msg, size_t n, int *pct, char *latest, size_t ln) {
+    xSemaphoreTake(s_wifi_lock, portMAX_DELAY);
+    int st = s_wifi_state;
+    if (n) snprintf(msg, n, "%s", s_wifi_msg);
+    if (ln) snprintf(latest, ln, "%s", s_wifi_latest);
+    *pct = s_wifi_pct;
+    xSemaphoreGive(s_wifi_lock);
+    return st;
+}
+
+static void wifi_begin(void) {
+    s_wifi_lock = xSemaphoreCreateMutex();
+    snprintf(s_wifi_ssid, sizeof s_wifi_ssid, "%s", prefs.getString("wifi_ssid", "").c_str());
+    snprintf(s_wifi_pass, sizeof s_wifi_pass, "%s", prefs.getString("wifi_pass", "").c_str());
+    xTaskCreatePinnedToCore(wifi_task, "wifi", 10240, NULL, 1, NULL, 0);
+}
+#endif
+
 void setup() {
     Serial.setRxBufferSize(4096);
     Serial.begin(921600);
@@ -279,6 +549,10 @@ void setup() {
     void *buf1 = heap_caps_malloc(buf_bytes, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
     void *buf2 = heap_caps_malloc(buf_bytes, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
     lv_display_set_buffers(disp, buf1, buf2, buf_bytes, LV_DISPLAY_RENDER_MODE_PARTIAL);
+    s_disp = disp;
+    s_buf1 = buf1;
+    s_buf2 = buf2;
+    s_buf_bytes = buf_bytes;
     lv_display_set_flush_cb(disp, flush_cb);
 #ifdef BOARD_RGB_FREQ
     s_flush_q = xQueueCreate(2, sizeof(flush_job_t));
@@ -291,6 +565,9 @@ void setup() {
     vmfd_core_init(VMFD_LAYOUT, w, h, VMFD_PANEL_NAME);
     s_settings_view = vmfd_core_settings();
     audio_begin();
+#ifdef BOARD_WIFI_OTA
+    wifi_begin();
+#endif
 }
 
 void loop() {
@@ -304,5 +581,8 @@ void loop() {
     vmfd_core_tick();
     lv_timer_handler();
     aux_tick();
+#ifdef BOARD_WIFI_OTA
+    mem_service();
+#endif
     delay(1);
 }

@@ -29,6 +29,24 @@ void vmfd_board_set_brightness(uint8_t pct) { (void)pct; }
 bool vmfd_board_has_speaker(void) { return true; }
 const char *vmfd_board_aux_pin_name(void) { return "Sensor pin (GPIO6)"; }
 const char *vmfd_board_id(void) { return "sim"; }
+// A pretend Wi-Fi, to see the Updates screen and the setup screen.
+bool vmfd_board_wifi_supported(void) { return true; }
+const char *vmfd_board_wifi_ssid(void) { return getenv("SIM_WIFI") ? getenv("SIM_WIFI") : ""; }
+void vmfd_board_wifi_save(const char *ssid, const char *pass) { (void)ssid; (void)pass; }
+void vmfd_board_wifi_scan(void) {}
+int vmfd_board_wifi_scan_result(char (*names)[33], int max) {
+    const char *n[3] = {"Hangar Bay 7", "Starwatcher-5G", "Neighbors Guest"};
+    for (int i = 0; i < 3 && i < max; i++) snprintf(names[i], 33, "%s", n[i]);
+    return 3;
+}
+void vmfd_board_wifi_update(int op) { (void)op; }
+int vmfd_board_wifi_status(char *msg, size_t n, int *pct, char *latest, size_t ln) {
+    snprintf(msg, n, "%s", getenv("SIM_WIFI") ? "0.3.2 is available over Wi-Fi" : "");
+    snprintf(latest, ln, "%s", getenv("SIM_WIFI") ? "0.3.2" : "");
+    *pct = 0;
+    return getenv("SIM_WIFI") ? 3 : 0;
+}
+void vmfd_ui_test_wifi_setup(int stage);
 
 // Renders every sound to a WAV file: each maker's click, page and power-up, and the shared alerts.
 static void write_wav(const char *path, const int16_t *s, int n) {
@@ -326,6 +344,7 @@ int main(int argc, char **argv) {
     const char *bridge_page = NULL;
     int vgqr = 0;
     double perf = 0;
+    int wifi_setup = 0;
     const char *sets[32];
     int nsets = 0;
     float fx_p = 0;
@@ -354,6 +373,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--bridge-page") && i + 1 < argc) bridge_page = argv[++i];
         else if (!strcmp(argv[i], "--vgqr")) vgqr = 1;
         else if (!strcmp(argv[i], "--perf") && i + 1 < argc) perf = atof(argv[++i]);
+        else if (!strcmp(argv[i], "--wifi-setup") && i + 1 < argc) wifi_setup = atoi(argv[++i]) + 1;
         else if (!strcmp(argv[i], "--set") && i + 1 < argc && nsets < 32) sets[nsets++] = argv[++i];
         else if (!strcmp(argv[i], "--wav") && i + 1 < argc) { render_sounds(argv[++i]); return 0; }
     }
@@ -500,6 +520,7 @@ int main(int argc, char **argv) {
             settle(4);
             if (s_scroll) { scroll_first(lv_screen_active()); settle(2); }
             if (vgqr) { shipmap_open_verseguide(); settle(2); }
+            if (wifi_setup) { vmfd_ui_test_wifi_setup(wifi_setup - 1); settle(8); }
             if (fx_which) { vmfd_ui_fx_freeze(fx_which, fx_p); lv_obj_invalidate(lv_screen_active()); lv_refr_now(NULL); }
             char path[512];
             snprintf(path, sizeof path, "%s/%s%s_%s.ppm", out, prefix, strcmp(theme, "auto") ? vmfd_theme_code(ti) : "AUTO", panel ? "PANEL" : pi >= 0 ? vmfd_ui_page_name(pi) : "CURRENT");
