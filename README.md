@@ -212,7 +212,7 @@ On the SHIP page, drag the hologram to turn it (left and right) and tilt it (up 
   hierarchy's star level.
 - [FleetYards.net](https://fleetyards.net) for its public ship data and 3D models (with
   `--ship-models`). The models stay FleetYards'; the bridge keeps a cache on your PC only.
-- Fonts: Barlow Condensed and Saira Semi Condensed, both SIL OFL 1.1 (see `firmware/lib/vmfd_core/src/fonts`).
+- Fonts: Barlow Condensed, Saira Semi Condensed and Michroma, all SIL OFL 1.1 (see `firmware/lib/vmfd_core/src/fonts`). The Saira and Michroma bitmaps are renamed because both names are Reserved Font Names.
 
 ## Licence notes
 
