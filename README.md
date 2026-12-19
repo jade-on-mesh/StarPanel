@@ -138,9 +138,9 @@ you allow it.
 | RSI | RSI | Heritage blue and white, rounded |
 | MISC | MISC | Industrial yellow and teal |
 | Crusader | CRUS | Light: airline blue, very rounded |
-| Argo | ARGO | Hazard yellow and black with stripes |
+| Argo | ARGO | Matched to the M.O.L.E: charcoal rugged tablet bezel, orange linework, amber lamp pod, white toggle lights with red captions, thin-rule title, numbered shield faces |
 | Consolidated Outland | CNOU | Bright orange and green, pill shapes |
-| Banu | BANU | Warm, ornamental double frames, needle dials |
+| Banu | BANU | Matched to the Defender: red-black glass in a glowing coral wing frame, wide type (Michroma), solid red lamps, yellow toggle bars and active tab |
 | Aopoa / Gatac | XNAA, GAMA | Flowing teal and lime |
 | Vanduul / Esperia | VNCL, ESPR | Red, jagged |
 | Tumbril / Greycat | TMBL, GRIN | Desert utility, brackets |
@@ -198,6 +198,10 @@ against each vendor's published pins and timings but haven't run on the hardware
 - **CYD 4.0" capacitive (E32N40T):** the touch I²C pins (SDA 32, SCL 25) are a guess from the
   I²C header; check the board's schematic.
 - **CrowPanel Advance 3.5":** pins from Elecrow's V1.2–V1.4 driver. Older revisions differ.
+
+## Hologram and star map controls
+
+On the SHIP page, drag the hologram to turn it (left and right) and tilt it (up and down). The + and - buttons zoom; the circular arrow resets the view. The MAP page works the same way: drag to rotate the system and change its tilt, and use + and - to zoom.
 
 ## Credits
 

@@ -2,8 +2,8 @@
 //! SELF STATUS and SHIELDS screens draw it.
 //!
 //! A triangle mesh becomes an outline in three steps: its crease edges (where two faces meet at
-//! more than 38 degrees, plus open borders), a fixed view from behind and above, and a budget of
-//! the longest segments, quantised to signed bytes. The panel only draws lines.
+//! more than 38 degrees, plus open borders), fitted into a cube and quantised to signed bytes, and
+//! a budget of the longest segments. The outline stays 3D: the panel turns, tilts and zooms it.
 //!
 //! Meshes come from two places:
 //! - a generic ship built here, ours, used by the demo and whenever no model is to be had;
@@ -21,14 +21,14 @@ use anyhow::{anyhow, bail, Context, Result};
 const CREASE_DEG: f32 = 38.0;
 /// Segments sent to a panel. 4 bytes each, 120 to a message.
 pub const BUDGET: usize = 720;
-pub const SEGS_PER_CHUNK: usize = 120;
+pub const SEGS_PER_CHUNK: usize = 80;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Outline {
     /// Changes whenever the outline does; the panel compares it with the `shape_rev` field.
     pub rev: i32,
-    /// x1, y1, x2, y2 in -127..=127, y down, nose up the screen.
-    pub segs: Vec<[i8; 4]>,
+    /// x1, y1, z1, x2, y2, z2 in -127..=127: glTF's axes, Y up, nose towards -Z.
+    pub segs: Vec<[i8; 6]>,
 }
 
 // ---------------------------------------------------------------- mesh to outline
@@ -106,22 +106,8 @@ pub fn crease_edges(m: &Mesh) -> Vec<([f32; 3], [f32; 3])> {
         .collect()
 }
 
-/// The hologram view: from behind and above, looking forward and down, as the cockpit shows it.
-/// Models are glTF's way round: Y up, nose towards -Z.
-fn project(p: [f32; 3], centre: [f32; 3]) -> [f32; 2] {
-    let (x, y, z) = (p[0] - centre[0], p[1] - centre[1], p[2] - centre[2]);
-    let pitch = 52f32.to_radians(); // how far above the ship the camera sits
-    let (s, c) = pitch.sin_cos();
-    // Rotate about X so that "down the screen" is toward the tail and up.
-    let sy = y * c - z * s; // up on screen  (y up, -z forward)
-    let sz = y * s + z * c; // depth, toward the viewer
-    // Mild perspective, so the nose reads as further away.
-    let k = 1.0 / (1.0 + sz * 0.18);
-    [x * k, -sy * k]
-}
-
-/// An outline from crease edges: projected, fitted to -127..127 keeping its aspect, shortest
-/// segments dropped to the budget.
+/// An outline from crease edges: centred, scaled uniformly into -127..127, the shortest segments
+/// dropped to the budget.
 pub fn outline_from_edges(edges: &[([f32; 3], [f32; 3])], rev: i32) -> Outline {
     if edges.is_empty() {
         return Outline { rev, segs: Vec::new() };
@@ -137,37 +123,20 @@ pub fn outline_from_edges(edges: &[([f32; 3], [f32; 3])], rev: i32) -> Outline {
     }
     let size = (0..3).map(|k| hi[k] - lo[k]).fold(0.0f32, f32::max).max(1e-6);
     let centre = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, (lo[2] + hi[2]) / 2.0];
-    let unit = |p: [f32; 3]| [(p[0] - centre[0]) / size * 2.0, (p[1] - centre[1]) / size * 2.0, (p[2] - centre[2]) / size * 2.0];
-    let mut flat: Vec<([f32; 2], [f32; 2], f32)> = edges
+    let q = |p: [f32; 3], k: usize| ((p[k] - centre[k]) / size * 254.0).round().clamp(-127.0, 127.0) as i8;
+    let mut list: Vec<([f32; 3], [f32; 3], f32)> = edges
         .iter()
-        .map(|(a, b)| {
-            let pa = project(unit(*a), [0.0; 3]);
-            let pb = project(unit(*b), [0.0; 3]);
-            let len = ((pa[0] - pb[0]).powi(2) + (pa[1] - pb[1]).powi(2)).sqrt();
-            (pa, pb, len)
-        })
+        .map(|(a, b)| (*a, *b, ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()))
         .collect();
-    let (mut fx0, mut fy0, mut fx1, mut fy1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
-    for (a, b, _) in &flat {
-        for p in [a, b] {
-            fx0 = fx0.min(p[0]);
-            fy0 = fy0.min(p[1]);
-            fx1 = fx1.max(p[0]);
-            fy1 = fy1.max(p[1]);
-        }
-    }
-    let span = (fx1 - fx0).max(fy1 - fy0).max(1e-6);
-    let (cx, cy) = ((fx0 + fx1) / 2.0, (fy0 + fy1) / 2.0);
-    let qz = |v: f32, c: f32| ((v - c) / span * 254.0).round().clamp(-127.0, 127.0) as i8;
-    flat.sort_by(|a, b| b.2.total_cmp(&a.2));
+    list.sort_by(|a, b| b.2.total_cmp(&a.2));
     let mut seen = std::collections::HashSet::new();
     let mut segs = Vec::with_capacity(BUDGET);
-    for (a, b, _) in flat {
-        let s = [qz(a[0], cx), qz(a[1], cy), qz(b[0], cx), qz(b[1], cy)];
-        if s[0] == s[2] && s[1] == s[3] {
+    for (a, b, _) in list {
+        let s = [q(a, 0), q(a, 1), q(a, 2), q(b, 0), q(b, 1), q(b, 2)];
+        if s[..3] == s[3..] {
             continue;
         }
-        let key = if (s[0], s[1]) <= (s[2], s[3]) { s } else { [s[2], s[3], s[0], s[1]] };
+        let key = if s[..3] <= s[3..] { s } else { [s[3], s[4], s[5], s[0], s[1], s[2]] };
         if !seen.insert(key) {
             continue;
         }
@@ -547,15 +516,15 @@ fn sanitize(s: &str) -> String {
 
 // ---------------------------------------------------------------- wire
 
-/// The SHAPE messages for an outline: `rev:i32 ‖ chunk:u8 ‖ chunks:u8 ‖ count:u8 ‖ segs`.
+/// The SHAPE messages for an outline: `rev:i32 ‖ chunk:u8 ‖ chunks:u8 ‖ count:u8 ‖ segs[count][6]`.
 pub fn shape_payloads(o: &Outline) -> Vec<Vec<u8>> {
-    let chunks: Vec<&[[i8; 4]]> = if o.segs.is_empty() { vec![&[][..]] } else { o.segs.chunks(SEGS_PER_CHUNK).collect() };
+    let chunks: Vec<&[[i8; 6]]> = if o.segs.is_empty() { vec![&[][..]] } else { o.segs.chunks(SEGS_PER_CHUNK).collect() };
     let n = chunks.len() as u8;
     chunks
         .iter()
         .enumerate()
         .map(|(i, c)| {
-            let mut p = Vec::with_capacity(8 + c.len() * 4);
+            let mut p = Vec::with_capacity(8 + c.len() * 6);
             p.push(crate::wire::msg::SHAPE);
             p.extend_from_slice(&o.rev.to_le_bytes());
             p.push(i as u8);
@@ -578,12 +547,13 @@ mod tests {
         let o = generic_outline();
         assert!(o.segs.len() > 80, "only {} segments", o.segs.len());
         assert!(o.segs.len() <= BUDGET);
-        let (mut x0, mut x1) = (127, -127);
+        // The longest axis (the fuselage, along Z) fills the cube.
+        let (mut z0, mut z1) = (127, -127);
         for s in &o.segs {
-            x0 = x0.min(s[0].min(s[2]));
-            x1 = x1.max(s[0].max(s[2]));
+            z0 = z0.min(s[2].min(s[5]));
+            z1 = z1.max(s[2].max(s[5]));
         }
-        assert!(x0 < -100 && x1 > 100, "fits the box: {x0}..{x1}");
+        assert!(z0 < -120 && z1 > 120, "fits the cube: {z0}..{z1}");
     }
 
     #[test]
@@ -623,6 +593,7 @@ mod tests {
         let o = generic_outline();
         let p = shape_payloads(&o);
         assert_eq!(p.len(), o.segs.len().div_ceil(SEGS_PER_CHUNK));
-        assert!(p.iter().all(|m| m.len() <= 8 + SEGS_PER_CHUNK * 4));
+        assert!(p.iter().all(|m| m.len() <= 8 + SEGS_PER_CHUNK * 6));
+        assert!(p.iter().all(|m| m.len() + 2 <= 512), "fits a frame");
     }
 }

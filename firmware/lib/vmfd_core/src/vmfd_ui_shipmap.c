@@ -144,10 +144,12 @@ typedef struct {
 static lv_obj_t *s_map, *s_crumb, *s_keys[2], *s_map_note;
 static uint8_t s_map_view;
 
-static const float TILT = 0.42f;   // orbits seen from above at an angle, as the mobiGlas shows them
+// The chart's camera: orbits seen from above at an angle, as the mobiGlas shows them. Drag across
+// to turn the chart, up and down to change the angle; + and - zoom.
+static float TILT = 0.42f, s_map_rot = 0, s_map_zoom = 1.0f;
 
 static void ell_point(int cx, int cy, float rx, float ry, int deg, int32_t *x, int32_t *y) {
-    float a = deg * 3.14159265f / 180.0f;
+    float a = (deg + s_map_rot) * 3.14159265f / 180.0f;
     *x = cx + (int32_t)(rx * cosf(a));
     *y = cy - (int32_t)(ry * sinf(a));
 }
@@ -164,6 +166,7 @@ static void draw_ellipse(lv_layer_t *layer, int cx, int cy, float rx, float ry, 
         int32_t x1, y1, x2, y2;
         ell_point(cx, cy, rx, ry, i * 360 / steps, &x1, &y1);
         ell_point(cx, cy, rx, ry, (i + 1) * 360 / steps, &x2, &y2);
+        if (x1 == x2 && y1 == y2) continue;   // a zero-length line upsets LVGL's line drawer
         l.p1.x = x1; l.p1.y = y1; l.p2.x = x2; l.p2.y = y2;
         lv_draw_line(layer, &l);
     }
@@ -256,6 +259,7 @@ static void map_draw_cb(lv_event_t *e) {
         float rmax = (w / 2 - mx) < (h / 2 - 14) / TILT ? (w / 2 - mx) : (h / 2 - 14) / TILT;
         int rings = 1;
         if (c) for (int i = 0; i < c->count; i++) if (c->bodies[i].parent < 0 && c->bodies[i].orbit > rings) rings = c->bodies[i].orbit;
+        rmax *= s_map_zoom;
         float step = rmax / (rings + 0.3f);
         draw_dot(layer, cx, cy, g_compact ? 5 : 8, T->caution, LV_OPA_30, false);
         draw_dot(layer, cx, cy, g_compact ? 3 : 4, T->caution, LV_OPA_COVER, false);
@@ -317,7 +321,7 @@ static void map_draw_cb(lv_event_t *e) {
             l.dash_width = 6;
             l.dash_gap = 4;
             l.p1.x = you_x; l.p1.y = you_y; l.p2.x = x; l.p2.y = y;
-            lv_draw_line(layer, &l);
+            if (you_x != x || you_y != y) lv_draw_line(layer, &l);
             draw_dot(layer, x, y, g_compact ? 6 : 9, T->accent, LV_OPA_COVER, true);
         }
         if (!c) draw_text(layer, cx, a.y2 - 12, "No chart for this system", tiny, faint, LV_OPA_COVER, true);
@@ -327,6 +331,7 @@ static void map_draw_cb(lv_event_t *e) {
         int moons = 0;
         for (int i = 0; i < c->count; i++) if (c->bodies[i].parent == W.planet && c->bodies[i].orbit > moons) moons = c->bodies[i].orbit;
         float rmax = (w / 2 - 8) < (h / 2 - 8) / TILT ? (w / 2 - 8) : (h / 2 - 8) / TILT;
+        rmax *= s_map_zoom;
         float step = rmax / (moons + 1.6f);
         int pr = (int)(step * 0.55f);
         if (p->kind == BK_BELT) {
@@ -351,12 +356,34 @@ static void map_draw_cb(lv_event_t *e) {
         }
         if (W.body == W.planet && W.place) {
             int ang = hash_angle(W.place);
-            you_x = cx + (int)(pr * cosf(ang * 0.01745f));
-            you_y = cy - (int)(pr * sinf(ang * 0.01745f));
+            you_x = cx + (int)(pr * cosf((ang + s_map_rot) * 0.01745f));
+            you_y = cy - (int)(pr * sinf((ang + s_map_rot) * 0.01745f) * TILT * 2.0f);
         }
         draw_you(layer, you_x, you_y, g_compact ? 6 : 9);
         if (W.place) draw_text(layer, you_x + (g_compact ? 10 : 14), you_y - (g_compact ? 10 : 14), W.place, tiny, T->ok, LV_OPA_COVER, false);
     }
+}
+
+static void map_drag_cb(lv_event_t *e) {
+    lv_indev_t *in = lv_indev_active();
+    if (!in) return;
+    lv_point_t v;
+    lv_indev_get_vect(in, &v);
+    if (!v.x && !v.y) return;
+    s_map_rot += v.x * 0.5f;
+    TILT -= v.y * 0.004f;
+    if (TILT < 0.15f) TILT = 0.15f;
+    if (TILT > 1.0f) TILT = 1.0f;
+    lv_obj_invalidate(lv_event_get_target(e));
+}
+
+static void map_zoom_cb(lv_event_t *e) {
+    int dir = (int)(intptr_t)lv_event_get_user_data(e);
+    if (dir == 0) { s_map_rot = 0; TILT = 0.42f; s_map_zoom = 1.0f; }
+    else s_map_zoom *= dir > 0 ? 1.25f : 0.8f;
+    if (s_map_zoom < 0.5f) s_map_zoom = 0.5f;
+    if (s_map_zoom > 4.0f) s_map_zoom = 4.0f;
+    if (s_map) lv_obj_invalidate(s_map);
 }
 
 static uint32_t map_key(void) {
@@ -407,6 +434,8 @@ void shipmap_build_map(lv_obj_t *content, lv_obj_t *rail) {
     lv_obj_set_size(s_map, LV_PCT(100), LV_PCT(100));
     lv_obj_add_event_cb(s_map, map_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
     lv_obj_add_flag(s_map, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_remove_flag(s_map, LV_OBJ_FLAG_SCROLL_CHAIN | LV_OBJ_FLAG_GESTURE_BUBBLE);
+    lv_obj_add_event_cb(s_map, map_drag_cb, LV_EVENT_PRESSING, NULL);
     // View keys on the right, as the mobiGlas lists its shortcuts.
     lv_obj_t *keys = ui_col(mid, 0);
     lv_obj_set_size(keys, g_compact ? 130 : 190, LV_SIZE_CONTENT);
@@ -414,6 +443,12 @@ void shipmap_build_map(lv_obj_t *content, lv_obj_t *rail) {
     lv_obj_align(keys, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
     s_keys[0] = map_key_row(keys, "My location", '2', 1);
     s_keys[1] = map_key_row(keys, "System map", '1', 0);
+    // Zoom in, out and reset, top right.
+    lv_obj_t *zoombox = ui_box(mid);
+    int zs = g_compact ? 22 : 30;
+    lv_obj_set_size(zoombox, zs, zs * 3 + 8);
+    lv_obj_align(zoombox, LV_ALIGN_TOP_RIGHT, 0, 0);
+    ui_view_buttons(zoombox, map_zoom_cb);
     // Breadcrumb: system > planet > place.
     lv_obj_t *crumb = ui_row(col, 6);
     lv_obj_set_width(crumb, cw);
@@ -592,3 +627,5 @@ void shipmap_update_ship(void) {
 void shipmap_reset_ship(void) { s_holo = s_gimbal_v = s_group_v = s_shield_v = s_hull_v = s_wpn_row = NULL; }
 
 void vmfd_ui_map_view(int view) { s_map_view = view ? 1 : 0; if (s_map) lv_obj_invalidate(s_map); }
+
+void vmfd_ui_map_camera(float rot, float tilt, float zoom) { s_map_rot = rot; TILT = tilt; s_map_zoom = zoom; }

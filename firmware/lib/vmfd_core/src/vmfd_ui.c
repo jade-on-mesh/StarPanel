@@ -46,6 +46,24 @@ LV_FONT_DECLARE(vmfd_sq_28)
 LV_FONT_DECLARE(vmfd_sq_32)
 LV_FONT_DECLARE(vmfd_sq_40)
 LV_FONT_DECLARE(vmfd_sq_48)
+LV_FONT_DECLARE(vmfd_barlow_c_12)
+LV_FONT_DECLARE(vmfd_wide_12)
+LV_FONT_DECLARE(vmfd_barlow_c_14)
+LV_FONT_DECLARE(vmfd_wide_14)
+LV_FONT_DECLARE(vmfd_barlow_c_16)
+LV_FONT_DECLARE(vmfd_wide_16)
+LV_FONT_DECLARE(vmfd_barlow_c_20)
+LV_FONT_DECLARE(vmfd_wide_20)
+LV_FONT_DECLARE(vmfd_barlow_c_24)
+LV_FONT_DECLARE(vmfd_wide_24)
+LV_FONT_DECLARE(vmfd_barlow_c_28)
+LV_FONT_DECLARE(vmfd_wide_28)
+LV_FONT_DECLARE(vmfd_barlow_c_32)
+LV_FONT_DECLARE(vmfd_wide_32)
+LV_FONT_DECLARE(vmfd_barlow_c_40)
+LV_FONT_DECLARE(vmfd_wide_40)
+LV_FONT_DECLARE(vmfd_barlow_c_48)
+LV_FONT_DECLARE(vmfd_wide_48)
 
 static const lv_font_t *font_size(int px) {
     if (T && T->font == VT_FONT_BARLOW_CI) {
@@ -61,7 +79,23 @@ static const lv_font_t *font_size(int px) {
             default: return &vmfd_barlow_ci_48;
         }
     }
-    if (T && T->font == VT_FONT_SQ) {
+    if (T && T->font == VT_FONT_BARLOW_C) {
+        switch (px) {
+            case 12: return &vmfd_barlow_c_12; case 14: return &vmfd_barlow_c_14; case 16: return &vmfd_barlow_c_16;
+            case 20: return &vmfd_barlow_c_20; case 24: return &vmfd_barlow_c_24; case 28: return &vmfd_barlow_c_28;
+            case 32: return &vmfd_barlow_c_32; case 40: return &vmfd_barlow_c_40; default: return &vmfd_barlow_c_48;
+        }
+    }
+    // Michroma is very wide: on the small screens the small text drops to the condensed face and
+    // only values and headings stay in it.
+    if (T && T->font == VT_FONT_WIDE && !(g_compact && px < 20)) {
+        switch (px) {
+            case 12: return &vmfd_wide_12; case 14: return &vmfd_wide_14; case 16: return &vmfd_wide_16;
+            case 20: return &vmfd_wide_20; case 24: return &vmfd_wide_24; case 28: return &vmfd_wide_28;
+            case 32: return &vmfd_wide_32; case 40: return &vmfd_wide_40; default: return &vmfd_wide_48;
+        }
+    }
+    if (T && (T->font == VT_FONT_SQ || T->font == VT_FONT_WIDE)) {
         switch (px) {
             case 12: return &vmfd_sq_12;
             case 14: return &vmfd_sq_14;
@@ -93,10 +127,17 @@ static int step_up(int px) {
     return 48;
 }
 
+static int step_down(int px) {
+    static const int sizes[] = {12, 14, 16, 20, 24, 28, 32, 40, 48};
+    for (int i = 1; i < 9; i++) if (sizes[i] == px) return sizes[i - 1];
+    return 12;
+}
+
 static void pick_fonts(void) {
     int sm = 14, lb = 14, bd = 16, vl = 24, bg = 40, hg = 48;
     if (g_compact) { sm = 12; lb = 12; bd = 14; vl = 20; bg = 28; hg = 32; }
-    if (T->font == VT_FONT_BARLOW_CI) { sm = step_up(sm); lb = step_up(lb); bd = step_up(bd); vl = step_up(vl); }
+    if (T->font == VT_FONT_BARLOW_CI || T->font == VT_FONT_BARLOW_C) { sm = step_up(sm); lb = step_up(lb); bd = step_up(bd); vl = step_up(vl); }
+    if (T->font == VT_FONT_WIDE && !g_compact) { sm = step_down(sm); lb = step_down(lb); bd = step_down(step_down(bd)); vl = step_down(vl); bg = step_down(bg); hg = step_down(hg); }
     if (T->flags & VT_FLAG_BIG) { sm = step_up(sm); lb = step_up(lb); bd = step_up(bd); vl = step_up(vl); bg = step_up(bg); hg = step_up(hg); }
     F.small = font_size(sm);
     F.label = font_size(lb);
@@ -485,6 +526,16 @@ typedef struct {
     uint32_t gen;
 } holo_t;
 
+// The view, shared by every hologram so a turn on one page holds on the next. Yaw turns the ship
+// about its vertical axis; pitch is the camera's height, 0 level behind the ship, 90 straight down.
+static float s_holo_yaw = 0, s_holo_pitch = 52, s_holo_zoom = 1.0f;
+
+void vmfd_ui_holo_view(float yaw, float pitch, float zoom) {
+    s_holo_yaw = yaw;
+    s_holo_pitch = pitch < 0 ? 0 : pitch > 90 ? 90 : pitch;
+    s_holo_zoom = zoom < 0.5f ? 0.5f : zoom > 3.0f ? 3.0f : zoom;
+}
+
 static void holo_del_cb(lv_event_t *e) { lv_free(lv_event_get_user_data(e)); }
 
 static uint32_t face_color(int v) {
@@ -518,9 +569,11 @@ static void holo_draw_cb(lv_event_t *e) {
             d.radius = (uint16_t)(r - 1);
             d.width = (uint16_t)aw;
             d.rounded = aegis ? 0 : 1;
+            // The faces turn with the ship: front stays at its nose.
+            int rot = (int)(-s_holo_yaw);
             if (n == 1) { d.start_angle = 0; d.end_angle = 360; }
-            else if (n == 2) { d.start_angle = a2[i][0]; d.end_angle = a2[i][1]; }
-            else { d.start_angle = a4[i][0]; d.end_angle = a4[i][1]; }
+            else if (n == 2) { d.start_angle = (a2[i][0] + rot + 720) % 360; d.end_angle = (a2[i][1] + rot + 720) % 360; }
+            else { d.start_angle = (a4[i][0] + rot + 720) % 360; d.end_angle = (a4[i][1] + rot + 720) % 360; }
             // Track first, then the face's strength as brightness: a face at zero is only its track.
             d.color = C(T->line);
             d.opa = LV_OPA_40;
@@ -535,35 +588,125 @@ static void holo_draw_cb(lv_event_t *e) {
         r -= aw + (aegis ? r / 10 : 4);
     }
 
-    const int8_t (*segs)[4];
+    const int8_t (*segs)[6];
     int n = vmfd_shape(&segs, NULL);
     if (!n) {
-        // No outline yet: a simple chevron, so the widget is never blank.
-        static const int8_t chevron[6][4] = {{0, -110, 70, 90}, {70, 90, 0, 50}, {0, 50, -70, 90}, {-70, 90, 0, -110},
-                                             {0, -110, 0, 50}, {-30, 70, 30, 70}};
-        segs = chevron;
+        // No outline yet: a simple dart, so the widget is never blank.
+        static const int8_t dart[6][6] = {{0, 0, -120, 80, 0, 90}, {80, 0, 90, 0, 0, 50}, {0, 0, 50, -80, 0, 90},
+                                          {-80, 0, 90, 0, 0, -120}, {0, 0, -120, 0, 30, 60}, {0, 30, 60, 0, 0, 50}};
+        segs = dart;
         n = 6;
     }
-    float k = (float)r / 127.0f;
+    // Turn (yaw), tilt (pitch), then a mild perspective so the far side reads as further away.
+    float ya = s_holo_yaw * 0.0174533f, pa = s_holo_pitch * 0.0174533f;
+    float cy_ = cosf(ya), sy_ = sinf(ya), cp = cosf(pa), sp = sinf(pa);
+    float k = (float)r / 127.0f * s_holo_zoom * 0.95f;
     lv_draw_line_dsc_t l;
     lv_draw_line_dsc_init(&l);
     uint32_t hull = aegis ? (T->variant == VT_VAR_ANVIL ? 0xF0E4E2 : 0xEDE6D2) : (T->frame == VT_FRAME_GLASS ? T->text : T->accent2);
     if (T->flags & VT_FLAG_LIGHT) hull = T->text;
     l.color = C(hull);
-    // A soft bloom under the lines, then the lines; dense models get thinner, fainter lines.
     bool dense = n > 300;
+    // Project every segment once into a small stack buffer per batch.
     for (int pass = 0; pass < 2; pass++) {
         l.width = pass == 0 ? 3 : 1;
         l.opa = pass == 0 ? LV_OPA_10 : (dense ? LV_OPA_60 : LV_OPA_90);
         if (pass == 0 && (T->flags & VT_FLAG_LIGHT)) continue;
         for (int i = 0; i < n; i++) {
-            l.p1.x = cx + segs[i][0] * k;
-            l.p1.y = cy + segs[i][1] * k;
-            l.p2.x = cx + segs[i][2] * k;
-            l.p2.y = cy + segs[i][3] * k;
+            float sx[2], sy2[2];
+            for (int e = 0; e < 2; e++) {
+                float x = segs[i][e * 3], y = segs[i][e * 3 + 1], z = segs[i][e * 3 + 2];
+                float x1 = x * cy_ + z * sy_, z1 = -x * sy_ + z * cy_;
+                float up = y * cp - z1 * sp;      // up on screen
+                float depth = y * sp + z1 * cp;   // toward the viewer
+                float persp = 1.0f / (1.0f + depth * 0.0014f);
+                sx[e] = cx + x1 * k * persp;
+                sy2[e] = cy - up * k * persp;
+            }
+            // Edges seen end-on shrink to a dot; LVGL's line drawer can't take a zero-length line.
+            if (fabsf(sx[0] - sx[1]) < 1.0f && fabsf(sy2[0] - sy2[1]) < 1.0f) continue;
+            l.p1.x = (int32_t)sx[0]; l.p1.y = (int32_t)sy2[0];
+            l.p2.x = (int32_t)sx[1]; l.p2.y = (int32_t)sy2[1];
+            if (l.p1.x == l.p2.x && l.p1.y == l.p2.y) continue;
             lv_draw_line(layer, &l);
         }
     }
+    if (h->show_shields && h->nfaces > 1 && T->variant == VT_VAR_ARGO) {
+        // Argo's SHIELDS screen: each face's strength printed beside it.
+        static const int16_t ang4[4] = {270, 90, 180, 0};
+        static const int16_t ang2[2] = {270, 90};
+        char t[8];
+        lv_draw_label_dsc_t d;
+        lv_draw_label_dsc_init(&d);
+        d.font = F.label;
+        d.color = C(T->caution);
+        int rr = (w < hh ? w : hh) / 2 - 4;
+        for (int i = 0; i < h->nfaces && i < 4; i++) {
+            int a = (h->nfaces == 4 ? ang4[i] : ang2[i]) - (int)s_holo_yaw;
+            int v = h->faces[i] < 0 ? 0 : h->faces[i] / 10;
+            snprintf(t, sizeof t, "%d", v);
+            d.text = t;
+            d.text_local = 1;
+            lv_point_t sz;
+            lv_text_get_size(&sz, t, d.font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+            int tx = cx + (int)(rr * 0.82f * cosf(a * 0.0174533f)) - sz.x / 2;
+            int ty = cy + (int)(rr * 0.82f * sinf(a * 0.0174533f)) - sz.y / 2;
+            if (h->nfaces == 4 && (i == 2 || i == 3)) ty -= rr / 3;
+            lv_area_t ta = {tx, ty, tx + sz.x, ty + sz.y};
+            lv_draw_label(layer, &d, &ta);
+        }
+    }
+}
+
+static void holo_drag_cb(lv_event_t *e) {
+    lv_indev_t *in = lv_indev_active();
+    if (!in) return;
+    lv_point_t v;
+    lv_indev_get_vect(in, &v);
+    if (!v.x && !v.y) return;
+    s_holo_yaw += v.x * 0.8f;
+    if (s_holo_yaw > 180) s_holo_yaw -= 360;
+    if (s_holo_yaw < -180) s_holo_yaw += 360;
+    s_holo_pitch += v.y * 0.5f;
+    if (s_holo_pitch < 0) s_holo_pitch = 0;
+    if (s_holo_pitch > 90) s_holo_pitch = 90;
+    lv_obj_invalidate(lv_event_get_target(e));
+}
+
+static void holo_zoom_cb(lv_event_t *e) {
+    int dir = (int)(intptr_t)lv_event_get_user_data(e);
+    lv_obj_t *holo = lv_obj_get_parent(lv_event_get_target(e));
+    if (dir == 0) { s_holo_yaw = 0; s_holo_pitch = 52; s_holo_zoom = 1.0f; }
+    else s_holo_zoom *= dir > 0 ? 1.25f : 0.8f;
+    vmfd_ui_holo_view(s_holo_yaw, s_holo_pitch, s_holo_zoom);
+    lv_obj_invalidate(holo);
+}
+
+static lv_obj_t *view_btn(lv_obj_t *parent, const char *sym, lv_event_cb_t cb, int dir) {
+    lv_obj_t *b = lv_button_create(parent);
+    lv_obj_remove_style_all(b);
+    int s = g_compact ? 22 : 30;
+    lv_obj_set_size(b, s, s);
+    lv_obj_add_flag(b, LV_OBJ_FLAG_IGNORE_LAYOUT);
+    lv_obj_set_style_border_width(b, 1, 0);
+    lv_obj_set_style_border_color(b, C(T->accent2), 0);
+    lv_obj_set_style_bg_color(b, C(T->panel), 0);
+    lv_obj_set_style_bg_opa(b, LV_OPA_70, 0);
+    lv_obj_set_style_radius(b, T->radius ? 4 : 0, 0);
+    lv_obj_center(ui_label(b, &lv_font_montserrat_14, T->text, sym));
+    lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, (void *)(intptr_t)dir);
+    return b;
+}
+
+// Zoom in, zoom out and back to the cockpit's view, in a column on the widget's right edge.
+void ui_view_buttons(lv_obj_t *o, lv_event_cb_t cb) {
+    int s = g_compact ? 22 : 30, g = 4;
+    lv_obj_t *b1 = view_btn(o, LV_SYMBOL_PLUS, cb, 1);
+    lv_obj_t *b2 = view_btn(o, LV_SYMBOL_MINUS, cb, -1);
+    lv_obj_t *b3 = view_btn(o, LV_SYMBOL_REFRESH, cb, 0);
+    lv_obj_align(b1, LV_ALIGN_BOTTOM_RIGHT, 0, -2 * (s + g));
+    lv_obj_align(b2, LV_ALIGN_BOTTOM_RIGHT, 0, -(s + g));
+    lv_obj_align(b3, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
 }
 
 lv_obj_t *ui_holo(lv_obj_t *parent, int w, int h, bool shields) {
@@ -578,6 +721,11 @@ lv_obj_t *ui_holo(lv_obj_t *parent, int w, int h, bool shields) {
     lv_obj_add_event_cb(o, holo_draw_cb, LV_EVENT_DRAW_MAIN, st);
     lv_obj_add_event_cb(o, holo_del_cb, LV_EVENT_DELETE, st);
     lv_obj_set_user_data(o, st);
+    // Drag across to turn the ship, up and down to tilt it.
+    lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLL_CHAIN | LV_OBJ_FLAG_GESTURE_BUBBLE);
+    lv_obj_add_event_cb(o, holo_drag_cb, LV_EVENT_PRESSING, NULL);
+    ui_view_buttons(o, holo_zoom_cb);
     return o;
 }
 
@@ -1019,6 +1167,15 @@ void ui_lamp_update(lv_obj_t *l) {
         if (s == 1) { border = T->accent; fg = T->text; opa = anvil ? LV_OPA_30 : LV_OPA_TRANSP; bg = T->accent; }
         else if (level == 0) { border = T->bg; fg = T->dim; }
         else { border = col; fg = col; bg = col; opa = level > 0 ? LV_OPA_20 : LV_OPA_TRANSP; }
+        if (T->variant == VT_VAR_ARGO) {
+            // Argo's pod: amber outlines when nominal; a caution fills amber, a warning red.
+            if (s == 1) { border = T->caution; fg = T->caution; opa = LV_OPA_TRANSP; }
+            else if (level > 0) { bg = col; fg = lv == 2 ? T->on_warning : T->on_caution; opa = LV_OPA_COVER; }
+        } else if (T->variant == VT_VAR_BANU) {
+            // Banu: nominal systems lit as solid red blocks; a caution in amber.
+            if (s == 1) { bg = 0xC8261F; border = 0xFF5A4A; fg = 0xFFF0E8; opa = LV_OPA_COVER; }
+            else if (level > 0) { bg = col; border = col; fg = lv == 2 ? T->on_warning : T->on_caution; opa = LV_OPA_COVER; }
+        }
         lv_obj_set_style_bg_color(l, C(bg), 0);
         lv_obj_set_style_bg_opa(l, opa, 0);
         lv_obj_set_style_border_color(l, C(border), 0);
@@ -1723,7 +1880,7 @@ static void std_corners_cb(lv_event_t *e) {
     int k = g_compact ? 8 : 14;
     lv_draw_line_dsc_t l;
     lv_draw_line_dsc_init(&l);
-    l.color = C(T->accent2);
+    l.color = C(T->variant == VT_VAR_ARGO ? T->warning : T->accent2);
     l.opa = LV_OPA_80;
     l.width = 2;
     int xs[2] = {a.x1, a.x2}, ys[2] = {a.y1, a.y2};
@@ -1767,6 +1924,22 @@ static lv_obj_t *std_toggle(lv_obj_t *parent, const char *text, const char *acti
         lv_obj_set_style_border_color(sq, C(T->accent2), 0);
         lv_obj_t *lab = lv_obj_get_child(b, 0);
         lv_obj_align(lab, LV_ALIGN_LEFT_MID, q + (g_compact ? 8 : 14), 0);
+    } else if (T->variant == VT_VAR_ARGO) {
+        // Argo: a white light over a small red caption, as on the M.O.L.E's side pods.
+        lv_obj_t *lt = ui_box(b);
+        lv_obj_set_size(lt, w / 2, g_compact ? 7 : h * 2 / 5);
+        lv_obj_add_flag(lt, LV_OBJ_FLAG_IGNORE_LAYOUT);
+        lv_obj_align(lt, LV_ALIGN_TOP_MID, 0, 1);
+        lv_obj_set_style_radius(lt, 2, 0);
+        lv_obj_t *lab = lv_obj_get_child(b, 0);
+        lv_obj_align(lab, LV_ALIGN_BOTTOM_MID, 0, 0);
+    } else if (T->variant == VT_VAR_BANU) {
+        // Banu: the name, and a short indicator bar beside it.
+        lv_obj_t *bar = ui_box(b);
+        lv_obj_set_size(bar, g_compact ? 4 : 6, h * 3 / 5);
+        lv_obj_add_flag(bar, LV_OBJ_FLAG_IGNORE_LAYOUT);
+        lv_obj_align(bar, LV_ALIGN_LEFT_MID, g_compact ? 4 : 8, 0);
+        lv_obj_set_style_pad_left(b, g_compact ? 10 : 16, 0);
     }
     return b;
 }
@@ -1788,11 +1961,65 @@ static void std_toggle_style(lv_obj_t *b) {
             lv_obj_set_style_bg_opa(sq, s == 1 || s == 2 ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
         }
         lv_obj_align(lab, LV_ALIGN_LEFT_MID, (g_compact ? 8 : 11) + (g_compact ? 8 : 14), 0);
+    } else if (T->variant == VT_VAR_ARGO) {
+        lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
+        lv_obj_set_style_border_width(b, 0, 0);
+        lv_obj_t *lt = lv_obj_get_child(b, 1);
+        bool on = s == 1;
+        lv_obj_set_style_bg_color(lt, C(on ? 0xF6F2EA : (s == 2 ? T->caution : 0x2A2A2E)), 0);
+        lv_obj_set_style_bg_opa(lt, LV_OPA_COVER, 0);
+        lv_obj_set_style_shadow_color(lt, C(0xFFF6E8), 0);
+        lv_obj_set_style_shadow_width(lt, on ? 12 : 0, 0);
+        lv_obj_set_style_shadow_opa(lt, LV_OPA_50, 0);
+        ui_set_color(lab, T->warning);
+        lv_obj_align(lab, LV_ALIGN_BOTTOM_MID, 0, 0);
+    } else if (T->variant == VT_VAR_BANU) {
+        lv_obj_set_style_bg_color(b, C(T->panel), 0);
+        lv_obj_set_style_bg_opa(b, LV_OPA_60, 0);
+        lv_obj_set_style_border_width(b, 1, 0);
+        lv_obj_set_style_border_color(b, C(T->line), 0);
+        lv_obj_t *bar = lv_obj_get_child(b, 1);
+        lv_obj_set_style_bg_color(bar, C(s == 1 ? T->ok : s == 2 ? T->caution : T->line), 0);
+        lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
+        ui_set_color(lab, s == 1 ? T->ok : T->accent);
+    }
+}
+
+// Banu: the screen as an angular wing, its edge lit like the Defender's neon trim: a wide soft
+// glow, then a bright line, then a fainter second line inside.
+static void std_banu_frame_cb(lv_event_t *e) {
+    lv_obj_t *o = lv_event_get_target(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_coords(o, &a);
+    int w = lv_area_get_width(&a), h = lv_area_get_height(&a);
+    int k = h / 6, kk = w / 14;
+    lv_point_precise_t p[6] = {
+        {a.x1 + kk, a.y1}, {a.x2 - kk, a.y1}, {a.x2, a.y1 + k}, {a.x2 - kk / 2, a.y2}, {a.x1 + kk / 2, a.y2}, {a.x1, a.y1 + k}};
+    lv_draw_line_dsc_t l;
+    lv_draw_line_dsc_init(&l);
+    l.round_start = l.round_end = 1;
+    for (int pass = 0; pass < 3; pass++) {
+        int in = pass == 2 ? (g_compact ? 4 : 7) : 0;
+        l.color = C(pass == 1 ? 0xFF9A7A : T->accent);
+        l.width = pass == 0 ? 7 : pass == 1 ? 2 : 1;
+        l.opa = pass == 0 ? LV_OPA_20 : pass == 1 ? LV_OPA_COVER : LV_OPA_50;
+        for (int i = 0; i < 6; i++) {
+            lv_point_precise_t a1 = p[i], b1 = p[(i + 1) % 6];
+            if (in) {
+                int cx = (a.x1 + a.x2) / 2, cy = (a.y1 + a.y2) / 2;
+                a1.x += a1.x < cx ? in : -in; a1.y += a1.y < cy ? in : -in;
+                b1.x += b1.x < cx ? in : -in; b1.y += b1.y < cy ? in : -in;
+            }
+            l.p1 = a1;
+            l.p2 = b1;
+            lv_draw_line(layer, &l);
+        }
     }
 }
 
 static void build_mfd_std(lv_obj_t *scr) {
-    bool anvil = T->variant == VT_VAR_ANVIL;
+    bool anvil = T->variant == VT_VAR_ANVIL, argo = T->variant == VT_VAR_ARGO, banu = T->variant == VT_VAR_BANU;
     int pad = g_compact ? 5 : 8;
     s_top_h = g_compact ? 28 : 40;
     int foot_h = g_compact ? 28 : 40;
@@ -1811,8 +2038,39 @@ static void build_mfd_std(lv_obj_t *scr) {
         lv_obj_set_style_bg_grad_stop(scr, 255, 0);
     }
 
-    if (!anvil) {
-        // Aegis: five tabs | heading and speed | five tabs across the top of the screen.
+    if (argo) {
+        // Argo: heading and range at the left; the lamps in a small 5 x 2 pod at the top right,
+        // as on the M.O.L.E's dash.
+        s_top_h = g_compact ? 46 : 52;
+        int pod_w = g_compact ? 250 : 330, pod_h = s_top_h - 6;
+        lv_obj_t *pod = ui_box(scr);
+        lv_obj_set_pos(pod, g_w - pad - pod_w, 3);
+        lv_obj_set_size(pod, pod_w, pod_h);
+        lv_obj_set_style_bg_color(pod, C(0x0E0E10), 0);
+        lv_obj_set_style_bg_opa(pod, LV_OPA_COVER, 0);
+        lv_obj_set_style_radius(pod, g_compact ? 5 : 8, 0);
+        lv_obj_set_style_border_width(pod, 2, 0);
+        lv_obj_set_style_border_color(pod, C(0x3A3A3E), 0);
+        lv_obj_set_style_pad_all(pod, 3, 0);
+        lv_obj_set_flex_flow(pod, LV_FLEX_FLOW_ROW_WRAP);
+        lv_obj_set_flex_align(pod, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER);
+        static const char *names[10] = {"PWR", "WPN", "THR", "SHLD", "PROX", "QTM", "RADR", "MISL", "COOL", "HIT"};
+        static const uint8_t idx[10] = {0, 1, 2, 3, 7, 5, 6, 9, 4, 8};
+        int lw = (pod_w - 6 - 4 * 4) / 5, lh = (pod_h - 6 - 3) / 2;
+        for (int i = 0; i < 10; i++) {
+            lv_obj_t *l = ui_lamp(pod, names[i], (uint16_t)(VF_ANN_PWR + idx[i]), lw, lh);
+            lv_obj_set_style_radius(l, 2, 0);
+            lv_obj_set_style_border_width(l, 1, 0);
+            s_strip_lamps[idx[i]] = l;
+        }
+        lv_obj_t *mid = ui_row(scr, g_compact ? 8 : 16);
+        lv_obj_set_size(mid, g_w - pod_w - pad * 3, s_top_h);
+        lv_obj_set_pos(mid, pad * 2, 0);
+        lv_obj_set_flex_align(mid, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        s_origin_hdg = ui_label(mid, F.value, T->accent, "---\xC2\xB0");
+        s_origin_spd = ui_label(mid, F.value, T->accent, "");
+    } else if (!anvil) {
+        // Aegis and Banu: five tabs | heading and speed | five tabs across the top of the screen.
         int tabs_w = (g_w - center_w) / 2 - pad;
         int tab_h = s_top_h - (g_compact ? 8 : 12);
         lv_obj_t *lt = std_tabs(scr, 0, tabs_w, tab_h);
@@ -1831,7 +2089,7 @@ static void build_mfd_std(lv_obj_t *scr) {
     }
 
     // The screen: a thin frame (Aegis) or corner brackets (Anvil).
-    int body_y = s_top_h + pad / 2;
+    int body_y = s_top_h + pad / 2 + (banu ? pad / 2 : 0);
     int body_h = g_h - body_y - foot_h - pad / 2;
     int body_w = g_w - col_w - pad * 3;
     lv_obj_t *frame = ui_box(scr);
@@ -1846,6 +2104,22 @@ static void build_mfd_std(lv_obj_t *scr) {
         lv_obj_set_style_radius(frame, g_compact ? 6 : 10, 0);
         lv_obj_set_style_bg_color(frame, C(T->panel), 0);
         lv_obj_set_style_bg_opa(frame, LV_OPA_40, 0);
+    }
+    if (argo) {
+        // A rugged tablet: a thick dark bezel with rounded corners and a thin light edge.
+        lv_obj_set_style_border_width(frame, g_compact ? 4 : 7, 0);
+        lv_obj_set_style_border_color(frame, C(0x0B0B0D), 0);
+        lv_obj_set_style_border_opa(frame, LV_OPA_COVER, 0);
+        lv_obj_set_style_radius(frame, g_compact ? 10 : 16, 0);
+        lv_obj_set_style_outline_width(frame, 2, 0);
+        lv_obj_set_style_outline_color(frame, C(0x46464B), 0);
+        lv_obj_set_style_bg_color(frame, C(0x1C1C1F), 0);
+        lv_obj_set_style_bg_opa(frame, LV_OPA_COVER, 0);
+    } else if (banu) {
+        lv_obj_set_style_border_width(frame, 0, 0);
+        lv_obj_set_style_bg_color(frame, C(T->panel), 0);
+        lv_obj_set_style_bg_opa(frame, LV_OPA_TRANSP, 0);
+        lv_obj_add_event_cb(frame, std_banu_frame_cb, LV_EVENT_DRAW_MAIN, NULL);
     }
 
     s_content = ui_box(scr);
@@ -1879,7 +2153,31 @@ static void build_mfd_std(lv_obj_t *scr) {
     lv_obj_set_pos(s_std_band, pad * 3 + chev_w, fy);
     lv_obj_add_event_cb(s_std_band, picker_open_cb, LV_EVENT_CLICKED, NULL);
     lv_obj_set_style_radius(s_std_band, T->radius, 0);
-    if (anvil) {
+    if (argo || banu) {
+        // Argo and Banu: no band, just a thin rule with the title sitting on it, between two
+        // small outlined arrow boxes (Banu's right one in yellow).
+        lv_obj_set_style_bg_opa(s_std_band, LV_OPA_TRANSP, 0);
+        lv_obj_t *rule = ui_box(s_std_band);
+        lv_obj_set_size(rule, bw, banu ? 1 : 2);
+        lv_obj_add_flag(rule, LV_OBJ_FLAG_IGNORE_LAYOUT);
+        lv_obj_align(rule, LV_ALIGN_CENTER, 0, 0);
+        lv_obj_set_style_bg_color(rule, C(T->accent), 0);
+        lv_obj_set_style_bg_opa(rule, LV_OPA_COVER, 0);
+        lv_obj_t *ends[2] = {prev, next};
+        for (int i = 0; i < 2; i++) {
+            int sz = fh * 3 / 4;
+            lv_obj_set_size(ends[i], sz + (g_compact ? 4 : 8), sz);
+            lv_obj_set_y(ends[i], fy + (fh - sz) / 2);
+            lv_obj_set_style_bg_opa(ends[i], LV_OPA_TRANSP, 0);
+            lv_obj_set_style_radius(ends[i], argo ? 3 : 0, 0);
+            lv_obj_set_style_border_width(ends[i], banu ? 1 : 2, 0);
+            uint32_t ec = banu && i == 1 ? T->ok : T->accent;
+            lv_obj_set_style_border_color(ends[i], C(ec), 0);
+            lv_obj_t *ch = lv_obj_get_child(ends[i], 0);
+            if (ch) ui_set_color(ch, ec);
+        }
+        lv_obj_set_x(next, pad * 2 + body_w - pad * 2 - lv_obj_get_style_width(next, 0));
+    } else if (anvil) {
         lv_obj_set_style_bg_color(s_std_band, C(T->accent), 0);
         lv_obj_set_style_bg_opa(s_std_band, LV_OPA_COVER, 0);
     } else {
@@ -1892,6 +2190,13 @@ static void build_mfd_std(lv_obj_t *scr) {
     s_origin_title = ui_label(s_std_band, F.body, anvil ? T->on_accent : T->text, "");
     lv_obj_set_style_text_letter_space(s_origin_title, g_compact ? 1 : 3, 0);
     lv_obj_center(s_origin_title);
+    if (argo || banu) {
+        // Knock the rule out behind the title.
+        lv_obj_set_style_bg_color(s_origin_title, C(argo ? 0x1C1C1F : T->bg), 0);
+        lv_obj_set_style_bg_opa(s_origin_title, LV_OPA_COVER, 0);
+        lv_obj_set_style_pad_hor(s_origin_title, g_compact ? 6 : 12, 0);
+        ui_set_color(s_origin_title, argo ? 0xF4F1EA : T->accent2);
+    }
 
     // Console toggles: VTOL GEAR GSAF | CPLD ESP LOCK | LIGHT MODE.
     int cx = g_w - col_w - pad;
@@ -1936,17 +2241,22 @@ static void build_mfd_std(lv_obj_t *scr) {
         lv_obj_set_pos(s_caps, cx, s_top_h + pad);
         lv_obj_set_size(s_caps, col_w, g_h - s_top_h - pad * 2);
     }
-    int tw = col_w - (g_compact ? 8 : 14), th = anvil ? (g_compact ? 16 : 26) : (g_compact ? 24 : 32);
+    int tw = col_w - (g_compact ? 8 : 14), th = anvil ? (g_compact ? 16 : 26) : argo ? (g_compact ? 25 : 40) : (g_compact ? 24 : 32);
+    if (argo) {
+        // Red corner brackets around the toggle pod, as on the M.O.L.E.
+        lv_obj_add_event_cb(s_caps, std_corners_cb, LV_EVENT_DRAW_MAIN, NULL);
+        lv_obj_set_style_pad_row(s_caps, g_compact ? 1 : 3, 0);
+    }
     std_toggle(s_caps, "VTOL", "v_vtol_toggle", st_vtol, tw, th);
     std_toggle(s_caps, "GEAR", "v_toggle_landing_system", st_gear, tw, th);
     std_toggle(s_caps, "GSAF", "v_ifcs_toggle_gforce_safety", st_gsafe, tw, th);
     lv_obj_t *gap = ui_box(s_caps);
-    lv_obj_set_size(gap, 1, anvil ? (g_compact ? 3 : 6) : (g_compact ? 6 : 14));
+    lv_obj_set_size(gap, 1, (anvil || argo) ? (g_compact ? 3 : 6) : (g_compact ? 6 : 14));
     std_toggle(s_caps, "CPLD", "v_ifcs_vector_decoupling_toggle", st_coupled, tw, th);
     std_toggle(s_caps, "ESP", "v_ifcs_toggle_esp", st_esp, tw, th);
     std_toggle(s_caps, "LOCK", "v_weapon_gimbals_state_toggle", st_gimbal, tw, th);
     lv_obj_t *gap2 = ui_box(s_caps);
-    lv_obj_set_size(gap2, 1, anvil ? (g_compact ? 3 : 6) : (g_compact ? 6 : 14));
+    lv_obj_set_size(gap2, 1, (anvil || argo) ? (g_compact ? 3 : 6) : (g_compact ? 6 : 14));
     std_toggle(s_caps, "LIGHT", "v_lights", st_lights, tw, th);
     std_toggle(s_caps, "MODE", "v_master_mode_cycle", st_scm, tw, th);
 

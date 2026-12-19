@@ -1699,11 +1699,11 @@ static void build_cfg_std(void) {
         lv_obj_set_height(t, LV_PCT(100));
         lv_obj_set_flex_grow(t, 1);
         bool on = i == s_cfg_tab;
-        lv_obj_set_style_bg_color(t, C(on ? T->accent : T->panel2), 0);
+        lv_obj_set_style_bg_color(t, C(on ? (T->variant == VT_VAR_BANU ? T->ok : T->accent) : (T->variant == VT_VAR_BANU ? 0x5A1410 : T->panel2)), 0);
         lv_obj_set_style_bg_opa(t, on ? LV_OPA_COVER : (anvil ? LV_OPA_80 : LV_OPA_TRANSP), 0);
         lv_obj_set_style_radius(t, anvil ? 0 : (g_compact ? 8 : 12), 0);
         lv_obj_add_event_cb(t, cfg_tab_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
-        lv_obj_center(ui_label(t, F.label, on ? T->on_accent : T->text, ui_up(CFG_TAB_NAMES[i])));
+        lv_obj_center(ui_label(t, F.label, on ? (T->variant == VT_VAR_BANU ? T->on_caution : T->on_accent) : (T->variant == VT_VAR_BANU ? T->accent : T->text), ui_up(CFG_TAB_NAMES[i])));
         s_cfg_tabs[i] = t;
     }
     const cfg_row_t *rows = CFG_TABS[s_cfg_tab];

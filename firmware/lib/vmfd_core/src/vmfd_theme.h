@@ -25,6 +25,8 @@ typedef enum {
     VT_FONT_MONTSERRAT = 0,   // LVGL's built-in sans
     VT_FONT_BARLOW_CI,        // Barlow Condensed SemiBold Italic: condensed oblique (Origin)
     VT_FONT_SQ,               // from Saira Semi Condensed SemiBold: squared technical sans (Aegis, Anvil)
+    VT_FONT_BARLOW_C,         // Barlow Condensed SemiBold: condensed upright (Argo)
+    VT_FONT_WIDE,             // from Michroma: wide extended (Banu)
 } vmfd_font_family_t;
 
 // Screen chrome: where pages, lamps and buttons live.
@@ -77,7 +79,7 @@ typedef struct {
 } vmfd_theme_t;
 
 // Variants of VT_CHROME_STD.
-enum { VT_VAR_NONE = 0, VT_VAR_AEGIS, VT_VAR_ANVIL };
+enum { VT_VAR_NONE = 0, VT_VAR_AEGIS, VT_VAR_ANVIL, VT_VAR_ARGO, VT_VAR_BANU };
 
 extern const vmfd_theme_t VMFD_THEMES[];
 extern const int VMFD_THEME_COUNT;

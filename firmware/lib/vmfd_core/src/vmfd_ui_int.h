@@ -78,6 +78,7 @@ lv_obj_t *ui_radio(lv_obj_t *parent, int size);     // group selector circle
 void ui_radio_set(lv_obj_t *r, bool on);
 lv_obj_t *ui_holo(lv_obj_t *parent, int w, int h, bool shields);  // ship outline with shield arcs
 void ui_holo_update(lv_obj_t *o);
+void ui_view_buttons(lv_obj_t *o, lv_event_cb_t cb);   // +, - and reset; cb gets 1, -1 or 0
 lv_obj_t *ui_hudbar(lv_obj_t *parent, int w, int h); // green-blue-magenta HUD bar, range 0..1000
 void ui_tick_label(lv_obj_t *label);                // thin accent tick at the left of a list item
 lv_obj_t *ui_zonebar(lv_obj_t *parent, int w, int h, int green_end, int magenta_start);  // zones in 0..1000

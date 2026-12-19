@@ -98,6 +98,7 @@ int main(int argc, char **argv) {
     const char *wire_path = NULL, *out = "shots", *theme = "all", *page = "all", *layout = "mfd", *prefix = "";
     double t = 50;
     int w = 800, h = 480, link_test = 0, dead = 0, check_only = 0, map_view = 0;
+    float hyaw = 0, hpitch = 52, hzoom = 1, mrot = 0, mtilt = 0.42f, mzoom = 1;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--wire")) wire_path = argv[++i];
         else if (!strcmp(argv[i], "--t")) t = atof(argv[++i]);
@@ -111,6 +112,8 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--no-bridge")) link_test = 1;
         else if (!strcmp(argv[i], "--dead")) dead = 1;
         else if (!strcmp(argv[i], "--map-view") && i + 1 < argc) map_view = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--holo") && i + 3 < argc) { hyaw = atof(argv[++i]); hpitch = atof(argv[++i]); hzoom = atof(argv[++i]); }
+        else if (!strcmp(argv[i], "--map-camera") && i + 3 < argc) { mrot = atof(argv[++i]); mtilt = atof(argv[++i]); mzoom = atof(argv[++i]); }
         else if (!strcmp(argv[i], "--check")) check_only = 1;
     }
 
@@ -135,6 +138,8 @@ int main(int argc, char **argv) {
     bool panel = !strcmp(layout, "panel");
     vmfd_core_init(panel ? VMFD_LAYOUT_PANEL : VMFD_LAYOUT_MFD, w, h, "sim");
     vmfd_ui_map_view(map_view);
+    vmfd_ui_holo_view(hyaw, hpitch, hzoom);
+    vmfd_ui_map_camera(mrot, mtilt, mzoom);
 
     wire_t wire = {0};
     if (wire_path && !link_test) {

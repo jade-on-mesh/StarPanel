@@ -24,6 +24,7 @@ pub const SHIPS: &[DemoShip] = &[
     DemoShip { name: "MISC Prospector", class: "MISC_Prospector", maker: "Musashi Industrial & Starflight Concern", shield_faces: 1 },
     DemoShip { name: "RSI Constellation Andromeda", class: "RSI_Constellation_Andromeda", maker: "Roberts Space Industries", shield_faces: 4 },
     DemoShip { name: "Anvil Arrow", class: "ANVL_Arrow", maker: "Anvil Aerospace", shield_faces: 2 },
+    DemoShip { name: "Argo MOLE", class: "ARGO_MOLE", maker: "Argo Astronautics", shield_faces: 4 },
 ];
 
 pub fn ship_by_code(code: &str) -> Option<&'static DemoShip> {
