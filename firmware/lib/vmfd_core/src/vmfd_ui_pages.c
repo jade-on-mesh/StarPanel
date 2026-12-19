@@ -1705,6 +1705,13 @@ static void build_cfg_std(void) {
         lv_obj_add_event_cb(t, cfg_tab_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
         lv_obj_center(ui_label(t, F.label, on ? (T->variant == VT_VAR_BANU ? T->on_caution : T->on_accent) : (T->variant == VT_VAR_BANU ? T->accent : T->text), ui_up(CFG_TAB_NAMES[i])));
         if (T->variant == VT_VAR_CNOU) lv_obj_set_style_radius(t, 2, 0);
+        if (T->variant == VT_VAR_RSI) {
+            // Skylark tabs: grey blocks, the chosen one pale with orange text.
+            lv_obj_set_style_radius(t, 1, 0);
+            lv_obj_set_style_bg_color(t, C(on ? 0xD8DDE2 : 0x3A4046), 0);
+            lv_obj_set_style_bg_opa(t, LV_OPA_COVER, 0);
+            ui_set_color(lv_obj_get_child(t, 0), on ? 0x8A4A0A : 0xE6EAEE);
+        }
         if (T->variant == VT_VAR_MIRAI) {
             // Guardian tabs: blue blocks, the chosen one light blue with dark text.
             lv_obj_set_style_radius(t, 0, 0);
@@ -1803,7 +1810,7 @@ static void update_cfg_std(void) {
         int st = cfg_state(&rows[i]);
         lv_obj_t *sw = s_cfg_sw[i], *knob = lv_obj_get_child(sw, 0);
         bool sq = anvil || T->variant == VT_VAR_DRAKE || T->variant == VT_VAR_GREYCAT;
-        uint32_t on_col = anvil ? T->accent : T->variant == VT_VAR_MIRAI ? 0x5CD8FF : T->variant == VT_VAR_MISC ? 0x46D1AE : T->variant == VT_VAR_CNOU ? 0xE6EEEE : T->variant == VT_VAR_GATAC ? 0xD9C8FF : T->ok;
+        uint32_t on_col = anvil ? T->accent : T->variant == VT_VAR_RSI ? 0xF2F4F6 : T->variant == VT_VAR_MIRAI ? 0x5CD8FF : T->variant == VT_VAR_MISC ? 0x46D1AE : T->variant == VT_VAR_CNOU ? 0xE6EEEE : T->variant == VT_VAR_GATAC ? 0xD9C8FF : T->ok;
         lv_obj_set_style_border_color(sw, C(st == 1 ? on_col : T->dim), 0);
         lv_obj_set_style_bg_color(sw, C(on_col), 0);
         lv_obj_set_style_bg_opa(sw, (!anvil && st == 1) ? LV_OPA_30 : LV_OPA_TRANSP, 0);
@@ -1825,6 +1832,11 @@ static void update_cfg_std(void) {
                 lv_obj_set_style_border_color(sw, C(T->warning), 0);
                 lv_obj_set_style_bg_color(knob, C(T->warning), 0);
             }
+        }
+        if (T->variant == VT_VAR_RSI && st != 1) {
+            // The Skylark marks an off setting with a red light in a white slot.
+            lv_obj_set_style_border_color(sw, C(0xE8ECEF), 0);
+            lv_obj_set_style_bg_color(knob, C(T->warning), 0);
         }
         if (T->variant == VT_VAR_MIRAI && st != 1) {
             // The Guardian shows an off setting in pink.

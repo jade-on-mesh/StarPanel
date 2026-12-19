@@ -44,12 +44,15 @@ const vmfd_theme_t VMFD_THEMES[] = {
       .frame = VT_FRAME_GLASS, .gauge = VT_GAUGE_ARC, .radius = 0, .border = 1, .flags = VT_FLAG_UPPER | VT_FLAG_SEGMENTS | VT_FLAG_SCAN,
       .font = VT_FONT_SQ, .chrome = VT_CHROME_STD, .shape = VT_SHAPE_RECT, .bg2 = 0x0D2A24, .variant = VT_VAR_ANVIL },
 
+    // RSI: white type on slate glass in a brushed silver bezel, orange for what wants attention,
+    // matched to the Skylark.
     { .code = "RSI", .name = "RSI", .makers = "RSI",
-      .bg = 0x06101C, .panel = 0x0C1A2B, .panel2 = 0x132640, .line = 0x2B4A72,
-      .text = 0xF2F6FB, .dim = 0x9DB3CC, .accent = 0x5AA9FF, .on_accent = 0x03101F, .accent2 = 0xFFFFFF,
-      .ok = 0x5FD38D, .caution = 0xFFCC4D, .on_caution = 0x161000, .warning = 0xFF5C5C, .on_warning = 0x170000,
-      .lamp_off = 0x11233A, .lamp_off_text = 0x8EA6C2,
-      .frame = VT_FRAME_ROUNDED, .gauge = VT_GAUGE_ARC, .radius = 8, .border = 1, .flags = 0 },
+      .bg = 0x101316, .panel = 0x23282D, .panel2 = 0x30363C, .line = 0x59626B,
+      .text = 0xF2F4F6, .dim = 0xAEB6BE, .accent = 0xE8ECEF, .on_accent = 0x14171A, .accent2 = 0xF29A3A,
+      .ok = 0xE8ECEF, .caution = 0xF29A3A, .on_caution = 0x1C0E02, .warning = 0xFF4E4E, .on_warning = 0x1E0404,
+      .lamp_off = 0x23282D, .lamp_off_text = 0xD4DAE0,
+      .frame = VT_FRAME_GLASS, .gauge = VT_GAUGE_ARC, .radius = 3, .border = 1, .flags = VT_FLAG_UPPER,
+      .font = VT_FONT_ORB, .chrome = VT_CHROME_STD, .shape = VT_SHAPE_RECT, .bg2 = 0x1B1F23, .variant = VT_VAR_RSI },
 
     // MISC: cream-gold italic type on olive glass, teal for what is on, matched to the Starlight.
     { .code = "MISC", .name = "MISC", .makers = "MISC",
