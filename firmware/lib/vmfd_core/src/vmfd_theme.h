@@ -32,6 +32,7 @@ typedef enum {
     VT_FONT_EXO,              // Exo 2 SemiBold: rounded geometric (Kruger)
     VT_FONT_EXOI,             // Exo 2 Bold Italic: forward-leaning (MISC)
     VT_FONT_CP,               // from Chakra Petch: squared techy (Consolidated Outland)
+    VT_FONT_SOFIA,            // Sofia Sans Condensed SemiBold Italic: narrow italic (Crusader)
     VT_FONT_KODE,             // Kode Mono SemiBold: blocky terminal monospace (Grey's Market)
 } vmfd_font_family_t;
 
@@ -85,7 +86,7 @@ typedef struct {
 } vmfd_theme_t;
 
 // Variants of VT_CHROME_STD.
-enum { VT_VAR_NONE = 0, VT_VAR_AEGIS, VT_VAR_ANVIL, VT_VAR_ARGO, VT_VAR_BANU, VT_VAR_CNOU, VT_VAR_DRAKE, VT_VAR_GATAC, VT_VAR_GREYCAT, VT_VAR_KRUGER, VT_VAR_MISC, VT_VAR_MIRAI, VT_VAR_RSI, VT_VAR_RSIZ, VT_VAR_TUMBRIL, VT_VAR_VANDUUL, VT_VAR_GREYS };
+enum { VT_VAR_NONE = 0, VT_VAR_AEGIS, VT_VAR_ANVIL, VT_VAR_ARGO, VT_VAR_BANU, VT_VAR_CNOU, VT_VAR_DRAKE, VT_VAR_GATAC, VT_VAR_GREYCAT, VT_VAR_KRUGER, VT_VAR_MISC, VT_VAR_MIRAI, VT_VAR_RSI, VT_VAR_RSIZ, VT_VAR_TUMBRIL, VT_VAR_VANDUUL, VT_VAR_GREYS, VT_VAR_CRUS };
 
 extern const vmfd_theme_t VMFD_THEMES[];
 extern const int VMFD_THEME_COUNT;

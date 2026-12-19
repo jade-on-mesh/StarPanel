@@ -25,6 +25,7 @@ static lv_obj_t *s_strip_lamps[10];
 static lv_obj_t *s_overlay, *s_overlay_title, *s_overlay_text, *s_dead_tint, *s_toast;
 static lv_timer_t *s_toast_timer;
 static int s_top_h, s_rail_w, s_act_w, s_strip_h;
+static int s_crus_side;  // Crusader toggle tags: 0 = bar right of the name, 1 = left
 
 // ---- Fonts and theme --------------------------------------------------------------------------
 
@@ -56,6 +57,15 @@ LV_FONT_DECLARE(vmfd_cp_28)
 LV_FONT_DECLARE(vmfd_cp_32)
 LV_FONT_DECLARE(vmfd_cp_40)
 LV_FONT_DECLARE(vmfd_cp_48)
+LV_FONT_DECLARE(vmfd_sofia_12)
+LV_FONT_DECLARE(vmfd_sofia_14)
+LV_FONT_DECLARE(vmfd_sofia_16)
+LV_FONT_DECLARE(vmfd_sofia_20)
+LV_FONT_DECLARE(vmfd_sofia_24)
+LV_FONT_DECLARE(vmfd_sofia_28)
+LV_FONT_DECLARE(vmfd_sofia_32)
+LV_FONT_DECLARE(vmfd_sofia_40)
+LV_FONT_DECLARE(vmfd_sofia_48)
 LV_FONT_DECLARE(vmfd_kode_12)
 LV_FONT_DECLARE(vmfd_kode_14)
 LV_FONT_DECLARE(vmfd_kode_16)
@@ -159,6 +169,13 @@ static const lv_font_t *font_size(int px) {
             case 12: return &vmfd_exo_12; case 14: return &vmfd_exo_14; case 16: return &vmfd_exo_16;
             case 20: return &vmfd_exo_20; case 24: return &vmfd_exo_24; case 28: return &vmfd_exo_28;
             case 32: return &vmfd_exo_32; case 40: return &vmfd_exo_40; default: return &vmfd_exo_48;
+        }
+    }
+    if (T && T->font == VT_FONT_SOFIA) {
+        switch (px) {
+            case 12: return &vmfd_sofia_12; case 14: return &vmfd_sofia_14; case 16: return &vmfd_sofia_16;
+            case 20: return &vmfd_sofia_20; case 24: return &vmfd_sofia_24; case 28: return &vmfd_sofia_28;
+            case 32: return &vmfd_sofia_32; case 40: return &vmfd_sofia_40; default: return &vmfd_sofia_48;
         }
     }
     if (T && T->font == VT_FONT_KODE) {
@@ -1326,6 +1343,12 @@ void ui_lamp_update(lv_obj_t *l) {
             if (s == 1) { bg = 0x3A2478; border = 0xB48CFF; fg = 0xE6DAFF; opa = LV_OPA_50; }
             else if (level > 0) { bg = 0x2A2410; border = col; fg = col; opa = LV_OPA_COVER; }
             else { fg = 0xE0D6FA; }
+        } else if (T->variant == VT_VAR_CRUS) {
+            // Intrepid pillar keys: blue-ringed with blue names when lit, solid yellow or red when
+            // they want attention, bare grey names when off.
+            if (s == 1) { bg = 0x18202E; border = 0x4A86FF; fg = 0x6AA4FF; opa = LV_OPA_COVER; }
+            else if (level > 0) { bg = col; border = col; fg = lv == 2 ? T->on_warning : T->on_caution; opa = LV_OPA_COVER; }
+            else { fg = 0xC8CCD4; }
         } else if (T->variant == VT_VAR_GREYS) {
             // Basher keys: green-outlined with green names when lit, a yellow face when they want
             // attention, red for a warning, bare white names when off.
@@ -2248,6 +2271,13 @@ static lv_obj_t *std_toggle(lv_obj_t *parent, const char *text, const char *acti
         lv_obj_align(bar, LV_ALIGN_RIGHT_MID, -(g_compact ? 3 : 6), 0);
         lv_obj_set_style_radius(bar, 1, 0);
         lv_obj_set_style_pad_right(b, g_compact ? 8 : 14, 0);
+    } else if (T->variant == VT_VAR_CRUS) {
+        // Crusader: a bare name with a small cyan bar beside it, as on the Intrepid's centre holo.
+        lv_obj_t *bar = ui_box(b);
+        lv_obj_set_size(bar, g_compact ? 3 : 4, h * 3 / 5);
+        lv_obj_add_flag(bar, LV_OBJ_FLAG_IGNORE_LAYOUT);
+        lv_obj_align(bar, s_crus_side ? LV_ALIGN_LEFT_MID : LV_ALIGN_RIGHT_MID, s_crus_side ? 1 : -1, 0);
+        lv_obj_set_style_radius(bar, 1, 0);
     } else if (T->variant == VT_VAR_GREYS) {
         // Grey's Market: a square black key that rings and glows green when on, like the Basher's keypad.
         lv_obj_set_style_radius(b, 3, 0);
@@ -2389,6 +2419,19 @@ static void std_toggle_style(lv_obj_t *b) {
         lv_obj_set_style_bg_color(bar, C(s == 1 ? T->ok : s == 2 ? T->warning : 0x34304A), 0);
         lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
         ui_set_color(lab, s == 1 ? T->ok : 0xB9B2DA);
+    } else if (T->variant == VT_VAR_CRUS) {
+        lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
+        lv_obj_set_style_border_width(b, 0, 0);
+        lv_obj_set_style_shadow_width(b, 0, 0);
+        lv_obj_t *bar = lv_obj_get_child(b, 1);
+        lv_obj_set_style_bg_color(bar, C(s == 1 ? 0x46D8F0 : s == 2 ? T->warning : 0x3A4048), 0);
+        lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
+        ui_set_color(lab, s == 1 ? 0x6AA4FF : s == 2 ? T->warning : 0x9AA4B4);
+        lv_obj_set_style_text_letter_space(lab, 0, 0);
+        lv_label_set_long_mode(lab, LV_LABEL_LONG_CLIP);
+        lv_obj_set_style_pad_hor(b, 0, 0);
+        bool left = lv_obj_get_x(bar) < lv_obj_get_width(b) / 2;
+        lv_obj_align(lab, left ? LV_ALIGN_LEFT_MID : LV_ALIGN_RIGHT_MID, left ? (g_compact ? 6 : 9) : -(g_compact ? 6 : 9), 0);
     } else if (T->variant == VT_VAR_GREYS) {
         bool on = s == 1;
         lv_obj_set_style_bg_color(b, C(on ? 0x16301A : s == 2 ? 0x3A1410 : 0x0A0C0A), 0);
@@ -2575,6 +2618,39 @@ static void tmbl_frame_cb(lv_event_t *e) {
     }
 }
 
+static void crus_frame_cb(lv_event_t *e) {
+    // The Intrepid's screen: a thin blue line round the glass inside the bezel, and two small
+    // cyan lights in the bezel above its right corner.
+    lv_obj_t *o = lv_event_get_target(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_coords(o, &a);
+    int bw = lv_obj_get_style_border_width(o, 0);
+    lv_draw_rect_dsc_t r;
+    lv_draw_rect_dsc_init(&r);
+    r.bg_opa = LV_OPA_TRANSP;
+    r.border_color = C(0x4A7AD8);
+    r.border_width = 1;
+    r.border_opa = LV_OPA_80;
+    r.radius = g_compact ? 3 : 5;
+    lv_area_t in = {a.x1 + bw + 1, a.y1 + bw + 1, a.x2 - bw - 1, a.y2 - bw - 1};
+    lv_draw_rect(layer, &r, &in);
+    lv_draw_rect_dsc_t d;
+    lv_draw_rect_dsc_init(&d);
+    d.bg_color = C(0xA8F2FF);
+    d.bg_opa = LV_OPA_COVER;
+    d.radius = LV_RADIUS_CIRCLE;
+    d.shadow_color = C(0x46D8F0);
+    d.shadow_width = g_compact ? 4 : 8;
+    d.shadow_opa = LV_OPA_70;
+    int q = g_compact ? 2 : 3, cy = a.y1 + bw / 2;
+    for (int k = 0; k < 2; k++) {
+        int cx = a.x2 - bw - (g_compact ? 14 : 26) - k * (g_compact ? 9 : 16);
+        lv_area_t dot = {cx - q, cy - q, cx + q, cy + q};
+        lv_draw_rect(layer, &d, &dot);
+    }
+}
+
 static void greys_frame_cb(lv_event_t *e) {
     // Three small amber lights set in each side of the Basher's screen housing.
     lv_obj_t *o = lv_event_get_target(e);
@@ -2626,7 +2702,7 @@ static void build_mfd_std(lv_obj_t *scr) {
          kruger = T->variant == VT_VAR_KRUGER, misc = T->variant == VT_VAR_MISC,
          mirai = T->variant == VT_VAR_MIRAI, rsi = T->variant == VT_VAR_RSI,
          rsiz = T->variant == VT_VAR_RSIZ, tmbl = T->variant == VT_VAR_TUMBRIL,
-         vncl = T->variant == VT_VAR_VANDUUL, greys = T->variant == VT_VAR_GREYS;
+         vncl = T->variant == VT_VAR_VANDUUL, greys = T->variant == VT_VAR_GREYS, crus = T->variant == VT_VAR_CRUS;
     int pad = g_compact ? 5 : 8;
     s_top_h = g_compact ? 28 : 40;
     int foot_h = g_compact ? 28 : 40;
@@ -2678,6 +2754,17 @@ static void build_mfd_std(lv_obj_t *scr) {
         lv_obj_set_flex_align(mid, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
         s_origin_hdg = ui_label(mid, F.value, T->accent, "---\xC2\xB0");
         s_origin_spd = ui_label(mid, F.value, T->accent, "");
+    } else if (crus) {
+        // Crusader: heading and speed at the middle of a slim strip; the console toggles fill its
+        // two ends (added with the console below), and the lamps stand in a pillar beside the screen.
+        s_top_h = g_compact ? 26 : 36;
+        int bw0 = g_w - col_w - pad * 3;
+        lv_obj_t *mid = ui_row(scr, g_compact ? 8 : 14);
+        lv_obj_set_size(mid, center_w, s_top_h);
+        lv_obj_set_pos(mid, pad + (bw0 - center_w) / 2, 0);
+        lv_obj_set_flex_align(mid, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        s_origin_hdg = ui_label(mid, F.label, T->accent, "---\xC2\xB0");
+        s_origin_spd = ui_label(mid, F.label, T->accent, "");
     } else if (!anvil) {
         // Aegis and Banu: five tabs | heading and speed | five tabs across the top of the screen.
         int tabs_w = (g_w - center_w) / 2 - pad;
@@ -2807,6 +2894,19 @@ static void build_mfd_std(lv_obj_t *scr) {
         lv_obj_set_style_bg_color(frame, C(0x140F26), 0);
         lv_obj_set_style_bg_opa(frame, LV_OPA_70, 0);
         lv_obj_add_event_cb(frame, std_gatac_frame_cb, LV_EVENT_DRAW_MAIN, NULL);
+    } else if (crus) {
+        // Charcoal glass in a dark bezel, a thin blue line round the glass, two cyan lights above.
+        lv_obj_set_style_border_width(frame, g_compact ? 6 : 10, 0);
+        lv_obj_set_style_border_color(frame, C(0x26282C), 0);
+        lv_obj_set_style_border_opa(frame, LV_OPA_COVER, 0);
+        lv_obj_set_style_radius(frame, g_compact ? 6 : 10, 0);
+        lv_obj_set_style_outline_width(frame, 1, 0);
+        lv_obj_set_style_outline_color(frame, C(0x45484E), 0);
+        lv_obj_set_style_bg_color(frame, C(0x24272C), 0);
+        lv_obj_set_style_bg_grad_color(frame, C(0x17191C), 0);
+        lv_obj_set_style_bg_grad_dir(frame, LV_GRAD_DIR_VER, 0);
+        lv_obj_set_style_bg_opa(frame, LV_OPA_COVER, 0);
+        lv_obj_add_event_cb(frame, crus_frame_cb, LV_EVENT_DRAW_MAIN_END, NULL);
     } else if (greys) {
         // A thick rusty housing round a black-green CRT, with amber lights down each side.
         lv_obj_set_style_border_width(frame, g_compact ? 6 : 11, 0);
@@ -3118,6 +3218,31 @@ static void build_mfd_std(lv_obj_t *scr) {
             lv_obj_t *ch = lv_obj_get_child(ends[i], 0);
             if (ch) ui_set_color(ch, 0xEFE8FF);
         }
+    } else if (crus) {
+        // A dark grey band with the title in pale italics, between two small blue-outlined boxes.
+        lv_obj_set_style_bg_color(s_std_band, C(0x30333A), 0);
+        lv_obj_set_style_bg_grad_color(s_std_band, C(0x25282D), 0);
+        lv_obj_set_style_bg_grad_dir(s_std_band, LV_GRAD_DIR_VER, 0);
+        lv_obj_set_style_bg_opa(s_std_band, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(s_std_band, 1, 0);
+        lv_obj_set_style_border_color(s_std_band, C(0x3E434B), 0);
+        lv_obj_set_style_radius(s_std_band, 2, 0);
+        int bh2 = fh * 3 / 5;
+        lv_obj_set_height(s_std_band, bh2);
+        lv_obj_set_y(s_std_band, fy + (fh - bh2) / 2);
+        lv_obj_t *ends[2] = {prev, next};
+        for (int i = 0; i < 2; i++) {
+            lv_obj_set_size(ends[i], chev_w * 3 / 4, bh2);
+            lv_obj_set_y(ends[i], fy + (fh - bh2) / 2);
+            lv_obj_set_style_bg_color(ends[i], C(0x1C1E22), 0);
+            lv_obj_set_style_bg_opa(ends[i], LV_OPA_COVER, 0);
+            lv_obj_set_style_radius(ends[i], 2, 0);
+            lv_obj_set_style_border_width(ends[i], 1, 0);
+            lv_obj_set_style_border_color(ends[i], C(0x5A88D8), 0);
+            lv_obj_t *ch = lv_obj_get_child(ends[i], 0);
+            if (ch) ui_set_color(ch, 0xC8CCD4);
+        }
+        lv_obj_set_x(next, pad * 2 + body_w - pad * 2 - chev_w * 3 / 4);
     } else if (greys) {
         // A lit green bar, finely striped like the tube, with the title in dark spaced capitals;
         // bare green chevrons either side, a thin green rule along the top.
@@ -3189,6 +3314,7 @@ static void build_mfd_std(lv_obj_t *scr) {
     lv_obj_center(s_origin_title);
     if (drake) ui_set_color(s_origin_title, 0x2A1A0A);
     if (greys) ui_set_color(s_origin_title, 0x0A1606);
+    if (crus) ui_set_color(s_origin_title, 0xD6DAE2);
     if (gatac) ui_set_color(s_origin_title, 0xFFFFFF);
     if (kruger) ui_set_color(s_origin_title, 0x7FF0B8);
     if (misc) ui_set_color(s_origin_title, 0xF2DCA0);
@@ -3284,6 +3410,57 @@ static void build_mfd_std(lv_obj_t *scr) {
         lv_obj_set_style_border_color(s_caps, C(0x2A3330), 0);
         lv_obj_set_style_pad_ver(s_caps, g_compact ? 6 : 14, 0);
     }
+    if (crus) {
+        // The Intrepid: the toggles as tags along the top strip either side of heading and speed,
+        // as on its centre holo; the lamps in two columns on a pillar beside the screen.
+        lv_obj_set_pos(s_caps, pad, 0);
+        lv_obj_set_size(s_caps, body_w, s_top_h);
+        lv_obj_set_flex_flow(s_caps, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(s_caps, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_row(s_caps, 0, 0);
+        int tw = (body_w - center_w - 8) / 8, th = s_top_h - (g_compact ? 6 : 10);
+        s_crus_side = 0;
+        std_toggle(s_caps, "CPLD", "v_ifcs_vector_decoupling_toggle", st_coupled, tw, th);
+        std_toggle(s_caps, "ESP", "v_ifcs_toggle_esp", st_esp, tw, th);
+        std_toggle(s_caps, "LOCK", "v_weapon_gimbals_state_toggle", st_gimbal, tw, th);
+        std_toggle(s_caps, "LGHT", "v_lights", st_lights, tw, th);
+        lv_obj_t *gap = ui_box(s_caps);
+        lv_obj_set_size(gap, center_w, th);
+        s_crus_side = 1;
+        std_toggle(s_caps, "MODE", "v_master_mode_cycle", st_scm, tw, th);
+        std_toggle(s_caps, "VTOL", "v_vtol_toggle", st_vtol, tw, th);
+        std_toggle(s_caps, "GEAR", "v_toggle_landing_system", st_gear, tw, th);
+        std_toggle(s_caps, "GSAF", "v_ifcs_toggle_gforce_safety", st_gsafe, tw, th);
+        lv_obj_t *pil = ui_box(scr);
+        int ph = body_h + foot_h - pad / 2, bwid = g_compact ? 3 : 5, ip = g_compact ? 3 : 6;
+        lv_obj_set_pos(pil, cx, body_y);
+        lv_obj_set_size(pil, col_w, ph);
+        lv_obj_set_style_bg_color(pil, C(0x1C1E21), 0);
+        lv_obj_set_style_bg_opa(pil, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(pil, bwid, 0);
+        lv_obj_set_style_border_color(pil, C(0x26282C), 0);
+        lv_obj_set_style_radius(pil, g_compact ? 6 : 10, 0);
+        lv_obj_set_style_outline_width(pil, 1, 0);
+        lv_obj_set_style_outline_color(pil, C(0x45484E), 0);
+        lv_obj_set_style_pad_all(pil, ip, 0);
+        lv_obj_set_flex_flow(pil, LV_FLEX_FLOW_ROW_WRAP);
+        lv_obj_set_flex_align(pil, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER);
+        int inner_w = col_w - 2 * (bwid + ip), inner_h = ph - 2 * (bwid + ip);
+        int lw = (inner_w - (g_compact ? 3 : 6)) / 2, lh = (inner_h - 4 * (g_compact ? 4 : 8)) / 5;
+        if (lh > (g_compact ? 38 : 64)) lh = g_compact ? 38 : 64;
+        static const char *names[10] = {"PWR", "WPN", "THR", "SHLD", "COOL", "QTM", "RADR", "PROX", "HIT", "MISL"};
+        for (int r = 0; r < 5; r++)
+            for (int c = 0; c < 2; c++) {
+                int i = c * 5 + r;
+                lv_obj_t *l = ui_lamp(pil, names[i], (uint16_t)(VF_ANN_PWR + i), lw, lh);
+                lv_obj_set_style_radius(l, g_compact ? 4 : 7, 0);
+                lv_obj_set_style_border_width(l, g_compact ? 1 : 2, 0);
+                s_strip_lamps[i] = l;
+                ui_lamp_update(l);
+            }
+        build_page();
+        return;
+    }
     if (drake || greys) {
         // The Command Module's side pod: a 2 x 4 keypad of glowing keys. Grey's Market: the
         // Basher's tilted keypad, black keys in a rusty pod.
@@ -3337,6 +3514,15 @@ static void origin_after_page(void) {
     for (uint32_t i = 0; i < lv_obj_get_child_count(s_actions); i++) {
         lv_obj_t *b = lv_obj_get_child(s_actions, (int32_t)i);
         lv_obj_set_size(b, bw, bh);
+    }
+    if (T->variant == VT_VAR_CRUS) {
+        // Intrepid buttons: dark with a thin steel-blue outline, like HAIL.
+        for (uint32_t i = 0; i < lv_obj_get_child_count(s_actions); i++) {
+            lv_obj_t *b = lv_obj_get_child(s_actions, (int32_t)i);
+            lv_obj_set_style_radius(b, 3, 0);
+            lv_obj_set_style_border_width(b, 1, 0);
+            lv_obj_set_style_border_color(b, C(0x5A78B8), 0);
+        }
     }
     if (T->variant == VT_VAR_GREYS) {
         // Basher buttons: square, green outlined, like the NO TARGET / READY TO SCAN boxes.

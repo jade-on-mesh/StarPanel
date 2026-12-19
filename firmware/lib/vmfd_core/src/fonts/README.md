@@ -10,6 +10,7 @@ open-licence (SIL OFL 1.1) typefaces. Symbols fall back to LVGL's built-in Monts
 | `vmfd_barlow_c_*.c` | Barlow Condensed SemiBold (The Barlow Project Authors), OFL 1.1, see `OFL-Barlow.txt` | Argo |
 | `vmfd_wide_*.c` | Converted from Michroma (The Michroma Project Authors), OFL 1.1, see `OFL-Michroma.txt` | Banu |
 | `vmfd_kode_*.c` | Kode Mono SemiBold (The Kode Mono Project Authors), OFL 1.1, see `OFL-KodeMono.txt` | Grey's Market |
+| `vmfd_sofia_*.c` | Sofia Sans Condensed SemiBold Italic (The Sofia Sans Project Authors), OFL 1.1, see `OFL-SofiaSans.txt` | Crusader |
 
 Regenerate a size:
 

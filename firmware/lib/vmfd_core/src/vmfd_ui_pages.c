@@ -1773,6 +1773,15 @@ static void build_cfg_std(void) {
             lv_obj_set_style_bg_opa(t, LV_OPA_COVER, 0);
             ui_set_color(lv_obj_get_child(t, 0), on ? 0xFFFFFF : 0xCFC2F4);
         }
+        if (T->variant == VT_VAR_CRUS) {
+            // Intrepid tabs: dark grey blocks, the chosen one lighter with a blue edge.
+            lv_obj_set_style_radius(t, 2, 0);
+            lv_obj_set_style_bg_color(t, C(on ? 0x3A4252 : 0x2A2D32), 0);
+            lv_obj_set_style_bg_opa(t, LV_OPA_COVER, 0);
+            lv_obj_set_style_border_width(t, 1, 0);
+            lv_obj_set_style_border_color(t, C(on ? 0x7A9AE0 : 0x3A3E45), 0);
+            ui_set_color(lv_obj_get_child(t, 0), on ? 0xF2F4F8 : 0xB4BCC8);
+        }
         if (T->variant == VT_VAR_GREYS) {
             // Basher tabs: green names on the tube, the chosen one on a dark green block.
             lv_obj_set_style_radius(t, 0, 0);
@@ -1863,6 +1872,15 @@ static void update_cfg_std(void) {
                 lv_obj_set_style_border_color(sw, C(T->warning), 0);
                 lv_obj_set_style_bg_color(knob, C(T->warning), 0);
             }
+        }
+        if (T->variant == VT_VAR_CRUS) {
+            // The Intrepid's switch: a pale blue-grey pill with a white knob when on, a dark pill
+            // with a blue knob when off.
+            bool on = st == 1;
+            lv_obj_set_style_border_color(sw, C(on ? 0xB4C0E0 : 0x3A3E46), 0);
+            lv_obj_set_style_bg_color(sw, C(on ? 0x8A9AC8 : 0x23262B), 0);
+            lv_obj_set_style_bg_opa(sw, LV_OPA_COVER, 0);
+            lv_obj_set_style_bg_color(knob, C(on ? 0xFFFFFF : 0x3A7CFF), 0);
         }
         if (T->variant == VT_VAR_GREYS) {
             // The Basher's switch: a green block in a green slot when on, a red block in a

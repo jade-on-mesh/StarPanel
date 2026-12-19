@@ -73,12 +73,17 @@ const vmfd_theme_t VMFD_THEMES[] = {
       .frame = VT_FRAME_GLASS, .gauge = VT_GAUGE_BAR, .radius = 3, .border = 1, .flags = VT_FLAG_UPPER,
       .font = VT_FONT_EXOI, .chrome = VT_CHROME_STD, .shape = VT_SHAPE_RECT, .bg2 = 0x34301E, .variant = VT_VAR_MISC },
 
+    // Crusader: narrow white italics on charcoal glass in a dark bezel with a thin blue inner line,
+    // blue-ringed lamp keys standing in two pillars beside the screen, the console toggles as
+    // small tags with cyan bars, and pill switches. Matched to in-game reference screenshots
+    // (Intrepid cockpit).
     { .code = "CRUS", .name = "Crusader", .makers = "CRUS",
-      .bg = 0xE6EFF9, .panel = 0xFFFFFF, .panel2 = 0xDCE9F7, .line = 0xA9C4E2,
-      .text = 0x0D2740, .dim = 0x3F5B78, .accent = 0x1565C0, .on_accent = 0xFFFFFF, .accent2 = 0x0D2740,
-      .ok = 0x2E7D32, .caution = 0x9A5800, .on_caution = 0xFFFFFF, .warning = 0xC62828, .on_warning = 0xFFFFFF,
-      .lamp_off = 0xE3EDF8, .lamp_off_text = 0x45607B,
-      .frame = VT_FRAME_ROUNDED, .gauge = VT_GAUGE_ARC, .radius = 16, .border = 1, .flags = VT_FLAG_LIGHT },
+      .bg = 0x141619, .panel = 0x1E2125, .panel2 = 0x2C2F34, .line = 0x4A5260,
+      .text = 0xE6EAF2, .dim = 0xA0A8B6, .accent = 0x5A96FF, .on_accent = 0x0A1428, .accent2 = 0x46D8F0,
+      .ok = 0x46D8F0, .caution = 0xF2C84A, .on_caution = 0x1E1804, .warning = 0xFF5A5A, .on_warning = 0x200606,
+      .lamp_off = 0x1A1C20, .lamp_off_text = 0xC8CCD4,
+      .frame = VT_FRAME_GLASS, .gauge = VT_GAUGE_BAR, .radius = 4, .border = 1, .flags = VT_FLAG_UPPER,
+      .font = VT_FONT_SOFIA, .chrome = VT_CHROME_STD, .shape = VT_SHAPE_RECT, .bg2 = 0x1E2125, .variant = VT_VAR_CRUS },
 
     { .code = "ARGO", .name = "Argo", .makers = "ARGO",
       .bg = 0x161618, .panel = 0x212124, .panel2 = 0x2B2B2F, .line = 0x7A4428,
