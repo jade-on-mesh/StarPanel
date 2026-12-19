@@ -109,12 +109,17 @@ const vmfd_theme_t VMFD_THEMES[] = {
       .frame = VT_FRAME_GLASS, .gauge = VT_GAUGE_ARC, .radius = 2, .border = 1, .flags = VT_FLAG_UPPER | VT_FLAG_SEGMENTS,
       .font = VT_FONT_WIDE, .chrome = VT_CHROME_STD, .shape = VT_SHAPE_RECT, .bg2 = 0x2A0A08, .variant = VT_VAR_BANU },
 
+    // Aopoa: pale italics on slate-blue holo glass edged by a glowing cyan line and a scatter of
+    // cyan triangles, blue-ringed lamp keys, translucent tags with lime bars, a blue title band
+    // between lime-outlined boxes, lime for whatever is chosen. Matched to in-game reference
+    // screenshots (San'tok.yai cockpit).
     { .code = "XIAN", .name = "Aopoa", .makers = "XNAA",
-      .bg = 0x061210, .panel = 0x0B1D1A, .panel2 = 0x102A26, .line = 0x22584F,
-      .text = 0xE3FBF5, .dim = 0x8FC4B8, .accent = 0x44E0C0, .on_accent = 0x01120E, .accent2 = 0xB9F27C,
-      .ok = 0xB9F27C, .caution = 0xFFD166, .on_caution = 0x161000, .warning = 0xFF6B6B, .on_warning = 0x170000,
-      .lamp_off = 0x10291F, .lamp_off_text = 0x82B6AA,
-      .frame = VT_FRAME_ROUNDED, .gauge = VT_GAUGE_ARC, .radius = 26, .border = 1, .flags = 0 },
+      .bg = 0x0E1620, .panel = 0x1E2C3E, .panel2 = 0x2A3C54, .line = 0x4A6A90,
+      .text = 0xEAF2FA, .dim = 0xA8BCD0, .accent = 0x5AB0FF, .on_accent = 0x0A1830, .accent2 = 0xB8E84A,
+      .ok = 0xB8E84A, .caution = 0xF2D23A, .on_caution = 0x221C04, .warning = 0xFF5A5A, .on_warning = 0x200606,
+      .lamp_off = 0x18222E, .lamp_off_text = 0xE0E8F0,
+      .frame = VT_FRAME_GLASS, .gauge = VT_GAUGE_ARC, .radius = 3, .border = 1, .flags = VT_FLAG_UPPER,
+      .font = VT_FONT_TIT, .chrome = VT_CHROME_STD, .shape = VT_SHAPE_RECT, .bg2 = 0x16202C, .variant = VT_VAR_AOPOA },
 
     // Gatac: holographic glass in glowing violet neon frames, matched to the Syulen.
     { .code = "GAMA", .name = "Gatac", .makers = "GAMA",

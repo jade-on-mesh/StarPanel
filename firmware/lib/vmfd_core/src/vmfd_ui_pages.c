@@ -1773,6 +1773,13 @@ static void build_cfg_std(void) {
             lv_obj_set_style_bg_opa(t, LV_OPA_COVER, 0);
             ui_set_color(lv_obj_get_child(t, 0), on ? 0xFFFFFF : 0xCFC2F4);
         }
+        if (T->variant == VT_VAR_AOPOA) {
+            // San'tok.yai tabs: blue blocks, the chosen one lime with dark text.
+            lv_obj_set_style_radius(t, 2, 0);
+            lv_obj_set_style_bg_color(t, C(on ? 0x9CD83A : 0x2F64A8), 0);
+            lv_obj_set_style_bg_opa(t, LV_OPA_COVER, 0);
+            ui_set_color(lv_obj_get_child(t, 0), on ? 0x102004 : 0xF0F6FF);
+        }
         if (T->variant == VT_VAR_ESPR) {
             // Stinger tabs: periwinkle blocks, the chosen one brighter with a pale edge.
             lv_obj_set_style_radius(t, 3, 0);
@@ -1881,6 +1888,15 @@ static void update_cfg_std(void) {
                 lv_obj_set_style_border_color(sw, C(T->warning), 0);
                 lv_obj_set_style_bg_color(knob, C(T->warning), 0);
             }
+        }
+        if (T->variant == VT_VAR_AOPOA) {
+            // The San'tok.yai's switch: a green pill with a white knob when on, dark with a blue
+            // knob when off.
+            bool on = st == 1;
+            lv_obj_set_style_border_color(sw, C(on ? 0xB8E84A : 0x3E5470), 0);
+            lv_obj_set_style_bg_color(sw, C(on ? 0x5AA830 : 0x1E2A3A), 0);
+            lv_obj_set_style_bg_opa(sw, LV_OPA_COVER, 0);
+            lv_obj_set_style_bg_color(knob, C(on ? 0xFFFFFF : 0x4A9AF0), 0);
         }
         if (T->variant == VT_VAR_ESPR) {
             // The Stinger's switch: a violet pill with a white knob when on, dark with grey when off.

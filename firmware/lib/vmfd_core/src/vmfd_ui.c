@@ -57,6 +57,15 @@ LV_FONT_DECLARE(vmfd_cp_28)
 LV_FONT_DECLARE(vmfd_cp_32)
 LV_FONT_DECLARE(vmfd_cp_40)
 LV_FONT_DECLARE(vmfd_cp_48)
+LV_FONT_DECLARE(vmfd_tit_12)
+LV_FONT_DECLARE(vmfd_tit_14)
+LV_FONT_DECLARE(vmfd_tit_16)
+LV_FONT_DECLARE(vmfd_tit_20)
+LV_FONT_DECLARE(vmfd_tit_24)
+LV_FONT_DECLARE(vmfd_tit_28)
+LV_FONT_DECLARE(vmfd_tit_32)
+LV_FONT_DECLARE(vmfd_tit_40)
+LV_FONT_DECLARE(vmfd_tit_48)
 LV_FONT_DECLARE(vmfd_aw_12)
 LV_FONT_DECLARE(vmfd_aw_14)
 LV_FONT_DECLARE(vmfd_aw_16)
@@ -178,6 +187,13 @@ static const lv_font_t *font_size(int px) {
             case 12: return &vmfd_exo_12; case 14: return &vmfd_exo_14; case 16: return &vmfd_exo_16;
             case 20: return &vmfd_exo_20; case 24: return &vmfd_exo_24; case 28: return &vmfd_exo_28;
             case 32: return &vmfd_exo_32; case 40: return &vmfd_exo_40; default: return &vmfd_exo_48;
+        }
+    }
+    if (T && T->font == VT_FONT_TIT) {
+        switch (px) {
+            case 12: return &vmfd_tit_12; case 14: return &vmfd_tit_14; case 16: return &vmfd_tit_16;
+            case 20: return &vmfd_tit_20; case 24: return &vmfd_tit_24; case 28: return &vmfd_tit_28;
+            case 32: return &vmfd_tit_32; case 40: return &vmfd_tit_40; default: return &vmfd_tit_48;
         }
     }
     if (T && T->font == VT_FONT_SOFIA) {
@@ -1360,6 +1376,12 @@ void ui_lamp_update(lv_obj_t *l) {
             if (s == 1) { bg = 0x3A2478; border = 0xB48CFF; fg = 0xE6DAFF; opa = LV_OPA_50; }
             else if (level > 0) { bg = 0x2A2410; border = col; fg = col; opa = LV_OPA_COVER; }
             else { fg = 0xE0D6FA; }
+        } else if (T->variant == VT_VAR_AOPOA) {
+            // San'tok.yai keys: blue-ringed with blue names when lit, a yellow ring when they want
+            // attention, solid red for a warning, bare pale names when off.
+            if (s == 1) { bg = 0x16263C; border = 0x4A9AF0; fg = 0x6AB8FF; opa = LV_OPA_COVER; }
+            else if (level > 0) { bg = lv == 2 ? T->warning : 0x3A3208; border = col; fg = lv == 2 ? T->on_warning : col; opa = LV_OPA_COVER; }
+            else { fg = 0xE0E8F0; }
         } else if (T->variant == VT_VAR_ESPR) {
             // Stinger lamps: round, a violet disc with a pale ring when lit, a yellow ring when they
             // want attention, a red one for a warning, a faint disc when off.
@@ -2298,6 +2320,13 @@ static lv_obj_t *std_toggle(lv_obj_t *parent, const char *text, const char *acti
         lv_obj_align(bar, LV_ALIGN_RIGHT_MID, -(g_compact ? 3 : 6), 0);
         lv_obj_set_style_radius(bar, 1, 0);
         lv_obj_set_style_pad_right(b, g_compact ? 8 : 14, 0);
+    } else if (T->variant == VT_VAR_AOPOA) {
+        // Aopoa: a translucent blue tag with a small lime bar, like CPLD / ESP / GSAF.
+        lv_obj_t *bar = ui_box(b);
+        lv_obj_set_size(bar, g_compact ? 3 : 5, h / 2);
+        lv_obj_add_flag(bar, LV_OBJ_FLAG_IGNORE_LAYOUT);
+        lv_obj_align(bar, LV_ALIGN_LEFT_MID, g_compact ? 3 : 6, 0);
+        lv_obj_set_style_radius(bar, 1, 0);
     } else if (T->variant == VT_VAR_ESPR) {
         // Esperia: a thin outlined pill, like the CPLD / ESP / GSAF tags on the Stinger's yoke.
         lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, 0);
@@ -2449,6 +2478,20 @@ static void std_toggle_style(lv_obj_t *b) {
         lv_obj_set_style_bg_color(bar, C(s == 1 ? T->ok : s == 2 ? T->warning : 0x34304A), 0);
         lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
         ui_set_color(lab, s == 1 ? T->ok : 0xB9B2DA);
+    } else if (T->variant == VT_VAR_AOPOA) {
+        lv_obj_set_style_bg_color(b, C(0x24405E), 0);
+        lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(b, 0, 0);
+        lv_obj_set_style_radius(b, 2, 0);
+        lv_obj_t *bar = lv_obj_get_child(b, 1);
+        lv_obj_set_style_bg_color(bar, C(s == 1 ? 0xC8E84A : s == 2 ? T->warning : 0x34506E), 0);
+        lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
+        ui_set_color(lab, s == 1 ? 0x9AD0FF : 0xA8BCD0);
+        lv_obj_set_style_pad_hor(b, 0, 0);
+        lv_label_set_long_mode(lab, LV_LABEL_LONG_CLIP);
+        lv_obj_set_width(lab, lv_obj_get_width(b) - (g_compact ? 12 : 20));
+        lv_obj_set_style_text_align(lab, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_align(lab, LV_ALIGN_LEFT_MID, g_compact ? 10 : 16, 0);
     } else if (T->variant == VT_VAR_ESPR) {
         bool on = s == 1;
         lv_obj_set_style_bg_color(b, C(on ? 0x3A2C70 : s == 2 ? 0x3A1014 : 0x161A26), 0);
@@ -2663,6 +2706,49 @@ static void tmbl_frame_cb(lv_event_t *e) {
     }
 }
 
+static void aopoa_frame_cb(lv_event_t *e) {
+    // The San'tok.yai's holo panes: a glowing cyan line along the foot, and a strip of small
+    // cyan triangles of varying brightness along the top, densest towards the centre console.
+    lv_obj_t *o = lv_event_get_target(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_coords(o, &a);
+    lv_draw_line_dsc_t l;
+    lv_draw_line_dsc_init(&l);
+    static const uint32_t col[3] = {0x1E5A6A, 0x3AB8D0, 0xB8F4FF};
+    for (int p = 0; p < 3; p++) {
+        l.color = C(col[p]);
+        l.width = p == 0 ? (g_compact ? 5 : 8) : p == 1 ? (g_compact ? 2 : 4) : (g_compact ? 1 : 2);
+        l.p1 = (lv_point_precise_t){a.x1, a.y2 - 2};
+        l.p2 = (lv_point_precise_t){a.x2, a.y2 - 2};
+        lv_draw_line(layer, &l);
+    }
+    int t = g_compact ? 5 : 8, w = lv_area_get_width(&a);
+    lv_draw_triangle_dsc_t d;
+    lv_draw_triangle_dsc_init(&d);
+    d.bg_color = C(0x5AE0F0);
+    uint32_t seed = 0xA0B0A1u;
+    for (int x = a.x1 + w / 3; x + t < a.x2 - 2; x += t) {
+        seed = seed * 1103515245u + 12345u;
+        int r = (int)((seed >> 16) % 100);
+        int dens = (x - a.x1) * 100 / w;  // more towards the right-hand (console) side
+        if (r > dens) continue;
+        d.bg_opa = (lv_opa_t)(60 + (seed >> 8) % 170);
+        bool up = ((x - a.x1) / t) & 1;
+        int y0 = a.y1 + 2;
+        if (up) {
+            d.p[0] = (lv_point_precise_t){x, y0 + t};
+            d.p[1] = (lv_point_precise_t){x + t, y0 + t};
+            d.p[2] = (lv_point_precise_t){x + t / 2, y0};
+        } else {
+            d.p[0] = (lv_point_precise_t){x, y0};
+            d.p[1] = (lv_point_precise_t){x + t, y0};
+            d.p[2] = (lv_point_precise_t){x + t / 2, y0 + t};
+        }
+        lv_draw_triangle(layer, &d);
+    }
+}
+
 static void espr_vein(lv_layer_t *layer, lv_draw_line_dsc_t *l, int x1, int y1, int x2, int y2, uint32_t *seed, int amp) {
     // One jagged vein from (x1, y1) to (x2, y2): steps along the line, each point pushed off it
     // by a small fixed pseudo-random amount, with an occasional short branch.
@@ -2807,7 +2893,7 @@ static void build_mfd_std(lv_obj_t *scr) {
          kruger = T->variant == VT_VAR_KRUGER, misc = T->variant == VT_VAR_MISC,
          mirai = T->variant == VT_VAR_MIRAI, rsi = T->variant == VT_VAR_RSI,
          rsiz = T->variant == VT_VAR_RSIZ, tmbl = T->variant == VT_VAR_TUMBRIL,
-         vncl = T->variant == VT_VAR_VANDUUL, greys = T->variant == VT_VAR_GREYS, crus = T->variant == VT_VAR_CRUS, espr = T->variant == VT_VAR_ESPR;
+         vncl = T->variant == VT_VAR_VANDUUL, greys = T->variant == VT_VAR_GREYS, crus = T->variant == VT_VAR_CRUS, espr = T->variant == VT_VAR_ESPR, aopoa = T->variant == VT_VAR_AOPOA;
     int pad = g_compact ? 5 : 8;
     s_top_h = g_compact ? 28 : 40;
     int foot_h = g_compact ? 28 : 40;
@@ -3010,6 +3096,16 @@ static void build_mfd_std(lv_obj_t *scr) {
         lv_obj_set_style_bg_color(frame, C(0x140F26), 0);
         lv_obj_set_style_bg_opa(frame, LV_OPA_70, 0);
         lv_obj_add_event_cb(frame, std_gatac_frame_cb, LV_EVENT_DRAW_MAIN, NULL);
+    } else if (aopoa) {
+        // Slate-blue holo glass with no bezel, a glowing cyan line along its foot and a scatter of
+        // cyan triangles along its top.
+        lv_obj_set_style_border_width(frame, 0, 0);
+        lv_obj_set_style_radius(frame, g_compact ? 3 : 5, 0);
+        lv_obj_set_style_bg_color(frame, C(0x2A3A50), 0);
+        lv_obj_set_style_bg_grad_color(frame, C(0x1A2634), 0);
+        lv_obj_set_style_bg_grad_dir(frame, LV_GRAD_DIR_VER, 0);
+        lv_obj_set_style_bg_opa(frame, LV_OPA_COVER, 0);
+        lv_obj_add_event_cb(frame, aopoa_frame_cb, LV_EVENT_DRAW_MAIN_END, NULL);
     } else if (espr) {
         // Dusky glass with no bezel, framed by glowing violet veins.
         lv_obj_set_style_border_width(frame, 0, 0);
@@ -3343,6 +3439,31 @@ static void build_mfd_std(lv_obj_t *scr) {
             lv_obj_t *ch = lv_obj_get_child(ends[i], 0);
             if (ch) ui_set_color(ch, 0xEFE8FF);
         }
+    } else if (aopoa) {
+        // A blue band with the title in pale italics, between two small lime-outlined boxes.
+        lv_obj_set_style_bg_color(s_std_band, C(0x3468AC), 0);
+        lv_obj_set_style_bg_grad_color(s_std_band, C(0x2A5894), 0);
+        lv_obj_set_style_bg_grad_dir(s_std_band, LV_GRAD_DIR_VER, 0);
+        lv_obj_set_style_bg_opa(s_std_band, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(s_std_band, 1, 0);
+        lv_obj_set_style_border_color(s_std_band, C(0x5A8CD0), 0);
+        lv_obj_set_style_radius(s_std_band, 2, 0);
+        int bh2 = fh * 3 / 5;
+        lv_obj_set_height(s_std_band, bh2);
+        lv_obj_set_y(s_std_band, fy + (fh - bh2) / 2);
+        lv_obj_t *ends[2] = {prev, next};
+        for (int i = 0; i < 2; i++) {
+            lv_obj_set_size(ends[i], chev_w * 3 / 4, bh2);
+            lv_obj_set_y(ends[i], fy + (fh - bh2) / 2 - (g_compact ? 1 : 2));
+            lv_obj_set_style_bg_color(ends[i], C(0x1A2636), 0);
+            lv_obj_set_style_bg_opa(ends[i], LV_OPA_COVER, 0);
+            lv_obj_set_style_radius(ends[i], 2, 0);
+            lv_obj_set_style_border_width(ends[i], 1, 0);
+            lv_obj_set_style_border_color(ends[i], C(0xB8E84A), 0);
+            lv_obj_t *ch = lv_obj_get_child(ends[i], 0);
+            if (ch) ui_set_color(ch, 0xE6F2FA);
+        }
+        lv_obj_set_x(next, pad * 2 + body_w - pad * 2 - chev_w * 3 / 4);
     } else if (espr) {
         // A dusky slate band outlined in pale lavender, between two small outlined arrow boxes.
         lv_obj_set_style_bg_color(s_std_band, C(0x2A3048), 0);
@@ -3466,6 +3587,7 @@ static void build_mfd_std(lv_obj_t *scr) {
     if (greys) ui_set_color(s_origin_title, 0x0A1606);
     if (crus) ui_set_color(s_origin_title, 0xD6DAE2);
     if (espr) ui_set_color(s_origin_title, 0xF0EEFA);
+    if (aopoa) ui_set_color(s_origin_title, 0xF2F8FF);
     if (gatac) ui_set_color(s_origin_title, 0xFFFFFF);
     if (kruger) ui_set_color(s_origin_title, 0x7FF0B8);
     if (misc) ui_set_color(s_origin_title, 0xF2DCA0);
@@ -3694,6 +3816,15 @@ static void origin_after_page(void) {
     for (uint32_t i = 0; i < lv_obj_get_child_count(s_actions); i++) {
         lv_obj_t *b = lv_obj_get_child(s_actions, (int32_t)i);
         lv_obj_set_size(b, bw, bh);
+    }
+    if (T->variant == VT_VAR_AOPOA) {
+        // San'tok.yai buttons: dark, outlined in lime, like HAIL.
+        for (uint32_t i = 0; i < lv_obj_get_child_count(s_actions); i++) {
+            lv_obj_t *b = lv_obj_get_child(s_actions, (int32_t)i);
+            lv_obj_set_style_radius(b, 2, 0);
+            lv_obj_set_style_border_width(b, 1, 0);
+            lv_obj_set_style_border_color(b, C(0xA8D840), 0);
+        }
     }
     if (T->variant == VT_VAR_ESPR) {
         // Stinger buttons: dusky, outlined in periwinkle, like HAIL.
