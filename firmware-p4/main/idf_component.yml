@@ -1,0 +1,12 @@
+dependencies:
+  idf: ">=5.5.4"
+  lvgl:
+    path: "../third_party/lvgl"
+  cpp_bus_driver:
+    override_path: "../third_party/T-Display-P4/libraries/cpp_bus_driver"
+  lilygo_device_driver:
+    override_path: "../third_party/T-Display-P4/libraries/lilygo_device_driver"
+  usp_cpp_bus_driver:
+    path: "../third_party/T-Display-P4/libraries/usp_cpp_bus_driver"
+  stsw-st25rfal002_cpp_bus_driver:
+    path: "../third_party/T-Display-P4/libraries/stsw-st25rfal002_cpp_bus_driver"

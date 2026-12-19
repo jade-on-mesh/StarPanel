@@ -15,6 +15,8 @@
 #include "board_cyd28.h"
 #elif defined(VMFD_BOARD_ROUND21)
 #include "board_round21.h"
+#elif defined(VMFD_BOARD_T4S3) || defined(VMFD_BOARD_WSAMOLED241)
+#include "board_amoled241.h"
 #elif defined(VMFD_BOARD_CYD40)
 #include "board_cyd40.h"
 #elif defined(VMFD_BOARD_CROW35)
@@ -237,6 +239,17 @@ static void flush_cb(lv_display_t *disp, const lv_area_t *a, uint8_t *px) {
 static void flush_cb(lv_display_t *disp, const lv_area_t *a, uint8_t *px) {
     push_strip(a, px);
     lv_display_flush_ready(disp);
+}
+#endif
+
+#ifdef BOARD_EVEN_AREAS
+// Some panels (RM690B0) take only windows that start on an even pixel and are an even size.
+static void even_areas_cb(lv_event_t *e) {
+    lv_area_t *a = (lv_area_t *)lv_event_get_param(e);
+    a->x1 &= ~1;
+    a->y1 &= ~1;
+    a->x2 |= 1;
+    a->y2 |= 1;
 }
 #endif
 
@@ -580,6 +593,9 @@ void setup() {
     s_buf2 = buf2;
     s_buf_bytes = buf_bytes;
     lv_display_set_flush_cb(disp, flush_cb);
+#ifdef BOARD_EVEN_AREAS
+    lv_display_add_event_cb(disp, even_areas_cb, LV_EVENT_INVALIDATE_AREA, NULL);
+#endif
 #ifdef BOARD_RGB_FREQ
     s_flush_q = xQueueCreate(2, sizeof(flush_job_t));
     xTaskCreatePinnedToCore(flush_task, "flush", 3072, NULL, 3, NULL, 0);

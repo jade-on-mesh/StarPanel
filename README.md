@@ -49,11 +49,14 @@ Telemetry stays on your PC and the panels plugged into it. Support and privacy q
 | Guition JC4827W543C (4.3", 480×272) | Full MFD, short layout. 4 MB flash: updates through the PC only | None | Its USB-C port |
 | Waveshare ESP32-S3-Touch-LCD-2.1 / 2.1B (round, 480×480) | Round gauge: speed, altitude, heading, shields, hull, hydrogen, quantum, G, health. Tap for the next, hold for the previous; the bezel flashes on cautions | None | Its USB-C port |
 | ESP32-2432S028R "Cheap Yellow Display" (2.8", 240×320) | Button box: master caution, and tabs for the lamps, power and gear, IFCS and settings. For the ST7789 versions build with `-DVMFD_CYD28_ST7789` | Speaker connector (DAC) | Its USB port |
+| LILYGO T4-S3 2.41" AMOLED (600×450) | Full MFD | None | Its USB-C port |
+| Waveshare ESP32-S3-Touch-AMOLED-2.41 (600×450) | Full MFD | None | Its USB-C port |
+| LILYGO T-Display-P4 (ESP32-P4; 4.05" TFT 1168×540 or 4.1" AMOLED 1232×568) | Full MFD, landscape. Built with ESP-IDF (`firmware-p4/`); its firmware file is GPL-3.0 because it includes LilyGo's drivers | None yet | The **P4.U** USB-C port (right side) |
 
 Every panel shows its firmware version at the top of **Settings** (the round gauge shows it for a
 few seconds after starting).
 
-The Sunton, Guition, round and 2.8" boards are new in 0.3.4 and haven't been tried on the hardware
+The Sunton, Guition, round, 2.8", 2.41" AMOLED and T-Display-P4 boards are new in 0.3.4 and 0.3.5 and haven't been tried on the hardware
 yet: their pins and timings come from the makers' examples and community board definitions. Tell
 us how they do.
 

@@ -1,0 +1,194 @@
+// StarPanel on the LILYGO T-Display-P4 (ESP32-P4): its MIPI-DSI screen (4.05" TFT, HI8561, or
+// 4.1" AMOLED, RM69A10; the driver finds which) shown landscape as a full MFD, touch, and the
+// bridge over the P4.U USB-C port (the P4's USB Serial/JTAG).
+//
+// LilyGo's lilygo_device_driver powers up and starts the screen and touch (GPL-3.0, fetched by
+// fetch_drivers.sh); everything else is StarPanel's own core, shared with the other panels.
+// Unofficial and independent; not endorsed or supported by Cloud Imperium Games.
+#include <cstdio>
+#include <cstring>
+
+#include "driver/usb_serial_jtag.h"
+#include "esp_heap_caps.h"
+#include "esp_lcd_mipi_dsi.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "nvs.h"
+#include "nvs_flash.h"
+
+#include "lilygo_device_driver.h"
+#include "lvgl.h"
+
+extern "C" {
+#include "vmfd_core.h"
+}
+
+namespace board = lilygo_device_driver::t_display_p4;
+using DeviceDriver = lilygo_device_driver::TDisplayP4Driver;
+
+#define PANEL_NAME "T-Display-P4 MFD"
+
+static nvs_handle_t s_nvs;
+static uint8_t *s_rot_buf;
+static bool s_dpi_ready;
+static lv_display_t *s_disp;
+
+// ---- Hooks for the core ---------------------------------------------------------------------------
+
+extern "C" void vmfd_port_write(const uint8_t *data, size_t len) {
+    usb_serial_jtag_write_bytes(data, len, 0);  // never block the screen when no PC listens
+}
+
+extern "C" uint32_t vmfd_millis(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
+
+extern "C" bool vmfd_board_load_settings(vmfd_settings_t *s) {
+    size_t n = sizeof *s;
+    return nvs_get_blob(s_nvs, "settings", s, &n) == ESP_OK && n == sizeof *s;
+}
+
+extern "C" void vmfd_board_save_settings(const vmfd_settings_t *s) {
+    nvs_set_blob(s_nvs, "settings", s, sizeof *s);
+    nvs_commit(s_nvs);
+}
+
+extern "C" void vmfd_board_set_brightness(uint8_t pct) {
+    if (pct < 10) pct = 10;
+    auto &d = DeviceDriver::GetInstance();
+    if (d.screen_type() == board::device::ScreenType::kHi8561 && d.chip().pt4103 != nullptr)
+        d.chip().pt4103->SetDuty({.value = pct, .scale = 100});
+    else if (d.screen_type() == board::device::ScreenType::kRm69a10 && d.chip().rm69a10 != nullptr)
+        d.chip().rm69a10->SetBrightness((uint8_t)(pct * 255 / 100));
+}
+
+extern "C" bool vmfd_board_has_speaker(void) { return false; }
+extern "C" const char *vmfd_board_id(void) { return "tdisplayp4"; }
+extern "C" const char *vmfd_board_aux_pin_name(void) { return NULL; }
+
+// ---- Screen ---------------------------------------------------------------------------------------
+
+static void flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *px) {
+    // The glass is portrait; LVGL draws landscape and each strip is turned on the way out.
+    lv_area_t rot = *area;
+    lv_display_rotation_t r = lv_display_get_rotation(disp);
+    if (r != LV_DISPLAY_ROTATION_0) {
+        lv_color_format_t cf = lv_display_get_color_format(disp);
+        lv_display_rotate_area(disp, &rot);
+        lv_draw_sw_rotate(px, s_rot_buf, lv_area_get_width(area), lv_area_get_height(area),
+                          lv_draw_buf_width_to_stride(lv_area_get_width(area), cf),
+                          lv_draw_buf_width_to_stride(lv_area_get_width(&rot), cf), r, cf);
+        px = s_rot_buf;
+    }
+    auto &d = DeviceDriver::GetInstance();
+    bool sent = false;
+    if (s_dpi_ready && d.screen_type() == board::device::ScreenType::kHi8561 && d.chip().hi8561 != nullptr)
+        sent = d.chip().hi8561->SendColorStreamCoordinate(rot.x1, rot.y1, rot.x2 + 1, rot.y2 + 1, px);
+    else if (s_dpi_ready && d.screen_type() == board::device::ScreenType::kRm69a10 && d.chip().rm69a10 != nullptr)
+        sent = d.chip().rm69a10->SendColorStreamCoordinate(rot.x1, rot.y1, rot.x2 + 1, rot.y2 + 1, px);
+    if (!sent) lv_display_flush_ready(disp);  // the DPI callback says ready otherwise
+}
+
+static bool IRAM_ATTR trans_done_cb(esp_lcd_panel_handle_t, esp_lcd_dpi_panel_event_data_t *, void *ctx) {
+    lv_display_flush_ready((lv_display_t *)ctx);
+    return false;
+}
+
+static void touch_cb(lv_indev_t *, lv_indev_data_t *data) {
+    auto &d = DeviceDriver::GetInstance();
+    cpp_bus_driver::TouchFrame f;
+    cpp_bus_driver::TouchReadStatus st = cpp_bus_driver::TouchReadStatus::kNoData;
+    if (d.screen_type() == board::device::ScreenType::kHi8561 && d.chip().hi8561_touch != nullptr)
+        st = d.chip().hi8561_touch->ReadTouchFrame(&f);
+    else if (d.screen_type() == board::device::ScreenType::kRm69a10 && d.chip().gt9895 != nullptr)
+        st = d.chip().gt9895->ReadTouchFrame(&f);
+    static bool down;
+    static lv_point_t last;
+    if (st == cpp_bus_driver::TouchReadStatus::kSuccess) {
+        down = f.contact_count > 0;
+        if (down) {
+            // Glass coordinates to the landscape screen: the inverse of LVGL 9.2's 90 degree turn
+            // (lv_display_rotate_area puts landscape (x, y) on the glass at (y, H - 1 - x)).
+            int gx = f.contacts[0].x, gy = f.contacts[0].y;
+            int glass_h = DeviceDriver::GetInstance().screen_info().height;
+            last.x = glass_h - 1 - gy;
+            last.y = gx;
+        }
+    } else if (st != cpp_bus_driver::TouchReadStatus::kNoData) {
+        down = false;
+    }
+    data->point = last;
+    data->state = down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+}
+
+static uint32_t tick_cb(void) { return vmfd_millis(); }
+
+static void ui_task(void *) {
+    auto &d = DeviceDriver::GetInstance();
+    const auto &si = d.screen_info();
+    lv_init();
+    lv_tick_set_cb(tick_cb);
+
+    s_disp = lv_display_create(si.width, si.height);
+    lv_display_set_color_format(s_disp, LV_COLOR_FORMAT_RGB565);
+    // A tenth of the screen per strip, in PSRAM; the second buffer takes each strip turned.
+    size_t lines = si.height / 10;
+    size_t bytes = (size_t)lv_draw_buf_width_to_stride(si.width, LV_COLOR_FORMAT_RGB565) * lines;
+    size_t rot_bytes = (size_t)lv_draw_buf_width_to_stride(si.height, LV_COLOR_FORMAT_RGB565) * si.width;
+    void *buf = heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT | MALLOC_CAP_DMA);
+    s_rot_buf = (uint8_t *)heap_caps_malloc(rot_bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT | MALLOC_CAP_DMA);
+    lv_display_set_buffers(s_disp, buf, NULL, bytes, LV_DISPLAY_RENDER_MODE_PARTIAL);
+    lv_display_set_flush_cb(s_disp, flush_cb);
+    if (d.bus().screen_mipi_bus != nullptr && d.bus().screen_mipi_bus->device_handle() != nullptr) {
+        esp_lcd_dpi_panel_event_callbacks_t cbs = {};
+        cbs.on_color_trans_done = trans_done_cb;
+        s_dpi_ready = esp_lcd_dpi_panel_register_event_callbacks(d.bus().screen_mipi_bus->device_handle(), &cbs, s_disp) == ESP_OK;
+    }
+    // Landscape: the MFD's pages are laid out wide.
+    lv_display_set_rotation(s_disp, LV_DISPLAY_ROTATION_90);
+
+    lv_indev_t *indev = lv_indev_create();
+    lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
+    lv_indev_set_read_cb(indev, touch_cb);
+
+    int w = lv_display_get_horizontal_resolution(s_disp), h = lv_display_get_vertical_resolution(s_disp);
+    vmfd_core_init(VMFD_LAYOUT_MFD, w, h, PANEL_NAME);
+    lv_refr_now(s_disp);
+    vmfd_board_set_brightness(vmfd_core_settings()->brightness ? vmfd_core_settings()->brightness : 80);
+
+    uint8_t rx[512];
+    for (;;) {
+        int n;
+        while ((n = usb_serial_jtag_read_bytes(rx, sizeof rx, 0)) > 0) vmfd_core_rx(rx, (size_t)n);
+        vmfd_core_tick();
+        lv_timer_handler();
+        vTaskDelay(1);
+    }
+}
+
+extern "C" void app_main(void) {
+    esp_err_t e = nvs_flash_init();
+    if (e == ESP_ERR_NVS_NO_FREE_PAGES || e == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        nvs_flash_erase();
+        nvs_flash_init();
+    }
+    nvs_open("vmfd", NVS_READWRITE, &s_nvs);
+
+    usb_serial_jtag_driver_config_t usb = {};
+    usb.rx_buffer_size = 4096;
+    usb.tx_buffer_size = 4096;
+    usb_serial_jtag_driver_install(&usb);
+
+    auto &d = DeviceDriver::GetInstance();
+    if (!d.InitMinimal()) printf("minimal init failed\n");
+    if (!d.InitScreen()) printf("screen init failed\n");
+    if (!d.InitTouch()) printf("touch init failed\n");
+    if (!d.InitScreenBacklight()) printf("backlight init failed\n");
+    if (d.screen_type() == board::device::ScreenType::kHi8561 && d.chip().hi8561 != nullptr) {
+        d.chip().hi8561->SetSleep(false);
+        d.chip().hi8561->SetScreenOff(false);
+    } else if (d.screen_type() == board::device::ScreenType::kRm69a10 && d.chip().rm69a10 != nullptr) {
+        d.chip().rm69a10->SetSleep(false);
+        d.chip().rm69a10->SetScreenOff(false);
+    }
+    xTaskCreatePinnedToCore(ui_task, "ui", 24 * 1024, NULL, 3, NULL, 1);
+}

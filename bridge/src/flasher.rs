@@ -30,6 +30,9 @@ pub const BOARDS: &[Board] = &[
     Board { id: "round21", name: "Waveshare ESP32-S3-Touch-LCD-2.1 round gauge", chip: Chip::Esp32s3 },
     Board { id: "cyd40", name: "CYD 4.0\" side panel (ESP32-32E)", chip: Chip::Esp32 },
     Board { id: "cyd28", name: "CYD 2.8\" button box (ESP32-2432S028R)", chip: Chip::Esp32 },
+    Board { id: "t4s3", name: "LILYGO T4-S3 2.41\" AMOLED", chip: Chip::Esp32s3 },
+    Board { id: "wsamoled241", name: "Waveshare ESP32-S3-Touch-AMOLED-2.41", chip: Chip::Esp32s3 },
+    Board { id: "tdisplayp4", name: "LILYGO T-Display-P4 (TFT or AMOLED)", chip: Chip::Esp32p4 },
 ];
 
 pub fn board(id: &str) -> Option<&'static Board> {
@@ -205,6 +208,7 @@ pub fn chip_name(c: Chip) -> &'static str {
     match c {
         Chip::Esp32 => "ESP32",
         Chip::Esp32s3 => "ESP32-S3",
+        Chip::Esp32p4 => "ESP32-P4",
         _ => "another ESP32 chip",
     }
 }

@@ -434,7 +434,7 @@ static void map_draw_cb(lv_event_t *e) {
         draw_dot(layer, cx, cy, g_compact ? 5 : 8, T->caution, LV_OPA_30, false);
         draw_dot(layer, cx, cy, g_compact ? 3 : 4, T->caution, LV_OPA_COVER, false);
         draw_text(layer, a.x1 + 6, a.y1 + (g_compact ? 10 : 16), W.system, g_compact ? F.body : F.value, label, LV_OPA_COVER, false);
-        int you_x = -1, you_y = -1;
+        int32_t you_x = -1, you_y = -1;
         if (c) {
             for (int i = 0; i < c->count; i++) {
                 const chart_body_t *b = &c->bodies[i];
@@ -447,7 +447,7 @@ static void map_draw_cb(lv_event_t *e) {
                     int32_t lx, ly;
                     ell_point(cx, cy, rx, ry, 64, &lx, &ly);
                     if (!g_compact) draw_text(layer, lx + 24, ly - 8, b->name, tiny, faint, LV_OPA_COVER, true);
-                    if (here) ell_point(cx, cy, rx, ry, 210, &you_x, &you_y), you_x += 0;
+                    if (here) ell_point(cx, cy, rx, ry, 210, &you_x, &you_y);
                     continue;
                 }
                 if (b->kind == BK_PLANET) draw_ellipse(layer, cx, cy, rx, ry, orbit, here ? LV_OPA_80 : LV_OPA_40, 0);
