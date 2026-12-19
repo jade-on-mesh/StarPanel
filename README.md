@@ -151,13 +151,24 @@ you allow it.
 | Greycat | GRIN | Matched to the UTV: cream and orange on black glass in a chunky grey housing with orange trim, rounded-square type (Orbitron), solid orange lamp tiles, tan utility buttons, tan-ruled title band between orange arrow tiles, red lights for settings that are off |
 | Mirai | MRAI | Matched to the Guardian MX: deep navy hexagonal screens with glowing magenta side edges, slanted light-blue lamp tabs, light-blue HUD tags with magenta bars, navy title band between double-chevron boxes, pink for settings that are off |
 | Kruger | KRIG | Matched to the L-22 Alpha Wolf: mint on black in deeply rounded screens, rounded geometric type (Exo 2), round lamp buttons, side pods with right-set switch names and small bars, mint-tinted title band, olive idle tabs |
-| Elbow (TNG-inspired) | | Elbow bars, pill buttons, pastel blocks |
+| StarTrip | | An original take on the 24th-century starship console look: elbow bars, pill buttons and pastel blocks on black, in Antonio (an open-licence tall condensed face) |
 | Glass cockpit | default fallback | Airliner black with green, magenta, amber |
 | Steam gauges | | Bezels and needle dials |
 | Phosphor CRT | | Green monospace with scanlines |
 | Vector wireframe | | Outlines only, cyan |
 | Night red | night vision | Dark-adapted red |
 | High visibility | | Larger text, heavy borders, shape-coded warnings |
+
+**Choosing themes.** Settings has two levels:
+
+- **Every ship uses**: AUTO picks each ship's theme from its class (the Zeus) or maker. Picking any
+  other theme here, generic or a maker's, applies it to every ship.
+- **This maker's ships use**: while you're in a ship, you can switch its maker to one of the
+  generic themes (StarTrip, Glass cockpit, Steam gauges, Phosphor CRT, Vector wireframe, Night red,
+  High visibility), or back to its own. The choice is kept per maker; makers with an override are
+  listed, with a button to clear them all. A theme picked for every ship takes priority.
+
+Night red still takes over while the canopy's night vision is on, if that option is enabled.
 
 Themes can go beyond colour: each one picks a **chrome** (where pages, lamps and buttons live), a
 **shape** for buttons and lamps (rectangle, slanted, capsule), a **frame** for panels and a
@@ -193,6 +204,21 @@ versemfd-bridge --demo --demo-ship DRAK --no-scan --record-wire drak.wire --seco
 
 `--t` is the time in the demo lap: 30 climb, 47 quantum travel, 68 combat, 85 mining.
 
+`--overflow` checks every rendered page for anything drawn outside its box or off the screen, and
+for text wider than its room; `--ellipsis` also lists labels that are cut short with "…". Both
+print one line per problem and a total, so a run over every theme and size should end with
+`overflow check: 0 problem(s)`:
+
+```
+vmfd_sim --wire drak.wire --t 47 --theme all --page all --w 480 --h 320 --overflow --out shots/
+```
+
+The panel keeps text inside its boxes on its own: after each page is built, a label too big for
+its box steps down through the theme's font sizes, rows of chips that run past their edge get
+smaller text, and anything still too long ends in an ellipsis. Text that changes while flying
+(speeds, headings) is checked again when it changes, and where heading and speed share a tiny slot
+the heading steps aside during quantum travel.
+
 ## Status and things to verify on hardware
 
 The bridge is tested end to end against the SDK's mock game server. The panel core is tested in
@@ -218,7 +244,7 @@ On the SHIP page, drag the hologram to turn it (left and right) and tilt it (up 
   hierarchy's star level.
 - [FleetYards.net](https://fleetyards.net) for its public ship data and 3D models (with
   `--ship-models`). The models stay FleetYards'; the bridge keeps a cache on your PC only.
-- Fonts: Barlow Condensed, Saira Semi Condensed, Michroma, Chakra Petch, Orbitron, Exo 2, Titillium Web, Audiowide, Kode Mono, Sofia Sans Condensed and Share Tech Mono, all SIL OFL 1.1 (see `firmware/lib/vmfd_core/src/fonts`). The Saira, Michroma, Audiowide and Share Tech Mono bitmaps are renamed because those names are Reserved Font Names.
+- Fonts: Barlow Condensed, Saira Semi Condensed, Michroma, Chakra Petch, Orbitron, Exo 2, Titillium Web, Antonio, Audiowide, Kode Mono, Sofia Sans Condensed and Share Tech Mono, all SIL OFL 1.1 (see `firmware/lib/vmfd_core/src/fonts`). The Saira, Michroma, Audiowide and Share Tech Mono bitmaps are renamed because those names are Reserved Font Names.
 
 ## Licence notes
 

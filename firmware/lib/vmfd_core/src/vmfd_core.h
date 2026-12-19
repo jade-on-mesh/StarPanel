@@ -24,6 +24,9 @@ typedef struct {
     uint8_t auto_page;    // follow the seat's operator mode
     uint8_t brightness;   // 10..100
     uint8_t reserved[10];
+    // Per-maker override: indexed by the maker theme AUTO would pick; 0 = that maker's own theme,
+    // else the index + 1 of the theme to use instead (normally one of the generic themes).
+    uint8_t maker_theme[48];
 } vmfd_settings_t;
 
 bool vmfd_board_load_settings(vmfd_settings_t *s);   // false = use defaults

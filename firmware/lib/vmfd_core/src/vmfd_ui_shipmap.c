@@ -406,12 +406,17 @@ static lv_obj_t *map_key_row(lv_obj_t *parent, const char *text, char digit, int
     lv_obj_t *r = lv_button_create(parent);
     lv_obj_remove_style_all(r);
     lv_obj_set_size(r, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_remove_flag(r, LV_OBJ_FLAG_SCROLLABLE);  // a plain row: its text steps down rather than spilling
     lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(r, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(r, 6, 0);
     lv_obj_set_style_pad_ver(r, g_compact ? 3 : 6, 0);
     lv_obj_add_event_cb(r, key_cb, LV_EVENT_CLICKED, (void *)(intptr_t)view);
-    ui_label(r, F.small, T->text, ui_up(text));
+    lv_obj_t *kl = ui_label(r, F.small, T->text, ui_up(text));
+    lv_obj_set_flex_grow(kl, 1);  // takes what is left of the row; ends in an ellipsis if too long
+    lv_obj_set_width(kl, 1);
+    lv_label_set_long_mode(kl, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_align(kl, LV_TEXT_ALIGN_RIGHT, 0);
     lv_obj_t *box = ui_box(r);
     lv_obj_set_size(box, g_compact ? 16 : 22, g_compact ? 16 : 22);
     lv_obj_set_style_border_width(box, 1, 0);
@@ -550,10 +555,11 @@ void shipmap_build_ship(lv_obj_t *content, lv_obj_t *rail) {
         lv_obj_t *l = ui_label(c, F.label, T->text, "");
         if (T->variant == VT_VAR_ANVIL) {
             // Anvil: each gun in its own lit box, like the ammo boxes under the Asgard's hologram.
-            lv_obj_set_style_border_width(l, 2, 0);
+            lv_obj_set_style_border_width(l, g_compact ? 1 : 2, 0);
             lv_obj_set_style_border_color(l, C(T->accent), 0);
-            lv_obj_set_style_pad_hor(l, 6, 0);
-            lv_obj_set_style_pad_ver(l, 2, 0);
+            lv_obj_set_style_pad_hor(l, g_compact ? 3 : 6, 0);
+            lv_obj_set_style_pad_ver(l, g_compact ? 0 : 2, 0);
+            if (g_compact) lv_obj_set_style_text_font(l, F.small, 0);  // the box and its bar fit the row
         }
         lv_obj_t *bar = ui_box(c);
         lv_obj_set_size(bar, g_compact ? 18 : 28, 3);

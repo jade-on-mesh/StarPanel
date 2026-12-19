@@ -91,7 +91,7 @@ static lv_obj_t *compass(lv_obj_t *parent, int size) {
     lv_obj_set_style_text_color(s, C(T->text), LV_PART_INDICATOR);
     lv_obj_set_style_text_font(s, size < 160 ? F.small : F.body, LV_PART_INDICATOR);
     lv_obj_t *mark = ui_label(box, F.body, T->accent, LV_SYMBOL_DOWN);
-    lv_obj_align(mark, LV_ALIGN_TOP_MID, 0, -2);
+    lv_obj_align(mark, LV_ALIGN_TOP_MID, 0, 0);
     lv_obj_t *col = ui_col(box, 0);
     lv_obj_set_flex_align(col, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_center(col);
@@ -112,6 +112,18 @@ static void build_flt(void) {
     lv_obj_set_flex_align(top, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     int big = (int)(ch * 0.56f) - UI_PAD * 2 - 4;
     if (big > cw * 0.36f) big = (int)(cw * 0.36f);
+    // Never taller than the panel's inside, whatever its padding and title take.
+    lv_obj_update_layout(s_content);
+    int avail = lv_obj_get_content_height(top);
+    if (avail > 20 && big > avail - 2) big = avail - 2;
+    // And the row's width: the speed dial, compass, small G dial and the VSI column side by side.
+    {
+        lv_point_t vz;
+        lv_text_get_size(&vz, "-000", F.body, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        int row_w = lv_obj_get_content_width(top), fixed = vz.x + 8 + gap * 4;
+        int fit = T->gauge == VT_GAUGE_BAR ? (row_w - (int)(cw * 0.38f) - fixed) : (int)((row_w - fixed) / 2.5f);
+        if (row_w > 40 && fit > 40 && big > fit) big = fit;
+    }
     int gstyle = T->gauge == VT_GAUGE_BAR ? VT_GAUGE_ARC : T->gauge;
     if (T->gauge == VT_GAUGE_BAR) {
         int gw = (int)(cw * 0.38f);
@@ -126,7 +138,10 @@ static void build_flt(void) {
     lv_obj_t *side = ui_col(top, gap);
     lv_obj_set_flex_align(side, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     if (T->gauge != VT_GAUGE_BAR) W.gmeter = ui_gauge(side, gstyle, "g", "", 0, 9, (int)(big * 0.5f));
-    W.vsi = ui_vbar(top, "vsi", g_compact ? 12 : 16, T->gauge == VT_GAUGE_BAR ? big - 40 : (int)(big * 0.6f), -500, 500);
+    int vsi_h = T->gauge == VT_GAUGE_BAR ? big - 40 : (int)(big * 0.6f);
+    int vsi_max = avail - 2 * lv_font_get_line_height(F.small) - 8;  // the bar plus its label and value
+    if (avail > 20 && vsi_h > vsi_max) vsi_h = vsi_max;
+    W.vsi = ui_vbar(top, "vsi", g_compact ? 12 : 16, vsi_h, -500, 500);
     if (lv_obj_get_child_count(side) == 0) lv_obj_delete(side);
 
     lv_obj_t *bottom = ui_box(s_content);
@@ -299,7 +314,7 @@ static void build_flt_origin(void) {
 
     // HUD band.
     lv_obj_t *band = ui_row(s_content, g_compact ? 4 : 8);
-    lv_obj_set_height(band, g_compact ? 34 : 48);
+    lv_obj_set_height(band, LV_MAX(g_compact ? 34 : 48, 2 * lv_font_get_line_height(F.body) + 2));  // room for the two stacked readouts
     lv_obj_t *mode = ui_col(band, 0);
     lv_obj_set_style_border_width(mode, 1, 0);
     lv_obj_set_style_border_color(mode, C(T->accent2), 0);
@@ -365,14 +380,18 @@ static void build_flt_origin(void) {
     lv_obj_set_style_text_font(W.t_scale, F.small, LV_PART_INDICATOR);
     lv_scale_set_range(W.t_scale, 0, 100);
     lv_obj_t *vbox = ui_box(tape);
-    lv_obj_set_size(vbox, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    lv_obj_align(vbox, LV_ALIGN_LEFT_MID, sx + 6, 12);
+    // A fixed-width readout that stays inside the tape; long values step down a font size.
+    lv_obj_set_size(vbox, (g_compact ? 66 : 96) - sx - (g_compact ? -2 : 6), LV_SIZE_CONTENT);
+    lv_obj_align(vbox, LV_ALIGN_LEFT_MID, g_compact ? sx - 2 : sx + 6, 12);  // on the small tape it sits over the scale like a pointer box
     lv_obj_set_style_border_width(vbox, 1, 0);
     lv_obj_set_style_border_color(vbox, C(T->text), 0);
     lv_obj_set_style_bg_color(vbox, C(T->bg), 0);
     lv_obj_set_style_bg_opa(vbox, LV_OPA_COVER, 0);
     lv_obj_set_style_pad_hor(vbox, 4, 0);
     W.t_val = ui_label(vbox, g_compact ? F.small : F.body, T->text, "--");
+    lv_obj_set_width(W.t_val, lv_pct(100));
+    lv_label_set_long_mode(W.t_val, LV_LABEL_LONG_CLIP);
+    lv_obj_set_style_text_align(W.t_val, LV_TEXT_ALIGN_CENTER, 0);
     W.vsi = ui_vbar(row, "vsi", g_compact ? 10 : 14, d - 50, -500, 500);
 
     // Status chips.
@@ -448,7 +467,7 @@ static void update_flt_origin(void) {
         int lo = (int)floorf(val / unit) * unit - 2 * unit;
         lv_scale_set_range(W.t_scale, lo, lo + 4 * unit);
         ui_set_text(W.t_unit, km ? "KM" : "M");
-        if (km) snprintf(b, sizeof b, "%.2f", val); else snprintf(b, sizeof b, "%.0f", val);
+        if (km) snprintf(b, sizeof b, g_compact ? "%.1f" : "%.2f", val); else snprintf(b, sizeof b, "%.0f", val);
         ui_set_text(W.t_val, b);
     } else ui_set_text(W.t_val, "--");
     if (veh && vmfd_get_f(VF_VSI, &v)) { snprintf(b, sizeof b, "%+.0f", v); ui_vbar_set(W.vsi, v, b); }
@@ -549,6 +568,7 @@ static void build_sys(void) {
         if (T->shape != VT_SHAPE_RECT) ui_shape(b, T->shape);
         lv_obj_set_style_radius(b, T->frame == VT_FRAME_ELBOW ? 14 : T->radius / 2, 0);
         lv_obj_set_style_shadow_width(b, 0, 0);
+        lv_obj_set_style_pad_hor(b, g_compact ? 2 : 4, 0);  // not LVGL's default button padding
         lv_obj_set_style_border_width(b, POWER[i].action ? (T->border ? T->border : 1) : 1, 0);
         lv_obj_set_style_border_color(b, C(T->line), 0);
         lv_obj_set_flex_flow(b, LV_FLEX_FLOW_COLUMN);
@@ -840,10 +860,11 @@ static void build_qt(void) {
     lv_obj_t *drive = grow_panel(cols, "quantum drive", 5);
     lv_obj_set_flex_align(drive, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_flex_flow(drive, LV_FLEX_FLOW_COLUMN);
-    lv_obj_update_layout(lv_screen_active());
+    lv_obj_update_layout(drive);
     int d = lv_obj_get_content_height(drive) - 4;
     int maxw = content_w() * 5 / 9 - gap - UI_PAD * 2 - 6;
     if (d > maxw) d = maxw;
+    if (d > lv_obj_get_content_width(drive) - 8) d = lv_obj_get_content_width(drive) - 8;  // the panel's real inside
     if (d < 60) d = 60;
     (void)ch;
     lv_obj_t *box = ui_box(drive);
@@ -854,6 +875,15 @@ static void build_qt(void) {
     lv_obj_t *col = ui_col(box, 0);
     lv_obj_set_flex_align(col, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_center(col);
+    // The panel can settle narrower once the columns share out their width: keep the rings inside.
+    lv_obj_update_layout(drive);
+    int dd = lv_obj_get_content_width(drive) - 4;
+    if (lv_obj_get_content_height(drive) - 4 < dd) dd = lv_obj_get_content_height(drive) - 4;
+    if (dd < d && dd > 40) {
+        lv_obj_set_size(box, dd, dd);
+        lv_obj_set_size(W.qt_spool, dd, dd);
+        lv_obj_set_size(W.qt_calib, dd - 2 * w - 8, dd - 2 * w - 8);
+    }
     W.qt_state = ui_label(col, g_compact ? F.body : F.value, T->text, "--");
     W.qt_pct = ui_label(col, F.small, T->dim, "");
 
@@ -987,7 +1017,7 @@ static void build_wpn(void) {
     lv_obj_set_flex_grow(right, 4);
     lv_obj_set_flex_flow(right, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(right, gap, 0);
-    lv_obj_t *cm = ui_panel(right, "countermeasures");
+    lv_obj_t *cm = ui_panel(right, g_compact ? "decoys" : "countermeasures");
     lv_obj_set_flex_grow(lv_obj_get_parent(cm), 1);
     lv_obj_set_width(lv_obj_get_parent(cm), LV_PCT(100));
     lv_obj_t *cmr = ui_row(cm, gap * 3);
@@ -1012,7 +1042,8 @@ static void build_wpn(void) {
     lv_obj_set_style_pad_row(st, 4, 0);
     lv_obj_set_style_pad_column(st, 4, 0);
     static const char *names[5] = {"GIMBAL LOCK", "STAGGER", "LAG PIP", "FADE PIP", "PRECISION"};
-    for (int i = 0; i < 5; i++) W.w_set[i] = ui_chip(st, names[i]);
+    static const char *short_names[5] = {"GIMBAL", "STAGGER", "LAG", "FADE", "PREC"};  // the 3.5" screen
+    for (int i = 0; i < 5; i++) W.w_set[i] = ui_chip(st, g_compact ? short_names[i] : names[i]);
 
     ui_action_btn(s_rail, "Gimbal", "v_weapon_gimbals_state_toggle", st_gimbal, BTN_TAP);
     ui_action_btn(s_rail, "Stagger", "v_weapon_staggered_fire_toggle", st_stagger, BTN_TAP);
@@ -1093,9 +1124,9 @@ static void build_ifcs(void) {
     int tw = (cw - 3 * gap) / 4, th = (chh - 3 * gap - chip_h) / 3;
     for (int i = 0; i < 12; i++) W.tiles[i] = ui_tile(p, IFCS[i].name, IFCS[i].action, IFCS[i].field, tw, th);
     lv_obj_t *r = ui_row(p, gap);
-    W.i_chips[0] = ui_chip(r, "ADV HUD SCM");
-    W.i_chips[1] = ui_chip(r, "ADV HUD NAV");
-    W.i_chips[2] = ui_chip(r, "NIGHT VISION");
+    W.i_chips[0] = ui_chip(r, g_compact ? "HUD SCM" : "ADV HUD SCM");
+    W.i_chips[1] = ui_chip(r, g_compact ? "HUD NAV" : "ADV HUD NAV");
+    W.i_chips[2] = ui_chip(r, g_compact ? "NIGHT VIS" : "NIGHT VISION");
 
     ui_action_btn(s_rail, "G reset", "v_ifcs_reset_gmeter_max", NULL, BTN_TAP);
     ui_action_btn(s_rail, "Limit +", "v_ifcs_speed_limiter_up", NULL, BTN_TAP);
@@ -1262,9 +1293,11 @@ static void build_self(void) {
     lv_obj_set_flex_flow(env, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(env, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
     lv_obj_t *e1 = ui_row(env, gap * 3);
+    lv_obj_set_flex_flow(e1, LV_FLEX_FLOW_ROW_WRAP);  // a second line rather than past the edge
     W.v_ext = ui_readout(e1, "outside", F.value);
     W.v_rad = ui_readout(e1, "radiation", F.value);
     lv_obj_t *e2 = ui_row(env, gap * 3);
+    lv_obj_set_flex_flow(e2, LV_FLEX_FLOW_ROW_WRAP);
     W.v_press = ui_readout(e2, "pressure", F.value);
     W.v_grav = ui_readout(e2, "gravity", F.value);
     lv_obj_t *e3 = ui_row(env, 4);
@@ -1331,6 +1364,7 @@ static void build_nav(void) {
     lv_label_set_long_mode(W.n_juris, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(W.n_juris, LV_PCT(100));
     lv_obj_t *r = ui_row(loc, 4);
+    lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW_WRAP);
     W.n_arm = ui_chip(r, "ARMISTICE");
     W.n_cs = ui_chip(r, "CRIMESTAT 0");
     W.n_uec = ui_readout(loc, "uec", F.value);
@@ -1528,17 +1562,43 @@ static void update_perf(void) {
 
 // ---- Settings ---------------------------------------------------------------------------------------
 
+static void rebuild_settings(void *u) {
+    (void)u;
+    if (s_content && lv_obj_is_valid(s_content)) pages_build(PG_SET, s_content, s_rail);
+}
+
 static void theme_pick_cb(lv_event_t *e) {
     int v = (int)(intptr_t)lv_event_get_user_data(e);
     g_settings.theme = (uint8_t)v;
     ui_save_settings();
+    lv_async_call(rebuild_settings, NULL);  // after this click has been handled
+}
+
+static bool theme_is_generic(int i) {
+    // Generic themes are not tied to a maker or a ship class.
+    return i >= 0 && i < VMFD_THEME_COUNT && !VMFD_THEMES[i].makers[0] && VMFD_THEMES[i].variant == VT_VAR_NONE;
+}
+
+static void maker_pick_cb(lv_event_t *e) {
+    int v = (int)(intptr_t)lv_event_get_user_data(e);
+    int t = vmfd_ui_auto_theme();
+    if (t >= 0 && t < (int)sizeof g_settings.maker_theme) g_settings.maker_theme[t] = (uint8_t)v;
+    ui_save_settings();
+    lv_async_call(rebuild_settings, NULL);  // after this click has been handled
+}
+
+static void maker_clear_cb(lv_event_t *e) {
+    (void)e;
+    memset(g_settings.maker_theme, 0, sizeof g_settings.maker_theme);
+    ui_save_settings();
+    lv_async_call(rebuild_settings, NULL);  // after this click has been handled
 }
 
 static void fallback_cb(lv_event_t *e) {
     (void)e;
     g_settings.fallback = (uint8_t)((g_settings.fallback + 1) % VMFD_THEME_COUNT);
     ui_save_settings();
-    pages_build(PG_SET, s_content, s_rail);
+    lv_async_call(rebuild_settings, NULL);  // after this click has been handled
 }
 
 static void toggle_cb(lv_event_t *e) {
@@ -1595,9 +1655,55 @@ void settings_build(lv_obj_t *content) {
     int bw = (cw - (per - 1) * 4) / per, bh = g_compact ? 28 : 36;
     char autoname[48];
     snprintf(autoname, sizeof autoname, "AUTO (by maker)");
+    lv_obj_t *gh = ui_label(p, F.body, T->text, ui_up("Every ship uses:"));
+    lv_obj_set_width(gh, LV_PCT(100));
     theme_btn(p, 0, autoname, T, bw, bh, g_settings.theme == 0);
     for (int i = 0; i < VMFD_THEME_COUNT; i++)
         theme_btn(p, i + 1, VMFD_THEMES[i].name, &VMFD_THEMES[i], bw, bh, g_settings.theme == i + 1);
+
+    // Per maker: the current ship's maker can use one of the generic themes instead of its own.
+    // (A theme picked above for every ship takes priority over this.)
+    lv_obj_t *mk = ui_row(p, 4);
+    lv_obj_set_flex_flow(mk, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_style_pad_row(mk, 4, 0);
+    lv_obj_set_style_pad_top(mk, 8, 0);
+    int at = vmfd_ui_auto_theme();
+    char hd[80];
+    if (at >= 0) snprintf(hd, sizeof hd, "%s ships use:", VMFD_THEMES[at].name);
+    else snprintf(hd, sizeof hd, "Board a ship to choose a theme for its maker.");
+    lv_obj_t *hl = ui_label(mk, F.body, T->text, ui_up(hd));
+    lv_obj_set_width(hl, LV_PCT(100));
+    if (at >= 0 && at < (int)sizeof g_settings.maker_theme) {
+        int cur = g_settings.maker_theme[at];
+        lv_obj_t *own = theme_btn(mk, 0, "Own theme", &VMFD_THEMES[at], bw, bh, cur == 0);
+        lv_obj_remove_event_cb(own, theme_pick_cb);
+        lv_obj_add_event_cb(own, maker_pick_cb, LV_EVENT_CLICKED, (void *)(intptr_t)0);
+        for (int i = 0; i < VMFD_THEME_COUNT; i++) {
+            if (!theme_is_generic(i)) continue;
+            lv_obj_t *b = theme_btn(mk, i + 1, VMFD_THEMES[i].name, &VMFD_THEMES[i], bw, bh, cur == i + 1);
+            lv_obj_remove_event_cb(b, theme_pick_cb);
+            lv_obj_add_event_cb(b, maker_pick_cb, LV_EVENT_CLICKED, (void *)(intptr_t)(i + 1));
+        }
+    }
+    // The makers that already have an override, and a way to clear them all.
+    char list[160] = "";
+    for (int i = 0; i < VMFD_THEME_COUNT && i < (int)sizeof g_settings.maker_theme; i++) {
+        int o = g_settings.maker_theme[i];
+        if (o <= 0 || o > VMFD_THEME_COUNT) continue;
+        char one[48];
+        snprintf(one, sizeof one, "%s%s > %s", list[0] ? ", " : "", VMFD_THEMES[i].name, VMFD_THEMES[o - 1].name);
+        strncat(list, one, sizeof list - strlen(list) - 1);
+    }
+    if (list[0]) {
+        lv_obj_t *ll = ui_label(mk, F.small, T->dim, list);
+        lv_obj_set_width(ll, LV_PCT(100));
+        lv_obj_t *cb = ui_nav_btn(mk, "Clear maker overrides", maker_clear_cb, NULL, false);
+        (void)cb;
+    }
+    if (g_settings.theme > 0) {
+        lv_obj_t *nt = ui_label(mk, F.small, T->caution, "A theme is picked for every ship above; pick AUTO to use these.");
+        lv_obj_set_width(nt, LV_PCT(100));
+    }
 
     lv_obj_t *opts = ui_row(p, 8);
     lv_obj_set_flex_flow(opts, LV_FLEX_FLOW_ROW_WRAP);

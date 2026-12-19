@@ -202,12 +202,15 @@ const vmfd_theme_t VMFD_THEMES[] = {
       .font = VT_FONT_MONTSERRAT, .chrome = VT_CHROME_STD, .shape = VT_SHAPE_RECT, .bg2 = 0x0A1036, .variant = VT_VAR_MIRAI },
 
     // ---- generic themes ---------------------------------------------------------------------
-    { .code = "ELBOW", .name = "Elbow (TNG-inspired)", .makers = "",
+    // StarTrip: an original take on the 24th-century starship console look: elbow bars, pill
+    // buttons and pastel blocks on black, in Antonio, an open-licence tall condensed face.
+    { .code = "TRIP", .name = "StarTrip", .makers = "",
       .bg = 0x000000, .panel = 0x000000, .panel2 = 0x0E0E14, .line = 0x9999FF,
       .text = 0xFFCC99, .dim = 0xCC99CC, .accent = 0xFF9900, .on_accent = 0x000000, .accent2 = 0x9999FF,
       .ok = 0x99CCFF, .caution = 0xFFCC66, .on_caution = 0x000000, .warning = 0xFF6655, .on_warning = 0x000000,
       .lamp_off = 0x1A1A24, .lamp_off_text = 0xA3A3D6,
-      .frame = VT_FRAME_ELBOW, .gauge = VT_GAUGE_BAR, .radius = 20, .border = 0, .flags = VT_FLAG_UPPER },
+      .frame = VT_FRAME_ELBOW, .gauge = VT_GAUGE_BAR, .radius = 20, .border = 0, .flags = VT_FLAG_UPPER,
+      .font = VT_FONT_ANT },
 
     { .code = "GLASS", .name = "Glass cockpit", .makers = "",
       .bg = 0x000000, .panel = 0x0A0A0A, .panel2 = 0x161616, .line = 0x3A3A3A,

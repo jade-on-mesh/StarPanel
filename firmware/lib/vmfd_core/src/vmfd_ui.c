@@ -57,6 +57,15 @@ LV_FONT_DECLARE(vmfd_cp_28)
 LV_FONT_DECLARE(vmfd_cp_32)
 LV_FONT_DECLARE(vmfd_cp_40)
 LV_FONT_DECLARE(vmfd_cp_48)
+LV_FONT_DECLARE(vmfd_ant_12)
+LV_FONT_DECLARE(vmfd_ant_14)
+LV_FONT_DECLARE(vmfd_ant_16)
+LV_FONT_DECLARE(vmfd_ant_20)
+LV_FONT_DECLARE(vmfd_ant_24)
+LV_FONT_DECLARE(vmfd_ant_28)
+LV_FONT_DECLARE(vmfd_ant_32)
+LV_FONT_DECLARE(vmfd_ant_40)
+LV_FONT_DECLARE(vmfd_ant_48)
 LV_FONT_DECLARE(vmfd_tit_12)
 LV_FONT_DECLARE(vmfd_tit_14)
 LV_FONT_DECLARE(vmfd_tit_16)
@@ -189,6 +198,13 @@ static const lv_font_t *font_size(int px) {
             case 32: return &vmfd_exo_32; case 40: return &vmfd_exo_40; default: return &vmfd_exo_48;
         }
     }
+    if (T && T->font == VT_FONT_ANT) {
+        switch (px) {
+            case 12: return &vmfd_ant_12; case 14: return &vmfd_ant_14; case 16: return &vmfd_ant_16;
+            case 20: return &vmfd_ant_20; case 24: return &vmfd_ant_24; case 28: return &vmfd_ant_28;
+            case 32: return &vmfd_ant_32; case 40: return &vmfd_ant_40; default: return &vmfd_ant_48;
+        }
+    }
     if (T && T->font == VT_FONT_TIT) {
         switch (px) {
             case 12: return &vmfd_tit_12; case 14: return &vmfd_tit_14; case 16: return &vmfd_tit_16;
@@ -279,10 +295,123 @@ static int step_down(int px) {
     return 12;
 }
 
+// ---- Keeping text inside its box ---------------------------------------------------------------
+// A label whose text is wider or taller than the box it sits in steps down through the theme's
+// font sizes until it fits; if even the smallest is too wide, it ends in an ellipsis. Labels that
+// wrap onto several lines, and labels in boxes that grow with them, are left alone.
+
+static int font_px(const lv_font_t *f) {
+    static const int sizes[] = {12, 14, 16, 20, 24, 28, 32, 40, 48};
+    for (int i = 0; i < 9; i++) if (font_size(sizes[i]) == f) return sizes[i];
+    if (f == &lv_font_unscii_16) return 16;  // the bitmap mono face steps down to the theme's 14
+    return 0;
+}
+
+static void fit_label(lv_obj_t *l, bool dots);
+
+void ui_fit_label(lv_obj_t *l) { fit_label(l, false); }
+
+static void fit_label(lv_obj_t *l, bool dots) {
+    if (!l || !lv_obj_check_type(l, &lv_label_class)) return;
+    lv_obj_t *p = lv_obj_get_parent(l);
+    if (!p) return;
+    bool content_w = lv_obj_get_style_width(l, 0) == LV_SIZE_CONTENT;
+    if (content_w && lv_obj_get_style_width(p, 0) == LV_SIZE_CONTENT && lv_obj_get_style_height(p, 0) == LV_SIZE_CONTENT) return;
+    const char *txt = lv_label_get_text(l);
+    if (!txt || !*txt) return;
+    // Wrapping text finds its own lines; a single word cannot wrap, so it is fitted like the rest.
+    if (!content_w && lv_label_get_long_mode(l) == LV_LABEL_LONG_WRAP && (strchr(txt, ' ') || strchr(txt, '\n'))) return;
+    int room_w = lv_obj_get_content_width(p), room_h = lv_obj_get_content_height(p);
+    if (!content_w) { int lw = lv_obj_get_content_width(l); if (lw > 0 && lw < room_w) room_w = lw; }
+    if (lv_obj_get_style_width(p, 0) == LV_SIZE_CONTENT) room_w = LV_COORD_MAX;
+    if (lv_obj_get_style_height(p, 0) == LV_SIZE_CONTENT) room_h = LV_COORD_MAX;
+    if (room_w <= 4 || room_h <= 4) return;
+    const lv_font_t *f = lv_obj_get_style_text_font(l, 0);
+    int ls = lv_obj_get_style_text_letter_space(l, 0), lsp = lv_obj_get_style_text_line_space(l, 0);
+    lv_point_t sz;
+    lv_text_get_size(&sz, txt, f, ls, lsp, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    // Height is judged by the letters, not the line box: capitals stand about 60% of the line.
+    bool caps = true;
+    for (const char *c = txt; *c; c++) if (*c >= 'a' && *c <= 'z') { caps = false; break; }
+    int lh = lv_font_get_line_height(f);
+    sz.y -= lh - lh * (caps ? 6 : 8) / 10;
+    if (sz.x <= room_w + 1 && sz.y <= room_h + 2) return;
+    int px = font_px(f);
+    while (px > 12 && (sz.x > room_w + 1 || sz.y > room_h + 2)) {
+        px = step_down(px);
+        f = font_size(px);
+        if (ls > 0) ls--;
+        lv_text_get_size(&sz, txt, f, ls, lsp, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        lh = lv_font_get_line_height(f);
+        sz.y -= lh - lh * (caps ? 6 : 8) / 10;
+    }
+    if (px) {
+        lv_obj_set_style_text_font(l, f, 0);
+        lv_obj_set_style_text_letter_space(l, ls, 0);
+    }
+    if (dots && sz.x > room_w + 1 && strlen(txt) > 3) {
+        lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+        lv_obj_set_width(l, room_w);
+    }
+}
+
+static void fit_tree(lv_obj_t *o) {
+    for (uint32_t i = 0; i < lv_obj_get_child_count(o); i++) {
+        lv_obj_t *c = lv_obj_get_child(o, (int32_t)i);
+        if (lv_obj_check_type(c, &lv_label_class)) fit_label(c, true);
+        else fit_tree(c);
+    }
+}
+
+static void shrink_labels(lv_obj_t *o) {
+    // One font size smaller for every label under o.
+    for (uint32_t i = 0; i < lv_obj_get_child_count(o); i++) {
+        lv_obj_t *c = lv_obj_get_child(o, (int32_t)i);
+        if (lv_obj_check_type(c, &lv_label_class)) {
+            int px = font_px(lv_obj_get_style_text_font(c, 0));
+            if (px > 12) lv_obj_set_style_text_font(c, font_size(step_down(px)), 0);
+        } else shrink_labels(c);
+    }
+}
+
+static bool fit_rows(lv_obj_t *o) {
+    // A row of items wider than its box (one that is not meant to scroll) gets smaller text
+    // throughout until it fits. Returns true if anything changed.
+    bool changed = false;
+    // Any box that is not meant to scroll and whose contents reach past its edges. (Scrolling
+    // lists keep the scrollable flag; plain boxes have it removed.)
+    if (!lv_obj_has_flag(o, LV_OBJ_FLAG_SCROLLABLE) && lv_obj_get_child_count(o) > 0 &&
+        (lv_obj_get_scroll_right(o) > 1 || lv_obj_get_scroll_left(o) > 1 || lv_obj_get_scroll_bottom(o) > 1 || lv_obj_get_scroll_top(o) > 1)) {
+        shrink_labels(o);
+        changed = true;
+    }
+    for (uint32_t i = 0; i < lv_obj_get_child_count(o); i++) changed |= fit_rows(lv_obj_get_child(o, (int32_t)i));
+    return changed;
+}
+
+void ui_fit_row(lv_obj_t *row) {
+    // For text that changes at run time (speeds, headings): shrink the row's text until it fits.
+    if (!row) return;
+    for (int i = 0; i < 4; i++) {
+        lv_obj_update_layout(row);
+        if (lv_obj_get_scroll_right(row) <= 1 && lv_obj_get_scroll_left(row) <= 1 &&
+            lv_obj_get_scroll_bottom(row) <= 1 && lv_obj_get_scroll_top(row) <= 1) return;
+        shrink_labels(row);
+    }
+}
+
+void ui_fit_all(lv_obj_t *root) {
+    if (!root) return;
+    lv_obj_update_layout(root);
+    fit_tree(root);
+    lv_obj_update_layout(root);
+    for (int i = 0; i < 3 && fit_rows(root); i++) lv_obj_update_layout(root);
+}
+
 static void pick_fonts(void) {
     int sm = 14, lb = 14, bd = 16, vl = 24, bg = 40, hg = 48;
     if (g_compact) { sm = 12; lb = 12; bd = 14; vl = 20; bg = 28; hg = 32; }
-    if (T->font == VT_FONT_BARLOW_CI || T->font == VT_FONT_BARLOW_C) { sm = step_up(sm); lb = step_up(lb); bd = step_up(bd); vl = step_up(vl); }
+    if (T->font == VT_FONT_BARLOW_CI || T->font == VT_FONT_BARLOW_C || T->font == VT_FONT_ANT) { sm = step_up(sm); lb = step_up(lb); bd = step_up(bd); vl = step_up(vl); }
     if ((T->font == VT_FONT_WIDE || T->font == VT_FONT_ORB || T->font == VT_FONT_AW) && !g_compact) { sm = step_down(sm); lb = step_down(lb); bd = step_down(step_down(bd)); vl = step_down(vl); bg = step_down(bg); hg = step_down(hg); }
     if (T->flags & VT_FLAG_BIG) { sm = step_up(sm); lb = step_up(lb); bd = step_up(bd); vl = step_up(vl); bg = step_up(bg); hg = step_up(hg); }
     F.small = font_size(sm);
@@ -296,16 +425,28 @@ static void pick_fonts(void) {
     }
 }
 
+int vmfd_ui_auto_theme(void);
+
 static int desired_theme(void) {
     if (s_forced_theme >= 0) return s_forced_theme;
     int night = vmfd_theme_by_code("NIGHT");
     if (g_settings.night_auto && vmfd_b(VF_LIGHT_AMP) && night >= 0) return night;
+    // A theme picked for every ship wins; then a per-maker override; then the maker's own theme.
     if (g_settings.theme > 0 && g_settings.theme <= VMFD_THEME_COUNT) return g_settings.theme - 1;
+    int t = vmfd_ui_auto_theme();
+    if (t >= 0) {
+        if (t < (int)sizeof g_settings.maker_theme && g_settings.maker_theme[t] > 0 && g_settings.maker_theme[t] <= VMFD_THEME_COUNT)
+            return g_settings.maker_theme[t] - 1;
+        return t;
+    }
+    return g_settings.fallback < VMFD_THEME_COUNT ? g_settings.fallback : 0;
+}
+
+int vmfd_ui_auto_theme(void) {
+    // The theme AUTO picks for the current ship, before any override: by class, then by maker.
     int t = vmfd_theme_for_class(vmfd_get_s(VF_VEH_CLASS));
     if (t >= 0) return t;
-    t = vmfd_theme_for_maker(vmfd_get_s(VF_VEH_MAKER_CODE));
-    if (t >= 0) return t;
-    return g_settings.fallback < VMFD_THEME_COUNT ? g_settings.fallback : 0;
+    return vmfd_theme_for_maker(vmfd_get_s(VF_VEH_MAKER_CODE));
 }
 
 uint32_t ui_sev_color(int sev) {
@@ -354,6 +495,8 @@ void ui_set_text(lv_obj_t *label, const char *text) {
     const char *cur = lv_label_get_text(label);
     if (cur && text && strcmp(cur, text) == 0) return;
     lv_label_set_text(label, text ? text : "");
+    lv_obj_t *p = lv_obj_get_parent(label);
+    if (p && lv_obj_get_width(p) > 0) ui_fit_label(label);  // only once its box has a real size
 }
 
 void ui_set_color(lv_obj_t *obj, uint32_t color) {
@@ -593,7 +736,11 @@ lv_obj_t *ui_panel(lv_obj_t *parent, const char *title) {
         lv_obj_set_style_pad_hor(head, 8, 0);
         lv_obj_set_style_pad_ver(head, 2, 0);
         ui_label(head, &lv_font_montserrat_12, T->accent2, LV_SYMBOL_DOWN);
-        ui_label(head, F.label, T->text, ui_up(title));
+        lv_obj_t *tl = ui_label(head, F.label, T->text, ui_up(title));
+        // The title takes the rest of the head and ends in an ellipsis if it is too long.
+        lv_obj_set_flex_grow(tl, 1);
+        lv_obj_set_width(tl, 1);
+        lv_label_set_long_mode(tl, LV_LABEL_LONG_DOT);
     } else if (title) {
         lv_obj_t *head = ui_row(p, 6);
         if (T->frame == VT_FRAME_STRIPE) stripes(head, g_compact ? 8 : 10);
@@ -604,7 +751,10 @@ lv_obj_t *ui_panel(lv_obj_t *parent, const char *title) {
             lv_obj_set_style_bg_color(pill, C(T->accent), 0);
             lv_obj_set_style_bg_opa(pill, LV_OPA_COVER, 0);
         }
-        ui_label(head, F.label, T->dim, ui_up(title));
+        lv_obj_t *tl = ui_label(head, F.label, T->dim, ui_up(title));
+        lv_obj_set_flex_grow(tl, 1);
+        lv_obj_set_width(tl, 1);
+        lv_label_set_long_mode(tl, LV_LABEL_LONG_DOT);
     }
     lv_obj_t *content = ui_box(p);
     lv_obj_set_width(content, LV_PCT(100));
@@ -1018,7 +1168,7 @@ lv_obj_t *ui_gauge(lv_obj_t *parent, int style, const char *title, const char *u
         lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
         lv_obj_t *t = ui_label(row, F.label, T->dim, ui_up(title));
         lv_obj_set_flex_grow(t, 1);
-        lv_label_set_long_mode(t, LV_LABEL_LONG_CLIP);
+        lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);  // gives way to a long value with an ellipsis
         lv_obj_set_height(t, lv_font_get_line_height(F.label));
         g->value = ui_label(row, F.big, T->text, "--");
         g->unit = ui_label(row, F.small, T->dim, unit ? unit : "");
@@ -1204,7 +1354,16 @@ lv_obj_t *ui_vbar(lv_obj_t *parent, const char *title, int w, int h, int min, in
         lv_obj_set_style_radius(bar, 0, LV_PART_INDICATOR);
         ui_segments(bar, g_compact ? 5 : 7);
     }
-    ui_label(box, F.body, T->text, "--");
+    // A fixed width that holds the longest value, so a changing number never pushes it wider.
+    lv_point_t sz, tz;
+    lv_text_get_size(&sz, "-000", F.body, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    lv_text_get_size(&tz, ui_up(title), F.label, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    int bw = LV_MAX(LV_MAX(sz.x, tz.x), w) + 4;
+    lv_obj_set_width(box, bw);
+    lv_obj_t *v = ui_label(box, F.body, T->text, "--");
+    lv_obj_set_width(v, lv_pct(100));
+    lv_obj_set_style_text_align(v, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(v, LV_LABEL_LONG_CLIP);
     return box;
 }
 
@@ -1593,6 +1752,7 @@ lv_obj_t *ui_tile(lv_obj_t *parent, const char *title, const char *action, uint1
     lv_obj_add_event_cb(b, free_user_data_cb, LV_EVENT_DELETE, d);
     btn_style_base(b);
     lv_obj_set_size(b, w, h);
+    lv_obj_set_style_pad_hor(b, g_compact ? 2 : 4, 0);  // the name gets the tile's full width
     lv_obj_set_flex_flow(b, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(b, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     ui_label(b, F.label, T->dim, ui_up(title));
@@ -1724,6 +1884,7 @@ static lv_obj_t *s_root;
 
 static lv_obj_t *s_caps, *s_origin_title, *s_origin_hdg, *s_origin_spd, *s_picker;
 static void origin_after_page(void);
+static void fit_hdg_spd(void);
 
 static void build_rail(void) {
     if (!s_rail) return;
@@ -1745,6 +1906,8 @@ static void build_page(void) {
     pages_build(s_page, s_content, s_actions);
     ui_set_text(s_top_page, ui_up(PAGE_NAMES[s_page]));
     if (T->chrome == VT_CHROME_ORIGIN || T->chrome == VT_CHROME_STD) origin_after_page();
+    ui_fit_all(s_root);
+    fit_hdg_spd();
 }
 
 static void elbow_chrome(lv_obj_t *scr) {
@@ -1870,6 +2033,8 @@ static void scanlines(lv_obj_t *scr) {
     lv_obj_t *o = ui_box(scr);
     lv_obj_set_size(o, g_w, g_h);
     lv_obj_add_flag(o, LV_OBJ_FLAG_IGNORE_LAYOUT | LV_OBJ_FLAG_FLOATING);
+    // Cover the whole screen even when the screen has padding (the side-panel layout).
+    lv_obj_set_pos(o, -lv_obj_get_style_pad_left(scr, 0), -lv_obj_get_style_pad_top(scr, 0));
     lv_obj_set_style_bg_image_src(o, &img, 0);
     lv_obj_set_style_bg_image_tiled(o, true, 0);
 }
@@ -2255,6 +2420,9 @@ static lv_obj_t *std_toggle(lv_obj_t *parent, const char *text, const char *acti
         lv_obj_set_style_border_width(sq, 1, 0);
         lv_obj_set_style_border_color(sq, C(T->accent2), 0);
         lv_obj_t *lab = lv_obj_get_child(b, 0);
+        lv_obj_set_width(lab, w - q - (g_compact ? 12 : 20));
+        lv_label_set_long_mode(lab, LV_LABEL_LONG_CLIP);
+        lv_obj_set_style_text_align(lab, LV_TEXT_ALIGN_RIGHT, 0);
         lv_obj_align(lab, LV_ALIGN_LEFT_MID, q + (g_compact ? 8 : 14), 0);
     } else if (T->variant == VT_VAR_ARGO) {
         // Argo: a white light over a small red caption, as on the M.O.L.E's side pods.
@@ -2514,6 +2682,8 @@ static void std_toggle_style(lv_obj_t *b) {
         lv_label_set_long_mode(lab, LV_LABEL_LONG_CLIP);
         lv_obj_set_style_pad_hor(b, 0, 0);
         bool left = lv_obj_get_x(bar) < lv_obj_get_width(b) / 2;
+        lv_obj_set_width(lab, lv_obj_get_width(b) - (g_compact ? 8 : 12));
+        lv_obj_set_style_text_align(lab, left ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_RIGHT, 0);
         lv_obj_align(lab, left ? LV_ALIGN_LEFT_MID : LV_ALIGN_RIGHT_MID, left ? (g_compact ? 6 : 9) : -(g_compact ? 6 : 9), 0);
     } else if (T->variant == VT_VAR_GREYS) {
         bool on = s == 1;
@@ -3625,8 +3795,10 @@ static void build_mfd_std(lv_obj_t *scr) {
         lv_obj_set_flex_align(con, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
         lv_obj_set_style_pad_row(con, g_compact ? 2 : 4, 0);
         int inner = col_w - (g_compact ? 6 : 10) - 2;
-        s_origin_hdg = ui_label(con, F.small, T->accent, "---\xC2\xB0");
-        s_origin_spd = ui_label(con, F.small, T->accent, "");
+        lv_obj_t *hs = ui_row(con, g_compact ? 4 : 8);  // heading and speed on their own line
+        lv_obj_set_width(hs, inner);
+        s_origin_hdg = ui_label(hs, F.small, T->accent, "---\xC2\xB0");
+        s_origin_spd = ui_label(hs, F.small, T->accent, "");
         static const char *names[10] = {"PWR", "THR", "WPN", "SHLD", "COOL", "QTM", "RADR", "PROX", "MISL", "HIT"};
         static const uint8_t idx[10] = {0, 2, 1, 3, 4, 5, 6, 7, 9, 8};
         int lw = (inner - (g_compact ? 2 : 4)) / 2, lh = g_compact ? 16 : 24;
@@ -3932,6 +4104,22 @@ static void origin_after_page(void) {
     }
 }
 
+static bool s_hdg_hidden;
+
+static void fit_hdg_spd(void) {
+    // Heading and speed share a small slot. The text steps down to fit; if the speed is still too
+    // long (quantum travel), the heading steps aside until there is room again.
+    if (!s_origin_spd || !s_origin_hdg) return;
+    lv_obj_t *row = lv_obj_get_parent(s_origin_spd);
+    lv_obj_remove_flag(s_origin_hdg, LV_OBJ_FLAG_HIDDEN);
+    ui_fit_row(row);
+    lv_obj_update_layout(row);
+    bool over = lv_obj_get_scroll_right(row) > 1 || lv_obj_get_scroll_left(row) > 1 || lv_obj_get_scroll_bottom(row) > 1;
+    if (over) lv_obj_add_flag(s_origin_hdg, LV_OBJ_FLAG_HIDDEN);
+    s_hdg_hidden = over;
+    if (over) ui_fit_row(row);
+}
+
 static void update_origin(void) {
     char b[32];
     float v;
@@ -3944,7 +4132,10 @@ static void update_origin(void) {
         char n[24];
         ui_fmt_speed(n, sizeof n, v, &unit);
         snprintf(b, sizeof b, "%s %s", n, unit);
+        const char *cur = s_origin_spd ? lv_label_get_text(s_origin_spd) : NULL;
+        bool changed = cur && strlen(cur) != strlen(b);
         ui_set_text(s_origin_spd, b);
+        if (changed) fit_hdg_spd();
     } else ui_set_text(s_origin_spd, "");
     for (uint32_t i = 0; s_caps && i < lv_obj_get_child_count(s_caps); i++) {
         lv_obj_t *c = lv_obj_get_child(s_caps, (int32_t)i);
@@ -4026,6 +4217,8 @@ void ui_rebuild(void) {
     else panel_build(scr);
     if (T->flags & VT_FLAG_SCAN) scanlines(scr);
     build_overlays();
+    ui_fit_all(scr);
+    ui_fit_all(lv_layer_top());
 }
 
 // ---- Updates ------------------------------------------------------------------------------------
@@ -4159,9 +4352,9 @@ void vmfd_ui_init(vmfd_layout_t layout, int w, int h) {
     g_h = h;
     g_compact = (w < 700 && h < 700);
     memset(&g_settings, 0, sizeof g_settings);
-    if (!vmfd_board_load_settings(&g_settings) || g_settings.version != 1) {
+    if (!vmfd_board_load_settings(&g_settings) || g_settings.version != 2) {
         memset(&g_settings, 0, sizeof g_settings);
-        g_settings.version = 1;
+        g_settings.version = 2;
         g_settings.theme = 0;
         int glass = vmfd_theme_by_code("GLASS");
         g_settings.fallback = (uint8_t)(glass >= 0 ? glass : 0);

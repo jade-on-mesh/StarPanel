@@ -32,6 +32,7 @@ typedef enum {
     VT_FONT_EXO,              // Exo 2 SemiBold: rounded geometric (Kruger)
     VT_FONT_EXOI,             // Exo 2 Bold Italic: forward-leaning (MISC)
     VT_FONT_CP,               // from Chakra Petch: squared techy (Consolidated Outland)
+    VT_FONT_ANT,              // Antonio SemiBold: tall condensed, LCARS-like (StarTrip)
     VT_FONT_TIT,              // Titillium Web SemiBold Italic: light techy italic (Aopoa)
     VT_FONT_AW,               // from Audiowide: wide rounded techno (Esperia)
     VT_FONT_SOFIA,            // Sofia Sans Condensed SemiBold Italic: narrow italic (Crusader)
