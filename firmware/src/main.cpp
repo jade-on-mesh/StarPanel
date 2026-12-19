@@ -5,8 +5,16 @@
 #include <Preferences.h>
 #include <lvgl.h>
 
-#if defined(VMFD_BOARD_WAVESHARE7)
+#if defined(VMFD_BOARD_WAVESHARE7) || defined(VMFD_BOARD_WAVESHARE43)
 #include "board_waveshare7.h"
+#elif defined(VMFD_BOARD_SUNTON50) || defined(VMFD_BOARD_SUNTON70)
+#include "board_sunton_rgb.h"
+#elif defined(VMFD_BOARD_GUITION43)
+#include "board_guition43.h"
+#elif defined(VMFD_BOARD_CYD28)
+#include "board_cyd28.h"
+#elif defined(VMFD_BOARD_ROUND21)
+#include "board_round21.h"
 #elif defined(VMFD_BOARD_CYD40)
 #include "board_cyd40.h"
 #elif defined(VMFD_BOARD_CROW35)
@@ -14,7 +22,7 @@
 #elif defined(VMFD_BOARD_CROW70) || defined(VMFD_BOARD_CROW50)
 #include "board_crowadv_rgb.h"
 #else
-#error "Pick a board: build one of the PlatformIO environments (waveshare7, crow70, crow50, cyd40, crow35)."
+#error "Pick a board: build one of the PlatformIO environments (see platformio.ini)."
 #endif
 
 #include "vmfd_core.h"
@@ -96,7 +104,9 @@ static void audio_task(void *arg) {
         // The amplifier is on only while there is something to hear (no hiss in between).
         bool want = millis() - s_audio_last_busy < 300;
         if (want != amp_on) {
+#ifdef BOARD_AMP_EN
             digitalWrite(BOARD_AMP_EN, want ? BOARD_AMP_EN_ON : !BOARD_AMP_EN_ON);
+#endif
             amp_on = want;
         }
         for (int i = 0; i < 256; i++) {
@@ -118,8 +128,10 @@ static void audio_task(void *arg) {
 
 static void audio_begin(void) {
 #if defined(BOARD_AUDIO_I2S) || defined(BOARD_AUDIO_DAC)
+#ifdef BOARD_AMP_EN
     pinMode(BOARD_AMP_EN, OUTPUT);
     digitalWrite(BOARD_AMP_EN, !BOARD_AMP_EN_ON);
+#endif
     i2s_config_t cfg = {};
 #ifdef BOARD_AUDIO_DAC
     cfg.mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_TX | I2S_MODE_DAC_BUILT_IN);

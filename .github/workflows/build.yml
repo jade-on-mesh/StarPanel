@@ -66,7 +66,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        env: [waveshare7, crow70, crow50, cyd40, crow35]
+        env: [waveshare7, waveshare43, crow70, crow50, crow35, sunton70, sunton50, guition43, round21, cyd40, cyd28]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -81,7 +81,10 @@ jobs:
         run: |
           B=.pio/build/${{ matrix.env }}
           CHIP=esp32s3; BOOT=0x0; FS=8MB
-          if [ "${{ matrix.env }}" = "cyd40" ]; then CHIP=esp32; BOOT=0x1000; FS=4MB; fi
+          case "${{ matrix.env }}" in
+            cyd40|cyd28) CHIP=esp32; BOOT=0x1000; FS=4MB ;;
+            guition43) FS=4MB ;;
+          esac
           BOOTAPP=$(find ~/.platformio/packages/framework-arduinoespressif32 -name boot_app0.bin | head -1)
           python -m esptool --chip $CHIP merge_bin --flash_mode dio --flash_freq 80m --flash_size $FS -o $B/StarPanel-${{ matrix.env }}.bin \
             $BOOT $B/bootloader.bin 0x8000 $B/partitions.bin 0xe000 $BOOTAPP 0x10000 $B/firmware.bin

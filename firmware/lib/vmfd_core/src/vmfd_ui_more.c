@@ -688,7 +688,7 @@ static void build_trade(void) {
     lv_obj_t *hr = grid_row(here, 4, pc4, NULL, T->dim);
     static const char *h4[4] = {"Commodity", "Buy", "Sell", "SCU"};
     for (int c = 0; c < 4; c++) ui_set_text(lv_obj_get_child(hr, c), ui_up(h4[c]));
-    int rows = g_compact ? 5 : 8;
+    int rows = g_h < 300 ? 4 : g_compact ? 5 : 8;
     for (int i = 0; i < rows; i++) grid_row(here, 4, pc4, M.tr_rows[i], T->text);
     lv_obj_t *runs = panel(M.tr_body, "best runs", 1, false);
     static const int pc3[3] = {8, 3, 4};

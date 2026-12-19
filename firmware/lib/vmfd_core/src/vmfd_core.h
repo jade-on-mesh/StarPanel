@@ -3,7 +3,7 @@
 #pragma once
 
 // This firmware's version; releases on GitHub are tagged v<this>.
-#define VMFD_FW_VERSION "0.3.3"
+#define VMFD_FW_VERSION "0.3.4"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -29,7 +29,8 @@ typedef struct {
     uint8_t volume;       // 0..100, 0 = silent
     uint8_t effects;      // 0 off, 1 on: power-up, page transitions, damage
     uint8_t aux_pin;      // what the board's spare pin drives: 0 nothing, 1 buzzer, 2 vibration motor
-    uint8_t reserved[7];
+    uint8_t gauge;        // round gauge panels: which instrument is shown
+    uint8_t reserved[6];
     // Per-maker override: indexed by the maker theme AUTO would pick; 0 = that maker's own theme,
     // else the index + 1 of the theme to use instead (normally one of the generic themes).
     uint8_t maker_theme[48];
@@ -60,7 +61,8 @@ int vmfd_board_wifi_status(char *msg, size_t n, int *pct, char *latest, size_t l
 // ---- Layouts --------------------------------------------------------------------------------
 typedef enum {
     VMFD_LAYOUT_MFD = 1,    // landscape multifunction display (800x480, 480x320)
-    VMFD_LAYOUT_PANEL = 2,  // portrait side panel: caution lamps and switches (320x480)
+    VMFD_LAYOUT_PANEL = 2,  // portrait side panel: caution lamps and switches (320x480, 240x320)
+    VMFD_LAYOUT_GAUGE = 3,  // round instrument: one reading at a time, tap for the next (480x480)
 } vmfd_layout_t;
 
 // ---- Core API -------------------------------------------------------------------------------

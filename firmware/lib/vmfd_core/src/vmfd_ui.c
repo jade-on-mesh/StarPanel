@@ -9,6 +9,8 @@
 #include "vmfd_ui_int.h"
 #include "src/widgets/label/lv_label_private.h"
 #include "src/misc/lv_text_private.h"
+static void squeeze_caps(void);
+static void squeeze_col(lv_obj_t *col);
 #ifndef LV_LABEL_DOT_END_INV
 #define LV_LABEL_DOT_END_INV 0xFFFFFFFF  /* as in lv_label.c */
 #endif
@@ -290,6 +292,9 @@ static const lv_font_t *font_size(int px) {
         default: return &lv_font_montserrat_48;
     }
 }
+
+// The theme's face at a pixel size (12..48), for layouts with their own scale.
+const lv_font_t *ui_font_px(int px) { return font_size(px); }
 
 static int step_up(int px) {
     static const int sizes[] = {12, 14, 16, 20, 24, 28, 32, 40, 48};
@@ -2168,6 +2173,7 @@ static void build_page(void) {
     lv_obj_clean(s_content);
     lv_obj_clean(s_actions);
     pages_build(s_page, s_content, s_actions);
+    if (g_h < 400) squeeze_col(s_actions);  // a page's buttons beside it, on short screens
     ui_set_text(s_top_page, ui_up(PAGE_NAMES[s_page]));
     if (T->chrome == VT_CHROME_ORIGIN || T->chrome == VT_CHROME_STD) origin_after_page();
     ui_fit_all(s_root);
@@ -4509,12 +4515,41 @@ void ui_rebuild(void) {
     if (g_layout == VMFD_LAYOUT_MFD && T->chrome == VT_CHROME_ORIGIN) build_mfd_origin(scr);
     else if (g_layout == VMFD_LAYOUT_MFD && T->chrome == VT_CHROME_STD) build_mfd_std(scr);
     else if (g_layout == VMFD_LAYOUT_MFD) build_mfd(scr);
+    else if (g_layout == VMFD_LAYOUT_GAUGE) gauge_build(scr);
     else panel_build(scr);
+    squeeze_caps();
     if (T->flags & VT_FLAG_SCAN) scanlines(scr);
     build_overlays();
     fx_build(g_layout == VMFD_LAYOUT_MFD ? s_content : NULL);
     ui_fit_all(scr);
     ui_fit_all(lv_layer_top());
+}
+
+// Short screens (480x272): a game-style rail of toggles taller than its box gives up height evenly
+// across its buttons (and its gaps) until it fits.
+static void squeeze_col(lv_obj_t *col) {
+    if (!col || lv_obj_get_style_flex_flow(col, 0) != LV_FLEX_FLOW_COLUMN) return;
+    for (int round = 0; round < 6; round++) {
+        lv_obj_update_layout(col);
+        int over = lv_obj_get_scroll_bottom(col);
+        if (over <= 0) return;
+        if (round == 0 && lv_obj_get_style_pad_row(col, 0) > 2) lv_obj_set_style_pad_row(col, 2, 0);
+        int n = (int)lv_obj_get_child_count(col);
+        if (n == 0) return;
+        int per = (over + n - 1) / n + 1;
+        for (int i = 0; i < n; i++) {
+            lv_obj_t *c = lv_obj_get_child(col, i);
+            int h = lv_obj_get_height(c);
+            int nh = h - per;
+            if (nh < (lv_obj_get_width(c) > 4 ? 11 : 1)) nh = lv_obj_get_width(c) > 4 ? 11 : 1;
+            lv_obj_set_height(c, nh);
+        }
+    }
+}
+
+static void squeeze_caps(void) {
+    if (g_h >= 400) return;  // only short screens need it
+    squeeze_col(s_caps);
 }
 
 // ---- Updates ------------------------------------------------------------------------------------
@@ -4642,6 +4677,8 @@ void vmfd_ui_tick(void) {
             lv_obj_t *b = lv_obj_get_child(s_actions, (int32_t)i);
             if (lv_obj_check_type(b, &lv_button_class) && lv_obj_get_user_data(b)) ui_action_btn_update(b);
         }
+    } else if (g_layout == VMFD_LAYOUT_GAUGE) {
+        gauge_update();
     } else {
         panel_update();
     }
@@ -4651,6 +4688,7 @@ void vmfd_ui_tick(void) {
 
 const uint16_t *vmfd_ui_subscriptions(vmfd_layout_t layout, int *count) {
     if (layout == VMFD_LAYOUT_PANEL) return panel_subscriptions(count);
+    if (layout == VMFD_LAYOUT_GAUGE) return gauge_subscriptions(count);
     *count = 0;
     return NULL;
 }

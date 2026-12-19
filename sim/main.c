@@ -47,6 +47,8 @@ int vmfd_board_wifi_status(char *msg, size_t n, int *pct, char *latest, size_t l
     return getenv("SIM_WIFI") ? 3 : 0;
 }
 void vmfd_ui_test_wifi_setup(int stage);
+void vmfd_ui_gauge_select(int i);
+void vmfd_ui_panel_tab(int i);
 
 // Renders every sound to a WAV file: each maker's click, page and power-up, and the shared alerts.
 static void write_wav(const char *path, const int16_t *s, int n) {
@@ -344,7 +346,7 @@ int main(int argc, char **argv) {
     const char *bridge_page = NULL;
     int vgqr = 0;
     double perf = 0;
-    int wifi_setup = 0;
+    int wifi_setup = 0, gauge_sel = -1, panel_tab = -1;
     const char *sets[32];
     int nsets = 0;
     float fx_p = 0;
@@ -373,6 +375,8 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--bridge-page") && i + 1 < argc) bridge_page = argv[++i];
         else if (!strcmp(argv[i], "--vgqr")) vgqr = 1;
         else if (!strcmp(argv[i], "--perf") && i + 1 < argc) perf = atof(argv[++i]);
+        else if (!strcmp(argv[i], "--gauge") && i + 1 < argc) gauge_sel = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--tab") && i + 1 < argc) panel_tab = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--wifi-setup") && i + 1 < argc) wifi_setup = atoi(argv[++i]) + 1;
         else if (!strcmp(argv[i], "--set") && i + 1 < argc && nsets < 32) sets[nsets++] = argv[++i];
         else if (!strcmp(argv[i], "--wav") && i + 1 < argc) { render_sounds(argv[++i]); return 0; }
@@ -396,8 +400,10 @@ int main(int argc, char **argv) {
     lv_display_set_flush_cb(disp, flush_cb);
 
     s_now = 10000;
-    bool panel = !strcmp(layout, "panel");
-    vmfd_core_init(panel ? VMFD_LAYOUT_PANEL : VMFD_LAYOUT_MFD, w, h, "sim");
+    bool gauge = !strcmp(layout, "gauge"), panel = gauge || !strcmp(layout, "panel");
+    vmfd_core_init(gauge ? VMFD_LAYOUT_GAUGE : panel ? VMFD_LAYOUT_PANEL : VMFD_LAYOUT_MFD, w, h, "sim");
+    if (gauge && gauge_sel >= 0) vmfd_ui_gauge_select(gauge_sel);
+    if (!gauge && panel && panel_tab >= 0) vmfd_ui_panel_tab(panel_tab);
     // Screenshots show pages at rest: effects stay off unless asked for (--effects, --fx).
     vmfd_ui_set_effects(effects);
     vmfd_ui_map_view(map_view);
@@ -523,11 +529,11 @@ int main(int argc, char **argv) {
             if (wifi_setup) { vmfd_ui_test_wifi_setup(wifi_setup - 1); settle(8); }
             if (fx_which) { vmfd_ui_fx_freeze(fx_which, fx_p); lv_obj_invalidate(lv_screen_active()); lv_refr_now(NULL); }
             char path[512];
-            snprintf(path, sizeof path, "%s/%s%s_%s.ppm", out, prefix, strcmp(theme, "auto") ? vmfd_theme_code(ti) : "AUTO", panel ? "PANEL" : pi >= 0 ? vmfd_ui_page_name(pi) : "CURRENT");
+            snprintf(path, sizeof path, "%s/%s%s_%s.ppm", out, prefix, strcmp(theme, "auto") ? vmfd_theme_code(ti) : "AUTO", gauge ? "GAUGE" : panel ? "PANEL" : pi >= 0 ? vmfd_ui_page_name(pi) : "CURRENT");
             write_ppm(path);
             if (s_overflow) {
                 char tag[96];
-                snprintf(tag, sizeof tag, "%s/%s/%dx%d", strcmp(theme, "auto") ? vmfd_theme_code(ti) : "AUTO", panel ? "PANEL" : vmfd_ui_page_name(pi), w, h);
+                snprintf(tag, sizeof tag, "%s/%s/%dx%d", strcmp(theme, "auto") ? vmfd_theme_code(ti) : "AUTO", gauge ? "GAUGE" : panel ? "PANEL" : vmfd_ui_page_name(pi), w, h);
                 s_ov_tag = tag;
                 ov_walk(lv_screen_active(), 0);
                 ov_walk(lv_layer_top(), 0);

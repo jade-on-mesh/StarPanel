@@ -1,5 +1,6 @@
-// Waveshare ESP32-S3-Touch-LCD-7: 800x480 RGB panel (ST7262), GT911 touch, CH422G IO expander.
-// Pins and timings match Waveshare's board definition in ESP32_Display_Panel.
+// Waveshare ESP32-S3-Touch-LCD-7 and ESP32-S3-Touch-LCD-4.3: 800x480 RGB panel (ST7262), GT911
+// touch, CH422G IO expander. The two boards share one design: pins and timings match Waveshare's
+// board definitions in ESP32_Display_Panel.
 #pragma once
 #ifndef BOARD_RGB_FREQ
 #define BOARD_RGB_FREQ 14000000
@@ -10,8 +11,13 @@
 #include <lgfx/v1/platforms/esp32s3/Panel_RGB.hpp>
 
 #define VMFD_LAYOUT VMFD_LAYOUT_MFD
+#if defined(VMFD_BOARD_WAVESHARE43)
+#define VMFD_PANEL_NAME "Waveshare 4.3in MFD"
+#define VMFD_BOARD_ID "waveshare43"
+#else
 #define VMFD_PANEL_NAME "Waveshare 7in MFD"
 #define VMFD_BOARD_ID "waveshare7"
+#endif
 // No speaker. The Sensor header's GPIO6 is free: settings can make it drive a passive buzzer or a
 // vibration motor (through a transistor; the pin gives 3.3 V and a few mA).
 #define BOARD_AUX_PIN 6

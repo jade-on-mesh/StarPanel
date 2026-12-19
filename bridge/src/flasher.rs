@@ -23,7 +23,13 @@ pub const BOARDS: &[Board] = &[
     Board { id: "crow70", name: "Elecrow CrowPanel Advance 7.0\"", chip: Chip::Esp32s3 },
     Board { id: "crow50", name: "Elecrow CrowPanel Advance 5.0\"", chip: Chip::Esp32s3 },
     Board { id: "crow35", name: "Elecrow CrowPanel Advance 3.5\"", chip: Chip::Esp32s3 },
+    Board { id: "waveshare43", name: "Waveshare ESP32-S3-Touch-LCD-4.3 (4.3\")", chip: Chip::Esp32s3 },
+    Board { id: "sunton70", name: "Sunton ESP32-8048S070C (7\")", chip: Chip::Esp32s3 },
+    Board { id: "sunton50", name: "Sunton ESP32-8048S050C (5\")", chip: Chip::Esp32s3 },
+    Board { id: "guition43", name: "Guition JC4827W543C (4.3\", 480x272)", chip: Chip::Esp32s3 },
+    Board { id: "round21", name: "Waveshare ESP32-S3-Touch-LCD-2.1 round gauge", chip: Chip::Esp32s3 },
     Board { id: "cyd40", name: "CYD 4.0\" side panel (ESP32-32E)", chip: Chip::Esp32 },
+    Board { id: "cyd28", name: "CYD 2.8\" button box (ESP32-2432S028R)", chip: Chip::Esp32 },
 ];
 
 pub fn board(id: &str) -> Option<&'static Board> {
@@ -36,18 +42,34 @@ pub fn boards_json() -> serde_json::Value {
     )
 }
 
-/// The whole image for a board (flashed at 0x0): from the firmware folder next to the exe, else
-/// downloaded from the newest GitHub release and checked against its SHA256SUMS.
+/// The whole image for a board (flashed at 0x0): the newest GitHub release's, checked against its
+/// SHA256SUMS. Only when GitHub can't be reached does it fall back to the firmware folder that came
+/// with StarPanel: those images are as old as the download they came in, and flashing them over and
+/// over looked like an update that never took.
 pub fn image_for(id: &str, updater: &crate::update::Updater, say: impl Fn(&str)) -> Result<Vec<u8>> {
-    let local = firmware_dir().join(format!("StarPanel-{id}.bin"));
-    let data = if local.is_file() {
-        std::fs::read(&local).with_context(|| format!("can't read {}", local.display()))?
-    } else {
-        say("Downloading the firmware from GitHub");
+    let name = format!("StarPanel-{id}.bin");
+    let from_github = (|| -> Result<(Vec<u8>, String)> {
         if updater.latest().is_none() {
             updater.check(true)?;
         }
-        updater.download(&format!("StarPanel-{id}.bin"))?
+        let version = updater.latest().map(|r| r.version).unwrap_or_default();
+        say(&format!("Downloading StarPanel {version} for this panel from GitHub"));
+        Ok((updater.download(&name)?, version))
+    })();
+    let data = match from_github {
+        Ok((data, version)) => {
+            tracing::info!(board = id, version, "flashing the release's firmware");
+            data
+        }
+        Err(e) => {
+            let local = firmware_dir().join(&name);
+            if !local.is_file() {
+                return Err(e.context(format!("couldn't download {name}")));
+            }
+            tracing::warn!("couldn't download {name} ({e:#}); using {}", local.display());
+            say(&format!("GitHub can't be reached: flashing the copy that came with StarPanel ({})", local.display()));
+            std::fs::read(&local).with_context(|| format!("can't read {}", local.display()))?
+        }
     };
     if data.first() != Some(&0xE9) {
         bail!("the image for {id} isn't a flashable ESP32 image");
@@ -63,7 +85,7 @@ pub fn describe(p: &SerialPortInfo) -> (String, bool) {
                 (0x303A, 0x1001) => "Espressif ESP32-S3 native USB (Waveshare 7\" \"USB\" port, CrowPanel)".to_owned(),
                 (0x303A, _) => "Espressif USB".to_owned(),
                 (0x1A86, 0x55D3) | (0x1A86, 0x55D4) => "WCH CH343 USB-serial (Waveshare 7\" \"UART\" port)".to_owned(),
-                (0x1A86, 0x7523) => "WCH CH340 USB-serial (CYD 4.0\", CrowPanel)".to_owned(),
+                (0x1A86, 0x7523) => "WCH CH340 USB-serial (CYD, CrowPanel, Sunton)".to_owned(),
                 (0x1A86, _) => "WCH CH34x USB-serial".to_owned(),
                 (0x10C4, _) => "Silicon Labs CP210x USB-serial".to_owned(),
                 (0x0403, _) => "FTDI USB-serial".to_owned(),
@@ -210,7 +232,7 @@ pub fn run(file: Option<PathBuf>, port: Option<&str>, board: Option<&str>, yes: 
         None => {
             let fits: Vec<&Board> = BOARDS.iter().filter(|b| b.chip == chip).collect();
             let b = match (board, fits.len()) {
-                (Some(id), _) => BOARDS.iter().find(|b| b.id == id).ok_or_else(|| anyhow!("unknown board {id}: use waveshare7, crow35 or cyd40"))?,
+                (Some(id), _) => BOARDS.iter().find(|b| b.id == id).ok_or_else(|| anyhow!("unknown board {id}: see the list in Flash a panel"))?,
                 (None, 0) => bail!("StarPanel has no firmware for {} boards", chip_name(chip)),
                 (None, 1) => fits[0],
                 (None, _) => {

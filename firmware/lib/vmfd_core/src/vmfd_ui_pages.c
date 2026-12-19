@@ -2054,6 +2054,13 @@ void settings_build(lv_obj_t *content) {
     lv_obj_set_flex_flow(p, LV_FLEX_FLOW_ROW_WRAP);
     lv_obj_set_style_pad_row(p, 4, 0);
     lv_obj_set_style_pad_column(p, 4, 0);
+    // Which firmware this panel runs, first thing on the page.
+    {
+        char v[64];
+        snprintf(v, sizeof v, "StarPanel %s  |  %s", VMFD_FW_VERSION, vmfd_board_id());
+        lv_obj_t *ver = ui_label(p, F.body, T->accent, v);
+        lv_obj_set_width(ver, LV_PCT(100));
+    }
     lv_obj_add_flag(p, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_update_layout(pp);
     int cw = lv_obj_get_content_width(p);

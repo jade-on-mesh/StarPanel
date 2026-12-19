@@ -64,19 +64,23 @@ static void night_cb(lv_event_t *e) {
     ui_save_settings();
 }
 
+static bool short_screen(void) { return g_h < 400; }
+
 static void build_tab(void) {
     lv_obj_clean(s_tab_area);
     lv_obj_set_flex_flow(s_tab_area, LV_FLEX_FLOW_ROW_WRAP);
     lv_obj_set_style_pad_row(s_tab_area, UI_PAD, 0);
     lv_obj_set_style_pad_column(s_tab_area, UI_PAD, 0);
     lv_obj_set_flex_align(s_tab_area, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    if (s_tab == 2) lv_obj_add_flag(s_lamp_grid, LV_OBJ_FLAG_HIDDEN);
-    else lv_obj_remove_flag(s_lamp_grid, LV_OBJ_FLAG_HIDDEN);
+    // Short screens (the 2.8" button box) give the lamps a tab of their own.
+    bool lamps = short_screen() ? s_tab == 3 : s_tab != 2;
+    if (lamps) lv_obj_remove_flag(s_lamp_grid, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(s_lamp_grid, LV_OBJ_FLAG_HIDDEN);
     lv_obj_update_layout(lv_obj_get_parent(s_tab_area));
     int h = lv_obj_get_content_height(s_tab_area);
 
     if (s_tab == 0) {
-        bool big = (T->flags & VT_FLAG_BIG) != 0;
+        bool big = (T->flags & VT_FLAG_BIG) != 0 || g_w < 300;  // narrow screens: two across
         int cols = big ? 2 : 4;
         int rows = big ? 5 : 3;
         int bh = (h - (rows - 1) * UI_PAD) / rows;
@@ -94,9 +98,13 @@ static void build_tab(void) {
         int th = (h - 2 * UI_PAD) / 3;
         int tw = (g_w - UI_PAD * 2 - 3 * UI_PAD) / 4;
         for (int i = 0; i < 12; i++) ui_tile(s_tab_area, TILES[i].name, TILES[i].action, TILES[i].field, tw, th);
-    } else {
+    } else if (s_tab == 2) {
         lv_obj_add_flag(s_tab_area, LV_OBJ_FLAG_SCROLLABLE);
         int bh = 30;
+        char v[64];
+        snprintf(v, sizeof v, "StarPanel %s  |  %s", VMFD_FW_VERSION, vmfd_board_id());
+        lv_obj_t *ver = ui_label(s_tab_area, F.body, T->accent, v);
+        lv_obj_set_width(ver, LV_PCT(100));
         lv_obj_t *a = ui_nav_btn(s_tab_area, "AUTO (by maker)", theme_cb, (void *)(intptr_t)0, g_settings.theme == 0);
         grid_btn_size(a, 1, bh);
         for (int i = 0; i < VMFD_THEME_COUNT; i++) {
@@ -116,8 +124,11 @@ static void build_tab(void) {
     }
     // Tab buttons.
     lv_obj_clean(s_tabs);
-    static const char *names[3] = {"SYS", "IFCS", "SET"};
-    for (int i = 0; i < 3; i++) {
+    static const char *names[4] = {"SYS", "IFCS", "SET", "LAMP"};
+    static const int order_short[4] = {3, 0, 1, 2}, order[3] = {0, 1, 2};
+    int n = short_screen() ? 4 : 3;
+    for (int k = 0; k < n; k++) {
+        int i = short_screen() ? order_short[k] : order[k];
         lv_obj_t *b = ui_nav_btn(s_tabs, names[i], tab_cb, (void *)(intptr_t)i, i == s_tab);
         lv_obj_set_height(b, LV_PCT(100));
         lv_obj_set_flex_grow(b, 1);
@@ -131,6 +142,9 @@ static void tab_cb(lv_event_t *e) {
 
 void panel_build(lv_obj_t *scr) {
     int pad = UI_PAD;
+    static bool first = true;
+    if (first && short_screen()) s_tab = 3;  // the lamps first
+    first = false;
     lv_obj_set_flex_flow(scr, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_all(scr, pad, 0);
     lv_obj_set_style_pad_row(scr, pad, 0);
@@ -212,4 +226,10 @@ void panel_update(void) {
         if (s_tab == 0) ui_action_btn_update(b);
         else if (s_tab == 1) ui_tile_update(b);
     }
+}
+
+// Simulator: show tab i (0 SYS, 1 IFCS, 2 SET, 3 lamps on short screens).
+void vmfd_ui_panel_tab(int i) {
+    s_tab = i;
+    if (s_tab_area) build_tab();
 }

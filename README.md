@@ -43,6 +43,19 @@ Telemetry stays on your PC and the panels plugged into it. Support and privacy q
 | Elecrow CrowPanel Advance 5.0" (800×480 IPS) | Full MFD, like the Waveshare | As the 7.0" | Its USB-C port (CH340) |
 | Elecrow CrowPanel Advance 3.5" (480×320) | The same MFD, compact | Speaker on its SPK connector (onboard I²S amplifier) | Its USB-C port |
 | ESP32-32E 4.0" "CYD" E32R40T / E32N40T (320×480) | Side panel: master caution, 10 lamps, power, gear, IFCS | Speaker on its speaker connector (DAC and onboard amplifier) | Its USB-C port |
+| Waveshare ESP32-S3-Touch-LCD-4.3 (800×480) | Full MFD, like the 7" (same design, smaller glass) | As the Waveshare 7" | The port marked **USB** |
+| Sunton ESP32-8048S070C (7", 800×480) | Full MFD | None | Its USB-C port (CH340) |
+| Sunton ESP32-8048S050C (5", 800×480) | Full MFD | None | Its USB-C port (CH340) |
+| Guition JC4827W543C (4.3", 480×272) | Full MFD, short layout. 4 MB flash: updates through the PC only | None | Its USB-C port |
+| Waveshare ESP32-S3-Touch-LCD-2.1 / 2.1B (round, 480×480) | Round gauge: speed, altitude, heading, shields, hull, hydrogen, quantum, G, health. Tap for the next, hold for the previous; the bezel flashes on cautions | None | Its USB-C port |
+| ESP32-2432S028R "Cheap Yellow Display" (2.8", 240×320) | Button box: master caution, and tabs for the lamps, power and gear, IFCS and settings. For the ST7789 versions build with `-DVMFD_CYD28_ST7789` | Speaker connector (DAC) | Its USB port |
+
+Every panel shows its firmware version at the top of **Settings** (the round gauge shows it for a
+few seconds after starting).
+
+The Sunton, Guition, round and 2.8" boards are new in 0.3.4 and haven't been tried on the hardware
+yet: their pins and timings come from the makers' examples and community board definitions. Tell
+us how they do.
 
 ## Quick start (Windows 11)
 

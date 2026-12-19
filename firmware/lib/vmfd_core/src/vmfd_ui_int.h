@@ -161,6 +161,12 @@ void panel_build(lv_obj_t *scr);
 void panel_update(void);
 const uint16_t *panel_subscriptions(int *count);
 
+// Round instrument (vmfd_ui_gauge.c).
+const lv_font_t *ui_font_px(int px);
+void gauge_build(lv_obj_t *scr);
+void gauge_update(void);
+const uint16_t *gauge_subscriptions(int *count);
+
 #ifdef __cplusplus
 }
 #endif
