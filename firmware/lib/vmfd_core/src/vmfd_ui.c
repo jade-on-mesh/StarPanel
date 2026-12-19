@@ -2155,6 +2155,20 @@ static void build_mfd(lv_obj_t *scr) {
     s_top_page = ui_label(top, F.label, top_dim, "");
     s_top_link = ui_chip(top, "LINK");
     s_top_clock = ui_label(top, F.body, top_text, "--:--:--");
+    {
+        // Fixed width (the widest time this font can show), so the digits' different widths don't
+        // shift the rest of the bar every second.
+        int32_t widest = 0;
+        char sample[9] = "--:--:--";
+        for (char d = '/'; d <= '9'; d++) {
+            if (d != '/') { for (int i = 0; i < 8; i++) if (i != 2 && i != 5) sample[i] = d; }
+            lv_point_t sz;
+            lv_text_get_size(&sz, sample, F.body, lv_obj_get_style_text_letter_space(s_top_clock, 0), 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+            if (sz.x > widest) widest = sz.x;
+        }
+        lv_obj_set_width(s_top_clock, widest + 2);
+        lv_obj_set_style_text_align(s_top_clock, LV_TEXT_ALIGN_RIGHT, 0);
+    }
 
     // Page rail.
     s_rail = ui_box(scr);
