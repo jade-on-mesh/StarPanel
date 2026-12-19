@@ -1,6 +1,9 @@
 // Waveshare ESP32-S3-Touch-LCD-7: 800x480 RGB panel (ST7262), GT911 touch, CH422G IO expander.
 // Pins and timings match Waveshare's board definition in ESP32_Display_Panel.
 #pragma once
+#ifndef BOARD_RGB_FREQ
+#define BOARD_RGB_FREQ 14000000
+#endif
 #define LGFX_USE_V1
 #include <LovyanGFX.hpp>
 #include <lgfx/v1/platforms/esp32s3/Bus_RGB.hpp>
@@ -94,7 +97,8 @@ public:
             cfg.pin_vsync = GPIO_NUM_3;
             cfg.pin_hsync = GPIO_NUM_46;
             cfg.pin_pclk = GPIO_NUM_7;
-            cfg.freq_write = 16000000;
+            // No bounce buffer with LovyanGFX here, so stay well under what PSRAM can feed.
+            cfg.freq_write = BOARD_RGB_FREQ;
             cfg.hsync_polarity = 0;
             cfg.hsync_front_porch = 8;
             cfg.hsync_pulse_width = 4;

@@ -10,6 +10,9 @@
 // The USB-C port goes through a CH340 USB-serial chip, so GPIO19/20 are free: GPIO19 is on the
 // board's I/O header and can drive a buzzer or a vibration motor.
 #pragma once
+#ifndef BOARD_RGB_FREQ
+#define BOARD_RGB_FREQ 13990000
+#endif
 #define LGFX_USE_V1
 #include <LovyanGFX.hpp>
 #include <lgfx/v1/platforms/esp32s3/Bus_RGB.hpp>
@@ -113,7 +116,10 @@ public:
             cfg.pin_vsync = GPIO_NUM_41;
             cfg.pin_hsync = GPIO_NUM_40;
             cfg.pin_pclk = GPIO_NUM_39;
-            cfg.freq_write = 18000000;
+            // 14 MHz, as in Elecrow's flicker fix for the Advance boards: LovyanGFX on Arduino-ESP32
+            // 2.0.x has no bounce buffer, so the panel reads straight from PSRAM and loses sync
+            // (shifted, tearing bands) when the clock is faster than PSRAM can feed while drawing.
+            cfg.freq_write = BOARD_RGB_FREQ;
             cfg.hsync_polarity = 0;
             cfg.hsync_front_porch = 8;
             cfg.hsync_pulse_width = 4;
