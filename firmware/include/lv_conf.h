@@ -75,7 +75,7 @@
 #define LV_USE_ANIMIMG 0
 #define LV_USE_BUTTONMATRIX 0
 #define LV_USE_CALENDAR 0
-#define LV_USE_CANVAS 0
+#define LV_USE_CANVAS 1
 #define LV_USE_CHART 0
 #define LV_USE_CHECKBOX 0
 #define LV_USE_DROPDOWN 0
@@ -96,6 +96,7 @@
 #define LV_USE_WIN 0
 
 #define LV_USE_FLEX 1
+#define LV_USE_QRCODE 1
 #define LV_USE_GRID 0
 
 #define LV_USE_THEME_DEFAULT 1

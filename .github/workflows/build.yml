@@ -19,19 +19,28 @@ jobs:
       - name: Test
         working-directory: bridge
         run: cargo test --release
-      - name: Build
+      - name: Build the command-line bridge
         working-directory: bridge
         run: cargo build --release
+      - name: Build the app (StarPanel.exe)
+        working-directory: bridge
+        shell: bash
+        run: |
+          cp target/release/starpanel-bridge.exe starpanel-bridge.exe
+          cargo build --release --features app
+          cp target/release/starpanel-bridge.exe StarPanel.exe
       - uses: actions/upload-artifact@v4
         with:
           name: starpanel-bridge-windows
-          path: bridge/target/release/starpanel-bridge.exe
+          path: |
+            bridge/starpanel-bridge.exe
+            bridge/StarPanel.exe
 
   firmware:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        env: [waveshare7, cyd40, crow35]
+        env: [waveshare7, crow70, crow50, cyd40, crow35]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -88,11 +97,22 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      - name: The Windows bundle
+        run: |
+          mkdir -p bundle/StarPanel/firmware bundle/StarPanel/licenses
+          cp dist/StarPanel.exe dist/starpanel-bridge.exe bundle/StarPanel/
+          cp dist/StarPanel-*.bin bundle/StarPanel/firmware/
+          rm -f bundle/StarPanel/firmware/*-app.bin
+          cp -r licenses/* bundle/StarPanel/licenses/
+          cp LICENSE bundle/StarPanel/licenses/StarPanel-LICENSE.txt 2>/dev/null || true
+          cp LEGAL.md bundle/StarPanel/NOTICES.md
+          cp release/START-HERE.md bundle/StarPanel/
+          (cd bundle && zip -qr ../dist/StarPanel-windows.zip StarPanel)
       - name: Checksums
         working-directory: dist
         run: |
           ls -la
-          sha256sum StarPanel-*.bin starpanel-bridge.exe > SHA256SUMS
+          sha256sum StarPanel-*.bin starpanel-bridge.exe StarPanel.exe StarPanel-windows.zip > SHA256SUMS
           cat SHA256SUMS
       - name: Publish the release
         env:
@@ -101,4 +121,4 @@ jobs:
           PRE=""
           case "$GITHUB_REF_NAME" in *-*) PRE="--prerelease";; esac
           gh release create "$GITHUB_REF_NAME" $PRE --title "StarPanel $GITHUB_REF_NAME" --generate-notes \
-            dist/StarPanel-*.bin dist/starpanel-bridge.exe dist/SHA256SUMS
+            dist/StarPanel-windows.zip dist/StarPanel.exe dist/StarPanel-*.bin dist/starpanel-bridge.exe dist/SHA256SUMS

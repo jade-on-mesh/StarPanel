@@ -103,6 +103,8 @@ void vmfd_send_trade_refresh(void);
 // Updates: 1 check now, 2 update the bridge, 3 update this panel (the bridge flashes it over USB),
 // 4 check unless checked lately.
 void vmfd_send_update(uint8_t op);
+// Shows the MAP page's VerseGuide QR code (the simulator uses it for screenshots).
+void shipmap_open_verseguide(void);
 
 // ---- Hooks the UI implements, called by the protocol ------------------------------------------
 void vmfd_ui_on_event(uint8_t event);

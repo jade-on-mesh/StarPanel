@@ -574,6 +574,11 @@ impl FleetYards {
     /// Gladius"), matched against FleetYards' ship ids. Run by the player, separately from flying,
     /// so which ship they fly never leaves their PC. Returns how many models are cached.
     pub fn fetch(&self, which: &str) -> Result<usize> {
+        self.fetch_with(which, |i, n, line| println!("[{i}/{n}] {line}"))
+    }
+
+    /// As `fetch`, telling `progress` (done, total, what) after each ship.
+    pub fn fetch_with(&self, which: &str, progress: impl Fn(usize, usize, &str)) -> Result<usize> {
         self.refresh_index()?;
         let index = self.index().unwrap_or_default();
         let norm = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
@@ -594,10 +599,10 @@ impl FleetYards {
             match self.download(slug) {
                 Ok(true) => {
                     ok += 1;
-                    println!("[{}/{}] {slug}", i + 1, slugs.len());
+                    progress(i + 1, slugs.len(), slug);
                 }
-                Ok(false) => println!("[{}/{}] {slug}: no hologram model", i + 1, slugs.len()),
-                Err(e) => println!("[{}/{}] {slug}: {e:#}", i + 1, slugs.len()),
+                Ok(false) => progress(i + 1, slugs.len(), &format!("{slug}: no hologram model")),
+                Err(e) => progress(i + 1, slugs.len(), &format!("{slug}: {e:#}")),
             }
             std::thread::sleep(Duration::from_millis(250));
         }

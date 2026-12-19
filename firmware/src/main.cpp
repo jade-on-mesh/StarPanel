@@ -10,8 +10,10 @@
 #include "board_cyd40.h"
 #elif defined(VMFD_BOARD_CROW35)
 #include "board_crow35.h"
+#elif defined(VMFD_BOARD_CROW70) || defined(VMFD_BOARD_CROW50)
+#include "board_crowadv_rgb.h"
 #else
-#error "Pick a board: build one of the PlatformIO environments (waveshare7, cyd40, crow35)."
+#error "Pick a board: build one of the PlatformIO environments (waveshare7, crow70, crow50, cyd40, crow35)."
 #endif
 
 #include "vmfd_core.h"

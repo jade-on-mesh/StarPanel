@@ -515,6 +515,103 @@ static lv_obj_t *map_key_row(lv_obj_t *parent, const char *text, char digit, int
     return r;
 }
 
+// ---- VerseGuide link: a QR code that opens verseguide.com at the body you're at -------------------
+// Linking is what VerseGuide's terms allow; no VerseGuide data is used here. Codes are the ones its
+// own pages use (verseguide.com/location/<SYSTEM>/<code>).
+
+typedef struct { const char *sys, *name, *code; } vg_body_t;
+static const vg_body_t VG_BODIES[] = {
+    {"STANTON", "Hurston", "I"}, {"STANTON", "Arial", "1A"}, {"STANTON", "Aberdeen", "1B"}, {"STANTON", "Magda", "1C"},
+    {"STANTON", "Ita", "1D"}, {"STANTON", "Crusader", "II"}, {"STANTON", "Cellin", "2A"}, {"STANTON", "Daymar", "2B"},
+    {"STANTON", "Yela", "2C"}, {"STANTON", "ArcCorp", "III"}, {"STANTON", "Lyria", "3A"}, {"STANTON", "Wala", "3B"},
+    {"STANTON", "microTech", "IV"}, {"STANTON", "Calliope", "4A"}, {"STANTON", "Clio", "4B"}, {"STANTON", "Euterpe", "4C"},
+    {"PYRO", "Pyro I", "I"}, {"PYRO", "Monox", "II"}, {"PYRO", "Pyro II", "II"}, {"PYRO", "Bloom", "III"},
+    {"PYRO", "Pyro III", "III"}, {"PYRO", "Pyro IV", "IV"}, {"PYRO", "Pyro V", "V"}, {"PYRO", "Ignis", "5A"},
+    {"PYRO", "Vatra", "5B"}, {"PYRO", "Adir", "5C"}, {"PYRO", "Fairo", "5D"}, {"PYRO", "Fuego", "5E"},
+    {"PYRO", "Vuur", "5F"}, {"PYRO", "Terminus", "VI"}, {"PYRO", "Pyro VI", "VI"},
+    {"NYX", "Nyx I", "I"}, {"NYX", "Nyx II", "II"}, {"NYX", "Delamar", "DELAMAR"}, {"NYX", "Nyx III", "III"},
+    {"NYX", "Glaciem Alpha", "GLACIEM.ALPHA"}, {"NYX", "Glaciem Bravo", "GLACIEM.BRAVO"}, {"NYX", "Glaciem Charlie", "GLACIEM.CHARLIE"},
+    {"NYX", "Keeger Alpha", "KEEGER.ALPHA"}, {"NYX", "Keeger Lambda", "KEEGER.LAMBDA"}, {"NYX", "Keeger Theta", "KEEGER.THETA"},
+};
+
+// The link for where you are: the deepest body VerseGuide has a page for, else the system, else
+// the site. Returns the name it found (for the caption).
+static const char *vg_url(char *out, size_t n) {
+    const char *sys = vmfd_get_s(VF_LOC_SYSTEM);
+    char up[16] = "";
+    for (size_t i = 0; sys && sys[i] && i < sizeof up - 1; i++) up[i] = (char)toupper((unsigned char)sys[i]), up[i + 1] = 0;
+    const char *lv[4] = {vmfd_get_s(VF_LOC_L2), vmfd_get_s(VF_LOC_L3), vmfd_get_s(VF_LOC_L4), vmfd_get_s(VF_LOC_L5)};
+    const vg_body_t *hit = NULL;
+    for (int i = 0; i < 4; i++) {
+        if (!lv[i] || !*lv[i]) break;
+        for (size_t k = 0; k < sizeof VG_BODIES / sizeof VG_BODIES[0]; k++)
+            if (!strcmp(VG_BODIES[k].sys, up) && same(VG_BODIES[k].name, lv[i])) hit = &VG_BODIES[k];
+    }
+    if (hit) {
+        snprintf(out, n, "https://verseguide.com/location/%s/%s", hit->sys, hit->code);
+        return hit->name;
+    }
+    if (!strcmp(up, "STANTON") || !strcmp(up, "PYRO") || !strcmp(up, "NYX")) {
+        snprintf(out, n, "https://verseguide.com/location/%s", up);
+        return sys;
+    }
+    snprintf(out, n, "https://verseguide.com/");
+    return NULL;
+}
+
+static lv_obj_t *s_vg_layer;
+
+static void vg_close_cb(lv_event_t *e) {
+    (void)e;
+    if (s_vg_layer) lv_obj_delete_async(s_vg_layer);
+    s_vg_layer = NULL;
+}
+
+static void vg_open_cb(lv_event_t *e) {
+    (void)e;
+    if (s_vg_layer) return;
+    char url[96];
+    const char *name = vg_url(url, sizeof url);
+    lv_obj_t *o = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(o);
+    lv_obj_set_size(o, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_style_bg_color(o, C(T->bg), 0);
+    lv_obj_set_style_bg_opa(o, LV_OPA_90, 0);
+    lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(o, vg_close_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_set_flex_flow(o, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(o, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(o, g_compact ? 4 : 10, 0);
+    s_vg_layer = o;
+    char b[96];
+    snprintf(b, sizeof b, "VerseGuide: %s", name ? name : "open the site");
+    ui_label(o, F.body, T->text, ui_up(b));
+    int h = lv_obj_get_height(lv_layer_top());
+    int qs = h - (g_compact ? 90 : 140);
+    if (qs > 260) qs = 260;
+    if (qs < 90) qs = 90;
+    // Dark modules on white with a quiet zone, whatever the theme, so phones can read it.
+    lv_obj_t *frame = lv_obj_create(o);
+    lv_obj_remove_style_all(frame);
+    lv_obj_set_size(frame, qs + 16, qs + 16);
+    lv_obj_set_style_bg_color(frame, lv_color_white(), 0);
+    lv_obj_set_style_bg_opa(frame, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(frame, 4, 0);
+    lv_obj_t *qr = lv_qrcode_create(frame);
+    lv_qrcode_set_size(qr, qs);
+    lv_qrcode_set_dark_color(qr, lv_color_black());
+    lv_qrcode_set_light_color(qr, lv_color_white());
+    lv_qrcode_update(qr, url, strlen(url));
+    lv_obj_center(qr);
+    lv_obj_t *ul = ui_label(o, F.small, T->dim, url);
+    lv_label_set_long_mode(ul, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(ul, LV_PCT(90));
+    lv_obj_set_style_text_align(ul, LV_TEXT_ALIGN_CENTER, 0);
+    ui_label(o, F.small, T->dim, ui_up("Scan with your phone. Tap anywhere to close."));
+}
+
+void shipmap_open_verseguide(void) { vg_open_cb(NULL); }
+
 void shipmap_build_map(lv_obj_t *content, lv_obj_t *rail) {
     lv_obj_update_layout(content);
     int cw = lv_obj_get_width(content), ch = lv_obj_get_height(content);
@@ -536,6 +633,9 @@ void shipmap_build_map(lv_obj_t *content, lv_obj_t *rail) {
     lv_obj_align(keys, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
     s_keys[0] = map_key_row(keys, "My location", '2', 1);
     s_keys[1] = map_key_row(keys, "System map", '1', 0);
+    lv_obj_t *vgk = map_key_row(keys, "VerseGuide", 'Q', 0);
+    lv_obj_remove_event_cb(vgk, key_cb);
+    lv_obj_add_event_cb(vgk, vg_open_cb, LV_EVENT_CLICKED, NULL);
     // Zoom in, out and reset, top right.
     lv_obj_t *zoombox = ui_box(mid);
     int zs = g_compact ? 22 : 30;
@@ -581,7 +681,11 @@ void shipmap_update_map(void) {
     }
 }
 
-void shipmap_reset(void) { s_map = s_crumb = s_keys[0] = s_keys[1] = NULL; }
+void shipmap_reset(void) {
+    s_map = s_crumb = s_keys[0] = s_keys[1] = NULL;
+    if (s_vg_layer) lv_obj_delete(s_vg_layer);
+    s_vg_layer = NULL;
+}
 
 // ---- SHIP: the cockpit's SELF STATUS screen ---------------------------------------------------------
 

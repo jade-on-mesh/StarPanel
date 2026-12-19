@@ -263,6 +263,7 @@ int main(int argc, char **argv) {
     float hyaw = 0, hpitch = 52, hzoom = 1, mrot = 0, mtilt = 0.42f, mzoom = 1;
     int fx_which = 0, effects = 0;
     const char *bridge_page = NULL;
+    int vgqr = 0;
     float fx_p = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--wire")) wire_path = argv[++i];
@@ -287,6 +288,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--effects")) effects = 1;
         else if (!strcmp(argv[i], "--lap") && i + 1 < argc) s_lap = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--bridge-page") && i + 1 < argc) bridge_page = argv[++i];
+        else if (!strcmp(argv[i], "--vgqr")) vgqr = 1;
         else if (!strcmp(argv[i], "--wav") && i + 1 < argc) { render_sounds(argv[++i]); return 0; }
     }
 
@@ -353,6 +355,7 @@ int main(int argc, char **argv) {
             if (!panel && pi >= 0) vmfd_ui_show_page(pi);
             settle(4);
             if (s_scroll) { scroll_first(lv_screen_active()); settle(2); }
+            if (vgqr) { shipmap_open_verseguide(); settle(2); }
             if (fx_which) { vmfd_ui_fx_freeze(fx_which, fx_p); lv_obj_invalidate(lv_screen_active()); lv_refr_now(NULL); }
             char path[512];
             snprintf(path, sizeof path, "%s/%s%s_%s.ppm", out, prefix, strcmp(theme, "auto") ? vmfd_theme_code(ti) : "AUTO", panel ? "PANEL" : pi >= 0 ? vmfd_ui_page_name(pi) : "CURRENT");

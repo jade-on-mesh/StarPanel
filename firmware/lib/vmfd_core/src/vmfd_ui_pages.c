@@ -1931,7 +1931,7 @@ void settings_build(lv_obj_t *content) {
         lv_obj_set_width(abb, LV_PCT(100));
     }
     updates_build(opts);
-    lv_obj_t *note = ui_label(opts, F.small, T->dim, "StarPanel - unofficial, not endorsed by Cloud Imperium Games.");
+    lv_obj_t *note = ui_label(opts, F.small, T->dim, "StarPanel: an unofficial Star Citizen fan project, not affiliated with the Cloud Imperium group of companies. Neither endorsed nor supported by RSI or CIG.");
     lv_obj_set_width(note, LV_PCT(100));
 }
 

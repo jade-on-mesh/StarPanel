@@ -1,0 +1,789 @@
+//! StarPanel.exe: the bridge as a Windows app. Started with no options, it runs the bridge with the
+//! options saved in its window, and serves that window on 127.0.0.1 (opened as an app window in
+//! Edge, else the default browser). The window shows the game link and the panels, flashes new
+//! panels over USB (no Python or esptool needed), updates everything from GitHub, and edits the
+//! options.
+//!
+//! The page and its API answer only this PC: the server listens on 127.0.0.1, checks the Host
+//! header (no DNS rebinding), refuses other origins, and every API call carries a random key that
+//! only the window this process opened knows.
+
+use std::collections::VecDeque;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::PathBuf;
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::Duration;
+
+use anyhow::{anyhow, Result};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value as J};
+
+use crate::flasher;
+use crate::panels::{self, HELD, PANELS};
+use crate::update::{flash, Updater};
+
+pub const PORT: u16 = 2960;
+const PAGE: &str = include_str!("../assets/app.html");
+const LOGO: &str = include_str!("../../assets/brand/starpanel-logo-dark.svg");
+const MBTC: &[u8] = include_bytes!("../../assets/community/MadeByTheCommunity_White.png");
+
+/// What the app saves: every bridge option a player would set, as switches and boxes.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    // Game
+    pub demo: bool,
+    pub demo_ship: String,
+    pub passphrase: String,
+    pub game_dir: String,
+    pub addr: String,
+    // Panels
+    pub ports: String,
+    pub scan_all: bool,
+    pub roles: String,
+    pub mirrors: String,
+    pub no_swap: bool,
+    pub baud: String,
+    // Features
+    pub ship_models: bool,
+    pub model_cache: String,
+    pub trade: bool,
+    pub game_log: bool,
+    pub record: bool,
+    pub flights: String,
+    // Voice
+    pub voice: bool,
+    pub speech: bool,
+    pub wake: String,
+    pub tts_voice: String,
+    // Starglance
+    pub starglance: bool,
+    pub starglance_show: String,
+    pub starglance_hub: String,
+    pub starglance_port: String,
+    // Wing relay
+    pub wing: bool,
+    pub wing_host: String,
+    pub wing_key: String,
+    pub wing_handle: String,
+    pub wing_name: String,
+    pub wing_relay: String,
+    // App
+    pub update_check: bool,
+    pub start_with_windows: bool,
+    /// The "Before you start" card was read.
+    pub seen_intro: bool,
+    /// Any other options, as typed on a command line.
+    pub extra: String,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            demo: false,
+            demo_ship: String::new(),
+            passphrase: String::new(),
+            game_dir: String::new(),
+            addr: String::new(),
+            ports: String::new(),
+            scan_all: false,
+            roles: String::new(),
+            mirrors: String::new(),
+            no_swap: false,
+            baud: String::new(),
+            ship_models: false,
+            model_cache: String::new(),
+            trade: false,
+            game_log: false,
+            record: true,
+            flights: String::new(),
+            voice: false,
+            speech: false,
+            wake: String::new(),
+            tts_voice: String::new(),
+            starglance: false,
+            starglance_show: "wing".into(),
+            starglance_hub: String::new(),
+            starglance_port: String::new(),
+            wing: false,
+            wing_host: String::new(),
+            wing_key: String::new(),
+            wing_handle: String::new(),
+            wing_name: String::new(),
+            wing_relay: String::new(),
+            update_check: true,
+            start_with_windows: false,
+            seen_intro: false,
+            extra: String::new(),
+        }
+    }
+}
+
+pub fn data_dir() -> PathBuf {
+    std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("StarPanel")
+}
+
+fn settings_file() -> PathBuf {
+    data_dir().join("app.json")
+}
+
+pub fn load_settings() -> Settings {
+    std::fs::read_to_string(settings_file()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+}
+
+fn save_settings(s: &Settings) -> Result<()> {
+    std::fs::create_dir_all(data_dir())?;
+    std::fs::write(settings_file(), serde_json::to_string_pretty(s)?)?;
+    Ok(())
+}
+
+/// The command line the bridge runs with, from the saved settings.
+pub fn args_for(s: &Settings) -> Vec<String> {
+    let mut a = vec!["starpanel".to_owned()];
+    let mut flag = |on: bool, f: &str| {
+        if on {
+            a.push(f.to_owned());
+        }
+    };
+    flag(s.demo, "--demo");
+    flag(s.scan_all, "--scan-all");
+    flag(s.no_swap, "--no-swap");
+    flag(s.ship_models, "--ship-models");
+    flag(s.trade, "--trade");
+    flag(s.game_log, "--game-log");
+    flag(!s.record, "--no-record");
+    flag(s.voice, "--voice");
+    flag(s.speech && !s.voice, "--speech");
+    flag(s.starglance, "--starglance");
+    flag(!s.update_check, "--no-update-check");
+    let mut opt = |f: &str, v: &str| {
+        let v = v.trim();
+        if !v.is_empty() {
+            a.push(f.to_owned());
+            a.push(v.to_owned());
+        }
+    };
+    if s.demo {
+        opt("--demo-ship", &s.demo_ship);
+    }
+    opt("--passphrase", &s.passphrase);
+    opt("--game-dir", &s.game_dir);
+    opt("--addr", &s.addr);
+    opt("--baud", &s.baud);
+    if s.ship_models {
+        opt("--model-cache", &s.model_cache);
+    }
+    if s.record {
+        opt("--flights", &s.flights);
+    }
+    if s.voice || s.speech {
+        opt("--wake", &s.wake);
+        opt("--tts-voice", &s.tts_voice);
+    }
+    if s.starglance {
+        opt("--starglance-show", &s.starglance_show);
+        opt("--starglance-hub", &s.starglance_hub);
+        opt("--starglance-port", &s.starglance_port);
+    }
+    if s.wing {
+        opt("--wing", &s.wing_host);
+        opt("--wing-key", &s.wing_key);
+        opt("--wing-handle", &s.wing_handle);
+        opt("--wing-name", &s.wing_name);
+    }
+    opt("--wing-relay", &s.wing_relay);
+    for p in s.ports.split([',', ' ', '\n']).map(str::trim).filter(|p| !p.is_empty()) {
+        a.push("--port".into());
+        a.push(crate::flasher::normalize(p));
+    }
+    for r in s.roles.lines().map(str::trim).filter(|r| !r.is_empty()) {
+        a.push("--role".into());
+        a.push(r.to_owned());
+    }
+    for m in s.mirrors.lines().map(str::trim).filter(|m| !m.is_empty()) {
+        a.push("--mirror".into());
+        a.push(m.to_owned());
+    }
+    a.extend(split_args(&s.extra));
+    a
+}
+
+/// The same command line with secrets hidden, for the log.
+pub fn shown_args(s: &Settings) -> String {
+    let mut out = Vec::new();
+    let mut hide = false;
+    for a in args_for(s).into_iter().skip(1) {
+        if hide {
+            out.push("****".to_owned());
+            hide = false;
+            continue;
+        }
+        hide = a == "--passphrase" || a == "--wing-key";
+        out.push(a);
+    }
+    out.join(" ")
+}
+
+/// Splits a typed command line, honouring "double quotes".
+pub fn split_args(s: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let mut quoted = false;
+    let mut any = false;
+    for c in s.chars() {
+        match c {
+            '"' => {
+                quoted = !quoted;
+                any = true;
+            }
+            c if c.is_whitespace() && !quoted => {
+                if any {
+                    out.push(std::mem::take(&mut cur));
+                    any = false;
+                }
+            }
+            c => {
+                cur.push(c);
+                any = true;
+            }
+        }
+    }
+    if any {
+        out.push(cur);
+    }
+    out
+}
+
+// ---- the log, kept for the window ---------------------------------------------------------------
+
+pub static LOG: LazyLock<Mutex<VecDeque<String>>> = LazyLock::new(|| Mutex::new(VecDeque::new()));
+
+/// A tracing writer that keeps the last 400 lines for the window and appends to bridge.log.
+#[derive(Clone)]
+pub struct LogWriter {
+    file: Arc<Mutex<Option<std::fs::File>>>,
+}
+
+impl LogWriter {
+    pub fn new() -> Self {
+        let _ = std::fs::create_dir_all(data_dir());
+        let path = data_dir().join("bridge.log");
+        // Start fresh past 2 MB.
+        if std::fs::metadata(&path).map(|m| m.len() > 2 << 20).unwrap_or(false) {
+            let _ = std::fs::rename(&path, data_dir().join("bridge.old.log"));
+        }
+        let file = std::fs::OpenOptions::new().create(true).append(true).open(path).ok();
+        Self { file: Arc::new(Mutex::new(file)) }
+    }
+}
+
+impl Write for LogWriter {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        if let Some(f) = self.file.lock().expect("log").as_mut() {
+            let _ = f.write_all(buf);
+        }
+        let text = String::from_utf8_lossy(buf);
+        let mut l = LOG.lock().expect("log");
+        for line in text.lines().filter(|l| !l.trim().is_empty()) {
+            if l.len() >= 400 {
+                l.pop_front();
+            }
+            l.push_back(strip_ansi(line));
+        }
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for LogWriter {
+    type Writer = LogWriter;
+    fn make_writer(&'a self) -> Self::Writer {
+        self.clone()
+    }
+}
+
+fn strip_ansi(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut esc = false;
+    for c in s.chars() {
+        if esc {
+            if c.is_ascii_alphabetic() {
+                esc = false;
+            }
+        } else if c == '\u{1b}' {
+            esc = true;
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+// ---- status the bridge's loop keeps up to date --------------------------------------------------
+
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct GameStatus {
+    pub link: String,
+    pub ship: String,
+    pub place: String,
+}
+
+pub static GAME: LazyLock<Mutex<GameStatus>> = LazyLock::new(|| Mutex::new(GameStatus::default()));
+
+#[derive(Clone, Debug, Default, Serialize)]
+struct FlashJob {
+    state: String, // "", "detecting", "flashing", "done", "failed"
+    port: String,
+    msg: String,
+    pct: f32,
+    chip: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+struct ModelsJob {
+    state: String, // "", "running", "done", "failed"
+    done: usize,
+    total: usize,
+    msg: String,
+}
+
+static MODELS: LazyLock<Mutex<ModelsJob>> = LazyLock::new(|| Mutex::new(ModelsJob::default()));
+
+static JOB: LazyLock<Mutex<FlashJob>> = LazyLock::new(|| Mutex::new(FlashJob::default()));
+
+// ---- the window ---------------------------------------------------------------------------------
+
+pub struct Ctx {
+    pub updater: Updater,
+    pub upd: std::sync::mpsc::Sender<u8>,
+    pub key: String,
+}
+
+/// If StarPanel is already running, shows its window and returns true.
+pub fn already_running() -> bool {
+    if TcpStream::connect_timeout(&([127, 0, 0, 1], PORT).into(), Duration::from_millis(300)).is_err() {
+        return false;
+    }
+    // Ask the running one to open its window (it knows the key; we don't).
+    if let Ok(mut s) = TcpStream::connect(("127.0.0.1", PORT)) {
+        let _ = s.write_all(format!("POST /show HTTP/1.1\r\nHost: 127.0.0.1:{PORT}\r\nContent-Length: 0\r\n\r\n").as_bytes());
+        let mut b = [0u8; 64];
+        let _ = s.read(&mut b);
+    }
+    true
+}
+
+pub fn new_key() -> String {
+    if let Ok(k) = std::env::var("STARPANEL_TEST_KEY") {
+        if k.len() >= 16 {
+            return k;
+        }
+    }
+    use ring::rand::SecureRandom;
+    let mut b = [0u8; 18];
+    ring::rand::SystemRandom::new().fill(&mut b).expect("random");
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+pub fn open_window(key: &str) {
+    let url = format!("http://127.0.0.1:{PORT}/?k={key}");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const NO_WINDOW: u32 = 0x0800_0000;
+        let edge_paths = [
+            std::env::var("ProgramFiles(x86)").unwrap_or_default() + r"\Microsoft\Edge\Application\msedge.exe",
+            std::env::var("ProgramFiles").unwrap_or_default() + r"\Microsoft\Edge\Application\msedge.exe",
+        ];
+        for e in edge_paths {
+            if std::path::Path::new(&e).exists() {
+                let profile = data_dir().join("window");
+                if std::process::Command::new(&e)
+                    .arg(format!("--app={url}"))
+                    .arg("--window-size=1180,800")
+                    .arg(format!("--user-data-dir={}", profile.display()))
+                    .arg("--no-first-run")
+                    .spawn()
+                    .is_ok()
+                {
+                    return;
+                }
+            }
+        }
+        let _ = std::process::Command::new("cmd").args(["/C", "start", "", &url]).creation_flags(NO_WINDOW).spawn();
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = std::process::Command::new("xdg-open").arg(&url).spawn();
+    }
+}
+
+pub fn serve(ctx: Ctx) -> Result<()> {
+    let listener = TcpListener::bind(("127.0.0.1", PORT)).map_err(|e| anyhow!("StarPanel's window port {PORT} is taken: {e}"))?;
+    let ctx = Arc::new(ctx);
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let ctx = Arc::clone(&ctx);
+            std::thread::spawn(move || {
+                let _ = handle(stream, &ctx);
+            });
+        }
+    });
+    Ok(())
+}
+
+struct Req {
+    method: String,
+    path: String,
+    query: String,
+    headers: Vec<(String, String)>,
+    body: Vec<u8>,
+}
+
+impl Req {
+    fn header(&self, name: &str) -> Option<&str> {
+        self.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
+    }
+    fn param(&self, name: &str) -> Option<String> {
+        self.query.split('&').find_map(|kv| kv.split_once('=').filter(|(k, _)| *k == name).map(|(_, v)| v.to_owned()))
+    }
+}
+
+fn read_req(stream: &TcpStream) -> Result<Req> {
+    stream.set_read_timeout(Some(Duration::from_secs(10)))?;
+    let mut r = BufReader::new(stream);
+    let mut line = String::new();
+    r.read_line(&mut line)?;
+    let mut parts = line.split_whitespace();
+    let method = parts.next().unwrap_or("").to_owned();
+    let target = parts.next().unwrap_or("/").to_owned();
+    let (path, query) = target.split_once('?').map(|(a, b)| (a.to_owned(), b.to_owned())).unwrap_or((target, String::new()));
+    let mut headers = Vec::new();
+    loop {
+        let mut h = String::new();
+        if r.read_line(&mut h)? == 0 || h.trim().is_empty() {
+            break;
+        }
+        if let Some((k, v)) = h.split_once(':') {
+            headers.push((k.trim().to_owned(), v.trim().to_owned()));
+        }
+        if headers.len() > 64 {
+            break;
+        }
+    }
+    let len: usize = headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("content-length")).and_then(|(_, v)| v.parse().ok()).unwrap_or(0);
+    let mut body = vec![0u8; len.min(1 << 20)];
+    r.read_exact(&mut body)?;
+    Ok(Req { method, path, query, headers, body })
+}
+
+fn respond(mut stream: &TcpStream, status: &str, ctype: &str, body: &[u8]) -> Result<()> {
+    write!(
+        stream,
+        "HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nConnection: close\r\n\r\n",
+        body.len()
+    )?;
+    stream.write_all(body)?;
+    Ok(())
+}
+
+fn json_ok(stream: &TcpStream, v: &J) -> Result<()> {
+    respond(stream, "200 OK", "application/json", v.to_string().as_bytes())
+}
+
+fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
+    let req = read_req(&stream)?;
+    // Only this PC's own page: the right Host (stops DNS rebinding) and no foreign Origin.
+    let host_ok = matches!(req.header("host"), Some(h) if h == format!("127.0.0.1:{PORT}") || h == format!("localhost:{PORT}"));
+    if !host_ok {
+        return respond(&stream, "403 Forbidden", "text/plain", b"local only");
+    }
+    if let Some(o) = req.header("origin") {
+        if o != format!("http://127.0.0.1:{PORT}") && o != format!("http://localhost:{PORT}") {
+            return respond(&stream, "403 Forbidden", "text/plain", b"other origins refused");
+        }
+    }
+    if req.method == "POST" && req.path == "/show" {
+        // A second StarPanel.exe asks this one to open its window: nothing else is done.
+        open_window(&ctx.key);
+        return respond(&stream, "204 No Content", "text/plain", b"");
+    }
+    if req.method == "GET" && req.path == "/" {
+        if req.param("k").as_deref() != Some(ctx.key.as_str()) {
+            return respond(&stream, "403 Forbidden", "text/html", b"<p>Open StarPanel from its shortcut.</p>");
+        }
+        let page = PAGE.replace("{{KEY}}", &ctx.key).replace("{{VERSION}}", env!("CARGO_PKG_VERSION")).replace("{{LOGO}}", LOGO).replace("{{MBTC}}", &mbtc_uri());
+        return respond(&stream, "200 OK", "text/html; charset=utf-8", page.as_bytes());
+    }
+    if !req.path.starts_with("/api/") {
+        return respond(&stream, "404 Not Found", "text/plain", b"");
+    }
+    if req.header("x-key") != Some(ctx.key.as_str()) {
+        return respond(&stream, "403 Forbidden", "text/plain", b"no key");
+    }
+    let body: J = serde_json::from_slice(&req.body).unwrap_or(J::Null);
+    match (req.method.as_str(), req.path.as_str()) {
+        ("GET", "/api/status") => {
+            let mut v = json!({
+                "version": env!("CARGO_PKG_VERSION"),
+                "game": *GAME.lock().expect("game"),
+                "panels": PANELS.lock().expect("panels").values().cloned().collect::<Vec<_>>(),
+                "flash": *JOB.lock().expect("job"),
+                "models": *MODELS.lock().expect("models"),
+                "settings": load_settings(),
+                "log": LOG.lock().expect("log").iter().rev().take(150).rev().cloned().collect::<Vec<_>>(),
+            });
+            let mut snap = crate::snapshot::Snapshot::empty();
+            ctx.updater.publish(&mut snap);
+            use crate::fields_gen::id;
+            let s = |f| match snap.get(f) {
+                crate::wire::Value::Str(x) => x.clone(),
+                _ => String::new(),
+            };
+            v["update"] = json!({
+                "state": match snap.get(id::UPD_STATE) { crate::wire::Value::U8(x) => *x, _ => 0 },
+                "latest": s(id::UPD_LATEST), "bridge": s(id::UPD_BRIDGE), "msg": s(id::UPD_MSG),
+                "boards": s(id::UPD_BOARDS), "title": s(id::UPD_TITLE),
+                "pct": match snap.get(id::UPD_PCT) { crate::wire::Value::F32(x) => *x, _ => 0.0 },
+            });
+            json_ok(&stream, &v)
+        }
+        ("GET", "/api/ports") => {
+            let mut ports = serialport::available_ports().unwrap_or_default();
+            ports.sort_by_key(|p| p.port_name.trim_start_matches("COM").parse::<u32>().unwrap_or(9999));
+            let connected = PANELS.lock().expect("panels").clone();
+            let list: Vec<J> = ports
+                .iter()
+                .map(|p| {
+                    let (what, likely) = flasher::describe(p);
+                    let panel = connected.get(&p.port_name);
+                    json!({"port": p.port_name, "what": what, "likely": likely,
+                           "panel": panel.map(|x| x.name.clone()), "board": panel.map(|x| x.board.clone()), "fw": panel.map(|x| x.fw.clone())})
+                })
+                .collect();
+            json_ok(&stream, &json!({ "ports": list, "boards": flasher::boards_json() }))
+        }
+        ("POST", "/api/detect") => {
+            let port = flasher::normalize(body["port"].as_str().unwrap_or(""));
+            start_job(port, None, ctx.updater.clone());
+            json_ok(&stream, &json!({"ok": true}))
+        }
+        ("POST", "/api/flash") => {
+            let port = flasher::normalize(body["port"].as_str().unwrap_or(""));
+            let board = body["board"].as_str().unwrap_or("").to_owned();
+            if flasher::board(&board).is_none() {
+                return json_ok(&stream, &json!({"ok": false, "error": "pick a board"}));
+            }
+            start_job(port, Some(board), ctx.updater.clone());
+            json_ok(&stream, &json!({"ok": true}))
+        }
+        ("POST", "/api/update") => {
+            let op = body["op"].as_u64().unwrap_or(0) as u8;
+            if matches!(op, 1 | 2) {
+                let _ = ctx.upd.send(op);
+            }
+            json_ok(&stream, &json!({"ok": true}))
+        }
+        ("POST", "/api/settings") => {
+            let s: Settings = serde_json::from_value(body).unwrap_or_default();
+            save_settings(&s)?;
+            set_start_with_windows(s.start_with_windows);
+            json_ok(&stream, &json!({"ok": true}))?;
+            restart();
+            Ok(())
+        }
+        ("POST", "/api/models") => {
+            let running = MODELS.lock().expect("models").state == "running";
+            if !running {
+                *MODELS.lock().expect("models") = ModelsJob { state: "running".into(), msg: "Getting the list of ships".into(), ..Default::default() };
+                std::thread::spawn(|| {
+                    let r = crate::shipmodel::FleetYards::new(crate::shipmodel::FleetYards::default_dir()).and_then(|fy| {
+                        fy.fetch_with("all", |i, n, line| {
+                            let mut m = MODELS.lock().expect("models");
+                            m.done = i;
+                            m.total = n;
+                            m.msg = line.to_owned();
+                        })
+                    });
+                    let mut m = MODELS.lock().expect("models");
+                    match r {
+                        Ok(n) => {
+                            m.state = "done".into();
+                            m.msg = format!("{n} ship models saved. Turn on Ship models and save.");
+                        }
+                        Err(e) => {
+                            m.state = "failed".into();
+                            m.msg = format!("{e:#}");
+                        }
+                    }
+                });
+            }
+            json_ok(&stream, &json!({"ok": true}))
+        }
+        ("POST", "/api/intro") => {
+            let mut s = load_settings();
+            s.seen_intro = true;
+            save_settings(&s)?;
+            json_ok(&stream, &json!({"ok": true}))
+        }
+        ("POST", "/api/restart") => {
+            json_ok(&stream, &json!({"ok": true}))?;
+            restart();
+            Ok(())
+        }
+        ("POST", "/api/quit") => {
+            json_ok(&stream, &json!({"ok": true}))?;
+            std::thread::sleep(Duration::from_millis(200));
+            std::process::exit(0);
+        }
+        ("POST", "/api/folder") => {
+            #[cfg(windows)]
+            let _ = std::process::Command::new("explorer").arg(data_dir()).spawn();
+            json_ok(&stream, &json!({"ok": true}))
+        }
+        _ => respond(&stream, "404 Not Found", "text/plain", b""),
+    }
+}
+
+fn mbtc_uri() -> String {
+    const A: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::from("data:image/png;base64,");
+    for c in MBTC.chunks(3) {
+        let n = (u32::from(c[0]) << 16) | (u32::from(*c.get(1).unwrap_or(&0)) << 8) | u32::from(*c.get(2).unwrap_or(&0));
+        for i in 0..4 {
+            if i <= c.len() {
+                out.push(A[((n >> (18 - 6 * i)) & 63) as usize] as char);
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
+}
+
+fn restart() {
+    std::thread::sleep(Duration::from_millis(300));
+    if let Ok(exe) = std::env::current_exe() {
+        // The new copy waits for this one's port; this one leaves at once.
+        let _ = std::process::Command::new(exe).arg("--app-restart").spawn();
+    }
+    std::process::exit(0);
+}
+
+fn set_start_with_windows(on: bool) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const NO_WINDOW: u32 = 0x0800_0000;
+        let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+        if on {
+            if let Ok(exe) = std::env::current_exe() {
+                let _ = std::process::Command::new("reg")
+                    .args(["add", key, "/v", "StarPanel", "/t", "REG_SZ", "/f", "/d", &format!("\"{}\" --background", exe.display())])
+                    .creation_flags(NO_WINDOW)
+                    .status();
+            }
+        } else {
+            let _ = std::process::Command::new("reg").args(["delete", key, "/v", "StarPanel", "/f"]).creation_flags(NO_WINDOW).status();
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = on;
+}
+
+fn set_job(f: impl FnOnce(&mut FlashJob)) {
+    f(&mut JOB.lock().expect("job"));
+}
+
+/// Detects the chip on `port` (board None), or flashes `board`'s image there. Runs on its own thread.
+fn start_job(port: String, board: Option<String>, updater: Updater) {
+    {
+        let j = JOB.lock().expect("job");
+        if j.state == "detecting" || j.state == "flashing" {
+            return;
+        }
+    }
+    std::thread::spawn(move || {
+        set_job(|j| *j = FlashJob { state: if board.is_some() { "flashing" } else { "detecting" }.into(), port: port.clone(), msg: "Releasing the port".into(), ..Default::default() });
+        HELD.lock().expect("held").insert(port.clone());
+        std::thread::sleep(Duration::from_millis(900)); // the session notices and closes the port
+        let r = job(&port, board.as_deref(), &updater);
+        HELD.lock().expect("held").remove(&port);
+        match r {
+            Ok(msg) => set_job(|j| {
+                j.state = if board.is_some() { "done".into() } else { "detected".into() };
+                j.msg = msg;
+                j.pct = 100.0;
+            }),
+            Err(e) => set_job(|j| {
+                j.state = "failed".into();
+                j.msg = friendly(&port, &format!("{e:#}"));
+            }),
+        }
+    });
+}
+
+fn friendly(port: &str, e: &str) -> String {
+    if e.contains("denied") || e.contains("busy") || e.contains("in use") {
+        format!("{port} is in use by another program (a serial monitor, Arduino, another flasher). Close it and try again.")
+    } else if e.contains("bootloader") || e.contains("Timeout") || e.contains("timed out") {
+        format!("The board on {port} didn't answer. Hold BOOT, tap RESET, let go of BOOT, then try again. ({e})")
+    } else {
+        e.to_owned()
+    }
+}
+
+fn job(port: &str, board: Option<&str>, updater: &Updater) -> Result<String> {
+    set_job(|j| j.msg = "Connecting to the board's bootloader".into());
+    let Some(board) = board else {
+        let chip = flash::detect(port)?;
+        let name = flasher::chip_name(chip).to_owned();
+        set_job(|j| j.chip = name.clone());
+        return Ok(format!("Found {name} on {port}"));
+    };
+    let b = flasher::board(board).ok_or_else(|| anyhow!("unknown board"))?;
+    let image = flasher::image_for(board, updater, |m| set_job(|j| j.msg = m.to_owned()))?;
+    set_job(|j| j.msg = "Connecting to the board's bootloader".into());
+    let f = flash::connect(port)?;
+    let chip = f.chip();
+    set_job(|j| j.chip = flasher::chip_name(chip).to_owned());
+    if chip != b.chip {
+        return Err(anyhow!("{} needs an {}, but the board on {port} is an {}", b.name, flasher::chip_name(b.chip), flasher::chip_name(chip)));
+    }
+    set_job(|j| j.msg = format!("Writing StarPanel to the {}", b.name));
+    flash::write(f, 0x0, &image, |done, total| set_job(|j| j.pct = 100.0 * done as f32 / total.max(1) as f32))?;
+    let _ = panels::PANELS.lock().map(|mut p| p.remove(port));
+    Ok(format!("{} flashed. It restarts and connects by itself.", b.name))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_make_a_command_line() {
+        let s = Settings {
+            trade: true,
+            starglance: true,
+            update_check: false,
+            roles: "COM5=FLT,NAV\n".into(),
+            ports: "5, COM7".into(),
+            passphrase: "secret".into(),
+            extra: "--wake \"hey ship\"".into(),
+            ..Default::default()
+        };
+        let a = args_for(&s);
+        assert!(a.windows(2).any(|w| w == ["--role", "COM5=FLT,NAV"]));
+        assert!(a.windows(2).any(|w| w == ["--wake", "hey ship"]));
+        assert!(a.windows(2).any(|w| w == ["--starglance-show", "wing"]));
+        assert!(a.contains(&"--trade".to_owned()) && a.contains(&"--no-update-check".to_owned()));
+        if cfg!(windows) {
+            assert!(a.windows(2).any(|w| w == ["--port", "COM5"]));
+        }
+        assert!(shown_args(&s).contains("--passphrase ****"));
+        assert!(!shown_args(&s).contains("secret"));
+    }
+}

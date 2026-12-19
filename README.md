@@ -5,6 +5,19 @@
   </picture>
 </p>
 <p align="center"><em>Physical Cockpit Displays For Star Citizen</em></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/community/MadeByTheCommunity_White.png">
+    <img src="assets/community/MadeByTheCommunity_Black.png" alt="Made by the Community" width="72">
+  </picture>
+</p>
+
+> **This is an unofficial Star Citizen fan project, not affiliated with the Cloud Imperium group of
+> companies.** All content in this project not authored by its host or users are property of their
+> respective owners. The official site is [robertsspaceindustries.com](https://robertsspaceindustries.com).
+> This project is unofficial and independent. It is neither endorsed nor supported by Roberts Space
+> Industries or Cloud Imperium Games. Star Citizen®, Squadron 42®, Roberts Space Industries® and
+> Cloud Imperium® are registered trademarks of Cloud Imperium Rights LLC. See [LEGAL.md](LEGAL.md).
 
 # StarPanel
 
@@ -13,9 +26,8 @@ official Telemetry SDK. Each panel shows live ship data and sends the game actio
 Panels pick their visual theme from the manufacturer of the ship you sit in, or from a list of
 generic themes.
 
-> **Unofficial and independent.** StarPanel is a fan project. It is not endorsed, supported or
-> affiliated with Cloud Imperium Games or Roberts Space Industries. Star Citizen is a trademark
-> of Cloud Imperium Games. Telemetry stays on your PC and the panels plugged into it.
+Telemetry stays on your PC and the panels plugged into it. Support and privacy questions:
+[GitHub issues](https://github.com/jade-on-mesh/StarPanel/issues).
 
 ```
  Star Citizen ──gRPC (localhost)──> starpanel-bridge.exe ──USB serial──> panels
@@ -27,6 +39,8 @@ generic themes.
 | Board | Layout | Sound | Connect |
 |---|---|---|---|
 | Waveshare ESP32-S3-Touch-LCD-7 (800×480) | Full MFD: 17 pages, page rail, action rail, caution strip | None built in; a buzzer or vibration motor on the Sensor header's GPIO6 (pick it in SET) | The port marked **USB** (native USB), not UART |
+| Elecrow CrowPanel Advance 7.0" (800×480 IPS) | Full MFD, like the Waveshare | None used; a buzzer or vibration motor on the I/O header's GPIO19 | Its USB-C port (CH340) |
+| Elecrow CrowPanel Advance 5.0" (800×480 IPS) | Full MFD, like the Waveshare | As the 7.0" | Its USB-C port (CH340) |
 | Elecrow CrowPanel Advance 3.5" (480×320) | The same MFD, compact | Speaker on its SPK connector (onboard I²S amplifier) | Its USB-C port |
 | ESP32-32E 4.0" "CYD" E32R40T / E32N40T (320×480) | Side panel: master caution, 10 lamps, power, gear, IFCS | Speaker on its speaker connector (DAC and onboard amplifier) | Its USB-C port |
 
@@ -45,37 +59,39 @@ generic themes.
    set these in **Options › Comms, FOIP, VR & Head Tracking**. Leave **Local Services Access** on
    **Local Only**: the bridge runs on the same PC, so nothing needs to listen on your network.
 
-2. **Flash the panels.** The ready-to-flash package has one file per board, flashed at address 0
-   with esptool (or any esptool-based web flasher). See `FLASHING.md` in that package:
+2. **Get StarPanel.** Download `StarPanel-windows.zip` from the
+   [releases](https://github.com/jade-on-mesh/StarPanel/releases), unzip it anywhere and
+   double-click **StarPanel.exe**. Its window has everything:
 
-   ```
-   esptool --chip esp32s3 --port COM5 write_flash 0x0 StarPanel-waveshare7.bin
-   esptool --chip esp32s3 --port COM6 write_flash 0x0 StarPanel-crow35.bin
-   esptool --chip esp32   --port COM7 write_flash 0x0 StarPanel-cyd40.bin
-   ```
+   - **Status:** the game link and the panels connected.
+   - **Flash a panel:** lists the USB ports with what's on them, checks the chip, and writes
+     StarPanel to a new board. No Python or esptool needed (the images come with the zip, or are
+     downloaded from the release).
+   - **Options:** every bridge option as a switch or a box (ship models, trade, Game.log, voice,
+     Starglance, wing relay, panel pages, demo...). Saving restarts the bridge.
+   - **Updates:** updates the bridge and the panels from GitHub.
 
-   To build them yourself instead: VS Code with the PlatformIO extension, open `firmware`, pick
-   `waveshare7`, `crow35` or `cyd40` and press Upload (or `pio run -e waveshare7 -t upload`).
+   StarPanel keeps running after you close the window; start it again to reopen the window, or
+   pick **Start with Windows** in Options. Its log and settings are in `%LOCALAPPDATA%\StarPanel`.
 
    The resistive CYD asks you to tap four corner arrows on first boot. Hold the screen while
    powering on to calibrate again.
 
-3. **Get the bridge.** `starpanel-bridge.exe` is in the ready-to-flash package. To build it
-   yourself:
+3. **Play.** Start the game. The panels show **WAITING FOR BRIDGE**, **NO GAME** or
+   **CONNECTING** until data flows.
 
-   ```
-   winget install Rustlang.Rustup
-   winget install protobuf
-   cd bridge
-   cargo build --release
-   ```
+**Command line.** `starpanel-bridge.exe` in the same zip is the same bridge with a console,
+for scripts and the options below. `starpanel-bridge.exe --flash` flashes a panel from the
+command line. Prefer esptool? Every image goes at address 0:
+`esptool --chip esp32s3 --port COM5 write_flash 0x0 StarPanel-waveshare7.bin` (`esp32` for the
+CYD).
 
-4. **Run it.** Start the game, then `starpanel-bridge.exe`. It reads the telemetry passphrase
-   from your game profile, finds the panels on their COM ports, and keeps reconnecting if the
-   game or a panel goes away. Panels show **WAITING FOR BRIDGE**, **NO GAME** or **CONNECTING**
-   until data flows.
+**Build it yourself:** VS Code with the PlatformIO extension, open `firmware` and pick an
+environment (`waveshare7`, `crow70`, `crow50`, `crow35`, `cyd40`). For the bridge:
+`winget install Rustlang.Rustup`, `winget install protobuf`, then in `bridge`:
+`cargo build --release` (command line) or `cargo build --release --features app` (StarPanel.exe).
 
-Try everything without the game: `starpanel-bridge.exe --demo` flies a scripted 100-second lap
+Try everything without the game: **Demo flight** in Options (or `starpanel-bridge.exe --demo`) flies a scripted 100-second lap
 (board, power up, take off, quantum jump, combat, mining, land) in a different maker's ship
 each lap, through the SDK's own mock game server.
 

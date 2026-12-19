@@ -1,3 +1,4 @@
+#![cfg_attr(all(windows, feature = "app"), windows_subsystem = "windows")]
 //! StarPanel bridge: connects to the Star Citizen telemetry service on this PC and feeds
 //! ESP32 touchscreen panels over USB serial.
 //!
@@ -18,7 +19,10 @@ mod trade;
 mod voice;
 mod wing;
 mod update;
+mod app;
+mod flasher;
 mod starglance;
+#[cfg(feature = "verseguide-dev")]
 mod verseguide;
 #[cfg(feature = "verseguide-dev")]
 mod versemfd_link;
@@ -157,6 +161,20 @@ struct Args {
     #[arg(long, value_name = "NAME")]
     tts_voice: Option<String>,
 
+    /// Flash a panel over USB: lists the ports, finds the chip and writes the image from the
+    /// firmware folder next to the exe. Give a file to flash that one instead.
+    #[arg(long, value_name = "FILE", num_args = 0..=1, default_missing_value = "")]
+    flash: Option<String>,
+    /// With --flash: the port (COM23 or just 23).
+    #[arg(long, value_name = "PORT")]
+    flash_port: Option<String>,
+    /// With --flash: the board (waveshare7, crow35, cyd40), when it can't be told from the chip.
+    #[arg(long, value_name = "BOARD")]
+    flash_board: Option<String>,
+    /// With --flash: don't ask before writing.
+    #[arg(long)]
+    yes: bool,
+
     /// Don't check GitHub for a new release when the bridge starts (and every six hours).
     #[arg(long)]
     no_update_check: bool,
@@ -211,14 +229,31 @@ enum Source {
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_env("VMFD_LOG").unwrap_or_else(|_| "info,h2=warn,tower=warn,hyper=warn".into()),
-        )
-        .with_target(false)
-        .init();
+    // StarPanel.exe (the app build) started with no options, from Windows' Run key (--background)
+    // or after saving its settings (--app-restart): run with the options saved in its window.
+    let raw: Vec<String> = std::env::args().skip(1).collect();
+    let app_flags = ["--app", "--background", "--app-restart"];
+    let app_mode = (cfg!(feature = "app") && raw.is_empty()) || (!raw.is_empty() && raw.iter().all(|a| app_flags.contains(&a.as_str())));
+    let background = raw.iter().any(|a| a == "--background");
+    let filter = || tracing_subscriber::EnvFilter::try_from_env("VMFD_LOG").unwrap_or_else(|_| "info,h2=warn,tower=warn,hyper=warn".into());
+    if app_mode {
+        tracing_subscriber::fmt().with_env_filter(filter()).with_target(false).with_ansi(false).with_writer(app::LogWriter::new()).init();
+        if raw.iter().any(|a| a == "--app-restart") {
+            // Wait for the copy that's restarting to let go of the window's port.
+            for _ in 0..50 {
+                if std::net::TcpListener::bind(("127.0.0.1", app::PORT)).is_ok() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        } else if app::already_running() {
+            return Ok(());
+        }
+    } else {
+        tracing_subscriber::fmt().with_env_filter(filter()).with_target(false).init();
+    }
 
-    let args = Args::parse();
+    let args = if app_mode { Args::parse_from(app::args_for(&app::load_settings())) } else { Args::parse() };
     let updater = update::Updater::new(&args.update_repo, env!("CARGO_PKG_VERSION"));
     if args.update {
         updater.check(true)?;
@@ -230,6 +265,14 @@ async fn main() -> Result<()> {
             Some(r) => println!("This bridge is up to date ({}).", r.version),
             None => println!("No releases on GitHub yet."),
         }
+    }
+    if let Some(f) = &args.flash {
+        let file = (!f.is_empty()).then(|| PathBuf::from(f));
+        if let Err(e) = flasher::run(file, args.flash_port.as_deref(), args.flash_board.as_deref(), args.yes) {
+            eprintln!("\nFlashing failed: {e:#}");
+            std::process::exit(1);
+        }
+        return Ok(());
     }
     if args.list_ports {
         panels::list_ports();
@@ -323,6 +366,14 @@ async fn main() -> Result<()> {
         let up = updater.clone();
         let auto = !args.no_update_check;
         std::thread::spawn(move || update::worker(up, auto, upd_rx));
+    }
+    if app_mode {
+        let key = app::new_key();
+        app::serve(app::Ctx { updater: updater.clone(), upd: upd_tx.clone(), key: key.clone() })?;
+        if !background {
+            app::open_window(&key);
+        }
+        tracing::info!("StarPanel {} running with: {}", env!("CARGO_PKG_VERSION"), app::shown_args(&app::load_settings()));
     }
     if !args.no_scan {
         let cfg = panels::DiscoveryConfig { explicit_ports: args.ports.clone(), scan_all: args.scan_all, baud: args.baud };
@@ -742,6 +793,23 @@ async fn main() -> Result<()> {
             ConnectionStatus::Connected | ConnectionStatus::Connecting => LinkState::Connecting,
             _ => LinkState::NoGame,
         };
+        if app_mode {
+            let txt = |f| match published.snap.get(f) {
+                wire::Value::Str(x) => x.clone(),
+                _ => String::new(),
+            };
+            let mut g = app::GAME.lock().expect("game");
+            g.link = match published.link {
+                LinkState::Live if is_demo => "Demo flight".into(),
+                LinkState::Live => "Connected to Star Citizen".into(),
+                LinkState::Stale => "Connected, no new data".into(),
+                LinkState::Connecting => "Connecting to Star Citizen".into(),
+                LinkState::Rejected => "Star Citizen refused the telemetry passphrase".into(),
+                _ => "Waiting for Star Citizen (turn on Game Telemetry in its options)".into(),
+            };
+            g.ship = txt(fields_gen::id::VEH_NAME);
+            g.place = txt(fields_gen::id::LOC_PLACE);
+        }
         pub_tx.send_replace(published.clone());
     }
 

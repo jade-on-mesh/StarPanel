@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StarPanel</title>
+<style>
+:root {
+  --bg: #F4F7FC; --card: #FFFFFF; --text: #0A1630; --dim: #4A5C7A; --line: #D5DEEC;
+  --accent: #3B5378; --accent-text: #FFFFFF; --ok: #11795B; --warn: #A3320B; --caution: #8A5A00;
+  --side: #0A0F1C; --side-text: #E8EFFC; --side-dim: #9FB4D6; --side-sel: #18233B;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0D1322; --card: #141C30; --text: #E8EFFC; --dim: #9FB0CC; --line: #26324C;
+    --accent: #9FB4D6; --accent-text: #0A1630; --ok: #4FD1A1; --warn: #FF8A6A; --caution: #F2C14E;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.45 "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--text); display: flex; min-height: 100vh; }
+nav { position: sticky; top: 0; height: 100vh; overflow-y: auto; width: 230px; flex: none; background: var(--side); color: var(--side-text); display: flex; flex-direction: column; padding: 18px 12px; gap: 4px; }
+nav .logo svg { width: 100%; height: auto; display: block; margin: 0 0 4px; }
+nav .tag { font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--side-dim); margin: 0 6px 18px; }
+nav button { all: unset; cursor: pointer; padding: 10px 12px; border-radius: 8px; color: var(--side-text); font-weight: 600; }
+nav button:hover { background: var(--side-sel); }
+nav button[aria-current="page"] { background: var(--side-sel); color: #FFFFFF; box-shadow: inset 3px 0 0 var(--side-dim); }
+nav button:focus-visible { outline: 2px solid var(--side-dim); }
+nav .foot { margin-top: auto; font-size: 12px; color: var(--side-dim); padding: 0 6px; }
+nav .foot button.linkish { all: unset; cursor: pointer; text-decoration: underline; color: var(--side-text); font-weight: 400; padding: 0; }
+nav .foot button.linkish:focus-visible { outline: 2px solid var(--side-dim); }
+a { color: var(--accent); }
+main { flex: 1; padding: 26px 32px; overflow: auto; min-width: 0; }
+h1 { font-size: 22px; margin: 0 0 4px; }
+h2 { font-size: 16px; margin: 0 0 10px; }
+p.lead { color: var(--dim); margin: 0 0 20px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin-bottom: 16px; }
+.row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.grow { flex: 1; min-width: 0; }
+.dim { color: var(--dim); }
+.ok { color: var(--ok); } .warn { color: var(--warn); } .caution { color: var(--caution); }
+button.btn { font: inherit; font-weight: 600; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-text); padding: 9px 16px; border-radius: 8px; cursor: pointer; min-height: 40px; }
+button.btn.ghost { background: transparent; color: var(--text); border-color: var(--line); }
+button.btn:disabled { opacity: .5; cursor: default; }
+button.btn:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+table { width: 100%; border-collapse: collapse; }
+td, th { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+th { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); font-weight: 600; }
+tr.pick { cursor: pointer; }
+tr.pick:hover td { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+tr.sel td { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.pill { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--dim); }
+.pill.ok { border-color: var(--ok); color: var(--ok); }
+.bar { height: 10px; background: var(--line); border-radius: 99px; overflow: hidden; }
+.bar > div { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+label.sw { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+label.sw:last-child { border-bottom: 0; }
+label.sw input { width: 20px; height: 20px; margin-top: 2px; accent-color: var(--accent); }
+label.sw b { display: block; }
+input[type=text], input[type=password], select, textarea { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; width: 100%; }
+.fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; padding: 12px 0 4px; }
+.fields label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+.fields label .dim { font-weight: 400; font-size: 13px; }
+@media (max-width: 900px) { .fields { grid-template-columns: 1fr; } }
+pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 12px; font: 12px/1.5 Consolas, monospace; max-height: 60vh; overflow: auto; white-space: pre-wrap; word-break: break-word; margin: 0; }
+.hide { display: none !important; }
+.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+.step { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; color: var(--dim); }
+.step.on { border-color: var(--accent); color: var(--text); }
+.step b { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; }
+@media (max-width: 760px) { body { flex-direction: column; } nav { width: auto; flex-direction: row; flex-wrap: wrap; } nav .logo, nav .tag, nav .foot { display: none; } .steps { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<nav aria-label="Sections">
+  <div class="logo">{{LOGO}}</div>
+  <div class="tag">Physical cockpit displays</div>
+  <button data-tab="home" aria-current="page">Status</button>
+  <button data-tab="flash">Flash a panel</button>
+  <button data-tab="options">Options</button>
+  <button data-tab="updates">Updates</button>
+  <button data-tab="log">Log</button>
+  <div class="foot"><img src="{{MBTC}}" alt="Made by the Community" width="64" height="64" style="display:block;margin:0 0 8px"><b>StarPanel {{VERSION}}</b><br>An unofficial Star Citizen fan project, not affiliated with the Cloud Imperium group of companies. <button class="linkish" data-tab="about">Notices</button></div>
+</nav>
+<main>
+  <section id="home">
+    <h1>Status</h1>
+    <p class="lead">StarPanel feeds your panels from Star Citizen. Leave this running while you play.</p>
+    <div class="card hide" id="intro">
+      <h2>Before you start</h2>
+      <p>StarPanel shows Star Citizen's telemetry on ESP32 touchscreens plugged into this PC by USB, and sends the game actions you touch on them. It reads the game's telemetry on this PC only (turn on <b>Game Telemetry</b> in Star Citizen's options), and the game's Game.log only if you turn that option on. Your telemetry never leaves this PC and the panels connected to it. Optional features download trade prices, ship models and updates without sending any game data.</p>
+      <p class="dim">Limits: it shows only what the game reports; hits and EMP are worked out from shield, hull and power changes; the game's telemetry has no targets. Flight recordings and the log stay in your data folder until you delete them.</p>
+      <p class="dim">Support and privacy questions: <a href="https://github.com/jade-on-mesh/StarPanel/issues" target="_blank" rel="noopener">github.com/jade-on-mesh/StarPanel/issues</a>. StarPanel is free; it has no ads and takes no donations.</p>
+      <button class="btn" id="b-intro">Got it</button>
+    </div>
+    <div class="card"><div class="row"><div class="grow"><h2>Game</h2><div id="g-link" class="dim">…</div><div id="g-ship"></div></div>
+      <button class="btn ghost" id="b-restart">Restart bridge</button></div></div>
+    <div class="card"><h2>Panels</h2>
+      <table><thead><tr><th>Panel</th><th>Port</th><th>Firmware</th><th></th></tr></thead><tbody id="panels"></tbody></table>
+      <p id="no-panels" class="dim">No panels connected. Plug one in, or flash a new one.</p>
+    </div>
+    <div class="card hide" id="upd-card"><div class="row"><div class="grow"><h2>Update available</h2><div id="upd-line" class="dim"></div></div>
+      <button class="btn" data-go="updates">See updates</button></div></div>
+  </section>
+
+  <section id="flash" class="hide">
+    <h1>Flash a panel</h1>
+    <p class="lead">Install StarPanel on a new board over USB. Nothing else to install: no Python, no esptool.</p>
+    <div class="steps"><div class="step on" id="s1"><b>1 · Port</b>Pick the board's USB port</div><div class="step" id="s2"><b>2 · Board</b>Check which board it is</div><div class="step" id="s3"><b>3 · Flash</b>Write StarPanel to it</div></div>
+    <div class="card">
+      <div class="row"><h2 class="grow">USB ports</h2><button class="btn ghost" id="b-scan">Refresh</button></div>
+      <table><thead><tr><th>Port</th><th>What's on it</th><th></th></tr></thead><tbody id="ports"></tbody></table>
+      <p id="no-ports" class="dim hide">No serial ports. Plug the board in with a USB cable that carries data (some only charge).</p>
+    </div>
+    <div class="card">
+      <h2>Board</h2>
+      <div class="row"><div class="grow"><label for="board" class="dim">Which board is on <b id="pick-port">the port you pick</b>?</label>
+        <select id="board"></select></div><button class="btn ghost" id="b-detect" disabled>Detect chip</button></div>
+      <p id="chip-line" class="dim"></p>
+      <div class="row"><button class="btn" id="b-flash" disabled>Flash StarPanel</button><span class="dim">Replaces what's on the board and resets its settings.</span></div>
+    </div>
+    <div class="card hide" id="job-card"><h2 id="job-title">Flashing</h2><div class="bar"><div id="job-bar"></div></div><p id="job-msg" class="dim"></p></div>
+  </section>
+
+  <section id="options" class="hide">
+    <h1>Options</h1>
+    <p class="lead">Everything the bridge can do. Saving restarts it with these options.</p>
+
+    <div class="card"><h2>Game</h2>
+      <label class="sw"><input type="checkbox" data-k="demo"><span><b>Demo flight</b><span class="dim">A scripted flight instead of the game, to try the panels.</span></span></label>
+      <div class="fields">
+        <label>Demo ship <select data-t="demo_ship"><option value="">Every maker, in turn</option><option value="DRAK">Drake</option><option value="ORIG">Origin</option><option value="AEGS">Aegis</option><option value="ANVL">Anvil</option><option value="MISC">MISC</option><option value="RSI">RSI</option><option value="ARGO">Argo</option></select></label>
+        <label>Telemetry passphrase <input type="password" data-t="passphrase" autocomplete="off" placeholder="Read from the game automatically"><span class="dim">Only if the bridge can't find it. Saved on this PC.</span></label>
+        <label>Star Citizen folder <input type="text" data-t="game_dir" placeholder="C:\Program Files\Roberts Space Industries"></label>
+        <label>Telemetry address <input type="text" data-t="addr" placeholder="127.0.0.1:2942"><span class="dim">Another PC's address if the game runs there (set Local Services Access to External in the game).</span></label>
+      </div>
+    </div>
+
+    <div class="card"><h2>Panels</h2>
+      <label class="sw"><input type="checkbox" data-k="no_swap"><span><b>Let two panels show the same page</b><span class="dim">Off: picking a page another panel shows swaps them.</span></span></label>
+      <label class="sw"><input type="checkbox" data-k="scan_all"><span><b>Look on every serial port</b><span class="dim">Not only the USB chips StarPanel boards use.</span></span></label>
+      <div class="fields">
+        <label>Only these ports <input type="text" data-t="ports" placeholder="All panels found (or e.g. COM5, COM7)"></label>
+        <label>Pages for each panel <textarea data-t="roles" rows="3" placeholder="COM5=FLT,NAV&#10;COM7=SYS,WPN"></textarea><span class="dim">One panel a line: its port, then the pages it shows, the first at start.</span></label>
+        <label>Panels that follow each other <textarea data-t="mirrors" rows="2" placeholder="COM5,COM7"></textarea><span class="dim">One group a line.</span></label>
+        <label>Serial speed <input type="text" data-t="baud" placeholder="921600"><span class="dim">For boards behind a USB-serial chip.</span></label>
+      </div>
+    </div>
+
+    <div class="card"><h2>Features</h2>
+      <label class="sw"><input type="checkbox" data-k="ship_models"><span><b>Ship models</b><span class="dim">3D models for the hologram and target view. Download them once from FleetYards.net; while you play, only the saved copies are used.</span></span></label>
+      <div class="row" style="padding:4px 0 12px 32px"><button class="btn ghost" id="b-models">Download ship models</button><span id="m-msg" class="dim grow"></span></div>
+      <div class="bar hide" id="m-bar-wrap" style="margin:0 0 12px 32px"><div id="m-bar"></div></div>
+      <label class="sw"><input type="checkbox" data-k="trade"><span><b>Trade prices</b><span class="dim">The TRADE page: prices where you are and the best routes, from UEX. Prices are downloaded and matched on this PC.</span></span></label>
+      <label class="sw"><input type="checkbox" data-k="game_log"><span><b>Combat log from Game.log</b><span class="dim">Kills and deaths on the CMBT page, read from the game's log file on this PC.</span></span></label>
+      <label class="sw"><input type="checkbox" data-k="record"><span><b>Flight recorder</b><span class="dim">Records each flight for the LOG page's debrief and replay.</span></span></label>
+      <div class="fields">
+        <label>Ship models folder <input type="text" data-t="model_cache" placeholder="Data folder\models"></label>
+        <label>Flights folder <input type="text" data-t="flights" placeholder="Data folder\flights"></label>
+      </div>
+    </div>
+
+    <div class="card"><h2>Voice</h2>
+      <label class="sw"><input type="checkbox" data-k="voice"><span><b>Voice commands</b><span class="dim">"Computer, show map". Uses the Windows speech recognizer; also speaks warnings.</span></span></label>
+      <label class="sw"><input type="checkbox" data-k="speech"><span><b>Spoken warnings only</b><span class="dim">Warnings out loud, no microphone.</span></span></label>
+      <div class="fields">
+        <label>Wake word <input type="text" data-t="wake" placeholder="computer"></label>
+        <label>Windows voice <input type="text" data-t="tts_voice" placeholder="Default (or part of a name, e.g. Zira)"></label>
+      </div>
+    </div>
+
+    <div class="card"><h2>Wing</h2>
+      <label class="sw"><input type="checkbox" data-k="starglance"><span><b>Starglance wing</b><span class="dim">Your Starglance wingmates' ship, place, hull and shields on the WING page and map. Starglance must be running on this PC.</span></span></label>
+      <div class="fields">
+        <label>Show <select data-t="starglance_show"><option value="wing">My wing</option><option value="fleet">Everyone online in the fleet</option></select></label>
+        <label>Starglance fleet <input type="text" data-t="starglance_hub" placeholder="The first fleet this PC sends to (or its hub address)"></label>
+        <label>Starglance port <input type="text" data-t="starglance_port" placeholder="8740"></label>
+      </div>
+      <label class="sw"><input type="checkbox" data-k="wing"><span><b>Wing pings through a relay</b><span class="dim">See who's online and ping them. Only your handle and pings are sent, never game data, encrypted with your shared phrase.</span></span></label>
+      <div class="fields">
+        <label>Relay address <input type="text" data-t="wing_host" placeholder="host:7741"></label>
+        <label>Shared phrase <input type="password" data-t="wing_key" autocomplete="off"></label>
+        <label>Your handle <input type="text" data-t="wing_handle"></label>
+        <label>Wing name <input type="text" data-t="wing_name" placeholder="Wing"></label>
+        <label>Run a relay on this PC <input type="text" data-t="wing_relay" placeholder="Off (or e.g. 0.0.0.0:7741)"></label>
+      </div>
+    </div>
+
+    <div class="card"><h2>App</h2>
+      <label class="sw"><input type="checkbox" data-k="update_check"><span><b>Check for updates</b><span class="dim">Ask GitHub for a new release at start and every six hours.</span></span></label>
+      <label class="sw"><input type="checkbox" data-k="start_with_windows"><span><b>Start with Windows</b><span class="dim">Run in the background when you sign in. Open this window from the StarPanel shortcut.</span></span></label>
+      <div class="fields"><label>More options <input type="text" data-t="extra" placeholder="As on the command line"></label></div>
+    </div>
+    <div class="row"><button class="btn" id="b-save">Save and restart</button><button class="btn ghost" id="b-folder">Open data folder</button><button class="btn ghost" id="b-quit">Quit StarPanel</button></div>
+  </section>
+
+  <section id="updates" class="hide">
+    <h1>Updates</h1>
+    <p class="lead">StarPanel updates the bridge and your panels from its GitHub releases.</p>
+    <div class="card"><div class="row"><div class="grow"><h2>This bridge</h2><div id="u-ver" class="dim"></div><div id="u-msg"></div></div>
+      <button class="btn ghost" id="b-check">Check now</button><button class="btn hide" id="b-upd">Update bridge</button></div>
+      <div class="bar hide" id="u-bar-wrap" style="margin-top:12px"><div id="u-bar"></div></div></div>
+    <div class="card"><h2>Panels</h2><p class="dim">Update a connected panel from its Settings › Updates, or here:</p>
+      <table><tbody id="u-panels"></tbody></table></div>
+  </section>
+
+  <section id="about" class="hide">
+    <h1>Notices</h1>
+    <div class="card">
+      <div class="row" style="align-items:flex-start"><img src="{{MBTC}}" alt="Made by the Community" width="96" height="96" style="background:#0A0F1C;border-radius:50%">
+      <div class="grow"><p><b>This is an unofficial Star Citizen fan project, not affiliated with the Cloud Imperium group of companies.</b> All content in this project not authored by its host or users are property of their respective owners. The official site is <a href="https://robertsspaceindustries.com" target="_blank" rel="noopener">robertsspaceindustries.com</a>.</p>
+      <p>This project is unofficial and independent. It is neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games.</p>
+      <p class="dim">Star Citizen®, Squadron 42®, Roberts Space Industries® and Cloud Imperium® are registered trademarks of Cloud Imperium Rights LLC. The Made by the Community logo is Cloud Imperium's fan logo, used unaltered under RSI's Fankit and Fandom FAQ.</p></div></div>
+    </div>
+    <div class="card"><h2>Star Citizen SDK</h2><p class="dim">The bridge uses the Star Citizen SDK's telemetry crates under the Star Citizen Developer Terms and Licence. Its licence and notice are in the <code>licenses</code> folder next to StarPanel.exe.</p></div>
+    <div class="card"><h2>StarPanel</h2><p class="dim">MIT licence. Source: <a href="https://github.com/jade-on-mesh/StarPanel" target="_blank" rel="noopener">github.com/jade-on-mesh/StarPanel</a>. Fonts under the SIL Open Font License; LVGL (MIT), LovyanGFX (FreeBSD), espflash (MIT/Apache-2.0). Trade data from UEX; ship models from FleetYards.net.</p></div>
+  </section>
+
+  <section id="log" class="hide">
+    <h1>Log</h1>
+    <p class="lead">What the bridge has been doing. Also saved to bridge.log in the data folder.</p>
+    <pre id="logtext"></pre>
+  </section>
+</main>
+<script>
+const KEY = "{{KEY}}";
+const $ = (id) => document.getElementById(id);
+const api = async (path, body) => {
+  const r = await fetch(path, { method: body === undefined ? "GET" : "POST", headers: { "x-key": KEY, "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+  return r.json();
+};
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const newer = (a, b) => { const p = (v) => (v || "0").replace(/^v/, "").split("-")[0].split(".").map(Number); const x = p(a), y = p(b); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+let S = null, ports = [], boards = [], pickedPort = null, settingsLoaded = false;
+
+function show(tab) {
+  document.querySelectorAll("main > section").forEach((s) => s.classList.toggle("hide", s.id !== tab));
+  document.querySelectorAll("nav button").forEach((b) => b.setAttribute("aria-current", b.dataset.tab === tab ? "page" : "false"));
+  if (tab === "flash") scan();
+}
+document.querySelectorAll("nav button[data-tab]").forEach((b) => b.onclick = () => show(b.dataset.tab));
+document.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => show(b.dataset.go));
+
+async function refresh() {
+  try { S = await api("/api/status"); } catch (e) { $("g-link").textContent = "StarPanel isn't running."; return; }
+  $("g-link").textContent = S.game.link || "Starting…";
+  $("g-link").className = /Connected|Demo/.test(S.game.link) ? "ok" : "dim";
+  $("g-ship").textContent = S.game.ship ? `${S.game.ship}${S.game.place ? " · " + S.game.place : ""}` : "";
+  const u = S.update;
+  const rows = S.panels.map((p) => {
+    const can = u.latest && newer(u.latest, p.fw) && (u.boards || "").split(",").includes(p.board);
+    return `<tr><td><b>${esc(p.name)}</b><br><span class="dim">${esc(p.board || "older firmware")}</span></td><td>${esc(p.port)}</td><td>${esc(p.fw || "?")} ${can ? '<span class="pill">update ' + esc(u.latest) + "</span>" : '<span class="pill ok">current</span>'}</td><td></td></tr>`;
+  });
+  $("panels").innerHTML = rows.join("");
+  $("no-panels").classList.toggle("hide", S.panels.length > 0);
+  $("u-panels").innerHTML = S.panels.length ? S.panels.map((p) => `<tr><td>${esc(p.name)} <span class="dim">(${esc(p.port)})</span></td><td>${esc(p.fw || "?")}</td><td>${u.latest && newer(u.latest, p.fw) ? "Update to " + esc(u.latest) + " from the panel's Settings › Updates" : '<span class="ok">Up to date</span>'}</td></tr>`).join("") : '<tr><td class="dim">No panels connected.</td></tr>';
+  const bridgeNew = u.latest && newer(u.latest, u.bridge);
+  $("upd-card").classList.toggle("hide", !(u.state === 3));
+  $("upd-line").textContent = u.msg;
+  $("u-ver").textContent = `Bridge ${u.bridge || S.version} · newest ${u.latest || "?"}${u.title ? " (" + u.title + ")" : ""}`;
+  $("u-msg").textContent = u.msg || "Not checked yet.";
+  $("u-msg").className = u.state === 6 ? "warn" : u.state === 3 ? "ok" : "dim";
+  $("b-upd").classList.toggle("hide", !bridgeNew);
+  $("b-upd").textContent = `Update bridge to ${u.latest}`;
+  const busy = u.state === 4 || u.state === 5;
+  $("u-bar-wrap").classList.toggle("hide", !busy);
+  $("u-bar").style.width = `${u.pct || 0}%`;
+  const j = S.flash;
+  if (j.state) {
+    $("job-card").classList.remove("hide");
+    $("job-title").textContent = { detecting: "Detecting the chip", flashing: "Flashing", done: "Done", detected: "Chip found", failed: "That didn't work" }[j.state] || "Flashing";
+    $("job-bar").style.width = `${j.state === "done" ? 100 : j.pct || 0}%`;
+    $("job-msg").textContent = j.msg;
+    $("job-msg").className = j.state === "failed" ? "warn" : j.state === "done" ? "ok" : "dim";
+    if (j.chip) { $("chip-line").textContent = `Chip on ${j.port}: ${j.chip}`; filterBoards(j.chip); }
+    $("s3").classList.toggle("on", j.state === "flashing" || j.state === "done");
+  }
+  const running = j.state === "detecting" || j.state === "flashing";
+  $("b-flash").disabled = running || !pickedPort || !$("board").value;
+  $("b-detect").disabled = running || !pickedPort;
+  $("intro").classList.toggle("hide", !!S.settings.seen_intro);
+  const m = S.models;
+  $("m-msg").textContent = m.state === "running" ? `${m.done}/${m.total || "?"} ${m.msg}` : m.msg;
+  $("m-msg").className = "grow " + (m.state === "failed" ? "warn" : m.state === "done" ? "ok" : "dim");
+  $("m-bar-wrap").classList.toggle("hide", m.state !== "running");
+  $("m-bar").style.width = m.total ? `${100 * m.done / m.total}%` : "0";
+  $("b-models").disabled = m.state === "running";
+  if (!settingsLoaded) {
+    settingsLoaded = true;
+    document.querySelectorAll("#options [data-k]").forEach((i) => i.checked = !!S.settings[i.dataset.k]);
+    document.querySelectorAll("#options [data-t]").forEach((i) => i.value = S.settings[i.dataset.t] ?? "");
+  }
+  const lt = $("logtext"), atEnd = lt.scrollTop + lt.clientHeight >= lt.scrollHeight - 8;
+  lt.textContent = S.log.join("\n");
+  if (atEnd) lt.scrollTop = lt.scrollHeight;
+}
+
+function filterBoards(chip) {
+  const sel = $("board"), cur = sel.value;
+  const fits = boards.filter((b) => !chip || b.chip === chip);
+  sel.innerHTML = '<option value="">Choose…</option>' + fits.map((b) => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join("");
+  if (fits.some((b) => b.id === cur)) sel.value = cur; else if (fits.length === 1) sel.value = fits[0].id;
+  $("s2").classList.toggle("on", !!sel.value);
+}
+
+async function scan() {
+  const r = await api("/api/ports");
+  ports = r.ports; boards = r.boards;
+  if (!$("board").options.length) filterBoards(null);
+  $("ports").innerHTML = ports.map((p) => `<tr class="pick ${p.port === pickedPort ? "sel" : ""}" data-port="${esc(p.port)}" tabindex="0"><td><b>${esc(p.port)}</b></td><td>${esc(p.what)}${p.panel ? `<br><span class="ok">StarPanel ${esc(p.fw)}: ${esc(p.panel)}</span>` : ""}</td><td>${p.likely ? '<span class="pill ok">likely a panel</span>' : ""}</td></tr>`).join("");
+  $("no-ports").classList.toggle("hide", ports.length > 0);
+  document.querySelectorAll("#ports tr.pick").forEach((tr) => {
+    const pick = () => { pickedPort = tr.dataset.port; $("pick-port").textContent = pickedPort; $("s1").classList.add("on");
+      const p = ports.find((x) => x.port === pickedPort); if (p && p.board) { filterBoards(null); $("board").value = p.board; $("s2").classList.add("on"); }
+      $("chip-line").textContent = ""; scan(); };
+    tr.onclick = pick; tr.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } };
+  });
+  if (!pickedPort) { const l = ports.filter((p) => p.likely); if (l.length === 1) { pickedPort = l[0].port; $("pick-port").textContent = pickedPort; $("s1").classList.add("on"); scan(); } }
+}
+$("b-scan").onclick = scan;
+$("board").onchange = () => $("s2").classList.toggle("on", !!$("board").value);
+$("b-detect").onclick = async () => { await api("/api/detect", { port: pickedPort }); refresh(); };
+$("b-flash").onclick = async () => {
+  const b = boards.find((x) => x.id === $("board").value);
+  if (!confirm(`Flash StarPanel for the ${b.name} on ${pickedPort}?\n\nThis replaces what's on the board and resets its settings.`)) return;
+  const r = await api("/api/flash", { port: pickedPort, board: b.id });
+  if (!r.ok) alert(r.error || "Couldn't start.");
+  refresh();
+};
+$("b-save").onclick = async () => {
+  const s = { seen_intro: !!S.settings.seen_intro };
+  document.querySelectorAll("#options [data-k]").forEach((i) => s[i.dataset.k] = i.checked);
+  document.querySelectorAll("#options [data-t]").forEach((i) => s[i.dataset.t] = i.value);
+  if (s.wing && (!s.wing_host || !s.wing_key || !s.wing_handle)) { alert("Wing pings need the relay address, the shared phrase and your handle."); return; }
+  await api("/api/settings", s);
+  $("g-link").textContent = "Restarting…";
+  setTimeout(() => location.reload(), 2500);
+};
+$("b-models").onclick = () => api("/api/models", {});
+$("b-intro").onclick = async () => { await api("/api/intro", {}); $("intro").classList.add("hide"); };
+$("b-restart").onclick = async () => { await api("/api/restart", {}); setTimeout(() => location.reload(), 2500); };
+$("b-quit").onclick = async () => { if (confirm("Quit StarPanel? Your panels stop updating until you start it again.")) { await api("/api/quit", {}); document.body.innerHTML = '<main><h1>StarPanel has stopped.</h1><p class="lead">Start it again from its shortcut.</p></main>'; } };
+$("b-folder").onclick = () => api("/api/folder", {});
+$("b-check").onclick = () => api("/api/update", { op: 1 });
+$("b-upd").onclick = async () => { if (confirm("Update the bridge now? It restarts by itself.")) { await api("/api/update", { op: 2 }); } };
+refresh();
+setInterval(refresh, 1000);
+</script>
+</body>
+</html>

@@ -16,6 +16,27 @@ use crate::fields_gen::FIELDS;
 use crate::snapshot::{index_of, Snapshot};
 use crate::wire::{self, FromPanel, LinkState, Value};
 
+/// A connected panel, for the app's window.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct PanelInfo {
+    pub port: String,
+    pub name: String,
+    pub kind: u8,
+    pub fw: String,
+    pub board: String,
+}
+
+/// The panels connected now, by port.
+pub static PANELS: std::sync::LazyLock<Mutex<std::collections::BTreeMap<String, PanelInfo>>> =
+    std::sync::LazyLock::new(|| Mutex::new(std::collections::BTreeMap::new()));
+
+/// Ports the app is flashing: sessions on them close, and discovery leaves them alone.
+pub static HELD: std::sync::LazyLock<Mutex<HashSet<String>>> = std::sync::LazyLock::new(|| Mutex::new(HashSet::new()));
+
+pub fn held(port: &str) -> bool {
+    HELD.lock().expect("held").contains(port)
+}
+
 /// What the bridge publishes to every panel session.
 #[derive(Clone)]
 pub struct Published {
@@ -160,8 +181,10 @@ pub fn run_session(
             shared.coord.lock().expect("coord").leave(id);
         }
     };
+    let port = link.name();
     let end = run_session_inner(&mut link, &mut published, &actions, &shared, version, first_bytes, &mut coord_id);
     leave(coord_id);
+    PANELS.lock().expect("panels").remove(&port);
     end
 }
 
@@ -233,6 +256,10 @@ fn run_session_inner(
                     };
                     tracing::info!(port, panel = name, kind, fw, board = b, fields = indices.len(), "panel connected");
                     board = b;
+                    PANELS.lock().expect("panels").insert(
+                        port.clone(),
+                        PanelInfo { port: port.clone(), name: name.clone(), kind, fw: fw.clone(), board: board.clone() },
+                    );
                     wants_models = kind == 1;
                     if kind == 1 && name != "recorder" && coord_id.is_none() {
                         *coord_id = Some(shared.coord.lock().expect("coord").join(&port));
@@ -283,6 +310,10 @@ fn run_session_inner(
             }
         }
 
+        if held(&port) {
+            tracing::info!(port, "closing the panel's connection for flashing");
+            return SessionEnd::Closed;
+        }
         let Some(indices) = subs.as_ref() else {
             continue;
         };
@@ -446,7 +477,7 @@ pub fn discover_forever(
             announced = true;
         }
         for name in ports {
-            if active.lock().expect("active").contains(&name) {
+            if active.lock().expect("active").contains(&name) || held(&name) {
                 continue;
             }
             // A port that didn't answer is probed again only every 30 s, so a radio or other

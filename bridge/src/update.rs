@@ -28,6 +28,7 @@ const EVERY: Duration = Duration::from_secs(6 * 3600);
 const STALE: Duration = Duration::from_secs(3600);
 const MIN_GAP: Duration = Duration::from_secs(20);
 const BRIDGE_ASSET: &str = "starpanel-bridge.exe";
+const APP_ASSET: &str = "StarPanel.exe";
 const SUMS_ASSET: &str = "SHA256SUMS";
 /// Where every supported board keeps its app (default_8MB.csv and huge_app.csv alike).
 pub const APP_OFFSET: u32 = 0x10000;
@@ -263,13 +264,17 @@ impl Updater {
         if !is_newer(&rel.version, &self.current) {
             bail!("this bridge is already {}", self.current);
         }
-        self.set(State::Downloading, "Downloading the bridge", 0.0);
-        let data = self.download(BRIDGE_ASSET)?;
-        self.set(State::Installing, "Installing the bridge", 100.0);
         let exe = std::env::current_exe().context("finding this exe")?;
+        // StarPanel.exe (the app) updates from StarPanel.exe, the command-line bridge from its own.
+        let name = exe.file_name().and_then(|n| n.to_str()).unwrap_or(BRIDGE_ASSET);
+        let asset = if name.eq_ignore_ascii_case(APP_ASSET) { APP_ASSET } else { BRIDGE_ASSET };
+        self.set(State::Downloading, "Downloading the bridge", 0.0);
+        let data = self.download(asset)?;
+        self.set(State::Installing, "Installing the bridge", 100.0);
         let dir = exe.parent().ok_or_else(|| anyhow!("no folder for this exe"))?;
-        let new = dir.join("starpanel-bridge.new.exe");
-        let old = dir.join("starpanel-bridge.old.exe");
+        let stem = asset.trim_end_matches(".exe");
+        let new = dir.join(format!("{stem}.new.exe"));
+        let old = dir.join(format!("{stem}.old.exe"));
         std::fs::write(&new, &data).with_context(|| format!("writing {}", new.display()))?;
         let _ = std::fs::remove_file(&old);
         std::fs::rename(&exe, &old).context("moving the running bridge aside")?;
@@ -277,7 +282,11 @@ impl Updater {
             let _ = std::fs::rename(&old, &exe);
             return Err(e).context("putting the new bridge in place");
         }
-        let args: Vec<String> = std::env::args().skip(1).filter(|a| a != "--update").collect();
+        let mut args: Vec<String> = std::env::args().skip(1).filter(|a| a != "--update" && a != "--app-restart").collect();
+        if cfg!(feature = "app") && args.is_empty() {
+            // The app: the new copy waits for this one to let go of the window's port.
+            args.push("--app-restart".into());
+        }
         tracing::info!("updated the bridge to {}; starting it again", rel.version);
         std::process::Command::new(&exe).args(&args).spawn().context("starting the new bridge")?;
         std::process::exit(0);
@@ -368,10 +377,11 @@ pub fn worker(up: Updater, auto: bool, requests: std::sync::mpsc::Receiver<u8>) 
     }
 }
 
-mod flash {
+pub mod flash {
     use anyhow::{anyhow, Result};
     use espflash::connection::{Connection, ResetAfterOperation, ResetBeforeOperation};
-    use espflash::flasher::Flasher;
+    pub use espflash::flasher::Flasher;
+    pub use espflash::target::Chip;
     use espflash::target::ProgressCallbacks;
     use serialport::{SerialPortType, UsbPortInfo};
 
@@ -394,10 +404,11 @@ mod flash {
         }
     }
 
-    pub fn write_app(port: &str, data: &[u8], progress: impl FnMut(usize, usize)) -> Result<()> {
+    /// Resets the board on `port` into its bootloader and connects to it.
+    pub fn connect(port: &str) -> Result<Flasher> {
         let info = serialport::available_ports()
             .ok()
-            .and_then(|ps| ps.into_iter().find(|p| p.port_name == port))
+            .and_then(|ps| ps.into_iter().find(|p| p.port_name.eq_ignore_ascii_case(port)))
             .and_then(|p| match p.port_type {
                 SerialPortType::UsbPort(u) => Some(u),
                 _ => None,
@@ -406,14 +417,30 @@ mod flash {
         let serial = serialport::new(port, 115_200)
             .flow_control(serialport::FlowControl::None)
             .open_native()
-            .map_err(|e| anyhow!("opening {port}: {e}"))?;
+            .map_err(|e| anyhow!("can't open {port}: {e}"))?;
         let conn = Connection::new(serial, info, ResetAfterOperation::HardReset, ResetBeforeOperation::DefaultReset, 115_200);
-        let mut flasher = Flasher::connect(conn, true, true, false, None, Some(460_800)).map_err(|e| anyhow!("talking to the panel's bootloader: {e}"))?;
+        Flasher::connect(conn, true, true, false, None, Some(460_800)).map_err(|e| anyhow!("no answer from the board's bootloader: {e}"))
+    }
+
+    /// Finds which chip is on `port`, then restarts the board.
+    pub fn detect(port: &str) -> Result<Chip> {
+        let mut f = connect(port)?;
+        let chip = f.chip();
+        let _ = f.connection().reset_after(true, chip);
+        Ok(chip)
+    }
+
+    /// Writes `data` at `offset`, then restarts the board.
+    pub fn write(mut flasher: Flasher, offset: u32, data: &[u8], progress: impl FnMut(usize, usize)) -> Result<()> {
         let chip = flasher.chip();
         let mut p = Progress { total: data.len(), f: progress };
-        flasher.write_bin_to_flash(super::APP_OFFSET, data, &mut p).map_err(|e| anyhow!("writing the firmware: {e}"))?;
-        flasher.connection().reset_after(true, chip).map_err(|e| anyhow!("restarting the panel: {e}"))?;
+        flasher.write_bin_to_flash(offset, data, &mut p).map_err(|e| anyhow!("writing the firmware: {e}"))?;
+        flasher.connection().reset_after(true, chip).map_err(|e| anyhow!("restarting the board: {e}"))?;
         Ok(())
+    }
+
+    pub fn write_app(port: &str, data: &[u8], progress: impl FnMut(usize, usize)) -> Result<()> {
+        write(connect(port)?, super::APP_OFFSET, data, progress)
     }
 }
 
