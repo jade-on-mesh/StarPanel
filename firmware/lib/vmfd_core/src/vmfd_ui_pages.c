@@ -6,6 +6,8 @@
 #include "vmfd_ui_int.h"
 
 const char *const PAGE_NAMES[PG_COUNT] = {"FLT", "SYS", "QT", "WPN", "IFCS", "OPS", "SELF", "NAV", "PERF", "SET"};
+const char *const PAGE_TITLES[PG_COUNT] = {"Flight", "Shields & power", "Quantum", "Weapon config", "Flight control",
+                                           "Operator mode", "Self status", "Navigation", "Diagnostics", "Settings"};
 
 // Widget handles for the page on screen. Reset on every build.
 static struct {
@@ -22,6 +24,8 @@ static struct {
     lv_obj_t *v_bars[4], *v_hr, *v_temp, *v_intox, *v_ext, *v_rad, *v_press, *v_grav, *v_breath, *v_arm;
     lv_obj_t *n_sys, *n_body, *n_place, *n_juris, *n_arm, *n_cs, *n_uec, *c_title, *c_giver, *c_obj, *c_prog, *c_time, *c_none;
     lv_obj_t *p_fps, *p_frame, *p_gpu, *p_main, *p_render, *p_ping, *p_loss, *p_srv, *p_vram, *p_shard, *p_off;
+    lv_obj_t *h_mode1, *h_mode2, *h_spd_bar, *h_spd, *h_g, *h_ab, *h_h, *h_ab_bar, *h_decoy, *h_noise, *h_dsq, *h_nsq;
+    lv_obj_t *f_h2_arc, *f_qt_arc, *f_h2_val, *f_qt_val, *t_scale, *t_val, *t_unit;
 } W;
 
 static lv_obj_t *s_content, *s_rail;
@@ -229,6 +233,234 @@ static void update_flt(void) {
     ui_chip_set(W.c_cruise, "CRUISE", vmfd_i(VF_IFCS_CRUISE, 0) == 3 ? SEV_GOOD : SEV_NONE);
 }
 
+
+// ---- FLT, Origin layout ------------------------------------------------------------------------------
+// The cockpit's HUD band (mode, zoned speed bar, speed and G, boost and hydrogen, countermeasures)
+// over a fuel ring, compass ring and altitude tape.
+
+static lv_obj_t *fuel_arc(lv_obj_t *box, int d, int a0, int a1, bool reverse, uint32_t col) {
+    lv_obj_t *arc = lv_arc_create(box);
+    lv_obj_set_size(arc, d, d);
+    lv_obj_center(arc);
+    lv_arc_set_bg_angles(arc, a0, a1);
+    lv_arc_set_range(arc, 0, 1000);
+    if (reverse) lv_arc_set_mode(arc, LV_ARC_MODE_REVERSE);
+    lv_obj_remove_style(arc, NULL, LV_PART_KNOB);
+    lv_obj_remove_flag(arc, LV_OBJ_FLAG_CLICKABLE);
+    int w = g_compact ? 4 : 6;
+    lv_obj_set_style_arc_width(arc, w, 0);
+    lv_obj_set_style_arc_width(arc, w, LV_PART_INDICATOR);
+    lv_obj_set_style_arc_color(arc, C(T->line), 0);
+    lv_obj_set_style_arc_opa(arc, LV_OPA_60, 0);
+    lv_obj_set_style_arc_color(arc, C(col), LV_PART_INDICATOR);
+    lv_obj_set_style_arc_rounded(arc, false, 0);
+    lv_obj_set_style_arc_rounded(arc, false, LV_PART_INDICATOR);
+    return arc;
+}
+
+static lv_obj_t *fuel_ring(lv_obj_t *parent, int d) {
+    lv_obj_t *box = ui_box(parent);
+    lv_obj_set_size(box, d, d);
+    lv_obj_t *disc = ui_box(box);
+    lv_obj_set_size(disc, d - 6, d - 6);
+    lv_obj_center(disc);
+    lv_obj_set_style_radius(disc, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(disc, C(0x01070D), 0);
+    lv_obj_set_style_bg_opa(disc, LV_OPA_80, 0);
+    lv_obj_set_style_border_width(disc, 1, 0);
+    lv_obj_set_style_border_color(disc, C(T->line), 0);
+    // Magenta marks the empty end of each arc, as in the cockpit.
+    fuel_arc(box, d, 200, 214, false, 0xE8367E);
+    lv_arc_set_value(lv_obj_get_child(box, -1), 1000);
+    fuel_arc(box, d, 146, 160, false, 0xE8367E);
+    lv_arc_set_value(lv_obj_get_child(box, -1), 1000);
+    W.f_h2_arc = fuel_arc(box, d, 216, 322, false, T->accent);
+    W.f_qt_arc = fuel_arc(box, d, 38, 144, true, T->accent);
+    lv_obj_t *col = ui_col(box, 0);
+    lv_obj_set_flex_align(col, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_center(col);
+    ui_label(col, F.small, T->text, "Hydrogen Fuel");
+    W.f_h2_val = ui_label(col, F.value, T->text, "--");
+    lv_obj_t *rule = ui_box(col);
+    lv_obj_set_size(rule, d * 2 / 3, 1);
+    lv_obj_set_style_bg_color(rule, C(T->line), 0);
+    lv_obj_set_style_bg_opa(rule, LV_OPA_COVER, 0);
+    W.f_qt_val = ui_label(col, F.value, T->text, "--");
+    ui_label(col, F.small, T->text, "Quantum Fuel");
+    return box;
+}
+
+static void build_flt_origin(void) {
+    int cw = content_w(), ch = content_h(), gap = UI_PAD;
+    lv_obj_set_flex_flow(s_content, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(s_content, gap, 0);
+
+    // HUD band.
+    lv_obj_t *band = ui_row(s_content, g_compact ? 4 : 8);
+    lv_obj_set_height(band, g_compact ? 34 : 48);
+    lv_obj_t *mode = ui_col(band, 0);
+    lv_obj_set_style_border_width(mode, 1, 0);
+    lv_obj_set_style_border_color(mode, C(T->accent2), 0);
+    lv_obj_set_style_pad_hor(mode, 4, 0);
+    W.h_mode1 = ui_label(mode, F.small, T->text, "SCM");
+    W.h_mode2 = ui_label(mode, F.small, T->text, "GUN");
+    int zb = g_compact ? (cw - 260) / 2 : (cw - 400) / 2;
+    W.h_spd_bar = ui_zonebar(band, zb, g_compact ? 18 : 24, 170, 820);
+    lv_obj_t *sp = ui_col(band, 0);
+    W.h_spd = ui_label(sp, F.body, T->text, "--");
+    W.h_g = ui_label(sp, F.body, T->text, "--");
+    lv_obj_t *spacer = ui_box(band);
+    lv_obj_set_height(spacer, 1);
+    lv_obj_set_flex_grow(spacer, 1);
+    lv_obj_t *ab = ui_col(band, 0);
+    lv_obj_set_flex_align(ab, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
+    W.h_ab = ui_label(ab, F.body, T->text, "--");
+    W.h_h = ui_label(ab, F.body, T->text, "--");
+    W.h_ab_bar = ui_zonebar(band, zb, g_compact ? 18 : 24, 120, 700);
+    lv_obj_t *cm = ui_col(band, 2);
+    lv_obj_t *r1 = ui_row(cm, 4);
+    lv_obj_set_width(r1, LV_SIZE_CONTENT);
+    W.h_decoy = ui_label(r1, F.small, T->text, "DECOY --");
+    W.h_dsq = ui_box(r1);
+    lv_obj_t *r2 = ui_row(cm, 4);
+    lv_obj_set_width(r2, LV_SIZE_CONTENT);
+    W.h_noise = ui_label(r2, F.small, T->text, "NOISE --");
+    W.h_nsq = ui_box(r2);
+    lv_obj_t *sq[2] = {W.h_dsq, W.h_nsq};
+    for (int i = 0; i < 2; i++) {
+        lv_obj_set_size(sq[i], g_compact ? 9 : 12, g_compact ? 9 : 12);
+        lv_obj_set_style_radius(sq[i], 2, 0);
+        lv_obj_set_style_bg_color(sq[i], C(T->accent2), 0);
+        lv_obj_set_style_bg_opa(sq[i], LV_OPA_COVER, 0);
+    }
+
+    // Fuel ring, compass ring, altitude tape and VSI.
+    lv_obj_t *row = ui_row(s_content, gap);
+    lv_obj_set_flex_grow(row, 1);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    int d = ch - (g_compact ? 34 : 48) - gap * 2 - (g_compact ? 22 : 30);
+    if (d > cw * 0.34f) d = (int)(cw * 0.34f);
+    fuel_ring(row, d);
+    W.compass = compass(row, (int)(d * 0.92f));
+    lv_obj_t *tape = ui_box(row);
+    lv_obj_set_size(tape, g_compact ? 66 : 96, d);
+    int sx = g_compact ? 28 : 40;
+    W.t_unit = ui_label(tape, F.small, T->text, "KM");
+    lv_obj_align(W.t_unit, LV_ALIGN_TOP_LEFT, sx - 6, 0);
+    W.t_scale = lv_scale_create(tape);
+    lv_obj_set_size(W.t_scale, 12, d - 24);
+    lv_obj_align(W.t_scale, LV_ALIGN_BOTTOM_LEFT, sx, -2);
+    lv_scale_set_mode(W.t_scale, LV_SCALE_MODE_VERTICAL_LEFT);
+    lv_scale_set_total_tick_count(W.t_scale, 17);
+    lv_scale_set_major_tick_every(W.t_scale, 4);
+    lv_scale_set_label_show(W.t_scale, true);
+    lv_obj_set_style_line_color(W.t_scale, C(T->accent2), LV_PART_MAIN);
+    lv_obj_set_style_line_color(W.t_scale, C(T->accent2), LV_PART_ITEMS);
+    lv_obj_set_style_line_color(W.t_scale, C(T->text), LV_PART_INDICATOR);
+    lv_obj_set_style_length(W.t_scale, 4, LV_PART_ITEMS);
+    lv_obj_set_style_length(W.t_scale, 8, LV_PART_INDICATOR);
+    lv_obj_set_style_text_color(W.t_scale, C(T->dim), LV_PART_INDICATOR);
+    lv_obj_set_style_text_font(W.t_scale, F.small, LV_PART_INDICATOR);
+    lv_scale_set_range(W.t_scale, 0, 100);
+    lv_obj_t *vbox = ui_box(tape);
+    lv_obj_set_size(vbox, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_align(vbox, LV_ALIGN_LEFT_MID, sx + 6, 12);
+    lv_obj_set_style_border_width(vbox, 1, 0);
+    lv_obj_set_style_border_color(vbox, C(T->text), 0);
+    lv_obj_set_style_bg_color(vbox, C(T->bg), 0);
+    lv_obj_set_style_bg_opa(vbox, LV_OPA_COVER, 0);
+    lv_obj_set_style_pad_hor(vbox, 4, 0);
+    W.t_val = ui_label(vbox, g_compact ? F.small : F.body, T->text, "--");
+    W.vsi = ui_vbar(row, "vsi", g_compact ? 10 : 14, d - 50, -500, 500);
+
+    // Status chips.
+    lv_obj_t *r3 = ui_row(s_content, 4);
+    lv_obj_set_flex_flow(r3, LV_FLEX_FLOW_ROW_WRAP);
+    W.c_mode = ui_chip(r3, "MODE");
+    W.c_gear = ui_chip(r3, "GEAR");
+    W.c_cpld = ui_chip(r3, "CPLD");
+    W.c_landed = ui_chip(r3, "LANDED");
+    W.c_cruise = ui_chip(r3, "CRUISE");
+
+    ui_action_btn(s_rail, "Gear", "v_toggle_landing_system", st_gear, BTN_TAP);
+    ui_action_btn(s_rail, "Lights", "v_lights", st_lights, BTN_TAP);
+    ui_action_btn(s_rail, "NAV/SCM", "v_master_mode_cycle", st_scm, BTN_TAP);
+    ui_action_btn(s_rail, "Decouple", "v_ifcs_vector_decoupling_toggle", st_decoupled, BTN_TAP);
+    ui_action_btn(s_rail, "G reset", "v_ifcs_reset_gmeter_max", NULL, BTN_TAP);
+    ui_action_btn(s_rail, "ATC", "v_atc_request", NULL, BTN_TAP);
+}
+
+static void update_flt_origin(void) {
+    char b[40];
+    float v;
+    bool veh = vmfd_b(VF_VEH_PRESENT);
+    int32_t mm = vmfd_i(VF_MASTER_MODE, 0), qt = vmfd_i(VF_QT_STATE, 0);
+    ui_set_text(W.h_mode1, mm == 1 ? "NAV" : mm == 3 ? "STLTH" : "SCM");
+    ui_set_text(W.h_mode2, mm == 1 ? (qt >= 3 && qt <= 4 ? "QT" : "CRZ") : "GUN");
+    if (veh && vmfd_get_f(VF_SPEED, &v)) {
+        float top = mm == 1 ? 1400.0f : 300.0f;
+        ui_zonebar_set(W.h_spd_bar, (int)(v / top * 1000.0f));
+        if (v >= 100000.0f) snprintf(b, sizeof b, "%.0fKM/S", v / 1000.0f); else snprintf(b, sizeof b, "%.0fM/S", v);
+        ui_set_text(W.h_spd, b);
+    } else { ui_zonebar_set(W.h_spd_bar, -1); ui_set_text(W.h_spd, "--"); }
+    if (veh && vmfd_get_f(VF_G_CUR, &v)) { snprintf(b, sizeof b, "%.1f G", v); ui_set_text(W.h_g, b); ui_set_color(W.h_g, v > 7 ? T->warning : v > 5 ? T->caution : T->text); }
+    else ui_set_text(W.h_g, "--");
+    float res = vmfd_f(VF_BOOST_RESERVE, -1), h2 = vmfd_f(VF_H2_FUEL, -1), qf = vmfd_f(VF_QT_FUEL, -1);
+    if (veh && res >= 0) { snprintf(b, sizeof b, "AB %.0f%%", res * 100); ui_set_text(W.h_ab, b); ui_zonebar_set(W.h_ab_bar, (int)(res * 1000)); }
+    else { ui_set_text(W.h_ab, "AB --"); ui_zonebar_set(W.h_ab_bar, -1); }
+    ui_set_color(W.h_ab, vmfd_b(VF_BOOST_CRITICAL) ? T->warning : T->text);
+    if (veh && h2 >= 0) { snprintf(b, sizeof b, "H %.0f%%", h2 * 100); ui_set_text(W.h_h, b); } else ui_set_text(W.h_h, "H --");
+    int32_t dcy = vmfd_i(VF_CM_DECOY, -1), noi = vmfd_i(VF_CM_NOISE, -1);
+    if (dcy >= 0) snprintf(b, sizeof b, "DECOY %ld", (long)dcy); else snprintf(b, sizeof b, "DECOY --");
+    ui_set_text(W.h_decoy, b);
+    if (noi >= 0) snprintf(b, sizeof b, "NOISE %ld", (long)noi); else snprintf(b, sizeof b, "NOISE --");
+    ui_set_text(W.h_noise, b);
+    lv_obj_set_style_bg_opa(W.h_dsq, dcy > 0 ? LV_OPA_COVER : LV_OPA_20, 0);
+    lv_obj_set_style_bg_opa(W.h_nsq, noi > 0 ? LV_OPA_COVER : LV_OPA_20, 0);
+
+    // Fuel ring.
+    lv_arc_set_value(W.f_h2_arc, h2 >= 0 ? (int32_t)(h2 * 1000) : 0);
+    lv_arc_set_value(W.f_qt_arc, qf >= 0 ? (int32_t)(qf * 1000) : 0);
+    lv_obj_set_style_arc_color(W.f_h2_arc, C(h2 >= 0 && h2 < 0.15f ? T->warning : T->accent), LV_PART_INDICATOR);
+    lv_obj_set_style_arc_color(W.f_qt_arc, C(qf >= 0 && qf < 0.1f ? T->warning : T->accent), LV_PART_INDICATOR);
+    if (h2 >= 0) snprintf(b, sizeof b, "%.0f%%", h2 * 100); else snprintf(b, sizeof b, "--");
+    ui_set_text(W.f_h2_val, b);
+    if (qf >= 0) snprintf(b, sizeof b, "%.0f%%", qf * 100); else snprintf(b, sizeof b, veh ? "N/A" : "--");
+    ui_set_text(W.f_qt_val, b);
+
+    // Compass.
+    if (veh && vmfd_get_f(VF_HEADING, &v)) {
+        snprintf(b, sizeof b, "%03.0f", fmodf(v + 360.0f, 360.0f));
+        ui_set_text(W.heading, b);
+        int rot = (int)lrintf(270.0f - v);
+        lv_scale_set_rotation(W.compass, ((rot % 360) + 360) % 360);
+    } else ui_set_text(W.heading, "---");
+
+    // Altitude tape: radar altitude near the ground, sea-level altitude otherwise.
+    float alt;
+    bool have = veh && (vmfd_get_f(VF_RADAR_ALT, &alt) || vmfd_get_f(VF_ALTITUDE, &alt));
+    if (have) {
+        bool km = alt >= 1000.0f;
+        float val = km ? alt / 1000.0f : alt;
+        int unit = km ? 1 : (val < 100 ? 10 : 100);  // one major tick per unit, four on the tape
+        int lo = (int)floorf(val / unit) * unit - 2 * unit;
+        lv_scale_set_range(W.t_scale, lo, lo + 4 * unit);
+        ui_set_text(W.t_unit, km ? "KM" : "M");
+        if (km) snprintf(b, sizeof b, "%.2f", val); else snprintf(b, sizeof b, "%.0f", val);
+        ui_set_text(W.t_val, b);
+    } else ui_set_text(W.t_val, "--");
+    if (veh && vmfd_get_f(VF_VSI, &v)) { snprintf(b, sizeof b, "%+.0f", v); ui_vbar_set(W.vsi, v, b); }
+    else ui_vbar_set(W.vsi, 0, "--");
+
+    ui_chip_set(W.c_mode, mm == 1 ? "NAV" : mm == 2 ? "SCM" : mm == 3 ? "STEALTH" : "MODE", mm ? (vmfd_b(VF_MM_SPOOLED) ? SEV_OK : SEV_CAUTION) : SEV_NONE);
+    int g = st_gear();
+    ui_chip_set(W.c_gear, g == 1 ? "GEAR DN" : g == 0 ? "GEAR UP" : g == 2 ? "GEAR..." : "GEAR", g == 1 ? SEV_GOOD : g == 2 ? SEV_CAUTION : SEV_NONE);
+    ui_chip_set(W.c_landed, "LANDED", vmfd_b(VF_LANDED) ? SEV_GOOD : SEV_NONE);
+    int dc = st_decoupled();
+    ui_chip_set(W.c_cpld, dc == 1 ? "DECOUPLED" : "COUPLED", dc == 1 ? SEV_CAUTION : dc == 0 ? SEV_GOOD : SEV_NONE);
+    ui_chip_set(W.c_cruise, "CRUISE", vmfd_i(VF_IFCS_CRUISE, 0) == 3 ? SEV_GOOD : SEV_NONE);
+}
+
 // ---- SYS ------------------------------------------------------------------------------------------
 
 static const struct { const char *name; const char *shortname; uint16_t field; const char *action; } POWER[9] = {
@@ -310,6 +542,7 @@ static void build_sys(void) {
     for (int i = 0; i < 9; i++) {
         lv_obj_t *b = lv_button_create(pw);
         lv_obj_set_size(b, tw, th);
+        if (T->shape != VT_SHAPE_RECT) ui_shape(b, T->shape);
         lv_obj_set_style_radius(b, T->frame == VT_FRAME_ELBOW ? 14 : T->radius / 2, 0);
         lv_obj_set_style_shadow_width(b, 0, 0);
         lv_obj_set_style_border_width(b, POWER[i].action ? (T->border ? T->border : 1) : 1, 0);
@@ -353,6 +586,12 @@ static void update_sys(void) {
         lv_obj_t *t = lv_obj_get_child(W.pwr[i], 0), *val = lv_obj_get_child(W.pwr[i], 1);
         uint32_t bg = T->panel2, fg = T->text, tfg = T->dim;
         if (known && on) { bg = T->accent; fg = T->on_accent; tfg = T->on_accent; }
+        if (T->frame == VT_FRAME_GLASS) {
+            bg = T->lamp_off;
+            fg = known && on ? T->accent : T->dim;
+            tfg = T->text;
+            lv_obj_set_style_border_color(W.pwr[i], C(known && on ? T->accent : T->line), 0);
+        }
         lv_obj_set_style_bg_color(W.pwr[i], C(bg), 0);
         lv_obj_set_style_bg_opa(W.pwr[i], (known && on) || !(T->flags & VT_FLAG_OUTLINE) ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
         ui_set_text(val, known ? (on ? "ON" : "OFF") : "--");
@@ -395,7 +634,7 @@ static void build_qt(void) {
     (void)ch;
     lv_obj_t *box = ui_box(drive);
     lv_obj_set_size(box, d, d);
-    int w = g_compact ? 10 : 16;
+    int w = T->frame == VT_FRAME_GLASS ? (g_compact ? 5 : 8) : (g_compact ? 10 : 16);
     W.qt_spool = ring(box, d, w, T->accent);
     W.qt_calib = ring(box, d - 2 * w - 8, w, T->accent2);
     lv_obj_t *col = ui_col(box, 0);
@@ -469,15 +708,42 @@ static void build_wpn(void) {
     lv_label_set_long_mode(W.w_preset, LV_LABEL_LONG_DOT);
     lv_obj_set_height(W.w_preset, lv_font_get_line_height(g_compact ? F.body : F.value));
     W.w_ready = ui_label(head, g_compact ? F.label : F.body, T->text, "");
+    bool glass = T->frame == VT_FRAME_GLASS;
+    int rs = g_compact ? 14 : 20, rcol = g_compact ? 30 : 44;
+    if (glass) {
+        lv_obj_t *hr = ui_row(wl, 4);
+        lv_obj_t *hn = ui_label(hr, F.small, T->dim, "Weapon");
+        lv_obj_set_flex_grow(hn, 1);
+        const char *heads[3] = {"PWR", "RDY", "GRP"};
+        for (int k = 0; k < (g_compact ? 2 : 3); k++) {
+            lv_obj_t *h = ui_label(hr, F.small, T->dim, heads[k]);
+            lv_obj_set_width(h, rcol);
+            lv_obj_set_style_text_align(h, LV_TEXT_ALIGN_CENTER, 0);
+        }
+    }
     for (int i = 0; i < 8; i++) {
         lv_obj_t *r = ui_row(wl, 4);
         lv_obj_t *name = ui_label(r, F.body, T->text, "");
         lv_obj_set_flex_grow(name, 1);
         lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
         lv_obj_set_height(name, lv_font_get_line_height(F.body));
-        ui_chip(r, "PWR");
-        ui_chip(r, "RDY");
-        if (!g_compact) ui_chip(r, "GRP");
+        if (glass) {
+            ui_tick_label(name);
+            lv_obj_set_style_border_side(r, LV_BORDER_SIDE_BOTTOM, 0);
+            lv_obj_set_style_border_width(r, 1, 0);
+            lv_obj_set_style_border_color(r, C(T->line), 0);
+            lv_obj_set_style_border_opa(r, LV_OPA_50, 0);
+            lv_obj_set_style_pad_ver(r, 3, 0);
+            for (int k = 0; k < (g_compact ? 2 : 3); k++) {
+                lv_obj_t *cell = ui_box(r);
+                lv_obj_set_size(cell, rcol, rs);
+                lv_obj_center(ui_radio(cell, rs));
+            }
+        } else {
+            ui_chip(r, "PWR");
+            ui_chip(r, "RDY");
+            if (!g_compact) ui_chip(r, "GRP");
+        }
         W.w_rows[i] = r;
     }
     lv_obj_t *right = ui_box(cols);
@@ -492,6 +758,16 @@ static void build_wpn(void) {
     lv_obj_set_flex_align(cmr, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     W.w_decoy = ui_readout(cmr, "decoy", F.big);
     W.w_noise = ui_readout(cmr, "noise", F.big);
+    if (T->frame == VT_FRAME_GLASS) {
+        // A slanted stat panel, like the cockpit's power readouts.
+        lv_obj_set_style_bg_color(cmr, C(T->panel), 0);
+        lv_obj_set_style_bg_opa(cmr, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(cmr, 1, 0);
+        lv_obj_set_style_border_color(cmr, C(T->accent2), 0);
+        lv_obj_set_style_pad_ver(cmr, 6, 0);
+        lv_obj_set_style_pad_hor(cmr, g_compact ? 26 : 40, 0);
+        ui_shape(cmr, VT_SHAPE_SLANT);
+    }
     lv_obj_t *st = ui_panel(right, "settings");
     lv_obj_set_flex_grow(lv_obj_get_parent(st), 1);
     lv_obj_set_width(lv_obj_get_parent(st), LV_PCT(100));
@@ -526,6 +802,11 @@ static void update_wpn(void) {
         lv_obj_remove_flag(r, LV_OBJ_FLAG_HIDDEN);
         ui_set_text(lv_obj_get_child(r, 0), name);
         int32_t f = vmfd_i((uint16_t)(VF_WPN0_FLAGS + i), 0);
+        if (T->frame == VT_FRAME_GLASS) {
+            for (int k = 0; k < (g_compact ? 2 : 3); k++)
+                ui_radio_set(lv_obj_get_child(lv_obj_get_child(r, k + 1), 0), (f >> k) & 1);
+            continue;
+        }
         ui_chip_set(lv_obj_get_child(r, 1), NULL, (f & 1) ? SEV_GOOD : SEV_NONE);
         ui_chip_set(lv_obj_get_child(r, 2), NULL, (f & 2) ? SEV_GOOD : ((f & 1) ? SEV_CAUTION : SEV_NONE));
         if (!g_compact) ui_chip_set(lv_obj_get_child(r, 3), NULL, (f & 4) ? SEV_GOOD : SEV_NONE);
@@ -995,7 +1276,7 @@ void pages_build(int page, lv_obj_t *content, lv_obj_t *rail) {
     lv_obj_set_flex_flow(content, LV_FLEX_FLOW_ROW);
     lv_obj_set_style_pad_row(content, 0, 0);
     switch (page) {
-        case PG_FLT: build_flt(); break;
+        case PG_FLT: if (T->chrome == VT_CHROME_ORIGIN) build_flt_origin(); else build_flt(); break;
         case PG_SYS: build_sys(); break;
         case PG_QT: build_qt(); break;
         case PG_WPN: build_wpn(); break;
@@ -1012,7 +1293,7 @@ void pages_build(int page, lv_obj_t *content, lv_obj_t *rail) {
 
 void pages_update(int page) {
     switch (page) {
-        case PG_FLT: update_flt(); break;
+        case PG_FLT: if (T->chrome == VT_CHROME_ORIGIN) update_flt_origin(); else update_flt(); break;
         case PG_SYS: update_sys(); break;
         case PG_QT: update_qt(); break;
         case PG_WPN: update_wpn(); break;

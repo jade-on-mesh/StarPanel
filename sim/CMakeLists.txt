@@ -11,7 +11,7 @@ target_include_directories(lvgl PUBLIC "${LVGL_DIR}" "${CMAKE_CURRENT_SOURCE_DIR
 target_compile_definitions(lvgl PUBLIC LV_CONF_INCLUDE_SIMPLE)
 target_compile_options(lvgl PRIVATE -O2 -w)
 
-file(GLOB CORE_SRC "${CORE}/*.c")
+file(GLOB_RECURSE CORE_SRC "${CORE}/*.c")
 add_executable(vmfd_sim main.c ${CORE_SRC})
 target_include_directories(vmfd_sim PRIVATE "${CORE}")
 target_compile_options(vmfd_sim PRIVATE -O1 -g -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers)

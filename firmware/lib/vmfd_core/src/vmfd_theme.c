@@ -17,12 +17,15 @@ const vmfd_theme_t VMFD_THEMES[] = {
       .lamp_off = 0x2A2318, .lamp_off_text = 0xAE966C,
       .frame = VT_FRAME_CHAMFER, .gauge = VT_GAUGE_BAR, .radius = 0, .border = 2, .flags = VT_FLAG_UPPER },
 
+    // Origin: dark blue glass, ice-blue linework, condensed oblique type, slanted tabs, chevron
+    // paging and a capsule toggle column. Matched to in-game reference screenshots (325a cockpit).
     { .code = "ORIG", .name = "Origin", .makers = "ORIG",
-      .bg = 0xF2EFE8, .panel = 0xFFFFFF, .panel2 = 0xEBE5D8, .line = 0xC9BFA8,
-      .text = 0x1C1A16, .dim = 0x5E5747, .accent = 0x7E6024, .on_accent = 0xFFFFFF, .accent2 = 0x2B4A6B,
-      .ok = 0x2E7D32, .caution = 0x9A5800, .on_caution = 0xFFFFFF, .warning = 0xB3261E, .on_warning = 0xFFFFFF,
-      .lamp_off = 0xECE6DA, .lamp_off_text = 0x575041,
-      .frame = VT_FRAME_ROUNDED, .gauge = VT_GAUGE_ARC, .radius = 14, .border = 1, .flags = VT_FLAG_LIGHT },
+      .bg = 0x030B13, .panel = 0x071A2B, .panel2 = 0x0D2A44, .line = 0x2B5F8A,
+      .text = 0xDCE9EF, .dim = 0x93B8D0, .accent = 0x8CC8F2, .on_accent = 0x04121E, .accent2 = 0x6FB6E8,
+      .ok = 0x8CC8F2, .caution = 0xD4E24E, .on_caution = 0x11160A, .warning = 0xFF5A82, .on_warning = 0x1A0008,
+      .lamp_off = 0x061726, .lamp_off_text = 0xA3C8DF,
+      .frame = VT_FRAME_GLASS, .gauge = VT_GAUGE_ARC, .radius = 10, .border = 1, .flags = VT_FLAG_UPPER | VT_FLAG_SEGMENTS,
+      .font = VT_FONT_BARLOW_CI, .chrome = VT_CHROME_ORIGIN, .shape = VT_SHAPE_SLANT, .bg2 = 0x0A2238 },
 
     { .code = "AEGS", .name = "Aegis", .makers = "AEGS",
       .bg = 0x070B10, .panel = 0x0E151D, .panel2 = 0x15202B, .line = 0x2C4152,

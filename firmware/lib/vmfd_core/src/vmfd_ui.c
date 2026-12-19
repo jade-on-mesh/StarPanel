@@ -28,7 +28,30 @@ static int s_top_h, s_rail_w, s_act_w, s_strip_h;
 
 // ---- Fonts and theme --------------------------------------------------------------------------
 
+LV_FONT_DECLARE(vmfd_barlow_ci_12)
+LV_FONT_DECLARE(vmfd_barlow_ci_14)
+LV_FONT_DECLARE(vmfd_barlow_ci_16)
+LV_FONT_DECLARE(vmfd_barlow_ci_20)
+LV_FONT_DECLARE(vmfd_barlow_ci_24)
+LV_FONT_DECLARE(vmfd_barlow_ci_28)
+LV_FONT_DECLARE(vmfd_barlow_ci_32)
+LV_FONT_DECLARE(vmfd_barlow_ci_40)
+LV_FONT_DECLARE(vmfd_barlow_ci_48)
+
 static const lv_font_t *font_size(int px) {
+    if (T && T->font == VT_FONT_BARLOW_CI) {
+        switch (px) {
+            case 12: return &vmfd_barlow_ci_12;
+            case 14: return &vmfd_barlow_ci_14;
+            case 16: return &vmfd_barlow_ci_16;
+            case 20: return &vmfd_barlow_ci_20;
+            case 24: return &vmfd_barlow_ci_24;
+            case 28: return &vmfd_barlow_ci_28;
+            case 32: return &vmfd_barlow_ci_32;
+            case 40: return &vmfd_barlow_ci_40;
+            default: return &vmfd_barlow_ci_48;
+        }
+    }
     switch (px) {
         case 12: return &lv_font_montserrat_12;
         case 14: return &lv_font_montserrat_14;
@@ -51,6 +74,7 @@ static int step_up(int px) {
 static void pick_fonts(void) {
     int sm = 14, lb = 14, bd = 16, vl = 24, bg = 40, hg = 48;
     if (g_compact) { sm = 12; lb = 12; bd = 14; vl = 20; bg = 28; hg = 32; }
+    if (T->font == VT_FONT_BARLOW_CI) { sm = step_up(sm); lb = step_up(lb); bd = step_up(bd); vl = step_up(vl); }
     if (T->flags & VT_FLAG_BIG) { sm = step_up(sm); lb = step_up(lb); bd = step_up(bd); vl = step_up(vl); bg = step_up(bg); hg = step_up(hg); }
     F.small = font_size(sm);
     F.label = font_size(lb);
@@ -297,6 +321,11 @@ void ui_frame_decorate(lv_obj_t *panel) {
             lv_obj_set_style_outline_color(panel, C(T->accent), 0);
             lv_obj_set_style_outline_pad(panel, 1, 0);
             break;
+        case VT_FRAME_GLASS:
+            lv_obj_set_style_bg_opa(panel, LV_OPA_TRANSP, 0);
+            lv_obj_set_style_border_width(panel, 0, 0);
+            lv_obj_set_style_radius(panel, 0, 0);
+            break;
         case VT_FRAME_ORNATE:
             lv_obj_set_style_border_color(panel, C(T->accent), 0);
             lv_obj_set_style_outline_width(panel, 2, 0);
@@ -332,7 +361,20 @@ lv_obj_t *ui_panel(lv_obj_t *parent, const char *title) {
     lv_obj_set_style_pad_row(p, g_compact ? 2 : 4, 0);
     lv_obj_set_flex_flow(p, LV_FLEX_FLOW_COLUMN);
     ui_frame_decorate(p);
-    if (title) {
+    if (title && T->frame == VT_FRAME_GLASS) {
+        lv_obj_set_style_pad_hor(p, 0, 0);
+        lv_obj_set_style_pad_top(p, 0, 0);
+        lv_obj_t *head = ui_row(p, 6);
+        lv_obj_set_style_bg_color(head, C(T->panel2), 0);
+        lv_obj_set_style_bg_opa(head, LV_OPA_80, 0);
+        lv_obj_set_style_border_side(head, LV_BORDER_SIDE_LEFT, 0);
+        lv_obj_set_style_border_width(head, 3, 0);
+        lv_obj_set_style_border_color(head, C(T->accent2), 0);
+        lv_obj_set_style_pad_hor(head, 8, 0);
+        lv_obj_set_style_pad_ver(head, 2, 0);
+        ui_label(head, &lv_font_montserrat_12, T->accent2, LV_SYMBOL_DOWN);
+        ui_label(head, F.label, T->text, ui_up(title));
+    } else if (title) {
         lv_obj_t *head = ui_row(p, 6);
         if (T->frame == VT_FRAME_STRIPE) stripes(head, g_compact ? 8 : 10);
         if (T->frame == VT_FRAME_ELBOW) {
@@ -348,6 +390,149 @@ lv_obj_t *ui_panel(lv_obj_t *parent, const char *title) {
     lv_obj_set_width(content, LV_PCT(100));
     lv_obj_set_flex_grow(content, 1);
     return content;
+}
+
+
+// ---- Origin-style details -------------------------------------------------------------------------
+
+static void segments_cb(lv_event_t *e) {
+    lv_obj_t *bar = lv_event_get_current_target(e);
+    int step = (int)(intptr_t)lv_event_get_user_data(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_coords(bar, &a);
+    lv_draw_line_dsc_t l;
+    lv_draw_line_dsc_init(&l);
+    l.color = C(T->bg);
+    l.width = 2;
+    bool vertical = lv_area_get_height(&a) > lv_area_get_width(&a);
+    if (vertical) {
+        for (int y = a.y2 - step; y > a.y1; y -= step) {
+            l.p1.x = a.x1; l.p1.y = y; l.p2.x = a.x2 + 1; l.p2.y = y;
+            lv_draw_line(layer, &l);
+        }
+    } else {
+        for (int x = a.x1 + step; x < a.x2; x += step) {
+            l.p1.x = x; l.p1.y = a.y1; l.p2.x = x; l.p2.y = a.y2 + 1;
+            lv_draw_line(layer, &l);
+        }
+    }
+}
+
+void ui_segments(lv_obj_t *bar, int step) {
+    lv_obj_add_event_cb(bar, segments_cb, LV_EVENT_DRAW_POST, (void *)(intptr_t)step);
+}
+
+lv_obj_t *ui_radio(lv_obj_t *parent, int size) {
+    lv_obj_t *r = ui_box(parent);
+    lv_obj_set_size(r, size, size);
+    lv_obj_set_style_radius(r, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_border_width(r, 2, 0);
+    lv_obj_set_style_border_color(r, C(T->accent2), 0);
+    lv_obj_set_style_bg_color(r, C(T->accent), 0);
+    lv_obj_set_style_bg_opa(r, LV_OPA_TRANSP, 0);
+    return r;
+}
+
+void ui_radio_set(lv_obj_t *r, bool on) {
+    lv_obj_set_style_bg_opa(r, on ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_color(r, C(on ? T->text : T->accent2), 0);
+    lv_obj_set_style_border_width(r, on ? 3 : 2, 0);
+}
+
+lv_obj_t *ui_hudbar(lv_obj_t *parent, int w, int h) {
+    static lv_grad_dsc_t grad;
+    grad.dir = LV_GRAD_DIR_HOR;
+    grad.stops_count = 3;
+    grad.stops[0].color = lv_color_hex(0x3ACB7A); grad.stops[0].frac = 0;   grad.stops[0].opa = LV_OPA_COVER;
+    grad.stops[1].color = lv_color_hex(0x4C8FE6); grad.stops[1].frac = 150; grad.stops[1].opa = LV_OPA_COVER;
+    grad.stops[2].color = lv_color_hex(0xE8367E); grad.stops[2].frac = 255; grad.stops[2].opa = LV_OPA_COVER;
+    lv_obj_t *frame = ui_box(parent);
+    lv_obj_set_size(frame, w, h + 6);
+    lv_obj_set_style_border_width(frame, 1, 0);
+    lv_obj_set_style_border_color(frame, C(T->accent2), 0);
+    lv_obj_set_style_border_side(frame, (lv_border_side_t)(LV_BORDER_SIDE_LEFT | LV_BORDER_SIDE_RIGHT), 0);
+    lv_obj_set_style_pad_hor(frame, 4, 0);
+    lv_obj_t *bar = lv_bar_create(frame);
+    lv_obj_set_size(bar, LV_PCT(100), h);
+    lv_obj_center(bar);
+    lv_bar_set_range(bar, 0, 1000);
+    lv_obj_set_style_radius(bar, 0, 0);
+    lv_obj_set_style_radius(bar, 0, LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(bar, C(T->line), 0);
+    lv_obj_set_style_bg_opa(bar, LV_OPA_50, 0);
+    lv_obj_set_style_bg_grad(bar, &grad, LV_PART_INDICATOR);
+    lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, LV_PART_INDICATOR);
+    return bar;
+}
+
+// HUD-style zoned bar: green, blue and magenta zones with end caps and a white value marker.
+typedef struct { int16_t green_end, magenta_start, value; } zone_t;
+
+static void zone_draw_cb(lv_event_t *e) {
+    lv_obj_t *o = lv_event_get_current_target(e);
+    zone_t *z = lv_obj_get_user_data(o);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_coords(o, &a);
+    int cap = 6;
+    int x1 = a.x1 + cap, x2 = a.x2 - cap, w = x2 - x1;
+    int bh = lv_area_get_height(&a) / 2;
+    int y1 = a.y1 + (lv_area_get_height(&a) - bh) / 2, y2 = y1 + bh - 1;
+    lv_draw_rect_dsc_t r;
+    lv_draw_rect_dsc_init(&r);
+    r.radius = 0;
+    struct { int from, to; uint32_t col; } zones[3] = {
+        {0, z->green_end, 0x3ACB7A}, {z->green_end, z->magenta_start, 0x6CB6F0}, {z->magenta_start, 1000, 0xE8367E}};
+    for (int i = 0; i < 3; i++) {
+        lv_area_t zr = {x1 + w * zones[i].from / 1000, y1, x1 + w * zones[i].to / 1000 - (i < 2 ? 2 : 0), y2};
+        if (zr.x2 <= zr.x1) continue;
+        r.bg_color = C(zones[i].col);
+        r.bg_opa = LV_OPA_80;
+        lv_draw_rect(layer, &r, &zr);
+    }
+    lv_draw_line_dsc_t l;
+    lv_draw_line_dsc_init(&l);
+    l.color = C(T->accent2);
+    l.width = 2;
+    l.p1.x = a.x1 + 2; l.p1.y = a.y1; l.p2.x = a.x1 + 2; l.p2.y = a.y2;
+    lv_draw_line(layer, &l);
+    l.p1.x = a.x2 - 2; l.p2.x = a.x2 - 2;
+    lv_draw_line(layer, &l);
+    if (z->value >= 0) {
+        int vx = x1 + w * (z->value > 1000 ? 1000 : z->value) / 1000;
+        l.color = C(T->text);
+        l.width = 3;
+        l.p1.x = vx; l.p1.y = a.y1; l.p2.x = vx; l.p2.y = a.y2;
+        lv_draw_line(layer, &l);
+    }
+}
+
+lv_obj_t *ui_zonebar(lv_obj_t *parent, int w, int h, int green_end, int magenta_start) {
+    zone_t *z = lv_malloc(sizeof *z);
+    z->green_end = (int16_t)green_end;
+    z->magenta_start = (int16_t)magenta_start;
+    z->value = -1;
+    lv_obj_t *o = ui_box(parent);
+    lv_obj_set_size(o, w, h);
+    lv_obj_set_user_data(o, z);
+    lv_obj_add_event_cb(o, free_user_data_cb, LV_EVENT_DELETE, z);
+    lv_obj_add_event_cb(o, zone_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
+    return o;
+}
+
+void ui_zonebar_set(lv_obj_t *o, int value) {
+    zone_t *z = lv_obj_get_user_data(o);
+    if (!z || z->value == value) return;
+    z->value = (int16_t)value;
+    lv_obj_invalidate(o);
+}
+
+void ui_tick_label(lv_obj_t *label) {
+    lv_obj_set_style_border_side(label, LV_BORDER_SIDE_LEFT, 0);
+    lv_obj_set_style_border_width(label, 2, 0);
+    lv_obj_set_style_border_color(label, C(T->accent2), 0);
+    lv_obj_set_style_pad_left(label, 6, 0);
 }
 
 // ---- Widgets ----------------------------------------------------------------------------------
@@ -389,6 +574,7 @@ lv_obj_t *ui_gauge(lv_obj_t *parent, int style, const char *title, const char *u
         lv_obj_set_style_bg_color(g->bar, C(T->line), 0);
         lv_obj_set_style_bg_opa(g->bar, LV_OPA_50, 0);
         lv_obj_set_style_bg_color(g->bar, C(T->accent), LV_PART_INDICATOR);
+        if (T->flags & VT_FLAG_SEGMENTS) ui_segments(g->bar, g_compact ? 6 : 8);
         if (T->flags & VT_FLAG_OUTLINE) {
             lv_obj_set_style_bg_opa(g->bar, LV_OPA_TRANSP, 0);
             lv_obj_set_style_border_width(g->bar, 1, 0);
@@ -521,6 +707,12 @@ lv_obj_t *ui_barrow(lv_obj_t *parent, const char *title) {
         lv_obj_set_style_radius(bar, LV_RADIUS_CIRCLE, 0);
         lv_obj_set_style_radius(bar, LV_RADIUS_CIRCLE, LV_PART_INDICATOR);
     }
+    if (T->flags & VT_FLAG_SEGMENTS) {
+        lv_obj_set_height(bar, g_compact ? 8 : 12);
+        lv_obj_set_style_radius(bar, 0, 0);
+        lv_obj_set_style_radius(bar, 0, LV_PART_INDICATOR);
+        ui_segments(bar, g_compact ? 5 : 7);
+    }
     return box;
 }
 
@@ -551,6 +743,11 @@ lv_obj_t *ui_vbar(lv_obj_t *parent, const char *title, int w, int h, int min, in
     lv_obj_set_style_bg_color(bar, C(T->accent), LV_PART_INDICATOR);
     lv_obj_set_style_radius(bar, T->radius ? 3 : 0, 0);
     lv_obj_set_style_radius(bar, T->radius ? 3 : 0, LV_PART_INDICATOR);
+    if (T->flags & VT_FLAG_SEGMENTS) {
+        lv_obj_set_style_radius(bar, 0, 0);
+        lv_obj_set_style_radius(bar, 0, LV_PART_INDICATOR);
+        ui_segments(bar, g_compact ? 5 : 7);
+    }
     ui_label(box, F.body, T->text, "--");
     return box;
 }
@@ -585,6 +782,10 @@ lv_obj_t *ui_chip(lv_obj_t *parent, const char *text) {
     lv_obj_set_style_bg_color(c, C(T->lamp_off), 0);
     lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
     ui_label(c, F.small, T->lamp_off_text, ui_up(text));
+    if (T->shape == VT_SHAPE_SLANT) {
+        lv_obj_set_style_pad_hor(c, g_compact ? 9 : 13, 0);
+        ui_shape(c, VT_SHAPE_SLANT);
+    }
     return c;
 }
 
@@ -626,6 +827,7 @@ lv_obj_t *ui_lamp(lv_obj_t *parent, const char *text, uint16_t field, int w, int
     lv_obj_set_style_border_width(l, 1, 0);
     lv_obj_t *lab = ui_label(l, h < 24 ? F.small : F.body, T->lamp_off_text, text);
     lv_obj_center(lab);
+    if (T->shape == VT_SHAPE_SLANT) ui_shape(l, VT_SHAPE_SLANT);
     ui_lamp_update(l);
     return l;
 }
@@ -639,7 +841,7 @@ void ui_lamp_update(lv_obj_t *l) {
     if (s == 4 || (s == 3 && blink_on)) level = 1;
     if (s == 6 || (s == 5 && blink_on)) level = 2;
     if ((s == 3 || s == 5) && !blink_on) level = -(s == 3 ? 1 : 2);  // flashing, dark phase
-    uint32_t bg = T->lamp_off, fg = T->lamp_off_text, border = T->line;
+    uint32_t bg = T->lamp_off, fg = T->lamp_off_text, border = T->frame == VT_FRAME_GLASS ? T->accent2 : T->line;
     if (level == 1) { bg = T->caution; fg = T->on_caution; border = bg; }
     if (level == 2) { bg = T->warning; fg = T->on_warning; border = bg; }
     if (level < 0) border = level == -1 ? T->caution : T->warning;
@@ -671,6 +873,7 @@ typedef struct {
 } btn_t;
 
 static void btn_style_base(lv_obj_t *b) {
+    if (T->shape != VT_SHAPE_RECT) ui_shape(b, T->shape);
     lv_obj_set_style_radius(b, T->frame == VT_FRAME_ELBOW ? LV_RADIUS_CIRCLE : T->radius / 2, 0);
     lv_obj_set_style_bg_color(b, C(T->panel2), 0);
     lv_obj_set_style_bg_opa(b, (T->flags & VT_FLAG_OUTLINE) ? LV_OPA_TRANSP : LV_OPA_COVER, 0);
@@ -744,7 +947,9 @@ void ui_action_btn_update(lv_obj_t *b) {
     bool armed = d->kind == BTN_CONFIRM && d->armed_at && vmfd_millis() - d->armed_at < 2500;
     uint32_t bg = T->panel2, fg = T->text, border = T->line;
     lv_opa_t opa = (T->flags & VT_FLAG_OUTLINE) ? LV_OPA_TRANSP : LV_OPA_COVER;
+    if (T->frame == VT_FRAME_GLASS) { bg = T->lamp_off; border = T->accent2; }
     if (T->frame == VT_FRAME_ELBOW) { bg = T->accent2; fg = T->on_accent; }
+    if (s == -1 && T->frame == VT_FRAME_GLASS && d->state) fg = T->dim;
     if (s == 1) { bg = T->accent; fg = T->on_accent; border = T->accent; opa = LV_OPA_COVER; }
     if (s == 2) { border = T->caution; fg = (T->frame == VT_FRAME_ELBOW) ? T->on_caution : T->caution; if (T->frame == VT_FRAME_ELBOW) bg = T->caution; }
     if (armed) { bg = T->caution; fg = T->on_caution; border = T->caution; opa = LV_OPA_COVER; }
@@ -761,6 +966,7 @@ lv_obj_t *ui_nav_btn(lv_obj_t *parent, const char *text, lv_event_cb_t cb, void 
     btn_style_base(b);
     lv_obj_set_size(b, LV_PCT(100), g_compact ? 30 : 40);
     uint32_t bg = selected ? T->accent : T->panel2, fg = selected ? T->on_accent : T->text;
+    if (T->frame == VT_FRAME_GLASS && !selected) { bg = T->lamp_off; lv_obj_set_style_border_color(b, C(T->accent2), 0); }
     if (T->frame == VT_FRAME_ELBOW) {
         static const int cycle[] = {0, 1, 2, 3};
         (void)cycle;
@@ -818,6 +1024,7 @@ void ui_tile_update(lv_obj_t *b) {
     if (s == 2) { txt = "OFF"; }
     if (s == 3) { txt = "ON"; bg = T->accent; fg = T->on_accent; tfg = T->on_accent; border = T->accent; }
     if (T->frame == VT_FRAME_ELBOW && s != 3) { bg = T->panel2; }
+    if (T->frame == VT_FRAME_GLASS && s != 3) { bg = T->lamp_off; border = T->accent2; }
     lv_obj_set_style_bg_color(b, C(bg), 0);
     lv_obj_set_style_bg_opa(b, (s == 3 || !(T->flags & VT_FLAG_OUTLINE)) ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_color(b, C(border), 0);
@@ -860,6 +1067,10 @@ int st_stagger(void) { return vmfd_b(VF_WPN_PRESENT) ? b_state(VF_STAGGERED) : -
 int st_lag(void) { return vmfd_b(VF_WPN_PRESENT) ? b_state(VF_LAG_PIPS) : -1; }
 int st_fade(void) { return vmfd_b(VF_WPN_PRESENT) ? b_state(VF_FADING_PIPS) : -1; }
 int st_prec(void) { return vmfd_b(VF_WPN_PRESENT) ? b_state(VF_PRECISION_LINES) : -1; }
+static int tri_state(uint16_t f) { int32_t v = vmfd_i(f, 0); return v == 3 ? 1 : v == 2 ? 0 : -1; }
+int st_coupled(void) { return tri_state(VF_IFCS_COUPLED); }
+int st_esp(void) { return tri_state(VF_IFCS_ESP); }
+int st_gsafe(void) { return tri_state(VF_IFCS_GSAFE); }
 int st_nv(void) { return vmfd_b(VF_VEH_PRESENT) ? b_state(VF_LIGHT_AMP) : -1; }
 
 // ---- Feedback -----------------------------------------------------------------------------------
@@ -922,7 +1133,11 @@ static void nav_cb(lv_event_t *e) {
 
 static lv_obj_t *s_root;
 
+static lv_obj_t *s_caps, *s_origin_title, *s_origin_hdg, *s_origin_spd, *s_picker;
+static void origin_after_page(void);
+
 static void build_rail(void) {
+    if (!s_rail) return;
     lv_obj_clean(s_rail);
     for (int i = 0; i < PG_COUNT; i++) {
         ui_nav_btn(s_rail, PAGE_NAMES[i], nav_cb, (void *)(intptr_t)i, i == s_page);
@@ -934,6 +1149,7 @@ static void build_page(void) {
     lv_obj_clean(s_actions);
     pages_build(s_page, s_content, s_actions);
     ui_set_text(s_top_page, ui_up(PAGE_NAMES[s_page]));
+    if (T->chrome == VT_CHROME_ORIGIN) origin_after_page();
 }
 
 static void elbow_chrome(lv_obj_t *scr) {
@@ -1063,13 +1279,235 @@ static void scanlines(lv_obj_t *scr) {
     lv_obj_set_style_bg_image_tiled(o, true, 0);
 }
 
+// ---- Origin chrome ----------------------------------------------------------------------------------
+// Slanted annunciator tabs across the top (five left, five right) with heading and speed between,
+// the page on the glass, the page's actions as a row of slanted buttons, a chevron footer for paging,
+// and a column of capsule toggles where the cockpit's centre console sits.
+
+static void origin_step_cb(lv_event_t *e) {
+    int dir = (int)(intptr_t)lv_event_get_user_data(e);
+    vmfd_ui_show_page((s_page + dir + PG_COUNT) % PG_COUNT);
+}
+
+static void picker_pick_cb(lv_event_t *e) {
+    int page = (int)(intptr_t)lv_event_get_user_data(e);
+    if (s_picker) { lv_obj_delete(s_picker); s_picker = NULL; }
+    vmfd_ui_show_page(page);
+}
+
+static void picker_open_cb(lv_event_t *e) {
+    (void)e;
+    if (s_picker) { lv_obj_delete(s_picker); s_picker = NULL; return; }
+    lv_obj_update_layout(s_content);
+    lv_area_t a;
+    lv_obj_get_coords(s_content, &a);
+    s_picker = ui_box(lv_layer_top());
+    lv_obj_add_flag(s_picker, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_pos(s_picker, a.x1, a.y1);
+    lv_obj_set_size(s_picker, lv_area_get_width(&a), lv_area_get_height(&a));
+    lv_obj_set_style_bg_color(s_picker, C(T->bg), 0);
+    lv_obj_set_style_bg_opa(s_picker, LV_OPA_90, 0);
+    lv_obj_set_style_pad_all(s_picker, UI_PAD * 2, 0);
+    lv_obj_set_style_pad_row(s_picker, UI_PAD, 0);
+    lv_obj_set_style_pad_column(s_picker, UI_PAD * 2, 0);
+    lv_obj_set_flex_flow(s_picker, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_flex_align(s_picker, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    int bw = (lv_area_get_width(&a) - UI_PAD * 8) / 2, bh = g_compact ? 30 : 42;
+    for (int i = 0; i < PG_COUNT; i++) {
+        lv_obj_t *b = ui_nav_btn(s_picker, PAGE_TITLES[i], picker_pick_cb, (void *)(intptr_t)i, i == s_page);
+        lv_obj_set_size(b, bw, bh);
+    }
+}
+
+static lv_obj_t *origin_tabs(lv_obj_t *parent, int first, int w, int h) {
+    static const char *names[10] = {"PWR", "WPN", "THR", "SHLD", "COOL", "QTM", "RADR", "PROX", "HIT", "MISL"};
+    lv_obj_t *row = ui_box(parent);
+    lv_obj_set_size(row, w, h);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    int tw = (w + (int)(h * 0.36f) * 4) / 5;  // tabs overlap by their slant, like the cockpit's
+    for (int i = 0; i < 5; i++) {
+        lv_obj_t *l = ui_lamp(row, names[first + i], (uint16_t)(VF_ANN_PWR + first + i), tw, h);
+        s_strip_lamps[first + i] = l;
+    }
+    lv_obj_set_style_pad_column(row, -(int)(h * 0.30f), 0);
+    return row;
+}
+
+static lv_obj_t *capsule(lv_obj_t *parent, const char *text, const char *action, ui_state_fn st, int w, int h) {
+    lv_obj_t *b = ui_action_btn(parent, text, action, st, BTN_TAP);
+    lv_obj_set_size(b, w, h);
+    ui_shape(b, VT_SHAPE_CAPSULE);
+    return b;
+}
+
+static void build_mfd_origin(lv_obj_t *scr) {
+    int pad = g_compact ? 5 : 8;
+    s_top_h = g_compact ? 30 : 44;
+    int foot_h = g_compact ? 30 : 44;
+    int act_h = g_compact ? 30 : 40;
+    int caps_w = g_compact ? 78 : 116;
+    int center_w = g_compact ? 92 : 150;
+    s_rail_w = 0;
+    s_strip_h = foot_h;
+    s_act_w = caps_w;
+
+    if (T->bg2) {
+        lv_obj_set_style_bg_grad_color(scr, C(T->bg2), 0);
+        lv_obj_set_style_bg_grad_dir(scr, LV_GRAD_DIR_VER, 0);
+        lv_obj_set_style_bg_color(scr, C(T->bg2), 0);
+        lv_obj_set_style_bg_grad_color(scr, C(T->bg), 0);
+        lv_obj_set_style_bg_main_stop(scr, 0, 0);
+        lv_obj_set_style_bg_grad_stop(scr, 200, 0);
+    }
+
+    // Top: tabs | heading and speed | tabs.
+    int tabs_w = (g_w - center_w) / 2 - pad;
+    int tab_h = s_top_h - (g_compact ? 6 : 10);
+    lv_obj_t *lt = origin_tabs(scr, 0, tabs_w, tab_h);
+    lv_obj_set_pos(lt, pad, (s_top_h - tab_h) / 2 + 2);
+    lv_obj_t *rt = origin_tabs(scr, 5, tabs_w, tab_h);
+    lv_obj_set_pos(rt, g_w - pad - tabs_w, (s_top_h - tab_h) / 2 + 2);
+    lv_obj_t *mid = ui_row(scr, g_compact ? 8 : 16);
+    lv_obj_set_size(mid, center_w, s_top_h);
+    lv_obj_set_pos(mid, (g_w - center_w) / 2, 0);
+    lv_obj_set_flex_align(mid, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    s_origin_hdg = ui_label(mid, F.body, T->text, "---\xC2\xB0");
+    s_origin_spd = ui_label(mid, F.body, T->text, "");
+
+    // Screen outline around the page.
+    int body_y = s_top_h + pad / 2;
+    int body_h = g_h - body_y - foot_h - pad / 2;
+    int body_w = g_w - caps_w - pad * 3;
+    lv_obj_t *frame = ui_box(scr);
+    lv_obj_set_pos(frame, pad, body_y);
+    lv_obj_set_size(frame, body_w, body_h + foot_h);
+    lv_obj_set_style_border_width(frame, 1, 0);
+    lv_obj_set_style_border_color(frame, C(T->accent2), 0);
+    lv_obj_set_style_border_opa(frame, LV_OPA_50, 0);
+    ui_shape(frame, UI_SHAPE_SCREEN);
+
+    s_content = ui_box(scr);
+    lv_obj_set_pos(s_content, pad * 2, body_y + pad);
+    lv_obj_set_size(s_content, body_w - pad * 2, body_h - act_h - pad * 2);
+
+    s_actions = ui_box(scr);
+    lv_obj_set_pos(s_actions, pad * 2, body_y + body_h - act_h);
+    lv_obj_set_size(s_actions, body_w - pad * 2, act_h - 4);
+    lv_obj_set_flex_flow(s_actions, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(s_actions, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(s_actions, g_compact ? 2 : 4, 0);
+    lv_obj_add_flag(s_actions, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scroll_dir(s_actions, LV_DIR_HOR);
+    lv_obj_set_scrollbar_mode(s_actions, LV_SCROLLBAR_MODE_OFF);
+
+    // Footer: < PAGE TITLE ////  >
+    lv_obj_t *foot = ui_row(scr, pad);
+    lv_obj_set_size(foot, body_w - pad * 2, foot_h - pad);
+    lv_obj_set_pos(foot, pad * 2, g_h - foot_h);
+    int chev_w = g_compact ? 54 : 84;
+    lv_obj_t *prev = ui_nav_btn(foot, LV_SYMBOL_LEFT, origin_step_cb, (void *)(intptr_t)-1, false);
+    lv_obj_set_size(prev, chev_w, foot_h - pad - 2);
+    lv_obj_t *mid2 = lv_button_create(foot);
+    lv_obj_remove_style_all(mid2);
+    lv_obj_set_height(mid2, LV_PCT(100));
+    lv_obj_set_flex_grow(mid2, 1);
+    lv_obj_add_event_cb(mid2, picker_open_cb, LV_EVENT_CLICKED, NULL);
+    s_origin_title = ui_label(mid2, F.value, T->text, "");
+    lv_obj_center(s_origin_title);
+    lv_obj_t *hatch = ui_box(mid2);
+    lv_obj_set_size(hatch, g_compact ? 30 : 52, foot_h - pad - 10);
+    lv_obj_align(hatch, LV_ALIGN_RIGHT_MID, 0, 0);
+    static lv_point_precise_t hp[2];
+    int hh = foot_h - pad - 10;
+    hp[0].x = 0; hp[0].y = hh; hp[1].x = hh * 0.6f; hp[1].y = 0;
+    for (int i = 0; i < (g_compact ? 4 : 6); i++) {
+        lv_obj_t *ln = lv_line_create(hatch);
+        lv_line_set_points(ln, hp, 2);
+        lv_obj_set_style_line_color(ln, C(T->accent2), 0);
+        lv_obj_set_style_line_opa(ln, LV_OPA_60, 0);
+        lv_obj_set_style_line_width(ln, 2, 0);
+        lv_obj_set_pos(ln, i * (g_compact ? 6 : 8), 0);
+    }
+    lv_obj_t *next = ui_nav_btn(foot, LV_SYMBOL_RIGHT, origin_step_cb, (void *)(intptr_t)1, false);
+    lv_obj_set_size(next, chev_w, foot_h - pad - 2);
+
+    // Capsule column with the console glow behind it.
+    int cx = g_w - caps_w - pad;
+    lv_obj_t *glow = ui_box(scr);
+    lv_obj_set_pos(glow, cx, s_top_h);
+    lv_obj_set_size(glow, caps_w, g_h - s_top_h - pad);
+    lv_obj_set_style_bg_color(glow, C(T->accent2), 0);
+    lv_obj_set_style_bg_opa(glow, LV_OPA_20, 0);
+    lv_obj_set_style_bg_grad_color(glow, C(T->bg), 0);
+    lv_obj_set_style_bg_grad_dir(glow, LV_GRAD_DIR_VER, 0);
+    lv_obj_set_style_radius(glow, g_compact ? 12 : 20, 0);
+    lv_obj_set_style_border_width(glow, 1, 0);
+    lv_obj_set_style_border_color(glow, C(T->accent2), 0);
+    lv_obj_set_style_border_opa(glow, LV_OPA_30, 0);
+
+    s_caps = ui_box(scr);
+    lv_obj_set_pos(s_caps, cx + (g_compact ? 6 : 10), s_top_h + pad * 2);
+    lv_obj_set_size(s_caps, caps_w - (g_compact ? 12 : 20), g_h - s_top_h - pad * 4);
+    lv_obj_set_flex_flow(s_caps, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(s_caps, g_compact ? 4 : 7, 0);
+    int cw = caps_w - (g_compact ? 12 : 20), chh = g_compact ? 24 : 32;
+    capsule(s_caps, "CPLD", "v_ifcs_vector_decoupling_toggle", st_coupled, cw, chh);
+    capsule(s_caps, "ESP", "v_ifcs_toggle_esp", st_esp, cw, chh);
+    capsule(s_caps, "LOCK", "v_weapon_gimbals_state_toggle", st_gimbal, cw, chh);
+    lv_obj_t *gap = ui_box(s_caps);
+    lv_obj_set_size(gap, 1, g_compact ? 6 : 14);
+    capsule(s_caps, "VTOL", "v_vtol_toggle", st_vtol, cw, chh);
+    capsule(s_caps, "GEAR", "v_toggle_landing_system", st_gear, cw, chh);
+    capsule(s_caps, "GSAF", "v_ifcs_toggle_gforce_safety", st_gsafe, cw, chh);
+    lv_obj_t *gap2 = ui_box(s_caps);
+    lv_obj_set_size(gap2, 1, g_compact ? 6 : 14);
+    capsule(s_caps, "LIGHT", "v_lights", st_lights, cw, chh);
+    capsule(s_caps, "MODE", "v_master_mode_cycle", st_scm, cw, chh);
+
+    build_page();
+}
+
+static void origin_after_page(void) {
+    ui_set_text(s_origin_title, ui_up(PAGE_TITLES[s_page]));
+    int bh = lv_obj_get_height(s_actions);
+    int bw = g_compact ? 70 : 104;
+    for (uint32_t i = 0; i < lv_obj_get_child_count(s_actions); i++) {
+        lv_obj_t *b = lv_obj_get_child(s_actions, (int32_t)i);
+        lv_obj_set_size(b, bw, bh);
+    }
+}
+
+static void update_origin(void) {
+    char b[32];
+    float v;
+    if (vmfd_get_f(VF_HEADING, &v)) {
+        snprintf(b, sizeof b, "%03.0f\xC2\xB0", fmodf(v + 360.0f, 360.0f));
+        ui_set_text(s_origin_hdg, b);
+    } else ui_set_text(s_origin_hdg, "---\xC2\xB0");
+    if (vmfd_get_f(VF_SPEED, &v)) {
+        const char *unit;
+        char n[24];
+        ui_fmt_speed(n, sizeof n, v, &unit);
+        snprintf(b, sizeof b, "%s %s", n, unit);
+        ui_set_text(s_origin_spd, b);
+    } else ui_set_text(s_origin_spd, "");
+    for (uint32_t i = 0; s_caps && i < lv_obj_get_child_count(s_caps); i++) {
+        lv_obj_t *c = lv_obj_get_child(s_caps, (int32_t)i);
+        if (lv_obj_check_type(c, &lv_button_class)) ui_action_btn_update(c);
+    }
+}
+
 static void build_overlays(void) {
     lv_obj_t *top = lv_layer_top();
     lv_obj_clean(top);
-    int ox = g_layout == VMFD_LAYOUT_MFD ? s_rail_w : 0;
-    int ow = g_layout == VMFD_LAYOUT_MFD ? g_w - s_rail_w - s_act_w : g_w;
-    int oy = g_layout == VMFD_LAYOUT_MFD ? s_top_h : 40;
-    int oh = g_layout == VMFD_LAYOUT_MFD ? g_h - s_top_h - s_strip_h : g_h - 90;
+    int ox = 0, ow = g_w, oy = 40, oh = g_h - 90;
+    if (g_layout == VMFD_LAYOUT_MFD && s_content) {
+        lv_obj_update_layout(s_content);
+        lv_area_t a;
+        lv_obj_get_coords(s_content, &a);
+        ox = a.x1; oy = a.y1; ow = lv_area_get_width(&a); oh = lv_area_get_height(&a);
+    }
 
     s_dead_tint = ui_box(top);
     lv_obj_set_pos(s_dead_tint, ox, oy);
@@ -1121,7 +1559,12 @@ void ui_rebuild(void) {
     lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
     lv_obj_set_style_text_color(scr, C(T->text), 0);
     s_root = scr;
-    if (g_layout == VMFD_LAYOUT_MFD) build_mfd(scr);
+    s_content = s_rail = s_actions = s_top_name = s_top_badge = s_top_page = s_top_link = s_top_clock = NULL;
+    s_caps = s_origin_title = s_origin_hdg = s_origin_spd = s_picker = NULL;
+    memset(s_strip_lamps, 0, sizeof s_strip_lamps);
+    lv_obj_set_style_bg_grad_dir(scr, LV_GRAD_DIR_NONE, 0);
+    if (g_layout == VMFD_LAYOUT_MFD && T->chrome == VT_CHROME_ORIGIN) build_mfd_origin(scr);
+    else if (g_layout == VMFD_LAYOUT_MFD) build_mfd(scr);
     else panel_build(scr);
     if (T->flags & VT_FLAG_SCAN) scanlines(scr);
     build_overlays();
@@ -1218,6 +1661,7 @@ void vmfd_ui_tick(void) {
     auto_page();
     update_chrome();
     if (g_layout == VMFD_LAYOUT_MFD) {
+        if (T->chrome == VT_CHROME_ORIGIN) update_origin();
         if (s_page != PG_SET) pages_update(s_page);
         for (uint32_t i = 0; s_actions && i < lv_obj_get_child_count(s_actions); i++) {
             lv_obj_t *b = lv_obj_get_child(s_actions, (int32_t)i);
@@ -1281,7 +1725,8 @@ const char *vmfd_ui_page_name(int p) { return (p >= 0 && p < PG_COUNT) ? PAGE_NA
 void vmfd_ui_show_page(int page) {
     if (page < 0 || page >= PG_COUNT || g_layout != VMFD_LAYOUT_MFD) return;
     s_page = page;
-    if (!s_rail) return;
+    if (!s_content) return;
+    if (s_picker) { lv_obj_delete(s_picker); s_picker = NULL; }
     build_rail();
     build_page();
 }

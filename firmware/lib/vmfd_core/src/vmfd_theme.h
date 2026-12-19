@@ -17,7 +17,27 @@ typedef enum {
     VT_FRAME_BEZEL,       // thick instrument bezels
     VT_FRAME_STRIPE,      // hazard stripes on headers
     VT_FRAME_ORNATE,      // double frame
+    VT_FRAME_GLASS,       // no boxes: content on the glass, sections marked by a banded header
 } vmfd_frame_t;
+
+// Typeface families (each converted from an OFL font; see fonts/).
+typedef enum {
+    VT_FONT_MONTSERRAT = 0,   // LVGL's built-in sans
+    VT_FONT_BARLOW_CI,        // Barlow Condensed SemiBold Italic: condensed oblique (Origin)
+} vmfd_font_family_t;
+
+// Screen chrome: where pages, lamps and buttons live.
+typedef enum {
+    VT_CHROME_RAIL = 0,   // page rail left, action rail right, lamp strip at the bottom
+    VT_CHROME_ORIGIN,     // slanted lamp tabs on top, chevron page footer, capsule toggle column
+} vmfd_chrome_t;
+
+// Shape of buttons, chips and lamps.
+typedef enum {
+    VT_SHAPE_RECT = 0,
+    VT_SHAPE_SLANT,       // parallelogram leaning right
+    VT_SHAPE_CAPSULE,     // elongated hexagon with pointed ends
+} vmfd_shape_t;
 
 typedef enum {
     VT_GAUGE_ARC = 0,
@@ -33,6 +53,7 @@ enum {
     VT_FLAG_SCAN = 1 << 4,      // CRT scanlines
     VT_FLAG_SHAPES = 1 << 5,    // caution/warning lamps carry shape marks, not only colour
     VT_FLAG_LIGHT = 1 << 6,     // light theme
+    VT_FLAG_SEGMENTS = 1 << 7,  // bars drawn as stacks of segments
 };
 
 typedef struct {
@@ -43,7 +64,10 @@ typedef struct {
     uint32_t text, dim, accent, on_accent, accent2;
     uint32_t ok, caution, on_caution, warning, on_warning;
     uint32_t lamp_off, lamp_off_text;
-    uint8_t frame, gauge, radius, border, flags;
+    uint8_t frame, gauge, radius, border;
+    uint16_t flags;
+    uint8_t font, chrome, shape;
+    uint32_t bg2;        // optional: background gradient colour toward the top (0 = flat)
 } vmfd_theme_t;
 
 extern const vmfd_theme_t VMFD_THEMES[];

@@ -116,7 +116,7 @@ you allow it.
 | Theme | Picked for | Look |
 |---|---|---|
 | Drake | DRAK | Amber on near-black, chamfered corners, chunky bars |
-| Origin | ORIG | Light: white and champagne, rounded, thin arcs, mixed case |
+| Origin | ORIG | Matched to the 325a cockpit: dark blue glass, ice-blue linework, condensed oblique type (Barlow Condensed), slanted lamp tabs, capsule toggle column, chevron paging, fuel ring, zoned HUD bars, altitude tape |
 | Aegis | AEGS | Cool grey and cyan, angular |
 | Anvil | ANVL | Olive and brass, corner brackets |
 | RSI | RSI | Heritage blue and white, rounded |
@@ -137,8 +137,11 @@ you allow it.
 | Night red | night vision | Dark-adapted red |
 | High visibility | | Larger text, heavy borders, shape-coded warnings |
 
-The manufacturer themes are original designs inspired by each maker's general feel. They use no
-game artwork, logos or fonts.
+Themes can go beyond colour: each one picks a **chrome** (where pages, lamps and buttons live), a
+**shape** for buttons and lamps (rectangle, slanted, capsule), a **frame** for panels and a
+**typeface**. Origin is the first theme rebuilt from in-game reference screenshots; the other makers
+follow as references come in. Themes use no game artwork, logos or fonts: lookalike typefaces are
+open-licence fonts (see `firmware/lib/vmfd_core/src/fonts/`).
 
 **Readable in every theme.** `vmfd_theme_check()` tests every text/background pair of every
 theme against WCAG contrast (4.5:1), including button text on accent fills and lamp text on lit

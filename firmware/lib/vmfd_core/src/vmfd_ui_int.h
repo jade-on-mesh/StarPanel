@@ -72,6 +72,19 @@ lv_obj_t *ui_nav_btn(lv_obj_t *parent, const char *text, lv_event_cb_t cb, void 
 lv_obj_t *ui_tile(lv_obj_t *parent, const char *title, const char *action, uint16_t tri_field, int w, int h);
 void ui_tile_update(lv_obj_t *tile);
 
+// Origin-style details.
+void ui_segments(lv_obj_t *bar, int step);          // cut a bar into segments
+lv_obj_t *ui_radio(lv_obj_t *parent, int size);     // group selector circle
+void ui_radio_set(lv_obj_t *r, bool on);
+lv_obj_t *ui_hudbar(lv_obj_t *parent, int w, int h); // green-blue-magenta HUD bar, range 0..1000
+void ui_tick_label(lv_obj_t *label);                // thin accent tick at the left of a list item
+lv_obj_t *ui_zonebar(lv_obj_t *parent, int w, int h, int green_end, int magenta_start);  // zones in 0..1000
+void ui_zonebar_set(lv_obj_t *z, int value);         // 0..1000, -1 hides the marker
+
+// Shapes (vmfd_shape.c): draw an object as a parallelogram, capsule or cut-corner outline.
+#define UI_SHAPE_SCREEN 10
+void ui_shape(lv_obj_t *o, int shape);
+
 // Feedback.
 void ui_toast(const char *text, int sev);
 void ui_rebuild(void);
@@ -96,10 +109,14 @@ int st_lag(void);
 int st_fade(void);
 int st_prec(void);
 int st_nv(void);
+int st_coupled(void);
+int st_esp(void);
+int st_gsafe(void);
 
 // MFD pages (vmfd_ui_pages.c).
 enum { PG_FLT, PG_SYS, PG_QT, PG_WPN, PG_IFCS, PG_OPS, PG_SELF, PG_NAV, PG_PERF, PG_SET, PG_COUNT };
 extern const char *const PAGE_NAMES[PG_COUNT];
+extern const char *const PAGE_TITLES[PG_COUNT];
 void pages_build(int page, lv_obj_t *content, lv_obj_t *rail);
 void pages_update(int page);
 void settings_build(lv_obj_t *content);
