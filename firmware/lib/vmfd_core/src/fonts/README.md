@@ -6,6 +6,7 @@ open-licence (SIL OFL 1.1) typefaces. Symbols fall back to LVGL's built-in Monts
 | Files | Typeface | Used by |
 |---|---|---|
 | `vmfd_barlow_ci_*.c` | Barlow Condensed SemiBold Italic (The Barlow Project Authors), OFL 1.1, see `OFL-Barlow.txt` | Origin |
+| `vmfd_sq_*.c` | Converted from Saira Semi Condensed SemiBold (The Saira Project Authors), OFL 1.1, see `OFL-Saira.txt`. "Saira" is a Reserved Font Name, so the converted bitmaps carry a name of their own. | Aegis |
 
 Regenerate a size:
 

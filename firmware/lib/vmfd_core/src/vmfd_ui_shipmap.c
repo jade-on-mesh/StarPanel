@@ -1,0 +1,594 @@
+// SHIP (the cockpit's SELF STATUS: hologram, gimbal mode, group, shields) and MAP (a star map in
+// the style of the mobiGlas map, drawn from the location hierarchy the game sends).
+//
+// The game sends no coordinates. The map is a chart of where you are: the system's star, its
+// planets' orbits in order, and you on the body or place the hierarchy names. Distances are not
+// to scale.
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+#include <ctype.h>
+#include "vmfd_ui_int.h"
+
+// ---- Star charts ----------------------------------------------------------------------------------
+
+enum { BK_PLANET, BK_MOON, BK_BELT, BK_GATE, BK_STATION };
+
+typedef struct {
+    const char *name;
+    uint8_t kind;
+    int8_t parent;    // index of the parent body in the same system, -1 for the star
+    uint8_t orbit;    // ring number around the parent (1 = innermost)
+    int16_t angle;    // degrees around the parent, 0 = right, counter-clockwise on screen
+} chart_body_t;
+
+typedef struct {
+    const char *name;
+    const chart_body_t *bodies;
+    int count;
+} chart_t;
+
+static const chart_body_t STANTON[] = {
+    {"Hurston", BK_PLANET, -1, 1, 200},
+    {"Crusader", BK_PLANET, -1, 2, 40},
+    {"Aaron Halo", BK_BELT, -1, 3, 0},
+    {"ArcCorp", BK_PLANET, -1, 4, 300},
+    {"microTech", BK_PLANET, -1, 5, 120},
+    {"Pyro Gateway", BK_GATE, -1, 6, 160},
+    {"Nyx Gateway", BK_GATE, -1, 6, 330},
+    {"Arial", BK_MOON, 0, 1, 30}, {"Aberdeen", BK_MOON, 0, 2, 140}, {"Magda", BK_MOON, 0, 3, 250}, {"Ita", BK_MOON, 0, 4, 320},
+    {"Cellin", BK_MOON, 1, 1, 60}, {"Daymar", BK_MOON, 1, 2, 190}, {"Yela", BK_MOON, 1, 3, 300},
+    {"Lyria", BK_MOON, 3, 1, 70}, {"Wala", BK_MOON, 3, 2, 230},
+    {"Calliope", BK_MOON, 4, 1, 20}, {"Clio", BK_MOON, 4, 2, 150}, {"Euterpe", BK_MOON, 4, 3, 270},
+};
+
+static const chart_body_t PYRO[] = {
+    {"Pyro I", BK_PLANET, -1, 1, 90},
+    {"Monox", BK_PLANET, -1, 2, 220},
+    {"Bloom", BK_PLANET, -1, 3, 10},
+    {"Pyro IV", BK_PLANET, -1, 4, 150},
+    {"Pyro V", BK_PLANET, -1, 5, 280},
+    {"Terminus", BK_PLANET, -1, 6, 60},
+    {"Stanton Gateway", BK_GATE, -1, 7, 200},
+    {"Nyx Gateway", BK_GATE, -1, 7, 330},
+    {"Ignis", BK_MOON, 4, 1, 20}, {"Vatra", BK_MOON, 4, 2, 80}, {"Adir", BK_MOON, 4, 3, 140},
+    {"Fairo", BK_MOON, 4, 4, 200}, {"Fuego", BK_MOON, 4, 5, 260}, {"Vuur", BK_MOON, 4, 6, 320},
+};
+
+static const chart_body_t NYX[] = {
+    {"Nyx I", BK_PLANET, -1, 1, 330},
+    {"Nyx II", BK_PLANET, -1, 2, 150},
+    {"Glaciem Ring", BK_BELT, -1, 3, 0},
+    {"Nyx III", BK_PLANET, -1, 4, 60},
+    {"Keeger Belt", BK_BELT, -1, 5, 0},
+    {"Stanton Gateway", BK_GATE, -1, 6, 230},
+    {"Pyro Gateway", BK_GATE, -1, 6, 110},
+    {"Delamar", BK_MOON, 2, 1, 210},
+};
+
+static const chart_t CHARTS[] = {
+    {"Stanton", STANTON, sizeof STANTON / sizeof STANTON[0]},
+    {"Pyro", PYRO, sizeof PYRO / sizeof PYRO[0]},
+    {"Nyx", NYX, sizeof NYX / sizeof NYX[0]},
+};
+
+static bool same(const char *a, const char *b) {
+    if (!a || !b) return false;
+    while (*a && *b) {
+        if (tolower((unsigned char)*a) != tolower((unsigned char)*b)) return false;
+        a++, b++;
+    }
+    return !*a && !*b;
+}
+
+static const chart_t *chart_for(const char *system) {
+    if (!system) return NULL;
+    for (size_t i = 0; i < sizeof CHARTS / sizeof CHARTS[0]; i++)
+        if (same(CHARTS[i].name, system)) return &CHARTS[i];
+    return NULL;
+}
+
+static int body_index(const chart_t *c, const char *name) {
+    if (!c || !name || !*name) return -1;
+    for (int i = 0; i < c->count; i++)
+        if (same(c->bodies[i].name, name)) return i;
+    return -1;
+}
+
+static int hash_angle(const char *s) {
+    uint32_t h = 2166136261u;
+    for (; s && *s; s++) h = (h ^ (uint8_t)tolower((unsigned char)*s)) * 16777619u;
+    return (int)(h % 360);
+}
+
+// Where you are on a chart: the deepest named level that the chart knows, plus a place name for
+// what it doesn't (a station, an outpost).
+typedef struct {
+    const chart_t *chart;
+    const char *system;
+    int body;            // chart index of the body you're at, -1: the star's space
+    int planet;          // the planet that body orbits (or the body itself)
+    const char *place;   // the innermost named place the chart doesn't know, or NULL
+    const char *crumbs[5];
+    int ncrumbs;
+} where_t;
+
+static void locate(where_t *w) {
+    memset(w, 0, sizeof *w);
+    w->body = w->planet = -1;
+    w->system = vmfd_get_s(VF_LOC_SYSTEM);
+    w->chart = chart_for(w->system);
+    const char *lv[4] = {vmfd_get_s(VF_LOC_L2), vmfd_get_s(VF_LOC_L3), vmfd_get_s(VF_LOC_L4), vmfd_get_s(VF_LOC_L5)};
+    if (w->system && *w->system) w->crumbs[w->ncrumbs++] = w->system;
+    for (int i = 0; i < 4; i++) {
+        if (!lv[i] || !*lv[i]) break;
+        w->crumbs[w->ncrumbs++] = lv[i];
+        int b = body_index(w->chart, lv[i]);
+        if (b >= 0) { w->body = b; w->place = NULL; }
+        else w->place = lv[i];
+    }
+    if (w->body >= 0) {
+        int b = w->body;
+        while (w->chart->bodies[b].parent >= 0 && w->chart->bodies[b].kind == BK_MOON) b = w->chart->bodies[b].parent;
+        w->planet = b;
+    }
+}
+
+// ---- Map drawing ------------------------------------------------------------------------------------
+
+typedef struct {
+    uint8_t view;   // 0 system, 1 local
+    uint32_t key;   // what was drawn, to redraw only on change
+} map_t;
+
+static lv_obj_t *s_map, *s_crumb, *s_keys[2], *s_map_note;
+static uint8_t s_map_view;
+
+static const float TILT = 0.42f;   // orbits seen from above at an angle, as the mobiGlas shows them
+
+static void ell_point(int cx, int cy, float rx, float ry, int deg, int32_t *x, int32_t *y) {
+    float a = deg * 3.14159265f / 180.0f;
+    *x = cx + (int32_t)(rx * cosf(a));
+    *y = cy - (int32_t)(ry * sinf(a));
+}
+
+static void draw_ellipse(lv_layer_t *layer, int cx, int cy, float rx, float ry, uint32_t col, lv_opa_t opa, int dash) {
+    lv_draw_line_dsc_t l;
+    lv_draw_line_dsc_init(&l);
+    l.color = C(col);
+    l.opa = opa;
+    l.width = 1;
+    int steps = 72;
+    for (int i = 0; i < steps; i++) {
+        if (dash && (i % 2)) continue;
+        int32_t x1, y1, x2, y2;
+        ell_point(cx, cy, rx, ry, i * 360 / steps, &x1, &y1);
+        ell_point(cx, cy, rx, ry, (i + 1) * 360 / steps, &x2, &y2);
+        l.p1.x = x1; l.p1.y = y1; l.p2.x = x2; l.p2.y = y2;
+        lv_draw_line(layer, &l);
+    }
+}
+
+static void draw_dot(lv_layer_t *layer, int x, int y, int r, uint32_t col, lv_opa_t opa, bool ring) {
+    lv_draw_rect_dsc_t d;
+    lv_draw_rect_dsc_init(&d);
+    d.radius = LV_RADIUS_CIRCLE;
+    if (ring) {
+        d.bg_opa = LV_OPA_TRANSP;
+        d.border_color = C(col);
+        d.border_width = 1;
+        d.border_opa = opa;
+    } else {
+        d.bg_color = C(col);
+        d.bg_opa = opa;
+    }
+    lv_area_t a = {x - r, y - r, x + r, y + r};
+    lv_draw_rect(layer, &d, &a);
+}
+
+static void draw_text(lv_layer_t *layer, int x, int y, const char *txt, const lv_font_t *f, uint32_t col, lv_opa_t opa, bool centre) {
+    lv_draw_label_dsc_t d;
+    lv_draw_label_dsc_init(&d);
+    d.font = f;
+    d.color = C(col);
+    d.opa = opa;
+    d.text = ui_up(txt);
+    d.text_local = 1;
+    lv_point_t sz;
+    lv_text_get_size(&sz, d.text, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    lv_area_t a;
+    a.x1 = centre ? x - sz.x / 2 : x;
+    a.y1 = y - sz.y / 2;
+    a.x2 = a.x1 + sz.x;
+    a.y2 = a.y1 + sz.y;
+    lv_draw_label(layer, &d, &a);
+}
+
+// The "you are here" marker: a ring with a chevron in it, in the good colour, as on the mobiGlas.
+static void draw_you(lv_layer_t *layer, int x, int y, int r) {
+    uint32_t g = T->ok;
+    draw_dot(layer, x, y, r + 3, g, LV_OPA_30, false);
+    draw_dot(layer, x, y, r, g, LV_OPA_COVER, true);
+    lv_draw_triangle_dsc_t t;
+    lv_draw_triangle_dsc_init(&t);
+    t.bg_color = C(g);
+    t.bg_opa = LV_OPA_COVER;
+    t.p[0].x = x;           t.p[0].y = y - r * 2 / 3;
+    t.p[1].x = x + r / 2;   t.p[1].y = y + r / 2;
+    t.p[2].x = x - r / 2;   t.p[2].y = y + r / 2;
+    lv_draw_triangle(layer, &t);
+}
+
+static void map_draw_cb(lv_event_t *e) {
+    lv_obj_t *o = lv_event_get_target(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_content_coords(o, &a);
+    int w = lv_area_get_width(&a), h = lv_area_get_height(&a);
+    int cx = a.x1 + w / 2, cy = a.y1 + h / 2;
+    where_t W;
+    locate(&W);
+    const lv_font_t *tiny = g_compact ? &lv_font_montserrat_12 : F.small;
+    uint32_t orbit = T->accent2, label = T->text, faint = T->dim;
+
+    // Guide lines through the centre, as on the mobiGlas.
+    lv_draw_line_dsc_t gl;
+    lv_draw_line_dsc_init(&gl);
+    gl.color = C(T->line);
+    gl.opa = LV_OPA_50;
+    gl.width = 1;
+    gl.dash_width = 3;
+    gl.dash_gap = 4;
+    gl.p1.x = cx; gl.p1.y = a.y1 + 4; gl.p2.x = cx; gl.p2.y = a.y2 - 4;
+    lv_draw_line(layer, &gl);
+    gl.p1.x = a.x1 + 4; gl.p1.y = cy; gl.p2.x = a.x2 - 4; gl.p2.y = cy;
+    lv_draw_line(layer, &gl);
+
+    if (!W.system || !*W.system) {
+        draw_text(layer, cx, cy, "Location unknown", F.body, faint, LV_OPA_COVER, true);
+        return;
+    }
+    const chart_t *c = W.chart;
+
+    if (s_map_view == 0 || W.planet < 0) {
+        // System view: star, orbits, planets, belts, gateways.
+        int mx = g_compact ? 50 : 64;   // room for labels at the ends of the widest orbit
+        float rmax = (w / 2 - mx) < (h / 2 - 14) / TILT ? (w / 2 - mx) : (h / 2 - 14) / TILT;
+        int rings = 1;
+        if (c) for (int i = 0; i < c->count; i++) if (c->bodies[i].parent < 0 && c->bodies[i].orbit > rings) rings = c->bodies[i].orbit;
+        float step = rmax / (rings + 0.3f);
+        draw_dot(layer, cx, cy, g_compact ? 5 : 8, T->caution, LV_OPA_30, false);
+        draw_dot(layer, cx, cy, g_compact ? 3 : 4, T->caution, LV_OPA_COVER, false);
+        draw_text(layer, a.x1 + 6, a.y1 + (g_compact ? 10 : 16), W.system, g_compact ? F.body : F.value, label, LV_OPA_COVER, false);
+        int you_x = -1, you_y = -1;
+        if (c) {
+            for (int i = 0; i < c->count; i++) {
+                const chart_body_t *b = &c->bodies[i];
+                if (b->parent >= 0) continue;
+                float rx = step * (b->orbit + 0.3f), ry = rx * TILT;
+                bool here = i == W.planet;
+                if (b->kind == BK_BELT) {
+                    draw_ellipse(layer, cx, cy, rx, ry, orbit, LV_OPA_40, 1);
+                    draw_ellipse(layer, cx, cy, rx + 3, ry + 2, orbit, LV_OPA_20, 1);
+                    int32_t lx, ly;
+                    ell_point(cx, cy, rx, ry, 64, &lx, &ly);
+                    if (!g_compact) draw_text(layer, lx + 24, ly - 8, b->name, tiny, faint, LV_OPA_COVER, true);
+                    if (here) ell_point(cx, cy, rx, ry, 210, &you_x, &you_y), you_x += 0;
+                    continue;
+                }
+                if (b->kind == BK_PLANET) draw_ellipse(layer, cx, cy, rx, ry, orbit, here ? LV_OPA_80 : LV_OPA_40, 0);
+                int32_t x, y;
+                ell_point(cx, cy, rx, ry, b->angle, &x, &y);
+                if (b->kind == BK_GATE) {
+                    draw_dot(layer, x, y, g_compact ? 3 : 4, label, LV_OPA_COVER, true);
+                } else {
+                    draw_dot(layer, x, y, g_compact ? 3 : 5, here ? T->ok : label, LV_OPA_COVER, false);
+                }
+                draw_text(layer, x, y + (g_compact ? 9 : 13), b->name, tiny, here ? label : faint, LV_OPA_COVER, true);
+                if (here) { you_x = x; you_y = y; }
+            }
+        }
+        if (you_x < 0) {
+            // Deep space or a place the chart doesn't know: put it on the outer area at a fixed spot.
+            if (W.place) {
+                float rx = step * (rings + 0.6f) * 0.8f, ry = rx * TILT;
+                int32_t x, y;
+                ell_point(cx, cy, rx, ry, hash_angle(W.place), &x, &y);
+                you_x = x; you_y = y;
+            } else {
+                you_x = cx + (int)step / 2; you_y = cy;
+            }
+        }
+        draw_you(layer, you_x, you_y, g_compact ? 6 : 9);
+        if (W.place) draw_text(layer, you_x + (g_compact ? 10 : 14), you_y - (g_compact ? 10 : 14), W.place, tiny, T->ok, LV_OPA_COVER, false);
+
+        // Quantum destination, when it's a body on this chart.
+        const char *dest = vmfd_get_s(VF_QT_DEST);
+        int di = body_index(c, dest);
+        if (di >= 0 && c->bodies[di].parent < 0 && c->bodies[di].kind != BK_BELT) {
+            const chart_body_t *b = &c->bodies[di];
+            float rx = step * (b->orbit + 0.3f), ry = rx * TILT;
+            int32_t x, y;
+            ell_point(cx, cy, rx, ry, b->angle, &x, &y);
+            lv_draw_line_dsc_t l;
+            lv_draw_line_dsc_init(&l);
+            l.color = C(T->accent);
+            l.width = 2;
+            l.dash_width = 6;
+            l.dash_gap = 4;
+            l.p1.x = you_x; l.p1.y = you_y; l.p2.x = x; l.p2.y = y;
+            lv_draw_line(layer, &l);
+            draw_dot(layer, x, y, g_compact ? 6 : 9, T->accent, LV_OPA_COVER, true);
+        }
+        if (!c) draw_text(layer, cx, a.y2 - 12, "No chart for this system", tiny, faint, LV_OPA_COVER, true);
+    } else {
+        // Local view: the planet you're at, its moons, and you.
+        const chart_body_t *p = &c->bodies[W.planet];
+        int moons = 0;
+        for (int i = 0; i < c->count; i++) if (c->bodies[i].parent == W.planet && c->bodies[i].orbit > moons) moons = c->bodies[i].orbit;
+        float rmax = (w / 2 - 8) < (h / 2 - 8) / TILT ? (w / 2 - 8) : (h / 2 - 8) / TILT;
+        float step = rmax / (moons + 1.6f);
+        int pr = (int)(step * 0.55f);
+        if (p->kind == BK_BELT) {
+            draw_ellipse(layer, cx, cy, step * 0.8f, step * 0.8f * TILT, orbit, LV_OPA_60, 1);
+        } else {
+            draw_dot(layer, cx, cy, pr, T->panel2, LV_OPA_COVER, false);
+            draw_dot(layer, cx, cy, pr, orbit, LV_OPA_80, true);
+        }
+        draw_text(layer, a.x1 + 6, a.y1 + (g_compact ? 10 : 16), p->name, g_compact ? F.body : F.value, label, LV_OPA_COVER, false);
+        int you_x = cx, you_y = cy - pr;
+        for (int i = 0; i < c->count; i++) {
+            const chart_body_t *b = &c->bodies[i];
+            if (b->parent != W.planet) continue;
+            float rx = step * (b->orbit + 0.9f), ry = rx * TILT;
+            bool here = i == W.body;
+            draw_ellipse(layer, cx, cy, rx, ry, orbit, here ? LV_OPA_80 : LV_OPA_40, 0);
+            int32_t x, y;
+            ell_point(cx, cy, rx, ry, b->angle, &x, &y);
+            draw_dot(layer, x, y, g_compact ? 3 : 5, here ? T->ok : label, LV_OPA_COVER, false);
+            draw_text(layer, x, y + (g_compact ? 9 : 13), b->name, tiny, here ? label : faint, LV_OPA_COVER, true);
+            if (here) { you_x = x; you_y = y; }
+        }
+        if (W.body == W.planet && W.place) {
+            int ang = hash_angle(W.place);
+            you_x = cx + (int)(pr * cosf(ang * 0.01745f));
+            you_y = cy - (int)(pr * sinf(ang * 0.01745f));
+        }
+        draw_you(layer, you_x, you_y, g_compact ? 6 : 9);
+        if (W.place) draw_text(layer, you_x + (g_compact ? 10 : 14), you_y - (g_compact ? 10 : 14), W.place, tiny, T->ok, LV_OPA_COVER, false);
+    }
+}
+
+static uint32_t map_key(void) {
+    uint32_t h = 2166136261u;
+    const uint16_t ids[] = {VF_LOC_SYSTEM, VF_LOC_L2, VF_LOC_L3, VF_LOC_L4, VF_LOC_L5, VF_QT_DEST};
+    for (size_t i = 0; i < sizeof ids / sizeof ids[0]; i++) {
+        const char *s = vmfd_get_s(ids[i]);
+        for (; s && *s; s++) h = (h ^ (uint8_t)*s) * 16777619u;
+        h = (h ^ 0x1F) * 16777619u;
+    }
+    return h ^ s_map_view;
+}
+
+static void key_cb(lv_event_t *e) {
+    s_map_view = (uint8_t)(intptr_t)lv_event_get_user_data(e);
+    if (s_map) lv_obj_invalidate(s_map);
+}
+
+static lv_obj_t *map_key_row(lv_obj_t *parent, const char *text, char digit, int view) {
+    lv_obj_t *r = lv_button_create(parent);
+    lv_obj_remove_style_all(r);
+    lv_obj_set_size(r, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(r, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(r, 6, 0);
+    lv_obj_set_style_pad_ver(r, g_compact ? 3 : 6, 0);
+    lv_obj_add_event_cb(r, key_cb, LV_EVENT_CLICKED, (void *)(intptr_t)view);
+    ui_label(r, F.small, T->text, ui_up(text));
+    lv_obj_t *box = ui_box(r);
+    lv_obj_set_size(box, g_compact ? 16 : 22, g_compact ? 16 : 22);
+    lv_obj_set_style_border_width(box, 1, 0);
+    lv_obj_set_style_border_color(box, C(T->text), 0);
+    lv_obj_set_style_radius(box, 2, 0);
+    char d[2] = {digit, 0};
+    lv_obj_center(ui_label(box, F.small, T->text, d));
+    return r;
+}
+
+void shipmap_build_map(lv_obj_t *content, lv_obj_t *rail) {
+    lv_obj_update_layout(content);
+    int cw = lv_obj_get_width(content), ch = lv_obj_get_height(content);
+    lv_obj_t *col = ui_col(content, 2);
+    lv_obj_set_size(col, cw, ch);
+    lv_obj_t *mid = ui_box(col);
+    lv_obj_set_width(mid, cw);
+    lv_obj_set_flex_grow(mid, 1);
+    s_map = ui_box(mid);
+    lv_obj_set_size(s_map, LV_PCT(100), LV_PCT(100));
+    lv_obj_add_event_cb(s_map, map_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
+    lv_obj_add_flag(s_map, LV_OBJ_FLAG_CLICKABLE);
+    // View keys on the right, as the mobiGlas lists its shortcuts.
+    lv_obj_t *keys = ui_col(mid, 0);
+    lv_obj_set_size(keys, g_compact ? 130 : 190, LV_SIZE_CONTENT);
+    lv_obj_set_flex_align(keys, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
+    lv_obj_align(keys, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
+    s_keys[0] = map_key_row(keys, "My location", '2', 1);
+    s_keys[1] = map_key_row(keys, "System map", '1', 0);
+    // Breadcrumb: system > planet > place.
+    lv_obj_t *crumb = ui_row(col, 6);
+    lv_obj_set_width(crumb, cw);
+    lv_obj_set_flex_align(crumb, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    ui_label(crumb, &lv_font_montserrat_14, T->text, LV_SYMBOL_GPS);
+    s_crumb = ui_label(crumb, F.body, T->text, "");
+    lv_label_set_long_mode(s_crumb, LV_LABEL_LONG_DOT);
+    lv_obj_set_flex_grow(s_crumb, 1);
+    lv_obj_set_height(s_crumb, lv_font_get_line_height(F.body));
+    s_map_note = NULL;
+    ui_action_btn(rail, "QT", "v_toggle_qdrive_engagement", st_qt, BTN_HOLD);
+    ui_action_btn(rail, "Lights", "v_lights", st_lights, BTN_TAP);
+    ui_action_btn(rail, "Gear", "v_toggle_landing_system", st_gear, BTN_TAP);
+    lv_obj_set_user_data(s_map, (void *)(uintptr_t)0);
+}
+
+void shipmap_update_map(void) {
+    if (!s_map) return;
+    where_t W;
+    locate(&W);
+    char b[160];
+    size_t n = 0;
+    b[0] = 0;
+    for (int i = 0; i < W.ncrumbs && n < sizeof b - 8; i++)
+        n += (size_t)snprintf(b + n, sizeof b - n, "%s%s", i ? "  >  " : "", W.crumbs[i]);
+    ui_set_text(s_crumb, W.ncrumbs ? ui_up(b) : ui_up("Location unknown"));
+    for (int i = 0; i < 2; i++) {
+        bool on = (s_map_view == (i == 0 ? 1 : 0));
+        lv_obj_t *lbl = lv_obj_get_child(s_keys[i], 0);
+        ui_set_color(lbl, on ? T->accent : T->text);
+    }
+    uint32_t key = map_key();
+    uintptr_t old = (uintptr_t)lv_obj_get_user_data(s_map);
+    if (old != key) {
+        lv_obj_set_user_data(s_map, (void *)(uintptr_t)key);
+        lv_obj_invalidate(s_map);
+    }
+}
+
+void shipmap_reset(void) { s_map = s_crumb = s_keys[0] = s_keys[1] = NULL; }
+
+// ---- SHIP: the cockpit's SELF STATUS screen ---------------------------------------------------------
+
+static lv_obj_t *s_holo, *s_gimbal_v, *s_group_v, *s_shield_v, *s_hull_v, *s_wpn_row;
+
+// A caption over a value in a box with one cut corner, like the cockpit's GIMBAL and GROUP boxes.
+static lv_obj_t *capbox(lv_obj_t *parent, const char *cap, bool right) {
+    lv_obj_t *col = ui_col(parent, 0);
+    lv_obj_set_flex_align(col, LV_FLEX_ALIGN_START, right ? LV_FLEX_ALIGN_END : LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    ui_label(col, F.small, T->text, ui_up(cap));
+    lv_obj_t *box = ui_box(col);
+    lv_obj_set_size(box, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_style_border_width(box, 1, 0);
+    lv_obj_set_style_border_color(box, C(T->accent2), 0);
+    lv_obj_set_style_bg_color(box, C(T->panel2), 0);
+    lv_obj_set_style_bg_opa(box, LV_OPA_60, 0);
+    lv_obj_set_style_pad_hor(box, g_compact ? 6 : 10, 0);
+    lv_obj_set_style_pad_ver(box, 2, 0);
+    lv_obj_set_style_radius(box, T->radius ? 3 : 0, 0);
+    return ui_label(box, F.body, T->text, "--");
+}
+
+void shipmap_build_ship(lv_obj_t *content, lv_obj_t *rail) {
+    lv_obj_update_layout(content);
+    int cw = lv_obj_get_width(content), ch = lv_obj_get_height(content);
+    lv_obj_t *root = ui_box(content);
+    lv_obj_set_size(root, cw, ch);
+    int foot = g_compact ? 26 : 40;
+    int hs = ch - foot;
+    if (hs > cw - 2 * (g_compact ? 90 : 150)) hs = cw - 2 * (g_compact ? 90 : 150);
+    s_holo = ui_holo(root, hs, hs, true);
+    lv_obj_align(s_holo, LV_ALIGN_TOP_MID, 0, 0);
+
+    lv_obj_t *tl = ui_box(root);
+    lv_obj_set_size(tl, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_align(tl, LV_ALIGN_TOP_LEFT, 0, 0);
+    s_gimbal_v = capbox(tl, "Gimbal", false);
+    lv_obj_t *tr = ui_box(root);
+    lv_obj_set_size(tr, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_align(tr, LV_ALIGN_TOP_RIGHT, 0, 0);
+    s_group_v = capbox(tr, "Group", true);
+    lv_obj_t *bl = ui_box(root);
+    lv_obj_set_size(bl, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_align(bl, LV_ALIGN_LEFT_MID, 0, g_compact ? 10 : 20);
+    s_shield_v = capbox(bl, "Shield", false);
+    lv_obj_t *br = ui_box(root);
+    lv_obj_set_size(br, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_align(br, LV_ALIGN_RIGHT_MID, 0, g_compact ? 10 : 20);
+    s_hull_v = capbox(br, "Hull", true);
+
+    // Weapons along the bottom: a tick per weapon, lit when ready.
+    s_wpn_row = ui_row(root, g_compact ? 6 : 12);
+    lv_obj_set_size(s_wpn_row, cw, foot);
+    lv_obj_align(s_wpn_row, LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_obj_set_flex_align(s_wpn_row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    for (int i = 0; i < 8; i++) {
+        lv_obj_t *c = ui_col(s_wpn_row, 1);
+        lv_obj_set_flex_align(c, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_t *l = ui_label(c, F.label, T->text, "");
+        if (T->variant == VT_VAR_ANVIL) {
+            // Anvil: each gun in its own lit box, like the ammo boxes under the Asgard's hologram.
+            lv_obj_set_style_border_width(l, 2, 0);
+            lv_obj_set_style_border_color(l, C(T->accent), 0);
+            lv_obj_set_style_pad_hor(l, 6, 0);
+            lv_obj_set_style_pad_ver(l, 2, 0);
+        }
+        lv_obj_t *bar = ui_box(c);
+        lv_obj_set_size(bar, g_compact ? 18 : 28, 3);
+        lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
+        lv_obj_add_flag(c, LV_OBJ_FLAG_HIDDEN);
+    }
+
+    ui_action_btn(rail, "Gimbal", "v_weapon_gimbals_state_toggle", st_gimbal, BTN_TAP);
+    ui_action_btn(rail, "Shields", "v_power_toggle_shields", st_pwr_shields, BTN_TAP);
+    ui_action_btn(rail, "Weapons", "v_power_toggle_weapons", st_pwr_weapons, BTN_TAP);
+    ui_action_btn(rail, "Stagger", "v_weapon_staggered_fire_toggle", st_stagger, BTN_TAP);
+    ui_action_btn(rail, "Ping", "v_invoke_ping", NULL, BTN_HOLD);
+}
+
+void ui_weapon_short(char *out, size_t n, const char *name) {
+    // "CF-337 Panther Repeater" -> "PANTHER": the word the cockpit shows. Use the longest word
+    // that isn't a model number or a weapon class.
+    const char *best = name;
+    size_t bl = 0;
+    const char *p = name;
+    while (*p) {
+        while (*p == ' ') p++;
+        const char *s = p;
+        while (*p && *p != ' ') p++;
+        size_t l = (size_t)(p - s);
+        bool digits = false;
+        for (const char *q = s; q < p; q++) if (isdigit((unsigned char)*q)) digits = true;
+        bool generic = (l == 7 && !strncmp(s, "Cannon", 6)) || !strncmp(s, "Repeater", l) || !strncmp(s, "Scattergun", l) || !strncmp(s, "Gatling", l);
+        if (!digits && !generic && l > bl) { best = s; bl = l; }
+    }
+    if (!bl) { best = name; bl = strlen(name); }
+    if (bl >= n) bl = n - 1;
+    memcpy(out, best, bl);
+    out[bl] = 0;
+}
+
+void shipmap_update_ship(void) {
+    if (!s_holo) return;
+    ui_holo_update(s_holo);
+    bool g;
+    if (vmfd_get_b(VF_GIMBALS_LOCKED, &g)) ui_set_text(s_gimbal_v, ui_up(g ? "Pip fxd" : "Gimbal"));
+    else ui_set_text(s_gimbal_v, "--");
+    const char *preset = vmfd_get_s(VF_WPN_PRESET);
+    ui_set_text(s_group_v, preset ? ui_up(preset) : "--");
+    char b[24];
+    float v;
+    if (vmfd_get_f(VF_SHIELD_LEVEL, &v)) {
+        snprintf(b, sizeof b, "%d%%", (int)(v * 100 + 0.5f));
+        ui_set_text(s_shield_v, b);
+        ui_set_color(s_shield_v, v < 0.25f ? T->warning : T->text);
+    } else ui_set_text(s_shield_v, vmfd_b(VF_VEH_PRESENT) ? "OFF" : "--");
+    if (vmfd_get_f(VF_HULL, &v)) {
+        snprintf(b, sizeof b, "%d%%", (int)(v * 100 + 0.5f));
+        ui_set_text(s_hull_v, b);
+        ui_set_color(s_hull_v, v < 0.25f ? T->warning : v < 0.5f ? T->caution : T->text);
+    } else ui_set_text(s_hull_v, "--");
+    for (int i = 0; i < 8; i++) {
+        lv_obj_t *c = lv_obj_get_child(s_wpn_row, i);
+        const char *name = vmfd_get_s((uint16_t)(VF_WPN0_NAME + i));
+        if (!name) { lv_obj_add_flag(c, LV_OBJ_FLAG_HIDDEN); continue; }
+        lv_obj_remove_flag(c, LV_OBJ_FLAG_HIDDEN);
+        char nm[16];
+        ui_weapon_short(nm, sizeof nm, name);
+        ui_set_text(lv_obj_get_child(c, 0), ui_up(nm));
+        int32_t f = vmfd_i((uint16_t)(VF_WPN0_FLAGS + i), 0);
+        lv_obj_t *bar = lv_obj_get_child(c, 1);
+        lv_obj_set_style_bg_color(bar, C((f & 2) ? T->accent : (f & 1) ? T->caution : T->line), 0);
+    }
+}
+
+void shipmap_reset_ship(void) { s_holo = s_gimbal_v = s_group_v = s_shield_v = s_hull_v = s_wpn_row = NULL; }
+
+void vmfd_ui_map_view(int view) { s_map_view = view ? 1 : 0; if (s_map) lv_obj_invalidate(s_map); }

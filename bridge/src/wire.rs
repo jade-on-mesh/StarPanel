@@ -13,6 +13,7 @@ pub mod msg {
     pub const ACTION_RESULT: u8 = 0x06;
     pub const PING: u8 = 0x07;
     pub const LOG: u8 = 0x08;
+    pub const SHAPE: u8 = 0x09;
 }
 
 /// Link state sent in every STATE message.

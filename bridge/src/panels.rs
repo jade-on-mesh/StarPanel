@@ -24,11 +24,13 @@ pub struct Published {
     /// Increases by one per game event; `events` holds the most recent ones with their numbers.
     pub event_seq: u64,
     pub events: Vec<(u64, u8)>,
+    /// The outline of the ship flown, for the hologram; None without a vehicle.
+    pub outline: Option<Arc<crate::shipmodel::Outline>>,
 }
 
 impl Published {
     pub fn initial() -> Self {
-        Self { snap: Arc::new(Snapshot::empty()), link: LinkState::NoGame, event_seq: 0, events: Vec::new() }
+        Self { snap: Arc::new(Snapshot::empty()), link: LinkState::NoGame, event_seq: 0, events: Vec::new(), outline: None }
     }
 }
 
@@ -143,6 +145,7 @@ pub fn run_session(
     let mut last_ping = Instant::now();
     let mut last_rx = Instant::now();
     let mut event_seen = published.borrow().event_seq;
+    let mut shape_sent: i32 = 0;
     let replies: Arc<Mutex<Vec<Vec<u8>>>> = Arc::new(Mutex::new(Vec::new()));
     let mut buf = [0u8; 1024];
     let mut pending_in = first_bytes;
@@ -241,6 +244,15 @@ pub fn run_session(
                     }
                 }
                 last_link = Some(pubd.link);
+            }
+            // The ship's outline: once per session, and again whenever it changes.
+            if let Some(o) = &pubd.outline {
+                if o.rev != shape_sent {
+                    for payload in crate::shipmodel::shape_payloads(o) {
+                        out.extend(wire::frame(&payload));
+                    }
+                    shape_sent = o.rev;
+                }
             }
             for &(seq, code) in &pubd.events {
                 if seq > event_seen {

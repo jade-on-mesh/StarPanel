@@ -19,6 +19,13 @@ impl Snapshot {
         Self { values: vec![Value::Absent; FIELDS.len()] }
     }
 
+    /// Sets a field the bridge adds itself (not from the game's frame).
+    pub fn put(&mut self, field: u16, value: Value) {
+        if let Some(i) = index_of(field) {
+            self.values[i] = value;
+        }
+    }
+
     #[allow(dead_code)]
     pub fn get(&self, field: u16) -> &Value {
         &self.values[index_of(field).expect("known field")]
@@ -308,15 +315,23 @@ pub fn build(frame: &TelemetryStreamResponse, contract: Option<&TrackedContract>
             b.s(id::PLAYER, &s.player_name);
             if let Some(loc) = &s.location {
                 let h = &loc.hierarchy;
+                // Outermost first: system, its star, planet, moon, place (CIG's SDK comment, and
+                // the star level seen in 5.0 captures). Deep space has the system alone.
                 if let Some(first) = h.first() {
-                    b.s(id::LOC_SYSTEM, &first.display_name);
+                    let sys = first.display_name.trim_end_matches(" System");
+                    b.s(id::LOC_SYSTEM, sys);
                 }
-                if h.len() >= 3 {
-                    b.s(id::LOC_BODY, &h[h.len() - 2].display_name);
-                }
-                if h.len() >= 2 {
-                    b.s(id::LOC_PLACE, &h[h.len() - 1].display_name);
-                }
+                b.set(id::LOC_DEPTH, Value::U8(h.len().min(255) as u8));
+                let lvl = |i: usize| h.get(i).map_or("", |l| l.display_name.as_str());
+                b.s(id::LOC_L2, lvl(2));
+                b.s(id::LOC_L3, lvl(3));
+                b.s(id::LOC_L4, lvl(4));
+                b.s(id::LOC_L5, lvl(5));
+                // The body is the level above the place; with only a planet level, that level.
+                let body = match h.len() { 0..=2 => "", 3 => lvl(2), n => lvl(n - 2) };
+                let place = if h.len() >= 4 { lvl(h.len() - 1) } else { "" };
+                b.s(id::LOC_BODY, body);
+                b.s(id::LOC_PLACE, place);
                 b.s(id::JURISDICTION, loc.jurisdiction.as_ref().map_or("", |j| j.display_name.as_str()));
                 b.b(id::ARMISTICE, loc.armistice_zone);
             }

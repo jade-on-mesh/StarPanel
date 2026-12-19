@@ -18,7 +18,7 @@ static int s_theme = -1;          // current theme index
 static int s_forced_theme = -1;   // simulator override
 static int s_page = PG_FLT;
 static bool s_dead;
-static int s_last_op = -1, s_last_loco = -1;
+static int s_last_op = -1;
 
 static lv_obj_t *s_content, *s_rail, *s_actions, *s_top_name, *s_top_badge, *s_top_page, *s_top_link, *s_top_clock;
 static lv_obj_t *s_strip_lamps[10];
@@ -37,6 +37,15 @@ LV_FONT_DECLARE(vmfd_barlow_ci_28)
 LV_FONT_DECLARE(vmfd_barlow_ci_32)
 LV_FONT_DECLARE(vmfd_barlow_ci_40)
 LV_FONT_DECLARE(vmfd_barlow_ci_48)
+LV_FONT_DECLARE(vmfd_sq_12)
+LV_FONT_DECLARE(vmfd_sq_14)
+LV_FONT_DECLARE(vmfd_sq_16)
+LV_FONT_DECLARE(vmfd_sq_20)
+LV_FONT_DECLARE(vmfd_sq_24)
+LV_FONT_DECLARE(vmfd_sq_28)
+LV_FONT_DECLARE(vmfd_sq_32)
+LV_FONT_DECLARE(vmfd_sq_40)
+LV_FONT_DECLARE(vmfd_sq_48)
 
 static const lv_font_t *font_size(int px) {
     if (T && T->font == VT_FONT_BARLOW_CI) {
@@ -50,6 +59,19 @@ static const lv_font_t *font_size(int px) {
             case 32: return &vmfd_barlow_ci_32;
             case 40: return &vmfd_barlow_ci_40;
             default: return &vmfd_barlow_ci_48;
+        }
+    }
+    if (T && T->font == VT_FONT_SQ) {
+        switch (px) {
+            case 12: return &vmfd_sq_12;
+            case 14: return &vmfd_sq_14;
+            case 16: return &vmfd_sq_16;
+            case 20: return &vmfd_sq_20;
+            case 24: return &vmfd_sq_24;
+            case 28: return &vmfd_sq_28;
+            case 32: return &vmfd_sq_32;
+            case 40: return &vmfd_sq_40;
+            default: return &vmfd_sq_48;
         }
     }
     switch (px) {
@@ -122,6 +144,15 @@ const char *ui_up(const char *s) {
 }
 
 lv_obj_t *ui_label(lv_obj_t *parent, const lv_font_t *font, uint32_t color, const char *text) {
+    if (T && T->variant == VT_VAR_ANVIL) {
+        // Anvil's screens set their capitals wide.
+        lv_obj_t *l0 = lv_label_create(parent);
+        lv_obj_set_style_text_letter_space(l0, 1, 0);
+        lv_obj_set_style_text_font(l0, font, 0);
+        lv_obj_set_style_text_color(l0, C(color), 0);
+        lv_label_set_text(l0, text ? text : "");
+        return l0;
+    }
     lv_obj_t *l = lv_label_create(parent);
     lv_obj_set_style_text_font(l, font, 0);
     lv_obj_set_style_text_color(l, C(color), 0);
@@ -426,7 +457,8 @@ void ui_segments(lv_obj_t *bar, int step) {
 lv_obj_t *ui_radio(lv_obj_t *parent, int size) {
     lv_obj_t *r = ui_box(parent);
     lv_obj_set_size(r, size, size);
-    lv_obj_set_style_radius(r, LV_RADIUS_CIRCLE, 0);
+    // Origin uses round group selectors; the Aegis and Anvil tables use small squares.
+    lv_obj_set_style_radius(r, T->chrome == VT_CHROME_STD ? 1 : LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_border_width(r, 2, 0);
     lv_obj_set_style_border_color(r, C(T->accent2), 0);
     lv_obj_set_style_bg_color(r, C(T->accent), 0);
@@ -441,6 +473,131 @@ void ui_radio_set(lv_obj_t *r, bool on) {
     lv_obj_set_style_shadow_color(r, C(T->accent), 0);
     lv_obj_set_style_shadow_width(r, on ? 10 : 0, 0);
     lv_obj_set_style_shadow_opa(r, LV_OPA_50, 0);
+}
+
+// ---- Ship hologram: the outline the bridge sends, with the shield faces around it ----------------
+
+typedef struct {
+    int16_t faces[4];   // 0..1000, -1 unknown
+    uint8_t nfaces;     // 0 (no shield data), 1, 2 or 4: Front, Back, Left, Right (the game's order)
+    bool shields_on;
+    bool show_shields;
+    uint32_t gen;
+} holo_t;
+
+static void holo_del_cb(lv_event_t *e) { lv_free(lv_event_get_user_data(e)); }
+
+static uint32_t face_color(int v) {
+    if (v < 0) return T->line;
+    return v < 250 ? T->warning : v < 500 ? T->caution : T->accent;
+}
+
+static void holo_draw_cb(lv_event_t *e) {
+    lv_obj_t *o = lv_event_get_target(e);
+    holo_t *h = lv_event_get_user_data(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_content_coords(o, &a);
+    int w = lv_area_get_width(&a), hh = lv_area_get_height(&a);
+    int cx = a.x1 + w / 2, cy = a.y1 + hh / 2;
+    int r = (w < hh ? w : hh) / 2;
+    bool aegis = T->chrome == VT_CHROME_STD;
+
+    if (h->show_shields) {
+        // Front, back, left, right as arcs around the ship (LVGL angles: 0 = right, clockwise).
+        static const int16_t a4[4][2] = {{232, 308}, {52, 128}, {142, 218}, {322, 38}};
+        static const int16_t a2[2][2] = {{190, 350}, {10, 170}};
+        int n = h->nfaces ? h->nfaces : 1;
+        int aw = aegis ? r / 5 : r / 9;
+        if (aw < 4) aw = 4;
+        for (int i = 0; i < n; i++) {
+            lv_draw_arc_dsc_t d;
+            lv_draw_arc_dsc_init(&d);
+            d.center.x = cx;
+            d.center.y = cy;
+            d.radius = (uint16_t)(r - 1);
+            d.width = (uint16_t)aw;
+            d.rounded = aegis ? 0 : 1;
+            if (n == 1) { d.start_angle = 0; d.end_angle = 360; }
+            else if (n == 2) { d.start_angle = a2[i][0]; d.end_angle = a2[i][1]; }
+            else { d.start_angle = a4[i][0]; d.end_angle = a4[i][1]; }
+            // Track first, then the face's strength as brightness: a face at zero is only its track.
+            d.color = C(T->line);
+            d.opa = LV_OPA_40;
+            lv_draw_arc(layer, &d);
+            int v = h->nfaces ? h->faces[i] : -1;
+            if (v > 0 && h->shields_on) {
+                d.color = C(face_color(v));
+                d.opa = (lv_opa_t)(LV_OPA_20 + (LV_OPA_70 - LV_OPA_20) * v / 1000);
+                lv_draw_arc(layer, &d);
+            }
+        }
+        r -= aw + (aegis ? r / 10 : 4);
+    }
+
+    const int8_t (*segs)[4];
+    int n = vmfd_shape(&segs, NULL);
+    if (!n) {
+        // No outline yet: a simple chevron, so the widget is never blank.
+        static const int8_t chevron[6][4] = {{0, -110, 70, 90}, {70, 90, 0, 50}, {0, 50, -70, 90}, {-70, 90, 0, -110},
+                                             {0, -110, 0, 50}, {-30, 70, 30, 70}};
+        segs = chevron;
+        n = 6;
+    }
+    float k = (float)r / 127.0f;
+    lv_draw_line_dsc_t l;
+    lv_draw_line_dsc_init(&l);
+    uint32_t hull = aegis ? (T->variant == VT_VAR_ANVIL ? 0xF0E4E2 : 0xEDE6D2) : (T->frame == VT_FRAME_GLASS ? T->text : T->accent2);
+    if (T->flags & VT_FLAG_LIGHT) hull = T->text;
+    l.color = C(hull);
+    // A soft bloom under the lines, then the lines; dense models get thinner, fainter lines.
+    bool dense = n > 300;
+    for (int pass = 0; pass < 2; pass++) {
+        l.width = pass == 0 ? 3 : 1;
+        l.opa = pass == 0 ? LV_OPA_10 : (dense ? LV_OPA_60 : LV_OPA_90);
+        if (pass == 0 && (T->flags & VT_FLAG_LIGHT)) continue;
+        for (int i = 0; i < n; i++) {
+            l.p1.x = cx + segs[i][0] * k;
+            l.p1.y = cy + segs[i][1] * k;
+            l.p2.x = cx + segs[i][2] * k;
+            l.p2.y = cy + segs[i][3] * k;
+            lv_draw_line(layer, &l);
+        }
+    }
+}
+
+lv_obj_t *ui_holo(lv_obj_t *parent, int w, int h, bool shields) {
+    lv_obj_t *o = ui_box(parent);
+    lv_obj_set_size(o, w, h);
+    holo_t *st = lv_malloc(sizeof(holo_t));
+    memset(st, 0, sizeof *st);
+    for (int i = 0; i < 4; i++) st->faces[i] = -1;
+    st->show_shields = shields;
+    st->shields_on = true;
+    st->gen = vmfd_shape_generation();
+    lv_obj_add_event_cb(o, holo_draw_cb, LV_EVENT_DRAW_MAIN, st);
+    lv_obj_add_event_cb(o, holo_del_cb, LV_EVENT_DELETE, st);
+    lv_obj_set_user_data(o, st);
+    return o;
+}
+
+void ui_holo_update(lv_obj_t *o) {
+    if (!o) return;
+    holo_t *st = lv_obj_get_user_data(o);
+    bool dirty = false;
+    uint32_t g = vmfd_shape_generation();
+    if (g != st->gen) { st->gen = g; dirty = true; }
+    float f[4];
+    int n = vmfd_get_f4(VF_SHIELD_FACES, f);
+    if (n != st->nfaces) { st->nfaces = (uint8_t)n; dirty = true; }
+    for (int i = 0; i < n && i < 4; i++) {
+        int v = (int)(f[i] * 1000);
+        if (v != st->faces[i]) { st->faces[i] = (int16_t)v; dirty = true; }
+    }
+    bool on = true;
+    vmfd_get_b(VF_PWR_SHIELD_GEN, &on);
+    if (on != st->shields_on) { st->shields_on = on; dirty = true; }
+    if (dirty) lv_obj_invalidate(o);
 }
 
 lv_obj_t *ui_hudbar(lv_obj_t *parent, int w, int h) {
@@ -839,6 +996,10 @@ void ui_lamp_update(lv_obj_t *l) {
     lamp_t *d = lv_obj_get_user_data(l);
     if (!d) return;
     int32_t s = vmfd_i(d->field, 0);
+    // As Starglance reads them: the hit light is always major, and THR lit in NAV is the
+    // quantum drive at work, not a thruster fault.
+    if (d->field == VF_ANN_HIT && (s == 3 || s == 4)) s += 2;
+    if (d->field == VF_ANN_THR && vmfd_i(VF_MASTER_MODE, 0) == 1 && s >= 3) s = 1;
     bool blink_on = (vmfd_millis() / 400) % 2 == 0;
     int level = 0;  // 0 unlit, 1 caution, 2 warning
     if (s == 4 || (s == 3 && blink_on)) level = 1;
@@ -849,6 +1010,25 @@ void ui_lamp_update(lv_obj_t *l) {
     if (level == 2) { bg = T->warning; fg = T->on_warning; border = bg; }
     if (level < 0) border = level == -1 ? T->caution : T->warning;
     if (s == 1) fg = T->lamp_off_text;
+    if (T->chrome == VT_CHROME_STD) {
+        // The game's boxed lamps: a lit box when nominal, bare text when off, a coloured box when lit.
+        bool anvil = T->variant == VT_VAR_ANVIL;
+        lv_opa_t opa = LV_OPA_TRANSP;
+        int lv = level < 0 ? -level : level;
+        uint32_t col = lv == 2 ? T->warning : lv == 1 ? T->caution : T->accent;
+        if (s == 1) { border = T->accent; fg = T->text; opa = anvil ? LV_OPA_30 : LV_OPA_TRANSP; bg = T->accent; }
+        else if (level == 0) { border = T->bg; fg = T->dim; }
+        else { border = col; fg = col; bg = col; opa = level > 0 ? LV_OPA_20 : LV_OPA_TRANSP; }
+        lv_obj_set_style_bg_color(l, C(bg), 0);
+        lv_obj_set_style_bg_opa(l, opa, 0);
+        lv_obj_set_style_border_color(l, C(border), 0);
+        lv_obj_set_style_border_opa(l, (s == 1 || level != 0) ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+        lv_obj_t *lab0 = lv_obj_get_child(l, 0);
+        ui_set_text(lab0, d->text);
+        ui_set_color(lab0, fg);
+        lv_obj_center(lab0);
+        return;
+    }
     lv_obj_set_style_bg_color(l, C(bg), 0);
     lv_obj_set_style_border_color(l, C(border), 0);
     lv_obj_t *lab = lv_obj_get_child(l, 0);
@@ -1142,8 +1322,14 @@ static void origin_after_page(void);
 static void build_rail(void) {
     if (!s_rail) return;
     lv_obj_clean(s_rail);
+    // Twelve pages share the rail's height; buttons shrink to fit rather than scroll.
+    lv_obj_update_layout(s_rail);
+    int gap = lv_obj_get_style_pad_row(s_rail, 0);
+    int h = (lv_obj_get_content_height(s_rail) - gap * (PG_COUNT - 1)) / PG_COUNT;
+    if (h < 18) h = 18;
     for (int i = 0; i < PG_COUNT; i++) {
-        ui_nav_btn(s_rail, PAGE_NAMES[i], nav_cb, (void *)(intptr_t)i, i == s_page);
+        lv_obj_t *b = ui_nav_btn(s_rail, PAGE_NAMES[i], nav_cb, (void *)(intptr_t)i, i == s_page);
+        if (h < (g_compact ? 30 : 40)) lv_obj_set_height(b, h);
     }
 }
 
@@ -1152,7 +1338,7 @@ static void build_page(void) {
     lv_obj_clean(s_actions);
     pages_build(s_page, s_content, s_actions);
     ui_set_text(s_top_page, ui_up(PAGE_NAMES[s_page]));
-    if (T->chrome == VT_CHROME_ORIGIN) origin_after_page();
+    if (T->chrome == VT_CHROME_ORIGIN || T->chrome == VT_CHROME_STD) origin_after_page();
 }
 
 static void elbow_chrome(lv_obj_t *scr) {
@@ -1497,6 +1683,276 @@ static void build_mfd_origin(lv_obj_t *scr) {
     build_page();
 }
 
+
+// ---- Standard chrome (Aegis, Anvil) -------------------------------------------------------------------
+// The game's common MFD: boxed annunciator tabs across the top, the page, a row of boxed buttons,
+// a < TITLE > footer (hatched band on Aegis, a solid bar on Anvil), and the console toggles in a column.
+
+static lv_obj_t *s_std_band;
+
+static void std_hatch_cb(lv_event_t *e) {
+    // Diagonal stripes across the band, the Aegis footer's texture.
+    lv_obj_t *o = lv_event_get_target(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_coords(o, &a);
+    int h = lv_area_get_height(&a);
+    lv_draw_line_dsc_t l;
+    lv_draw_line_dsc_init(&l);
+    l.color = C(T->accent);
+    l.opa = LV_OPA_20;
+    l.width = g_compact ? 2 : 3;
+    for (int x = a.x1 - h; x < a.x2; x += g_compact ? 7 : 10) {
+        // A 45-degree stripe from (x, y2) up to (x + h, y1), cut to the band.
+        int x1 = x, y1 = a.y2, x2 = x + h, y2 = a.y1;
+        if (x1 < a.x1) { y1 -= a.x1 - x1; x1 = a.x1; }
+        if (x2 > a.x2) { y2 += x2 - a.x2; x2 = a.x2; }
+        if (x2 <= x1) continue;
+        l.p1.x = x1; l.p1.y = y1;
+        l.p2.x = x2; l.p2.y = y2;
+        lv_draw_line(layer, &l);
+    }
+}
+
+static void std_corners_cb(lv_event_t *e) {
+    // Corner brackets around the page, as the Anvil screens frame theirs.
+    lv_obj_t *o = lv_event_get_target(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_coords(o, &a);
+    int k = g_compact ? 8 : 14;
+    lv_draw_line_dsc_t l;
+    lv_draw_line_dsc_init(&l);
+    l.color = C(T->accent2);
+    l.opa = LV_OPA_80;
+    l.width = 2;
+    int xs[2] = {a.x1, a.x2}, ys[2] = {a.y1, a.y2};
+    for (int i = 0; i < 2; i++) for (int j = 0; j < 2; j++) {
+        int x = xs[i], y = ys[j], dx = i ? -k : k, dy = j ? -k : k;
+        l.p1.x = x; l.p1.y = y; l.p2.x = x + dx; l.p2.y = y;
+        lv_draw_line(layer, &l);
+        l.p2.x = x; l.p2.y = y + dy;
+        lv_draw_line(layer, &l);
+    }
+}
+
+static lv_obj_t *std_tabs(lv_obj_t *parent, int first, int w, int h) {
+    static const char *names[10] = {"PWR", "WPN", "THR", "SHLD", "COOL", "QTM", "RADR", "PROX", "HIT", "MISL"};
+    lv_obj_t *row = ui_box(parent);
+    lv_obj_set_size(row, w, h);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    int tw = (w - 4 * (g_compact ? 2 : 4)) / 5;
+    for (int i = 0; i < 5; i++) {
+        lv_obj_t *l = ui_lamp(row, names[first + i], (uint16_t)(VF_ANN_PWR + first + i), tw, h);
+        lv_obj_set_style_radius(l, T->radius, 0);
+        lv_obj_set_style_border_width(l, T->variant == VT_VAR_ANVIL ? 2 : 1, 0);
+        s_strip_lamps[first + i] = l;
+    }
+    return row;
+}
+
+// A console toggle: Aegis draws a small square that fills when on above an underlined label;
+// Anvil a boxed label that lights.
+static lv_obj_t *std_toggle(lv_obj_t *parent, const char *text, const char *action, ui_state_fn st, int w, int h) {
+    lv_obj_t *b = ui_action_btn(parent, text, action, st, BTN_TAP);
+    lv_obj_set_size(b, w, h);
+    if (T->variant == VT_VAR_AEGIS) {
+        lv_obj_t *sq = ui_box(b);
+        int q = g_compact ? 8 : 11;
+        lv_obj_set_size(sq, q, q);
+        lv_obj_add_flag(sq, LV_OBJ_FLAG_IGNORE_LAYOUT);
+        lv_obj_align(sq, LV_ALIGN_LEFT_MID, g_compact ? 4 : 8, 0);
+        lv_obj_set_style_border_width(sq, 1, 0);
+        lv_obj_set_style_border_color(sq, C(T->accent2), 0);
+        lv_obj_t *lab = lv_obj_get_child(b, 0);
+        lv_obj_align(lab, LV_ALIGN_LEFT_MID, q + (g_compact ? 8 : 14), 0);
+    }
+    return b;
+}
+
+static void std_toggle_style(lv_obj_t *b) {
+    btn_t *d = lv_obj_get_user_data(b);
+    if (!d) return;
+    int s = d->state ? d->state() : -1;
+    lv_obj_t *lab = lv_obj_get_child(b, 0);
+    if (T->variant == VT_VAR_AEGIS) {
+        lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
+        lv_obj_set_style_border_side(b, LV_BORDER_SIDE_BOTTOM, 0);
+        lv_obj_set_style_border_color(b, C(T->accent2), 0);
+        lv_obj_set_style_border_width(b, 1, 0);
+        ui_set_color(lab, s == 1 ? T->accent : T->text);
+        lv_obj_t *sq = lv_obj_get_child(b, 1);
+        if (sq) {
+            lv_obj_set_style_bg_color(sq, C(s == 2 ? T->caution : T->accent), 0);
+            lv_obj_set_style_bg_opa(sq, s == 1 || s == 2 ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+        }
+        lv_obj_align(lab, LV_ALIGN_LEFT_MID, (g_compact ? 8 : 11) + (g_compact ? 8 : 14), 0);
+    }
+}
+
+static void build_mfd_std(lv_obj_t *scr) {
+    bool anvil = T->variant == VT_VAR_ANVIL;
+    int pad = g_compact ? 5 : 8;
+    s_top_h = g_compact ? 28 : 40;
+    int foot_h = g_compact ? 28 : 40;
+    int act_h = g_compact ? 28 : 38;
+    int col_w = g_compact ? 74 : 112;
+    int center_w = g_compact ? 92 : 150;
+    s_rail_w = 0;
+    s_strip_h = foot_h;
+    s_act_w = col_w;
+
+    if (T->bg2) {
+        lv_obj_set_style_bg_color(scr, C(T->bg2), 0);
+        lv_obj_set_style_bg_grad_color(scr, C(T->bg), 0);
+        lv_obj_set_style_bg_grad_dir(scr, LV_GRAD_DIR_VER, 0);
+        lv_obj_set_style_bg_main_stop(scr, 0, 0);
+        lv_obj_set_style_bg_grad_stop(scr, 255, 0);
+    }
+
+    if (!anvil) {
+        // Aegis: five tabs | heading and speed | five tabs across the top of the screen.
+        int tabs_w = (g_w - center_w) / 2 - pad;
+        int tab_h = s_top_h - (g_compact ? 8 : 12);
+        lv_obj_t *lt = std_tabs(scr, 0, tabs_w, tab_h);
+        lv_obj_set_pos(lt, pad, (s_top_h - tab_h) / 2);
+        lv_obj_t *rt = std_tabs(scr, 5, tabs_w, tab_h);
+        lv_obj_set_pos(rt, g_w - pad - tabs_w, (s_top_h - tab_h) / 2);
+        lv_obj_t *mid = ui_row(scr, g_compact ? 8 : 14);
+        lv_obj_set_size(mid, center_w, s_top_h);
+        lv_obj_set_pos(mid, (g_w - center_w) / 2, 0);
+        lv_obj_set_flex_align(mid, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        s_origin_hdg = ui_label(mid, F.label, T->accent, "---\xC2\xB0");
+        s_origin_spd = ui_label(mid, F.label, T->accent, "");
+    } else {
+        // Anvil: no tabs on the screen; the lamps sit in the console, as on the Asgard.
+        s_top_h = pad;
+    }
+
+    // The screen: a thin frame (Aegis) or corner brackets (Anvil).
+    int body_y = s_top_h + pad / 2;
+    int body_h = g_h - body_y - foot_h - pad / 2;
+    int body_w = g_w - col_w - pad * 3;
+    lv_obj_t *frame = ui_box(scr);
+    lv_obj_set_pos(frame, pad, body_y);
+    lv_obj_set_size(frame, body_w, body_h + foot_h - pad / 2);
+    if (anvil) {
+        lv_obj_add_event_cb(frame, std_corners_cb, LV_EVENT_DRAW_MAIN, NULL);
+    } else {
+        lv_obj_set_style_border_width(frame, 1, 0);
+        lv_obj_set_style_border_color(frame, C(T->accent2), 0);
+        lv_obj_set_style_border_opa(frame, LV_OPA_40, 0);
+        lv_obj_set_style_radius(frame, g_compact ? 6 : 10, 0);
+        lv_obj_set_style_bg_color(frame, C(T->panel), 0);
+        lv_obj_set_style_bg_opa(frame, LV_OPA_40, 0);
+    }
+
+    s_content = ui_box(scr);
+    lv_obj_set_pos(s_content, pad * 2, body_y + pad);
+    lv_obj_set_size(s_content, body_w - pad * 2, body_h - act_h - pad * 2);
+
+    s_actions = ui_box(scr);
+    lv_obj_set_pos(s_actions, pad * 2, body_y + body_h - act_h);
+    lv_obj_set_size(s_actions, body_w - pad * 2, act_h - 4);
+    lv_obj_set_flex_flow(s_actions, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(s_actions, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(s_actions, g_compact ? 3 : 5, 0);
+    lv_obj_add_flag(s_actions, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scroll_dir(s_actions, LV_DIR_HOR);
+    lv_obj_set_scrollbar_mode(s_actions, LV_SCROLLBAR_MODE_OFF);
+
+    // Footer: < | TITLE | >
+    int fy = g_h - foot_h;
+    int chev_w = g_compact ? 30 : 46;
+    int fh = foot_h - pad;
+    lv_obj_t *prev = ui_nav_btn(scr, LV_SYMBOL_LEFT, origin_step_cb, (void *)(intptr_t)-1, false);
+    lv_obj_set_size(prev, chev_w, fh);
+    lv_obj_set_pos(prev, pad * 2, fy);
+    lv_obj_t *next = ui_nav_btn(scr, LV_SYMBOL_RIGHT, origin_step_cb, (void *)(intptr_t)1, false);
+    lv_obj_set_size(next, chev_w, fh);
+    lv_obj_set_pos(next, pad * 2 + body_w - pad * 2 - chev_w, fy);
+    s_std_band = lv_button_create(scr);
+    lv_obj_remove_style_all(s_std_band);
+    int bw = body_w - pad * 2 - chev_w * 2 - pad * 2;
+    lv_obj_set_size(s_std_band, bw, fh);
+    lv_obj_set_pos(s_std_band, pad * 3 + chev_w, fy);
+    lv_obj_add_event_cb(s_std_band, picker_open_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_set_style_radius(s_std_band, T->radius, 0);
+    if (anvil) {
+        lv_obj_set_style_bg_color(s_std_band, C(T->accent), 0);
+        lv_obj_set_style_bg_opa(s_std_band, LV_OPA_COVER, 0);
+    } else {
+        lv_obj_set_style_bg_color(s_std_band, C(T->panel2), 0);
+        lv_obj_set_style_bg_opa(s_std_band, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(s_std_band, 1, 0);
+        lv_obj_set_style_border_color(s_std_band, C(T->accent2), 0);
+        lv_obj_add_event_cb(s_std_band, std_hatch_cb, LV_EVENT_DRAW_MAIN_END, NULL);
+    }
+    s_origin_title = ui_label(s_std_band, F.body, anvil ? T->on_accent : T->text, "");
+    lv_obj_set_style_text_letter_space(s_origin_title, g_compact ? 1 : 3, 0);
+    lv_obj_center(s_origin_title);
+
+    // Console toggles: VTOL GEAR GSAF | CPLD ESP LOCK | LIGHT MODE.
+    int cx = g_w - col_w - pad;
+    s_caps = ui_box(scr);
+    lv_obj_set_flex_flow(s_caps, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(s_caps, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(s_caps, g_compact ? 3 : 6, 0);
+    if (anvil) {
+        // The Asgard's centre console: heading and range over a 2 x 5 grid of boxed lamps, then
+        // the toggles, on a dark strip.
+        lv_obj_t *con = ui_box(scr);
+        lv_obj_set_pos(con, cx, pad);
+        lv_obj_set_size(con, col_w, g_compact ? 142 : 170);
+        lv_obj_set_style_bg_color(con, C(T->panel), 0);
+        lv_obj_set_style_bg_opa(con, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(con, 1, 0);
+        lv_obj_set_style_border_color(con, C(T->line), 0);
+        lv_obj_set_style_pad_all(con, g_compact ? 3 : 5, 0);
+        lv_obj_set_flex_flow(con, LV_FLEX_FLOW_ROW_WRAP);
+        lv_obj_set_flex_align(con, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+        lv_obj_set_style_pad_row(con, g_compact ? 2 : 4, 0);
+        int inner = col_w - (g_compact ? 6 : 10) - 2;
+        s_origin_hdg = ui_label(con, F.small, T->accent, "---\xC2\xB0");
+        s_origin_spd = ui_label(con, F.small, T->accent, "");
+        static const char *names[10] = {"PWR", "THR", "WPN", "SHLD", "COOL", "QTM", "RADR", "PROX", "MISL", "HIT"};
+        static const uint8_t idx[10] = {0, 2, 1, 3, 4, 5, 6, 7, 9, 8};
+        int lw = (inner - (g_compact ? 2 : 4)) / 2, lh = g_compact ? 16 : 24;
+        for (int i = 0; i < 10; i++) {
+            lv_obj_t *l = ui_lamp(con, names[i], (uint16_t)(VF_ANN_PWR + idx[i]), lw, lh);
+            lv_obj_set_style_radius(l, 0, 0);
+            lv_obj_set_style_border_width(l, 2, 0);
+            s_strip_lamps[idx[i]] = l;
+        }
+        int ctop = pad + (g_compact ? 146 : 176);
+        lv_obj_set_pos(s_caps, cx, ctop);
+        lv_obj_set_size(s_caps, col_w, g_h - ctop - pad);
+        lv_obj_set_style_bg_color(s_caps, C(T->panel), 0);
+        lv_obj_set_style_bg_opa(s_caps, LV_OPA_80, 0);
+        lv_obj_set_style_pad_ver(s_caps, pad, 0);
+        lv_obj_set_style_pad_row(s_caps, g_compact ? 2 : 4, 0);
+    } else {
+        lv_obj_set_pos(s_caps, cx, s_top_h + pad);
+        lv_obj_set_size(s_caps, col_w, g_h - s_top_h - pad * 2);
+    }
+    int tw = col_w - (g_compact ? 8 : 14), th = anvil ? (g_compact ? 16 : 26) : (g_compact ? 24 : 32);
+    std_toggle(s_caps, "VTOL", "v_vtol_toggle", st_vtol, tw, th);
+    std_toggle(s_caps, "GEAR", "v_toggle_landing_system", st_gear, tw, th);
+    std_toggle(s_caps, "GSAF", "v_ifcs_toggle_gforce_safety", st_gsafe, tw, th);
+    lv_obj_t *gap = ui_box(s_caps);
+    lv_obj_set_size(gap, 1, anvil ? (g_compact ? 3 : 6) : (g_compact ? 6 : 14));
+    std_toggle(s_caps, "CPLD", "v_ifcs_vector_decoupling_toggle", st_coupled, tw, th);
+    std_toggle(s_caps, "ESP", "v_ifcs_toggle_esp", st_esp, tw, th);
+    std_toggle(s_caps, "LOCK", "v_weapon_gimbals_state_toggle", st_gimbal, tw, th);
+    lv_obj_t *gap2 = ui_box(s_caps);
+    lv_obj_set_size(gap2, 1, anvil ? (g_compact ? 3 : 6) : (g_compact ? 6 : 14));
+    std_toggle(s_caps, "LIGHT", "v_lights", st_lights, tw, th);
+    std_toggle(s_caps, "MODE", "v_master_mode_cycle", st_scm, tw, th);
+
+    build_page();
+}
+
 static void origin_after_page(void) {
     ui_set_text(s_origin_title, ui_up(PAGE_TITLES[s_page]));
     int bh = lv_obj_get_height(s_actions);
@@ -1523,7 +1979,10 @@ static void update_origin(void) {
     } else ui_set_text(s_origin_spd, "");
     for (uint32_t i = 0; s_caps && i < lv_obj_get_child_count(s_caps); i++) {
         lv_obj_t *c = lv_obj_get_child(s_caps, (int32_t)i);
-        if (lv_obj_check_type(c, &lv_button_class)) ui_action_btn_update(c);
+        if (lv_obj_check_type(c, &lv_button_class)) {
+            ui_action_btn_update(c);
+            if (T->chrome == VT_CHROME_STD) std_toggle_style(c);
+        }
     }
 }
 
@@ -1589,10 +2048,11 @@ void ui_rebuild(void) {
     lv_obj_set_style_text_color(scr, C(T->text), 0);
     s_root = scr;
     s_content = s_rail = s_actions = s_top_name = s_top_badge = s_top_page = s_top_link = s_top_clock = NULL;
-    s_caps = s_origin_title = s_origin_hdg = s_origin_spd = s_picker = NULL;
+    s_caps = s_origin_title = s_origin_hdg = s_origin_spd = s_picker = s_std_band = NULL;
     memset(s_strip_lamps, 0, sizeof s_strip_lamps);
     lv_obj_set_style_bg_grad_dir(scr, LV_GRAD_DIR_NONE, 0);
     if (g_layout == VMFD_LAYOUT_MFD && T->chrome == VT_CHROME_ORIGIN) build_mfd_origin(scr);
+    else if (g_layout == VMFD_LAYOUT_MFD && T->chrome == VT_CHROME_STD) build_mfd_std(scr);
     else if (g_layout == VMFD_LAYOUT_MFD) build_mfd(scr);
     else panel_build(scr);
     if (T->flags & VT_FLAG_SCAN) scanlines(scr);
@@ -1659,21 +2119,36 @@ static void update_chrome(void) {
         for (int i = 0; i < 10; i++) if (s_strip_lamps[i]) ui_lamp_update(s_strip_lamps[i]);
 }
 
+// Following what you're doing, after Starglance's flight phases: on foot, quantum, combat (held
+// 20 s after the last hit, missile or major shield warning), an operator mode, or flying. The page
+// changes only when the phase does, so a page picked by hand stays until something happens.
+static int s_last_phase = -1;
+static uint32_t s_combat_until;
+
+static int flight_phase(void) {
+    int op = vmfd_i(VF_OP_MODE, 0), loco = vmfd_i(VF_LOCOMOTION, 0);
+    int hit = vmfd_i(VF_ANN_HIT, 0), misl = vmfd_i(VF_ANN_MISL, 0), shld = vmfd_i(VF_ANN_SHLD, 0);
+    uint32_t now = vmfd_millis();
+    if (hit >= 3 || misl >= 3 || shld >= 5) s_combat_until = now + 20000;
+    int qt = vmfd_i(VF_QT_STATE, 0);
+    if (loco == 1 || loco == 2) return PG_SELF;
+    if (qt == 3 || qt == 4 || op == 8) return PG_QT;
+    if ((int32_t)(s_combat_until - now) > 0) return PG_SHIP;
+    if (op == 6 || op == 7 || op == 9 || op == 11) return PG_OPS;
+    if (op == 3 || op == 4 || op == 5) return PG_WPN;
+    if (op == 2) return PG_FLT;
+    return -1;
+}
+
 static void auto_page(void) {
     if (!g_settings.auto_page || g_layout != VMFD_LAYOUT_MFD || s_forced_theme >= 0) return;
-    int op = vmfd_i(VF_OP_MODE, 0), loco = vmfd_i(VF_LOCOMOTION, 0);
-    if (op == s_last_op && loco == s_last_loco) return;
-    bool first = s_last_op < 0 && s_last_loco < 0;
-    s_last_op = op;
-    s_last_loco = loco;
+    int phase = flight_phase();
+    if (phase == s_last_phase) return;
+    bool first = s_last_phase < 0 && s_last_op < 0;
+    s_last_phase = phase;
+    s_last_op = 0;
     if (first || s_page == PG_SET) return;
-    int page = -1;
-    if (loco == 1 || loco == 2) page = PG_SELF;
-    else if (op == 6 || op == 7 || op == 9 || op == 11) page = PG_OPS;
-    else if (op == 8) page = PG_QT;
-    else if (op == 3 || op == 4 || op == 5) page = PG_WPN;
-    else if (op == 2) page = PG_FLT;
-    if (page >= 0 && page != s_page) vmfd_ui_show_page(page);
+    if (phase >= 0 && phase != s_page) vmfd_ui_show_page(phase);
 }
 
 static uint32_t s_last_update;
@@ -1690,7 +2165,7 @@ void vmfd_ui_tick(void) {
     auto_page();
     update_chrome();
     if (g_layout == VMFD_LAYOUT_MFD) {
-        if (T->chrome == VT_CHROME_ORIGIN) update_origin();
+        if (T->chrome == VT_CHROME_ORIGIN || T->chrome == VT_CHROME_STD) update_origin();
         if (s_page != PG_SET) pages_update(s_page);
         for (uint32_t i = 0; s_actions && i < lv_obj_get_child_count(s_actions); i++) {
             lv_obj_t *b = lv_obj_get_child(s_actions, (int32_t)i);

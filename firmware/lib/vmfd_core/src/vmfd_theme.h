@@ -24,12 +24,14 @@ typedef enum {
 typedef enum {
     VT_FONT_MONTSERRAT = 0,   // LVGL's built-in sans
     VT_FONT_BARLOW_CI,        // Barlow Condensed SemiBold Italic: condensed oblique (Origin)
+    VT_FONT_SQ,               // from Saira Semi Condensed SemiBold: squared technical sans (Aegis, Anvil)
 } vmfd_font_family_t;
 
 // Screen chrome: where pages, lamps and buttons live.
 typedef enum {
     VT_CHROME_RAIL = 0,   // page rail left, action rail right, lamp strip at the bottom
     VT_CHROME_ORIGIN,     // slanted lamp tabs on top, chevron page footer, capsule toggle column
+    VT_CHROME_STD,        // the game's common MFD: boxed lamp tabs, < TITLE > footer, toggle column (Aegis, Anvil)
 } vmfd_chrome_t;
 
 // Shape of buttons, chips and lamps.
@@ -71,7 +73,11 @@ typedef struct {
     uint16_t flags;
     uint8_t font, chrome, shape;
     uint32_t bg2;        // optional: background gradient colour toward the top (0 = flat)
+    uint8_t variant;     // chrome details: VT_VAR_*
 } vmfd_theme_t;
+
+// Variants of VT_CHROME_STD.
+enum { VT_VAR_NONE = 0, VT_VAR_AEGIS, VT_VAR_ANVIL };
 
 extern const vmfd_theme_t VMFD_THEMES[];
 extern const int VMFD_THEME_COUNT;

@@ -5,9 +5,10 @@
 
 #include "vmfd_ui_int.h"
 
-const char *const PAGE_NAMES[PG_COUNT] = {"FLT", "SYS", "QT", "WPN", "IFCS", "OPS", "SELF", "NAV", "PERF", "SET"};
-const char *const PAGE_TITLES[PG_COUNT] = {"Flight", "Shields & power", "Quantum", "Weapon config", "Flight control",
-                                           "Operator mode", "Self status", "Navigation", "Diagnostics", "Settings"};
+const char *const PAGE_NAMES[PG_COUNT] = {"FLT", "SHIP", "SYS", "QT", "WPN", "IFCS", "OPS", "VIT", "NAV", "MAP", "PERF", "SET"};
+const char *const PAGE_TITLES[PG_COUNT] = {"Flight", "Self status", "Power management", "Quantum", "Weapon config",
+                                           "Configuration", "Operator mode", "Vitals", "Navigation", "Star map",
+                                           "Diagnostics", "Settings"};
 
 // Widget handles for the page on screen. Reset on every build.
 static struct {
@@ -26,7 +27,7 @@ static struct {
     lv_obj_t *p_fps, *p_frame, *p_gpu, *p_main, *p_render, *p_ping, *p_loss, *p_srv, *p_vram, *p_shard, *p_off;
     lv_obj_t *h_mode1, *h_mode2, *h_spd_bar, *h_spd, *h_g, *h_ab, *h_h, *h_ab_bar, *h_decoy, *h_noise, *h_dsq, *h_nsq;
     lv_obj_t *f_h2_arc, *f_qt_arc, *f_h2_val, *f_qt_val, *t_scale, *t_val, *t_unit;
-    lv_obj_t *o_cols[5], *o_stat[4], *o_out, *o_pwr_dot[9];
+    lv_obj_t *o_cols[5], *o_stat[4], *o_out, *o_pwr_dot[9], *v_heart;
 } W;
 
 static lv_obj_t *s_content, *s_rail;
@@ -484,7 +485,7 @@ static void power_cb(lv_event_t *e) {
 
 static void build_sys_origin(void);
 static void build_sys(void) {
-    if (T->chrome == VT_CHROME_ORIGIN && g_layout == VMFD_LAYOUT_MFD) { build_sys_origin(); return; }
+    if (VT_GAME_STYLE && g_layout == VMFD_LAYOUT_MFD) { build_sys_origin(); return; }
     int ch = content_h(), gap = UI_PAD;
     lv_obj_t *cols = columns(s_content, gap);
     lv_obj_t *sh = grow_panel(cols, "shields", 5);
@@ -622,7 +623,8 @@ static lv_obj_t *levelcol(lv_obj_t *parent, const char *label, int w, int h) {
     lv_obj_set_style_bg_opa(tag, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(tag, 1, 0);
     lv_obj_set_style_border_color(tag, C(T->accent2), 0);
-    ui_shape(tag, VT_SHAPE_SLANT);
+    if (T->chrome == VT_CHROME_ORIGIN) ui_shape(tag, VT_SHAPE_SLANT);
+    else lv_obj_set_style_radius(tag, T->radius, 0);
     lv_obj_t *l = ui_label(tag, F.small, T->text, ui_up(label));
     lv_obj_center(l);
     return bar;
@@ -631,13 +633,28 @@ static lv_obj_t *levelcol(lv_obj_t *parent, const char *label, int w, int h) {
 static lv_obj_t *statcell(lv_obj_t *parent, const char *name, int w, int h) {
     lv_obj_t *b = ui_box(parent);
     lv_obj_set_size(b, w, h);
+    if (T->variant == VT_VAR_ANVIL) {
+        // Anvil: the caption on the screen, the value in a lit block with dark figures.
+        lv_obj_t *row = ui_row(b, g_compact ? 4 : 8);
+        lv_obj_set_size(row, w, h);
+        lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        ui_label(row, F.small, T->text, ui_up(name));
+        lv_obj_t *blk = ui_box(row);
+        lv_obj_set_size(blk, w * 2 / 5, h - (g_compact ? 6 : 10));
+        lv_obj_set_style_bg_color(blk, C(T->accent), 0);
+        lv_obj_set_style_bg_opa(blk, LV_OPA_COVER, 0);
+        lv_obj_t *v = ui_label(blk, F.body, T->on_accent, "--");
+        lv_obj_center(v);
+        return v;
+    }
     lv_obj_set_style_bg_color(b, C(T->lamp_off), 0);
     lv_obj_set_style_bg_opa(b, LV_OPA_70, 0);
     lv_obj_set_style_border_width(b, 1, 0);
     lv_obj_set_style_border_color(b, C(T->accent2), 0);
-    ui_shape(b, VT_SHAPE_TAB_L);
+    if (T->chrome == VT_CHROME_ORIGIN) ui_shape(b, VT_SHAPE_TAB_L);   // Origin: leaning cells
+    else lv_obj_set_style_radius(b, T->radius, 0);                     // Aegis: plain rounded boxes
     lv_obj_t *col = ui_col(b, 0);
-    lv_obj_set_style_pad_left(col, h * 0.45f, 0);
+    lv_obj_set_style_pad_left(col, T->chrome == VT_CHROME_ORIGIN ? h * 0.45f : (g_compact ? 6 : 10), 0);
     lv_obj_align(col, LV_ALIGN_LEFT_MID, 0, 0);
     ui_label(col, F.small, T->dim, ui_up(name));
     return ui_label(col, F.body, T->text, "--");
@@ -662,7 +679,8 @@ static void build_sys_origin(void) {
     lv_obj_set_style_border_color(out, C(T->accent2), 0);
     lv_obj_set_style_bg_color(out, C(T->panel2), 0);
     lv_obj_set_style_bg_opa(out, LV_OPA_50, 0);
-    ui_shape(out, UI_SHAPE_SCREEN);
+    if (T->chrome == VT_CHROME_ORIGIN) ui_shape(out, UI_SHAPE_SCREEN);
+    else lv_obj_set_style_radius(out, T->radius, 0);
     lv_obj_t *oc = ui_col(out, 0);
     lv_obj_center(oc);
     lv_obj_set_flex_align(oc, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -672,7 +690,8 @@ static void build_sys_origin(void) {
     float faces[4];
     int n = vmfd_get_f4(VF_SHIELD_FACES, faces);
     W.face_count = n > 0 ? n : 4;
-    static const char *fn4[4] = {"Front", "Back", "Left", "Right"};
+    static const char *fn4l[4] = {"Front", "Back", "Left", "Right"}, *fn4s[4] = {"Frt", "Bck", "Lft", "Rgt"};
+    const char *const *fn4 = g_compact ? fn4s : fn4l;
     static const char *fn2[2] = {"Front", "Back"};
     int pl = cw * 22 / 100;
     int ncol = W.face_count + 1;
@@ -742,7 +761,7 @@ static void update_sys_origin(void) {
         if (vmfd_get_f(sf[i], &v)) {
             fmt_pct(b, sizeof b, v);
             ui_set_text(W.o_stat[i], b);
-            ui_set_color(W.o_stat[i], v < 0.25f ? T->warning : T->text);
+            if (T->variant != VT_VAR_ANVIL) ui_set_color(W.o_stat[i], v < 0.25f ? T->warning : T->text);
         } else ui_set_text(W.o_stat[i], "--");
     }
     int on_n = 0, known_n = 0;
@@ -759,7 +778,7 @@ static void update_sys_origin(void) {
 }
 
 static void update_sys(void) {
-    if (T->chrome == VT_CHROME_ORIGIN && g_layout == VMFD_LAYOUT_MFD) { update_sys_origin(); return; }
+    if (VT_GAME_STYLE && g_layout == VMFD_LAYOUT_MFD) { update_sys_origin(); return; }
     char b[24];
     float faces[4];
     int n = vmfd_get_f4(VF_SHIELD_FACES, faces);
@@ -926,8 +945,20 @@ static void build_wpn(void) {
         lv_obj_set_flex_grow(name, 1);
         lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
         lv_obj_set_height(name, lv_font_get_line_height(F.body));
+        if (glass && T->variant == VT_VAR_ANVIL) {
+            // Anvil: each gun on a lit band.
+            lv_obj_set_style_bg_color(r, C(T->panel2), 0);
+            lv_obj_set_style_bg_opa(r, LV_OPA_COVER, 0);
+            lv_obj_set_style_margin_bottom(r, 3, 0);
+        }
         if (glass) {
-            ui_tick_label(name);
+            if (T->chrome != VT_CHROME_STD) ui_tick_label(name);
+            else {
+                char t[8];
+                snprintf(t, sizeof t, "%s", LV_SYMBOL_RIGHT);
+                (void)t;
+                lv_obj_set_style_pad_left(name, 8, 0);
+            }
             lv_obj_set_style_border_side(r, LV_BORDER_SIDE_BOTTOM, 0);
             lv_obj_set_style_border_width(r, 1, 0);
             lv_obj_set_style_border_color(r, C(T->line), 0);
@@ -971,7 +1002,8 @@ static void build_wpn(void) {
         lv_obj_set_style_border_color(cmr, C(T->accent2), 0);
         lv_obj_set_style_pad_ver(cmr, 6, 0);
         lv_obj_set_style_pad_hor(cmr, g_compact ? 26 : 40, 0);
-        ui_shape(cmr, VT_SHAPE_SLANT);
+        if (T->chrome == VT_CHROME_ORIGIN) ui_shape(cmr, VT_SHAPE_SLANT);
+        else { lv_obj_set_style_radius(cmr, T->radius, 0); lv_obj_set_style_pad_hor(cmr, g_compact ? 10 : 20, 0); }
     }
     lv_obj_t *st = ui_panel(right, "settings");
     lv_obj_set_flex_grow(lv_obj_get_parent(st), 1);
@@ -1005,7 +1037,12 @@ static void update_wpn(void) {
         lv_obj_t *r = W.w_rows[i];
         if (!name) { lv_obj_add_flag(r, LV_OBJ_FLAG_HIDDEN); continue; }
         lv_obj_remove_flag(r, LV_OBJ_FLAG_HIDDEN);
-        ui_set_text(lv_obj_get_child(r, 0), name);
+        if (T->chrome == VT_CHROME_STD) {
+            // Aegis and Anvil list each gun by its short name, in capitals.
+            char sn[24];
+            ui_weapon_short(sn, sizeof sn, name);
+            ui_set_text(lv_obj_get_child(r, 0), ui_up(sn));
+        } else ui_set_text(lv_obj_get_child(r, 0), name);
         int32_t f = vmfd_i((uint16_t)(VF_WPN0_FLAGS + i), 0);
         if (T->frame == VT_FRAME_GLASS) {
             for (int k = 0; k < (g_compact ? 2 : 3); k++)
@@ -1154,6 +1191,57 @@ static void update_ops(void) {
 
 // ---- SELF -----------------------------------------------------------------------------------------
 
+// ---- Heart monitor -----------------------------------------------------------------------------------
+// The game sends the heart rate, never a waveform, so the beat has the usual shape and the player's
+// timing: the same model Starglance uses (MIT), P, Q, R, S and T waves as Gaussians whose spacing
+// tightens above about 100 a minute. A sweep crosses the trace every 4 seconds.
+
+static float ecg_g(float x, float mid, float w) { return expf(-((x - mid) * (x - mid)) / (2 * w * w)); }
+static float ecg(float tau, float period) {
+    float x = tau / fminf(1.0f, period / 0.62f);
+    return 0.12f * ecg_g(x, 0.06f, 0.022f) - 0.1f * ecg_g(x, 0.165f, 0.008f) + ecg_g(x, 0.19f, 0.009f) -
+           0.24f * ecg_g(x, 0.214f, 0.01f) + 0.26f * ecg_g(x, 0.39f, 0.04f);
+}
+
+static void heart_draw_cb(lv_event_t *e) {
+    lv_obj_t *o = lv_event_get_target(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_content_coords(o, &a);
+    int w = lv_area_get_width(&a), h = lv_area_get_height(&a);
+    float bpm = 0;
+    vmfd_get_f(VF_HEART_RATE, &bpm);
+    const float sweep = 4.0f;
+    float now = vmfd_millis() / 1000.0f;
+    float head = fmodf(now, sweep) / sweep * w;   // where the pen is
+    lv_draw_line_dsc_t l;
+    lv_draw_line_dsc_init(&l);
+    l.color = C(bpm > 160 ? T->warning : bpm > 120 ? T->caution : T->ok);
+    l.width = 2;
+    int base = a.y1 + h * 2 / 3;
+    int prev_y = base;
+    for (int x = 0; x < w; x += 2) {
+        // Time this column was written: behind the pen, this sweep; ahead of it, the last one.
+        float dx = head - x;
+        if (dx < 0) dx += w;
+        float t = now - dx / w * sweep;
+        float y = 0;
+        if (bpm > 0) {
+            float p = 60.0f / bpm;
+            y = ecg(fmodf(t, p), p);
+        }
+        int py = base - (int)(y * h * 0.6f);
+        float age = dx / w;   // fade the old trace toward the gap
+        l.opa = (lv_opa_t)(LV_OPA_COVER * (1.0f - age * 0.75f));
+        if (x > 0 && !(dx < 4 && dx >= 0)) {
+            l.p1.x = a.x1 + x - 2; l.p1.y = prev_y;
+            l.p2.x = a.x1 + x;     l.p2.y = py;
+            lv_draw_line(layer, &l);
+        }
+        prev_y = py;
+    }
+}
+
 static void build_self(void) {
     int gap = UI_PAD;
     lv_obj_t *cols = columns(s_content, gap);
@@ -1165,6 +1253,10 @@ static void build_self(void) {
     lv_obj_t *r = ui_row(vit, gap * 3);
     W.v_hr = ui_readout(r, "heart rate", F.big);
     W.v_temp = ui_readout(r, "body", F.value);
+    W.v_heart = ui_box(r);
+    lv_obj_set_height(W.v_heart, lv_font_get_line_height(F.big) + lv_font_get_line_height(F.label));
+    lv_obj_set_flex_grow(W.v_heart, 1);
+    lv_obj_add_event_cb(W.v_heart, heart_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
     W.v_intox = ui_chip(vit, "SOBER");
     lv_obj_t *env = grow_panel(cols, "environment", 4);
     lv_obj_set_flex_flow(env, LV_FLEX_FLOW_COLUMN);
@@ -1199,6 +1291,7 @@ static void update_self(void) {
     float v;
     if (vmfd_get_f(VF_HEART_RATE, &v) && v > 0) { snprintf(b, sizeof b, "%.0f", v); ui_readout_set(W.v_hr, b, v > 160 ? SEV_WARNING : v > 120 ? SEV_CAUTION : SEV_OK); }
     else ui_readout_set(W.v_hr, "--", SEV_NONE);
+    if (W.v_heart) lv_obj_invalidate(W.v_heart);
     if (vmfd_get_f(VF_BODY_TEMP, &v)) { snprintf(b, sizeof b, "%.1f C", v); ui_readout_set(W.v_temp, b, (v > 39 || v < 35) ? SEV_CAUTION : SEV_OK); }
     else ui_readout_set(W.v_temp, "--", SEV_NONE);
     int32_t ix = vmfd_i(VF_INTOX, 0);
@@ -1372,7 +1465,7 @@ static void build_perf_origin(void) {
 }
 
 static void build_perf(void) {
-    if (T->chrome == VT_CHROME_ORIGIN && g_layout == VMFD_LAYOUT_MFD) { build_perf_origin(); return; }
+    if (VT_GAME_STYLE && g_layout == VMFD_LAYOUT_MFD) { build_perf_origin(); return; }
     int gap = UI_PAD;
     lv_obj_t *cols = columns(s_content, gap);
     lv_obj_t *cl = grow_panel(cols, "client", 1);
@@ -1541,6 +1634,139 @@ void settings_build(lv_obj_t *content) {
     lv_obj_set_width(note, LV_PCT(100));
 }
 
+
+// ---- Configuration (Aegis, Anvil): the game's FLIGHT / GUNNERY / HUD lists of switches ------------
+
+typedef struct { const char *name; uint16_t field; uint8_t kind; const char *action; } cfg_row_t;
+enum { CFG_TRI, CFG_BOOL, CFG_NOT };   // tri-state IFCS (3 = on), bool, inverted bool
+static const cfg_row_t CFG_FLIGHT[] = {
+    {"Enable coupled mode", VF_IFCS_COUPLED, CFG_TRI, "v_ifcs_vector_decoupling_toggle"},
+    {"Enable cruise mode", VF_IFCS_CRUISE, CFG_TRI, NULL},
+    {"Enable gravity compensation", VF_IFCS_GRAVCOMP, CFG_TRI, "v_ifcs_gravity_compensation_toggle"},
+    {"Enable proximity assist", VF_IFCS_PROX, CFG_TRI, "v_ifcs_proximity_assist_toggle"},
+    {"Enable G-safe", VF_IFCS_GSAFE, CFG_TRI, "v_ifcs_toggle_gforce_safety"},
+    {"Enable ESP", VF_IFCS_ESP, CFG_TRI, "v_ifcs_toggle_esp"},
+    {"Speed limiter", VF_IFCS_LIMITER, CFG_TRI, "v_ifcs_speed_limiter_toggle"},
+    {NULL, 0, 0, NULL}};
+static const cfg_row_t CFG_GUNNERY[] = {
+    {"Gimbals locked", VF_GIMBALS_LOCKED, CFG_BOOL, "v_weapon_gimbals_state_toggle"},
+    {"Show precision lines", VF_PRECISION_LINES, CFG_BOOL, "v_weapon_pip_prec_line_toggle"},
+    {"Show lag pips", VF_LAG_PIPS, CFG_BOOL, "v_weapon_pip_toggle_lead_lag"},
+    {"Fade pips", VF_FADING_PIPS, CFG_BOOL, "v_weapon_pip_fade_toggle"},
+    {"Enable individual pips", VF_SINGLE_PIP, CFG_NOT, NULL},
+    {"Magnify symbology", VF_MAGNIFIED_UI, CFG_BOOL, NULL},
+    {"Staggered fire", VF_STAGGERED, CFG_BOOL, "v_weapon_staggered_fire_toggle"},
+    {NULL, 0, 0, NULL}};
+static const cfg_row_t CFG_HUD[] = {
+    {"Advanced HUD - SCM", VF_ADV_HUD_SCM, CFG_BOOL, NULL},
+    {"Advanced HUD - NAV", VF_ADV_HUD_NAV, CFG_BOOL, NULL},
+    {"Night vision", VF_LIGHT_AMP, CFG_BOOL, "v_light_amplification_toggle"},
+    {NULL, 0, 0, NULL}};
+static const cfg_row_t *const CFG_TABS[3] = {CFG_FLIGHT, CFG_GUNNERY, CFG_HUD};
+static const char *const CFG_TAB_NAMES[3] = {"Flight", "Gunnery", "HUD"};
+static uint8_t s_cfg_tab;
+static lv_obj_t *s_cfg_tabs[3], *s_cfg_sw[8];
+
+static int cfg_state(const cfg_row_t *r) {
+    int32_t v;
+    if (!vmfd_get_i(r->field, &v)) return -1;
+    if (r->kind == CFG_TRI) return v == 3 ? 1 : v == 2 ? 0 : -1;
+    return r->kind == CFG_NOT ? !v : !!v;
+}
+
+static void cfg_tab_cb(lv_event_t *e) {
+    s_cfg_tab = (uint8_t)(intptr_t)lv_event_get_user_data(e);
+    pages_build(PG_IFCS, s_content, s_rail);
+}
+
+static void cfg_row_cb(lv_event_t *e) {
+    const cfg_row_t *r = lv_event_get_user_data(e);
+    if (r->action) vmfd_send_action(r->action, 0);
+    else ui_toast("Set in the game's options", SEV_NONE);
+}
+
+static void build_cfg_std(void) {
+    bool anvil = T->variant == VT_VAR_ANVIL;
+    int cw = content_w(), ch = content_h();
+    lv_obj_t *col = ui_col(s_content, 0);
+    lv_obj_set_size(col, cw, ch);
+    // Sub-tabs: the chosen one is a lit block.
+    lv_obj_t *tabs = ui_row(col, 2);
+    lv_obj_set_size(tabs, cw, g_compact ? 22 : 30);
+    for (int i = 0; i < 3; i++) {
+        lv_obj_t *t = lv_button_create(tabs);
+        lv_obj_remove_style_all(t);
+        lv_obj_set_height(t, LV_PCT(100));
+        lv_obj_set_flex_grow(t, 1);
+        bool on = i == s_cfg_tab;
+        lv_obj_set_style_bg_color(t, C(on ? T->accent : T->panel2), 0);
+        lv_obj_set_style_bg_opa(t, on ? LV_OPA_COVER : (anvil ? LV_OPA_80 : LV_OPA_TRANSP), 0);
+        lv_obj_set_style_radius(t, anvil ? 0 : (g_compact ? 8 : 12), 0);
+        lv_obj_add_event_cb(t, cfg_tab_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+        lv_obj_center(ui_label(t, F.label, on ? T->on_accent : T->text, ui_up(CFG_TAB_NAMES[i])));
+        s_cfg_tabs[i] = t;
+    }
+    const cfg_row_t *rows = CFG_TABS[s_cfg_tab];
+    int n = 0;
+    while (rows[n].name) n++;
+    int rh = (ch - (g_compact ? 26 : 36)) / (n > 6 ? n : 6);
+    for (int i = 0; i < n && i < 8; i++) {
+        lv_obj_t *r = lv_button_create(col);
+        lv_obj_remove_style_all(r);
+        lv_obj_set_size(r, cw, rh);
+        lv_obj_set_style_border_side(r, LV_BORDER_SIDE_BOTTOM, 0);
+        lv_obj_set_style_border_width(r, 1, 0);
+        lv_obj_set_style_border_color(r, C(T->line), 0);
+        lv_obj_set_style_border_opa(r, LV_OPA_50, 0);
+        lv_obj_add_event_cb(r, cfg_row_cb, LV_EVENT_CLICKED, (void *)&rows[i]);
+        char t[64];
+        snprintf(t, sizeof t, "%s  %s", LV_SYMBOL_RIGHT, ui_up(rows[i].name));
+        lv_obj_t *l = ui_label(r, F.label, T->text, t);
+        lv_obj_align(l, LV_ALIGN_LEFT_MID, g_compact ? 4 : 10, 0);
+        // The switch: a pill with a knob (Aegis), a small square that fills (Anvil).
+        lv_obj_t *sw = ui_box(r);
+        int sh = g_compact ? 12 : 16;
+        lv_obj_set_size(sw, anvil ? sh + 6 : sh * 2, sh);
+        lv_obj_align(sw, LV_ALIGN_RIGHT_MID, -(g_compact ? 8 : 16), 0);
+        lv_obj_set_style_radius(sw, anvil ? 1 : LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_border_width(sw, anvil ? 2 : 1, 0);
+        lv_obj_t *knob = ui_box(sw);
+        lv_obj_set_size(knob, anvil ? sh / 2 + 2 : sh - 6, anvil ? sh / 2 - 1 : sh - 6);
+        lv_obj_set_style_radius(knob, anvil ? 0 : LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_bg_opa(knob, LV_OPA_COVER, 0);
+        s_cfg_sw[i] = sw;
+    }
+    for (int i = n; i < 8; i++) s_cfg_sw[i] = NULL;
+    ui_action_btn(s_rail, "G reset", "v_ifcs_reset_gmeter_max", NULL, BTN_TAP);
+    ui_action_btn(s_rail, "Limit +", "v_ifcs_speed_limiter_up", NULL, BTN_TAP);
+    ui_action_btn(s_rail, "Limit -", "v_ifcs_speed_limiter_down", NULL, BTN_TAP);
+    ui_action_btn(s_rail, "Adv HUD", "v_flight_advanced_hud_toggle", NULL, BTN_TAP);
+}
+
+static void update_cfg_std(void) {
+    bool anvil = T->variant == VT_VAR_ANVIL;
+    const cfg_row_t *rows = CFG_TABS[s_cfg_tab];
+    for (int i = 0; i < 8 && s_cfg_sw[i]; i++) {
+        int st = cfg_state(&rows[i]);
+        lv_obj_t *sw = s_cfg_sw[i], *knob = lv_obj_get_child(sw, 0);
+        uint32_t on_col = anvil ? T->accent : T->ok;
+        lv_obj_set_style_border_color(sw, C(st == 1 ? on_col : T->dim), 0);
+        lv_obj_set_style_bg_color(sw, C(on_col), 0);
+        lv_obj_set_style_bg_opa(sw, (!anvil && st == 1) ? LV_OPA_30 : LV_OPA_TRANSP, 0);
+        lv_obj_set_style_bg_color(knob, C(st == 1 ? on_col : T->dim), 0);
+        if (anvil) {
+            lv_obj_set_style_bg_opa(knob, st == 1 ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+            lv_obj_center(knob);
+        } else {
+            lv_obj_align(knob, st == 1 ? LV_ALIGN_RIGHT_MID : LV_ALIGN_LEFT_MID, st == 1 ? -2 : 2, 0);
+        }
+        lv_obj_set_style_opa(sw, st < 0 ? LV_OPA_40 : LV_OPA_COVER, 0);
+    }
+}
+
+static void build_ifcs(void);
+static void update_ifcs(void);
+
 // ---- Dispatch -------------------------------------------------------------------------------------
 
 void pages_build(int page, lv_obj_t *content, lv_obj_t *rail) {
@@ -1549,14 +1775,18 @@ void pages_build(int page, lv_obj_t *content, lv_obj_t *rail) {
     lv_obj_clean(content);
     lv_obj_clean(rail);
     memset(&W, 0, sizeof W);
+    shipmap_reset();
+    shipmap_reset_ship();
     lv_obj_set_flex_flow(content, LV_FLEX_FLOW_ROW);
     lv_obj_set_style_pad_row(content, 0, 0);
     switch (page) {
-        case PG_FLT: if (T->chrome == VT_CHROME_ORIGIN) build_flt_origin(); else build_flt(); break;
+        case PG_FLT: if (VT_GAME_STYLE) build_flt_origin(); else build_flt(); break;
+        case PG_SHIP: shipmap_build_ship(content, rail); break;
+        case PG_MAP: shipmap_build_map(content, rail); break;
         case PG_SYS: build_sys(); break;
         case PG_QT: build_qt(); break;
         case PG_WPN: build_wpn(); break;
-        case PG_IFCS: build_ifcs(); break;
+        case PG_IFCS: if (T->chrome == VT_CHROME_STD && g_layout == VMFD_LAYOUT_MFD) build_cfg_std(); else build_ifcs(); break;
         case PG_OPS: build_ops(); break;
         case PG_SELF: build_self(); break;
         case PG_NAV: build_nav(); break;
@@ -1569,11 +1799,13 @@ void pages_build(int page, lv_obj_t *content, lv_obj_t *rail) {
 
 void pages_update(int page) {
     switch (page) {
-        case PG_FLT: if (T->chrome == VT_CHROME_ORIGIN) update_flt_origin(); else update_flt(); break;
+        case PG_FLT: if (VT_GAME_STYLE) update_flt_origin(); else update_flt(); break;
+        case PG_SHIP: shipmap_update_ship(); break;
+        case PG_MAP: shipmap_update_map(); break;
         case PG_SYS: update_sys(); break;
         case PG_QT: update_qt(); break;
         case PG_WPN: update_wpn(); break;
-        case PG_IFCS: update_ifcs(); break;
+        case PG_IFCS: if (T->chrome == VT_CHROME_STD && g_layout == VMFD_LAYOUT_MFD) update_cfg_std(); else update_ifcs(); break;
         case PG_OPS: update_ops(); break;
         case PG_SELF: update_self(); break;
         case PG_NAV: update_nav(); break;

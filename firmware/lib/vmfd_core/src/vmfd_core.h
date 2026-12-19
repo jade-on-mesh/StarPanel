@@ -52,6 +52,12 @@ float vmfd_f(uint16_t id, float fallback);
 int32_t vmfd_i(uint16_t id, int32_t fallback);
 bool vmfd_b(uint16_t id);                     // false when absent
 
+// ---- Ship outline (from the bridge's SHAPE messages) -----------------------------------------
+// Line segments x1,y1,x2,y2 in -127..127, nose up. Returns the count (0: none yet).
+int vmfd_shape(const int8_t (**segs)[4], int32_t *rev);
+uint32_t vmfd_shape_generation(void);
+void vmfd_shape_set(const int8_t (*segs)[4], int n, int32_t rev);
+
 // ---- Link -----------------------------------------------------------------------------------
 typedef enum {
     VMFD_LINK_NO_BRIDGE = 255,
@@ -78,6 +84,7 @@ void vmfd_ui_force_theme(int index);   // -1 = back to settings
 void vmfd_ui_show_page(int page);
 int vmfd_ui_page_count(void);
 const char *vmfd_ui_page_name(int page);
+void vmfd_ui_map_view(int view);   // star map: 0 system, 1 your planet and its moons
 int vmfd_theme_check_all(char *report, size_t size);  // number of contrast failures
 void vmfd_ui_set_dead(bool dead);
 

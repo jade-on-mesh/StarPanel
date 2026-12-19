@@ -79,29 +79,45 @@ each lap, through the SDK's own mock game server.
 | `--scan-all` | Scan every serial port |
 | `--list-ports` | Show ports with their USB ids and exit |
 | `--record-wire FILE` | Record what a panel receives, for the simulator |
+| `--ship-models` | Draw your actual ship on the hologram, from FleetYards.net's public 3D models (see below). Off by default |
+| `--model-cache DIR` | Where `--ship-models` keeps its files (default `%LOCALAPPDATA%\VerseMFD\models`) |
 
 **Other serial devices.** The bridge only listens when it probes a port: it opens it, waits
 2.5 s for a panel's HELLO, and closes it again. A port that didn't answer is left alone for 30 s.
 If a radio or flight controller shares a COM port range with your panels, use `--port` to name
 the panels' ports and the bridge won't touch anything else.
 
+**Ship hologram.** The SHIP page draws the ship you fly as a wireframe, the way the cockpit's
+SELF STATUS screen does. Without `--ship-models` it's a generic ship of ours. With it, the bridge
+looks your ship up on [FleetYards.net](https://fleetyards.net), the community ship database,
+downloads its hologram model once (Draco-compressed GLB files are fine), keeps it in the cache
+folder, works out the outline on your PC and sends the panels only the lines. Only the ships you
+fly are asked for, and nothing goes to FleetYards but those requests.
+
 ## Pages (MFD)
 
 | Page | Shows | Buttons |
 |---|---|---|
 | FLT | Speed, compass, G, VSI, fuel, boost, altitude, mode, gear | Gear, lights, NAV/SCM, decouple, VTOL, G reset, ATC |
+| SHIP | Self status: your ship's hologram with its shield faces around it, gimbal mode, weapon group, shield and hull, each gun ready or not | Gimbal, shields, weapons, stagger, ping |
 | SYS | Shield faces (adapts to 1, 2 or 4), hull, 9 power groups | Power, shields, thrust, weapons, doors, locks, lights |
 | QT | Drive state, spool and calibration rings, destination, ETA, distance | QT mode, engage, NAV, SCM |
 | WPN | Preset, each weapon's power/ready/group, countermeasures, settings | Gimbal, stagger, lead/lag, fade, precision, charged ping (hold) |
-| IFCS | 12 flight-control settings, tap to toggle | G reset, limiter ±, night vision, advanced HUD |
+| IFCS | 12 flight-control settings, tap to toggle. On Aegis and Anvil: the game's Configuration screen, FLIGHT / GUNNERY / HUD lists of switches | G reset, limiter ±, night vision, advanced HUD |
 | OPS | Context buttons for mining, salvage or scanning | Seat mode switches |
-| SELF | Vitals and environment | Helmet, torch, visor, mobiGlas, star map |
+| VIT | Vitals with a heart monitor trace, and environment | Helmet, torch, visor, mobiGlas, star map |
 | NAV | Location, jurisdiction, CrimeStat, UEC, tracked contract with countdown | Star map, mobiGlas, hail |
+| MAP | Star map in the mobiGlas's style: the system's star, planet orbits in order, belts and gateways, you on your planet or moon, the quantum destination. Tap MY LOCATION for your planet and its moons. Charted: Stanton, Pyro, Nyx | QT, lights, gear |
 | PERF | FPS, frame/GPU/thread times, VRAM, ping, loss, server FPS, shard | |
 | SET | Theme picker, unknown-ship theme, night auto, follow seat mode, brightness | |
 
-With **Follow seat mode** on, the MFD changes page when your situation changes: SELF on foot,
-OPS in a mining/salvage/scanning seat, QT in quantum navigation, WPN as gunner, FLT as pilot.
+With **Follow seat mode** on, the MFD changes page when your situation changes: VIT on foot,
+QT while the drive aligns or travels, SHIP in combat (for 20 s after the last hit, missile or
+major shield warning), OPS in a mining/salvage/scanning seat, WPN as gunner, FLT as pilot.
+
+The star map is a chart, not a radar: the game sends where you are as names (system, planet,
+moon, place), never coordinates, so distances aren't to scale and a station the chart doesn't
+know is placed at a fixed spot near its planet.
 A page you pick yourself stays until your situation changes again.
 
 Dangerous actions need two taps (jettison volatile cargo). Charged ping is press-and-hold: the
@@ -117,8 +133,8 @@ you allow it.
 |---|---|---|
 | Drake | DRAK | Amber on near-black, chamfered corners, chunky bars |
 | Origin | ORIG | Matched to the 325a cockpit: dark blue glass, ice-blue linework, condensed oblique type (Barlow Condensed), slanted lamp tabs, capsule toggle column, chevron paging, fuel ring, zoned HUD bars, altitude tape |
-| Aegis | AEGS | Cool grey and cyan, angular |
-| Anvil | ANVL | Olive and brass, corner brackets |
+| Aegis | AEGS | Matched to the Gladius: teal glass, white text, boxed lamp tabs, hatched title band, checkbox toggles, pill switches |
+| Anvil | ANVL | Matched to the Asgard: green phosphor with scanlines, corner brackets, lamps in a console grid, solid title bar, lit value blocks, boxed guns |
 | RSI | RSI | Heritage blue and white, rounded |
 | MISC | MISC | Industrial yellow and teal |
 | Crusader | CRUS | Light: airline blue, very rounded |
@@ -182,6 +198,17 @@ against each vendor's published pins and timings but haven't run on the hardware
 - **CYD 4.0" capacitive (E32N40T):** the touch I²C pins (SDA 32, SCL 25) are a guess from the
   I²C header; check the board's schematic.
 - **CrowPanel Advance 3.5":** pins from Elecrow's V1.2–V1.4 driver. Older revisions differ.
+
+## Credits
+
+- [Starglance](https://github.com/bradqui/starglance) (MIT), another Star Citizen companion
+  built on the same SDK, for ideas: crease-edge holograms from FleetYards models, its reading of
+  the warning lights (the hit light is always major; THR lit in NAV is the quantum drive), the
+  flight phases behind Follow seat mode, the heart monitor's waveform model, and the location
+  hierarchy's star level.
+- [FleetYards.net](https://fleetyards.net) for its public ship data and 3D models (with
+  `--ship-models`). The models stay FleetYards'; the bridge keeps a cache on your PC only.
+- Fonts: Barlow Condensed and Saira Semi Condensed, both SIL OFL 1.1 (see `firmware/lib/vmfd_core/src/fonts`).
 
 ## Licence notes
 

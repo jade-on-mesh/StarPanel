@@ -8,6 +8,7 @@ mod demo;
 mod fields_gen;
 mod panels;
 mod passphrase;
+mod shipmodel;
 mod snapshot;
 mod wire;
 
@@ -57,6 +58,14 @@ struct Args {
     /// Scan every serial port, not only ESP32-style USB serial chips.
     #[arg(long)]
     scan_all: bool,
+    /// Draw your actual ship on the panels' hologram, using FleetYards.net's public 3D models.
+    /// Off by default: the bridge then contacts FleetYards (only for the ships you fly) and keeps the
+    /// files in a cache folder on this PC. Without it the panels show a generic ship.
+    #[arg(long)]
+    ship_models: bool,
+    /// Where --ship-models keeps its files. Default: %LOCALAPPDATA%\VerseMFD\models.
+    #[arg(long, value_name = "DIR")]
+    model_cache: Option<PathBuf>,
     /// Don't look for panels at all (useful with --record-wire).
     #[arg(long)]
     no_scan: bool,
@@ -213,6 +222,40 @@ async fn main() -> Result<()> {
         });
     }
 
+    // Ship outlines: the generic one at once, real ones from FleetYards on a worker thread.
+    let generic = Arc::new(shipmodel::generic_outline());
+    let outlines: Arc<std::sync::Mutex<std::collections::HashMap<String, Option<Arc<shipmodel::Outline>>>>> = Default::default();
+    let model_tx = if args.ship_models {
+        let dir = args.model_cache.clone().unwrap_or_else(shipmodel::FleetYards::default_dir);
+        let fy = shipmodel::FleetYards::new(dir.clone())?;
+        tracing::info!("ship models from FleetYards.net, cached in {}", dir.display());
+        let (tx, rx) = std::sync::mpsc::channel::<String>();
+        let store = Arc::clone(&outlines);
+        std::thread::spawn(move || {
+            while let Ok(class) = rx.recv() {
+                let got = match fy.outline(&class) {
+                    Ok(Some(o)) => {
+                        tracing::info!(class, segments = o.segs.len(), "ship outline ready");
+                        Some(Arc::new(o))
+                    }
+                    Ok(None) => {
+                        tracing::info!(class, "FleetYards has no model of this ship; using the generic one");
+                        None
+                    }
+                    Err(e) => {
+                        tracing::warn!(class, "couldn't get the ship model: {e:#}");
+                        None
+                    }
+                };
+                store.lock().expect("outlines").insert(class, got);
+            }
+        });
+        Some(tx)
+    } else {
+        None
+    };
+    let mut asked: std::collections::HashSet<String> = Default::default();
+
     // Publish loop.
     let mut frames = receivers.frames.clone();
     let mut status_rx = receivers.status.clone();
@@ -290,7 +333,25 @@ async fn main() -> Result<()> {
                     let keep = published.events.len().saturating_sub(16);
                     published.events.drain(..keep);
                 }
-                published.snap = Arc::new(snapshot::build(f, contract.current()));
+                let mut snap = snapshot::build(f, contract.current());
+                let class = match snap.get(fields_gen::id::VEH_CLASS) {
+                    wire::Value::Str(c) if !c.is_empty() => Some(c.clone()),
+                    _ => None,
+                };
+                published.outline = class.map(|c| {
+                    let key = shipmodel::class_key(&c);
+                    if let Some(tx) = &model_tx {
+                        if asked.insert(key.clone()) {
+                            let _ = tx.send(c.clone());
+                        }
+                    }
+                    outlines.lock().expect("outlines").get(&key).cloned().flatten().unwrap_or_else(|| Arc::clone(&generic))
+                });
+                match &published.outline {
+                    Some(o) => snap.put(fields_gen::id::SHAPE_REV, wire::Value::I32(o.rev)),
+                    None => snap.put(fields_gen::id::SHAPE_REV, wire::Value::Absent),
+                }
+                published.snap = Arc::new(snap);
             }
         } else if contract.clear() {
             published.snap = Arc::new(snapshot::Snapshot::empty());

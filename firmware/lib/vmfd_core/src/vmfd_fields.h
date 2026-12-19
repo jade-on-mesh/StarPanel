@@ -34,6 +34,7 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_HULL                   0x0109  /* f32: Overall health 0..1 */
 #define VF_MASTER_MODE            0x010A  /* u8: VehicleMasterMode: 1 NAV, 2 SCM, 3 stealth */
 #define VF_MM_SPOOLED             0x010B  /* bool: Master mode finished spooling */
+#define VF_SHAPE_REV              0x01F0  /* i32: Revision of the ship outline the bridge last sent (SHAPE message); 0 = none, use the built-in one */
 #define VF_SPEED                  0x0200  /* f32: m/s */
 #define VF_H2_FUEL                0x0201  /* f32: Hydrogen 0..1 */
 #define VF_QT_FUEL                0x0202  /* f32: Quantum fuel 0..1 */
@@ -139,6 +140,11 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_LOC_PLACE              0x090A  /* str: Innermost location */
 #define VF_JURISDICTION           0x090B  /* str: Law jurisdiction */
 #define VF_ARMISTICE              0x090C  /* bool: Inside an armistice zone */
+#define VF_LOC_DEPTH              0x090D  /* u8: Levels in the location hierarchy (system, star, planet, moon, place) */
+#define VF_LOC_L2                 0x090E  /* str: Third level: usually the planet, or a place in deep space */
+#define VF_LOC_L3                 0x090F  /* str: Fourth level: a moon or a place on the planet */
+#define VF_LOC_L4                 0x0910  /* str: Fifth level: a place on the moon */
+#define VF_LOC_L5                 0x0911  /* str: Sixth level, rarely used */
 #define VF_HP                     0x0A00  /* f32: Health ratio 0..1 */
 #define VF_O2                     0x0A01  /* f32: Blood oxygen ratio 0..1 */
 #define VF_HUNGER                 0x0A02  /* f32: Hunger ratio 0..1 (1 = fed) */
@@ -162,5 +168,5 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_GUNFIRE                0x0C01  /* f32: Recoil 0..1 */
 #define VF_TURRET_PRESENT         0x0D00  /* bool: Operating a manned turret */
 
-#define VMFD_FIELD_COUNT 155
+#define VMFD_FIELD_COUNT 161
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

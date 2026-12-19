@@ -23,6 +23,7 @@ Each frame is `COBS(payload ‖ crc16)` followed by one `0x00` byte.
 | `0x06` | ACTION_RESULT | bridge → panel | `req:u8 ‖ status:u8` |
 | `0x07` | PING | both | empty. The bridge pings once a second; a panel that hears nothing for 3 s shows BRIDGE LOST. |
 | `0x08` | LOG | panel → bridge | `text:str`. The bridge prints it. |
+| `0x09` | SHAPE | bridge → panel | `rev:i32 ‖ chunk:u8 ‖ chunks:u8 ‖ count:u8 ‖ segs:i8[count][4]`. The flown ship's outline for the hologram, up to 120 segments a message, sent once per session and again when it changes. Each segment is `x1 y1 x2 y2` in -127..127, nose up. The `shape_rev` field names the outline that goes with the current ship. |
 
 **HELLO.** A panel sends HELLO about once a second until it gets WELCOME, and again after
 any reset. `kind`: 1 = MFD, 2 = side panel. `count = 0xFFFF` with no ids means "every field".

@@ -262,6 +262,52 @@ static void apply_state(const uint8_t *p, size_t len) {
     s_generation++;
 }
 
+// ---- Ship outline (SHAPE): rev:i32 chunk:u8 chunks:u8 count:u8 segs[count][4] ----------------
+#define VMFD_SHAPE_MAX 720
+static int8_t s_shape[VMFD_SHAPE_MAX][4];
+static int s_shape_n, s_shape_ready_n;
+static int32_t s_shape_rev, s_shape_ready_rev;
+static uint8_t s_shape_next;
+static uint32_t s_shape_gen;
+
+static void apply_shape(const uint8_t *p, size_t len) {
+    if (len < 8) return;
+    int32_t rev = (int32_t)(p[1] | (p[2] << 8) | (p[3] << 16) | ((uint32_t)p[4] << 24));
+    uint8_t chunk = p[5], chunks = p[6], count = p[7];
+    if (len < 8u + count * 4u) return;
+    if (chunk == 0 || rev != s_shape_rev) {
+        s_shape_rev = rev;
+        s_shape_n = 0;
+        s_shape_next = 0;
+    }
+    if (chunk != s_shape_next) return;  // a chunk went missing: wait for the next whole set
+    for (int i = 0; i < count && s_shape_n < VMFD_SHAPE_MAX; i++, s_shape_n++)
+        memcpy(s_shape[s_shape_n], p + 8 + i * 4, 4);
+    s_shape_next++;
+    if (s_shape_next >= chunks) {
+        s_shape_ready_n = s_shape_n;
+        s_shape_ready_rev = rev;
+        s_shape_gen++;
+    }
+}
+
+int vmfd_shape(const int8_t (**segs)[4], int32_t *rev) {
+    if (segs) *segs = (const int8_t (*)[4])s_shape;
+    if (rev) *rev = s_shape_ready_rev;
+    return s_shape_ready_n;
+}
+
+uint32_t vmfd_shape_generation(void) { return s_shape_gen; }
+
+// For the simulator and tests: install an outline directly.
+void vmfd_shape_set(const int8_t (*segs)[4], int n, int32_t rev) {
+    if (n > VMFD_SHAPE_MAX) n = VMFD_SHAPE_MAX;
+    memcpy(s_shape, segs, (size_t)n * 4);
+    s_shape_n = s_shape_ready_n = n;
+    s_shape_rev = s_shape_ready_rev = rev;
+    s_shape_gen++;
+}
+
 static void handle_payload(const uint8_t *p, size_t len) {
     s_last_rx_ms = vmfd_millis();
     switch (p[0]) {
@@ -280,6 +326,9 @@ static void handle_payload(const uint8_t *p, size_t len) {
             break;
         case 0x06:
             if (len >= 3) vmfd_ui_on_action_result(p[1], p[2]);
+            break;
+        case 0x09:
+            apply_shape(p, len);
             break;
         default: break;  // PING and unknown
     }

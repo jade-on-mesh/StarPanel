@@ -368,16 +368,16 @@ pub fn frame_at(ship: &DemoShip, lap: usize, t: f32, seq: u64, time_ms: i64) -> 
     };
     let (hier, juris, armistice): (Vec<pb::LocationName>, Option<pb::LocationName>, bool) = if t < 24.0 || t >= 90.0 {
         (
-            vec![loc("stanton", "Stanton"), loc("hurston", "Hurston"), loc("lorville", "Lorville"), loc("tdd", "Teasa Spaceport")],
+            vec![loc("StantonSolarSystem", "Stanton System"), loc("StantonStar", "Stanton"), loc("Stanton1", "Hurston"), loc("lorville", "Lorville"), loc("tdd", "Teasa Spaceport")],
             Some(loc("hurston_dyn", "Hurston Dynamics")),
             t < 20.0 || t >= 97.0,
         )
     } else if t < 44.0 {
-        (vec![loc("stanton", "Stanton"), loc("hurston", "Hurston")], Some(loc("hurston_dyn", "Hurston Dynamics")), false)
+        (vec![loc("StantonSolarSystem", "Stanton System"), loc("StantonStar", "Stanton"), loc("Stanton1", "Hurston")], Some(loc("hurston_dyn", "Hurston Dynamics")), false)
     } else if t < 60.0 {
-        (vec![loc("stanton", "Stanton")], Some(loc("ue", "United Empire of Earth")), false)
+        (vec![loc("StantonSolarSystem", "Stanton System")], Some(loc("ue", "United Empire of Earth")), false)
     } else {
-        (vec![loc("stanton", "Stanton"), loc("hurston", "Hurston"), loc("aberdeen", "Aberdeen")], Some(loc("hurston_dyn", "Hurston Dynamics")), false)
+        (vec![loc("StantonSolarSystem", "Stanton System"), loc("StantonStar", "Stanton"), loc("Stanton1", "Hurston"), loc("Stanton1b", "Aberdeen")], Some(loc("hurston_dyn", "Hurston Dynamics")), false)
     };
 
     let phase: u32 = if t < 38.0 { 1 } else if t < 60.0 { 2 } else if t < 80.0 { 3 } else { 4 };

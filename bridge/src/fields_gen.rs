@@ -61,6 +61,8 @@ pub mod id {
     pub const MASTER_MODE: u16 = 0x010A;
     /// Master mode finished spooling
     pub const MM_SPOOLED: u16 = 0x010B;
+    /// Revision of the ship outline the bridge last sent (SHAPE message); 0 = none, use the built-in one
+    pub const SHAPE_REV: u16 = 0x01F0;
     /// m/s
     pub const SPEED: u16 = 0x0200;
     /// Hydrogen 0..1
@@ -271,6 +273,16 @@ pub mod id {
     pub const JURISDICTION: u16 = 0x090B;
     /// Inside an armistice zone
     pub const ARMISTICE: u16 = 0x090C;
+    /// Levels in the location hierarchy (system, star, planet, moon, place)
+    pub const LOC_DEPTH: u16 = 0x090D;
+    /// Third level: usually the planet, or a place in deep space
+    pub const LOC_L2: u16 = 0x090E;
+    /// Fourth level: a moon or a place on the planet
+    pub const LOC_L3: u16 = 0x090F;
+    /// Fifth level: a place on the moon
+    pub const LOC_L4: u16 = 0x0910;
+    /// Sixth level, rarely used
+    pub const LOC_L5: u16 = 0x0911;
     /// Health ratio 0..1
     pub const HP: u16 = 0x0A00;
     /// Blood oxygen ratio 0..1
@@ -346,6 +358,7 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x0109, "hull", Ty::F32),
     (0x010A, "master_mode", Ty::U8),
     (0x010B, "mm_spooled", Ty::Bool),
+    (0x01F0, "shape_rev", Ty::I32),
     (0x0200, "speed", Ty::F32),
     (0x0201, "h2_fuel", Ty::F32),
     (0x0202, "qt_fuel", Ty::F32),
@@ -451,6 +464,11 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x090A, "loc_place", Ty::Str),
     (0x090B, "jurisdiction", Ty::Str),
     (0x090C, "armistice", Ty::Bool),
+    (0x090D, "loc_depth", Ty::U8),
+    (0x090E, "loc_l2", Ty::Str),
+    (0x090F, "loc_l3", Ty::Str),
+    (0x0910, "loc_l4", Ty::Str),
+    (0x0911, "loc_l5", Ty::Str),
     (0x0A00, "hp", Ty::F32),
     (0x0A01, "o2", Ty::F32),
     (0x0A02, "hunger", Ty::F32),
