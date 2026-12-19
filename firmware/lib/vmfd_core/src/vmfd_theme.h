@@ -27,6 +27,7 @@ typedef enum {
     VT_FONT_SQ,               // from Saira Semi Condensed SemiBold: squared technical sans (Aegis, Anvil)
     VT_FONT_BARLOW_C,         // Barlow Condensed SemiBold: condensed upright (Argo)
     VT_FONT_WIDE,             // from Michroma: wide extended (Banu)
+    VT_FONT_CP,               // from Chakra Petch: squared techy (Consolidated Outland)
 } vmfd_font_family_t;
 
 // Screen chrome: where pages, lamps and buttons live.
@@ -79,7 +80,7 @@ typedef struct {
 } vmfd_theme_t;
 
 // Variants of VT_CHROME_STD.
-enum { VT_VAR_NONE = 0, VT_VAR_AEGIS, VT_VAR_ANVIL, VT_VAR_ARGO, VT_VAR_BANU };
+enum { VT_VAR_NONE = 0, VT_VAR_AEGIS, VT_VAR_ANVIL, VT_VAR_ARGO, VT_VAR_BANU, VT_VAR_CNOU };
 
 extern const vmfd_theme_t VMFD_THEMES[];
 extern const int VMFD_THEME_COUNT;

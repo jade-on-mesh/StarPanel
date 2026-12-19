@@ -47,6 +47,15 @@ LV_FONT_DECLARE(vmfd_sq_32)
 LV_FONT_DECLARE(vmfd_sq_40)
 LV_FONT_DECLARE(vmfd_sq_48)
 LV_FONT_DECLARE(vmfd_barlow_c_12)
+LV_FONT_DECLARE(vmfd_cp_12)
+LV_FONT_DECLARE(vmfd_cp_14)
+LV_FONT_DECLARE(vmfd_cp_16)
+LV_FONT_DECLARE(vmfd_cp_20)
+LV_FONT_DECLARE(vmfd_cp_24)
+LV_FONT_DECLARE(vmfd_cp_28)
+LV_FONT_DECLARE(vmfd_cp_32)
+LV_FONT_DECLARE(vmfd_cp_40)
+LV_FONT_DECLARE(vmfd_cp_48)
 LV_FONT_DECLARE(vmfd_wide_12)
 LV_FONT_DECLARE(vmfd_barlow_c_14)
 LV_FONT_DECLARE(vmfd_wide_14)
@@ -84,6 +93,13 @@ static const lv_font_t *font_size(int px) {
             case 12: return &vmfd_barlow_c_12; case 14: return &vmfd_barlow_c_14; case 16: return &vmfd_barlow_c_16;
             case 20: return &vmfd_barlow_c_20; case 24: return &vmfd_barlow_c_24; case 28: return &vmfd_barlow_c_28;
             case 32: return &vmfd_barlow_c_32; case 40: return &vmfd_barlow_c_40; default: return &vmfd_barlow_c_48;
+        }
+    }
+    if (T && T->font == VT_FONT_CP) {
+        switch (px) {
+            case 12: return &vmfd_cp_12; case 14: return &vmfd_cp_14; case 16: return &vmfd_cp_16;
+            case 20: return &vmfd_cp_20; case 24: return &vmfd_cp_24; case 28: return &vmfd_cp_28;
+            case 32: return &vmfd_cp_32; case 40: return &vmfd_cp_40; default: return &vmfd_cp_48;
         }
     }
     // Michroma is very wide: on the small screens the small text drops to the condensed face and
@@ -1171,6 +1187,12 @@ void ui_lamp_update(lv_obj_t *l) {
             // Argo's pod: amber outlines when nominal; a caution fills amber, a warning red.
             if (s == 1) { border = T->caution; fg = T->caution; opa = LV_OPA_TRANSP; }
             else if (level > 0) { bg = col; fg = lv == 2 ? T->on_warning : T->on_caution; opa = LV_OPA_COVER; }
+        } else if (T->variant == VT_VAR_CNOU) {
+            // Nomad: chunky rounded keys, white with a pale outline when lit, yellow when they
+            // want attention, plain text when off.
+            if (s == 1) { bg = 0x1E282C; border = 0xC9D6D6; fg = 0xFFFFFF; opa = LV_OPA_COVER; }
+            else if (level > 0) { bg = 0x2A2A14; border = col; fg = col; opa = LV_OPA_COVER; }
+            else { fg = 0xC7D3D3; }
         } else if (T->variant == VT_VAR_BANU) {
             // Banu: nominal systems lit as solid red blocks; a caution in amber.
             if (s == 1) { bg = 0xC8261F; border = 0xFF5A4A; fg = 0xFFF0E8; opa = LV_OPA_COVER; }
@@ -1847,7 +1869,7 @@ static void build_mfd_origin(lv_obj_t *scr) {
 
 static lv_obj_t *s_std_band;
 
-static void std_hatch_cb(lv_event_t *e) {
+void ui_hatch_cb(lv_event_t *e) {
     // Diagonal stripes across the band, the Aegis footer's texture.
     lv_obj_t *o = lv_event_get_target(e);
     lv_layer_t *layer = lv_event_get_layer(e);
@@ -1856,8 +1878,8 @@ static void std_hatch_cb(lv_event_t *e) {
     int h = lv_area_get_height(&a);
     lv_draw_line_dsc_t l;
     lv_draw_line_dsc_init(&l);
-    l.color = C(T->accent);
-    l.opa = LV_OPA_20;
+    l.color = C(T->variant == VT_VAR_CNOU ? 0x55656A : T->accent);
+    l.opa = T->variant == VT_VAR_CNOU ? LV_OPA_60 : LV_OPA_20;
     l.width = g_compact ? 2 : 3;
     for (int x = a.x1 - h; x < a.x2; x += g_compact ? 7 : 10) {
         // A 45-degree stripe from (x, y2) up to (x + h, y1), cut to the band.
@@ -1933,6 +1955,15 @@ static lv_obj_t *std_toggle(lv_obj_t *parent, const char *text, const char *acti
         lv_obj_set_style_radius(lt, 2, 0);
         lv_obj_t *lab = lv_obj_get_child(b, 0);
         lv_obj_align(lab, LV_ALIGN_BOTTOM_MID, 0, 0);
+    } else if (T->variant == VT_VAR_CNOU) {
+        // Consolidated Outland: a grey tab, with a short yellow bar at its inner edge when on,
+        // like the CPLD / ESP / LOCK tags on the Nomad's canopy.
+        lv_obj_t *bar = ui_box(b);
+        lv_obj_set_size(bar, g_compact ? 3 : 5, h * 3 / 5);
+        lv_obj_add_flag(bar, LV_OBJ_FLAG_IGNORE_LAYOUT);
+        lv_obj_align(bar, LV_ALIGN_LEFT_MID, g_compact ? 3 : 6, 0);
+        lv_obj_set_style_radius(bar, 1, 0);
+        lv_obj_set_style_pad_left(b, g_compact ? 8 : 14, 0);
     } else if (T->variant == VT_VAR_BANU) {
         // Banu: the name, and a short indicator bar beside it.
         lv_obj_t *bar = ui_box(b);
@@ -1973,6 +2004,16 @@ static void std_toggle_style(lv_obj_t *b) {
         lv_obj_set_style_shadow_opa(lt, LV_OPA_50, 0);
         ui_set_color(lab, T->warning);
         lv_obj_align(lab, LV_ALIGN_BOTTOM_MID, 0, 0);
+    } else if (T->variant == VT_VAR_CNOU) {
+        lv_obj_set_style_bg_color(b, C(0x2B3438), 0);
+        lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(b, 1, 0);
+        lv_obj_set_style_border_color(b, C(s == 1 ? 0x56666B : 0x2B3438), 0);
+        lv_obj_set_style_radius(b, 3, 0);
+        lv_obj_t *bar = lv_obj_get_child(b, 1);
+        lv_obj_set_style_bg_color(bar, C(s == 1 ? T->ok : s == 2 ? T->warning : 0x46545A), 0);
+        lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
+        ui_set_color(lab, s == 1 ? T->text : T->dim);
     } else if (T->variant == VT_VAR_BANU) {
         lv_obj_set_style_bg_color(b, C(T->panel), 0);
         lv_obj_set_style_bg_opa(b, LV_OPA_60, 0);
@@ -2018,8 +2059,34 @@ static void std_banu_frame_cb(lv_event_t *e) {
     }
 }
 
+// Consolidated Outland: the console's lit teal trim, a glowing line along the top of the screen
+// that steps down into a notch in the middle, as on the Nomad's dash.
+static void std_cnou_trim_cb(lv_event_t *e) {
+    lv_obj_t *o = lv_event_get_target(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_coords(o, &a);
+    int w = lv_area_get_width(&a), d = g_compact ? 4 : 7, y = a.y1 + 1;
+    int n1 = a.x1 + w * 2 / 7, n2 = a.x1 + w * 5 / 7;
+    lv_point_precise_t p[6] = {{a.x1 + d, y}, {n1, y}, {n1 + d * 2, y + d}, {n2 - d * 2, y + d}, {n2, y}, {a.x2 - d, y}};
+    lv_draw_line_dsc_t l;
+    lv_draw_line_dsc_init(&l);
+    l.round_start = l.round_end = 1;
+    for (int pass = 0; pass < 2; pass++) {
+        l.color = C(pass ? T->accent2 : T->accent);
+        l.width = pass ? 2 : 6;
+        l.opa = pass ? LV_OPA_COVER : LV_OPA_20;
+        for (int i = 0; i < 5; i++) {
+            l.p1 = p[i];
+            l.p2 = p[i + 1];
+            lv_draw_line(layer, &l);
+        }
+    }
+}
+
 static void build_mfd_std(lv_obj_t *scr) {
-    bool anvil = T->variant == VT_VAR_ANVIL, argo = T->variant == VT_VAR_ARGO, banu = T->variant == VT_VAR_BANU;
+    bool anvil = T->variant == VT_VAR_ANVIL, argo = T->variant == VT_VAR_ARGO, banu = T->variant == VT_VAR_BANU,
+         cnou = T->variant == VT_VAR_CNOU;
     int pad = g_compact ? 5 : 8;
     s_top_h = g_compact ? 28 : 40;
     int foot_h = g_compact ? 28 : 40;
@@ -2115,6 +2182,15 @@ static void build_mfd_std(lv_obj_t *scr) {
         lv_obj_set_style_outline_color(frame, C(0x46464B), 0);
         lv_obj_set_style_bg_color(frame, C(0x1C1C1F), 0);
         lv_obj_set_style_bg_opa(frame, LV_OPA_COVER, 0);
+    } else if (cnou) {
+        // A slate glass panel with square-ish corners and the lit trim below it.
+        lv_obj_set_style_border_width(frame, 1, 0);
+        lv_obj_set_style_border_color(frame, C(0x2A3539), 0);
+        lv_obj_set_style_border_opa(frame, LV_OPA_COVER, 0);
+        lv_obj_set_style_radius(frame, 3, 0);
+        lv_obj_set_style_bg_color(frame, C(0x141B1E), 0);
+        lv_obj_set_style_bg_opa(frame, LV_OPA_COVER, 0);
+        lv_obj_add_event_cb(frame, std_cnou_trim_cb, LV_EVENT_DRAW_MAIN, NULL);
     } else if (banu) {
         lv_obj_set_style_border_width(frame, 0, 0);
         lv_obj_set_style_bg_color(frame, C(T->panel), 0);
@@ -2177,6 +2253,27 @@ static void build_mfd_std(lv_obj_t *scr) {
             if (ch) ui_set_color(ch, ec);
         }
         lv_obj_set_x(next, pad * 2 + body_w - pad * 2 - lv_obj_get_style_width(next, 0));
+    } else if (cnou) {
+        // A flat grey band with the title, between two small outlined arrow boxes.
+        lv_obj_set_style_bg_color(s_std_band, C(T->panel2), 0);
+        lv_obj_set_style_bg_opa(s_std_band, LV_OPA_COVER, 0);
+        lv_obj_set_style_radius(s_std_band, 0, 0);
+        int bh2 = fh * 2 / 3;
+        lv_obj_set_height(s_std_band, bh2);
+        lv_obj_set_y(s_std_band, fy + (fh - bh2) / 2);
+        lv_obj_t *ends[2] = {prev, next};
+        for (int i = 0; i < 2; i++) {
+            lv_obj_set_size(ends[i], chev_w * 3 / 4, bh2);
+            lv_obj_set_y(ends[i], fy + (fh - bh2) / 2);
+            lv_obj_set_style_bg_color(ends[i], C(0x0D1316), 0);
+            lv_obj_set_style_bg_opa(ends[i], LV_OPA_COVER, 0);
+            lv_obj_set_style_radius(ends[i], 2, 0);
+            lv_obj_set_style_border_width(ends[i], 1, 0);
+            lv_obj_set_style_border_color(ends[i], C(0x7D8B8E), 0);
+            lv_obj_t *ch = lv_obj_get_child(ends[i], 0);
+            if (ch) ui_set_color(ch, T->text);
+        }
+        lv_obj_set_x(next, pad * 2 + body_w - pad * 2 - chev_w * 3 / 4);
     } else if (anvil) {
         lv_obj_set_style_bg_color(s_std_band, C(T->accent), 0);
         lv_obj_set_style_bg_opa(s_std_band, LV_OPA_COVER, 0);
@@ -2185,7 +2282,7 @@ static void build_mfd_std(lv_obj_t *scr) {
         lv_obj_set_style_bg_opa(s_std_band, LV_OPA_COVER, 0);
         lv_obj_set_style_border_width(s_std_band, 1, 0);
         lv_obj_set_style_border_color(s_std_band, C(T->accent2), 0);
-        lv_obj_add_event_cb(s_std_band, std_hatch_cb, LV_EVENT_DRAW_MAIN_END, NULL);
+        lv_obj_add_event_cb(s_std_band, ui_hatch_cb, LV_EVENT_DRAW_MAIN_END, NULL);
     }
     s_origin_title = ui_label(s_std_band, F.body, anvil ? T->on_accent : T->text, "");
     lv_obj_set_style_text_letter_space(s_origin_title, g_compact ? 1 : 3, 0);
@@ -2270,6 +2367,16 @@ static void origin_after_page(void) {
     for (uint32_t i = 0; i < lv_obj_get_child_count(s_actions); i++) {
         lv_obj_t *b = lv_obj_get_child(s_actions, (int32_t)i);
         lv_obj_set_size(b, bw, bh);
+    }
+    if (T->variant == VT_VAR_CNOU) {
+        // Nomad buttons: a dark grey slab with a white bar at each end, as on READY TO SCAN.
+        for (uint32_t i = 0; i < lv_obj_get_child_count(s_actions); i++) {
+            lv_obj_t *b = lv_obj_get_child(s_actions, (int32_t)i);
+            lv_obj_set_style_radius(b, 0, 0);
+            lv_obj_set_style_border_side(b, LV_BORDER_SIDE_LEFT | LV_BORDER_SIDE_RIGHT, 0);
+            lv_obj_set_style_border_width(b, 2, 0);
+            lv_obj_set_style_border_color(b, C(0xE6EEEE), 0);
+        }
     }
 }
 

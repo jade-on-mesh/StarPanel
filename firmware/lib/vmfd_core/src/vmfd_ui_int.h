@@ -21,7 +21,8 @@ extern const vmfd_theme_t *T;   // current theme
 extern vmfd_fonts_t F;
 extern vmfd_layout_t g_layout;
 extern int g_w, g_h;
-extern bool g_compact;          // small screen (480x320, 320x480)
+extern bool g_compact;
+void ui_hatch_cb(lv_event_t *e);   // diagonal stripes over an object (standard chrome)          // small screen (480x320, 320x480)
 extern vmfd_settings_t g_settings;
 
 static inline lv_color_t C(uint32_t rgb) { return lv_color_hex(rgb); }

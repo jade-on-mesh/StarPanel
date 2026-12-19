@@ -73,11 +73,12 @@ const vmfd_theme_t VMFD_THEMES[] = {
       .font = VT_FONT_BARLOW_C, .chrome = VT_CHROME_STD, .shape = VT_SHAPE_RECT, .bg2 = 0, .variant = VT_VAR_ARGO },
 
     { .code = "CNOU", .name = "Consolidated Outland", .makers = "CNOU",
-      .bg = 0x101418, .panel = 0x1A2027, .panel2 = 0x232B34, .line = 0x3C4A58,
-      .text = 0xF5F7FA, .dim = 0xA6B3C2, .accent = 0xFF7A1A, .on_accent = 0x1A0B00, .accent2 = 0x3DDC84,
-      .ok = 0x3DDC84, .caution = 0xFFC531, .on_caution = 0x171100, .warning = 0xFF4F6D, .on_warning = 0x19000A,
-      .lamp_off = 0x222A33, .lamp_off_text = 0x96A3B1,
-      .frame = VT_FRAME_ROUNDED, .gauge = VT_GAUGE_ARC, .radius = 22, .border = 0, .flags = 0 },
+      .bg = 0x0D1316, .panel = 0x172024, .panel2 = 0x343E43, .line = 0x3A474D,
+      .text = 0xEEF4F3, .dim = 0x9FB1B3, .accent = 0x6FE8D8, .on_accent = 0x04201C, .accent2 = 0xA8F2E6,
+      .ok = 0xE8E24E, .caution = 0xE8C24E, .on_caution = 0x1A1604, .warning = 0xFF5A4E, .on_warning = 0x1E0404,
+      .lamp_off = 0x172024, .lamp_off_text = 0xC7D3D3,
+      .frame = VT_FRAME_GLASS, .gauge = VT_GAUGE_ARC, .radius = 4, .border = 1, .flags = VT_FLAG_UPPER,
+      .font = VT_FONT_CP, .chrome = VT_CHROME_STD, .shape = VT_SHAPE_RECT, .bg2 = 0x1B2A2E, .variant = VT_VAR_CNOU },
 
     { .code = "BANU", .name = "Banu", .makers = "BANU",
       .bg = 0x130505, .panel = 0x200A09, .panel2 = 0x2C110F, .line = 0x7E2C22,

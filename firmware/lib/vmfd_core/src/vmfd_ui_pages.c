@@ -1704,6 +1704,15 @@ static void build_cfg_std(void) {
         lv_obj_set_style_radius(t, anvil ? 0 : (g_compact ? 8 : 12), 0);
         lv_obj_add_event_cb(t, cfg_tab_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
         lv_obj_center(ui_label(t, F.label, on ? (T->variant == VT_VAR_BANU ? T->on_caution : T->on_accent) : (T->variant == VT_VAR_BANU ? T->accent : T->text), ui_up(CFG_TAB_NAMES[i])));
+        if (T->variant == VT_VAR_CNOU) lv_obj_set_style_radius(t, 2, 0);
+        if (T->variant == VT_VAR_CNOU && !on) {
+            // The Nomad's idle tabs are pale and hatched.
+            lv_obj_set_style_bg_color(t, C(0xBFC9CA), 0);
+            lv_obj_set_style_bg_opa(t, LV_OPA_COVER, 0);
+            lv_obj_set_style_radius(t, 2, 0);
+            lv_obj_add_event_cb(t, ui_hatch_cb, LV_EVENT_DRAW_MAIN_END, NULL);
+            ui_set_color(lv_obj_get_child(t, 0), 0x1E282C);
+        }
         s_cfg_tabs[i] = t;
     }
     const cfg_row_t *rows = CFG_TABS[s_cfg_tab];
@@ -1749,7 +1758,7 @@ static void update_cfg_std(void) {
     for (int i = 0; i < 8 && s_cfg_sw[i]; i++) {
         int st = cfg_state(&rows[i]);
         lv_obj_t *sw = s_cfg_sw[i], *knob = lv_obj_get_child(sw, 0);
-        uint32_t on_col = anvil ? T->accent : T->ok;
+        uint32_t on_col = anvil ? T->accent : T->variant == VT_VAR_CNOU ? 0xE6EEEE : T->ok;
         lv_obj_set_style_border_color(sw, C(st == 1 ? on_col : T->dim), 0);
         lv_obj_set_style_bg_color(sw, C(on_col), 0);
         lv_obj_set_style_bg_opa(sw, (!anvil && st == 1) ? LV_OPA_30 : LV_OPA_TRANSP, 0);

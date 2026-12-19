@@ -139,7 +139,7 @@ you allow it.
 | MISC | MISC | Industrial yellow and teal |
 | Crusader | CRUS | Light: airline blue, very rounded |
 | Argo | ARGO | Matched to the M.O.L.E: charcoal rugged tablet bezel, orange linework, amber lamp pod, white toggle lights with red captions, thin-rule title, numbered shield faces |
-| Consolidated Outland | CNOU | Bright orange and green, pill shapes |
+| Consolidated Outland | CNOU | Matched to the Nomad: slate glass with a lit teal trim, squared type (Chakra Petch), chunky rounded lamp keys, grey toggle tabs with yellow bars, flat grey title band, buttons with white end bars, hatched idle tabs |
 | Banu | BANU | Matched to the Defender: red-black glass in a glowing coral wing frame, wide type (Michroma), solid red lamps, yellow toggle bars and active tab |
 | Aopoa / Gatac | XNAA, GAMA | Flowing teal and lime |
 | Vanduul / Esperia | VNCL, ESPR | Red, jagged |
@@ -212,7 +212,7 @@ On the SHIP page, drag the hologram to turn it (left and right) and tilt it (up 
   hierarchy's star level.
 - [FleetYards.net](https://fleetyards.net) for its public ship data and 3D models (with
   `--ship-models`). The models stay FleetYards'; the bridge keeps a cache on your PC only.
-- Fonts: Barlow Condensed, Saira Semi Condensed and Michroma, all SIL OFL 1.1 (see `firmware/lib/vmfd_core/src/fonts`). The Saira and Michroma bitmaps are renamed because both names are Reserved Font Names.
+- Fonts: Barlow Condensed, Saira Semi Condensed, Michroma and Chakra Petch, all SIL OFL 1.1 (see `firmware/lib/vmfd_core/src/fonts`). The Saira and Michroma bitmaps are renamed because both names are Reserved Font Names.
 
 ## Licence notes
 
