@@ -88,6 +88,10 @@ pub trait PanelLink: Send {
     fn read_some(&mut self, buf: &mut [u8]) -> io::Result<usize>;
     fn write_all(&mut self, bytes: &[u8]) -> io::Result<()>;
     fn name(&self) -> String;
+    /// Whether "update this panel" can flash it over this link (USB yes, Wi-Fi no).
+    fn can_flash(&self) -> bool {
+        true
+    }
 }
 
 pub struct SerialLink {
@@ -297,6 +301,9 @@ fn run_session_inner(
                         shared.coord.lock().expect("coord").shown(id, &page);
                     }
                 }
+                Some(FromPanel::Cmd(wire::PanelCmd::Update(3))) if !link.can_flash() => {
+                    tracing::info!(port, panel = panel_name, "a Wi-Fi panel asked for a firmware update; it updates from its own app");
+                }
                 Some(FromPanel::Cmd(wire::PanelCmd::Update(3))) => {
                     tracing::info!(port, panel = panel_name, board, "panel asked for a firmware update");
                     return SessionEnd::Flash { board };
@@ -430,7 +437,19 @@ fn candidates(cfg: &DiscoveryConfig) -> Vec<String> {
 
 /// Opens a port and waits up to `wait` for a HELLO. Returns the open link and the bytes read.
 fn probe(name: &str, baud: u32, wait: Duration) -> Option<(SerialLink, Vec<u8>)> {
-    let mut port = serialport::new(name, baud).timeout(Duration::from_millis(20)).open().ok()?;
+    let mut port = match serialport::new(name, baud).timeout(Duration::from_millis(20)).open() {
+        Ok(p) => p,
+        Err(e) => {
+            // Say once per port why a likely panel can't be opened (on Linux: permissions).
+            static TOLD: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+            let mut told = TOLD.lock().expect("told");
+            if !told.iter().any(|t| t == name) && !matches!(e.kind(), serialport::ErrorKind::NoDevice) {
+                told.push(name.to_owned());
+                tracing::warn!("{}", crate::flasher::open_error(name, &e));
+            }
+            return None;
+        }
+    };
     // Leave the ESP32 running: release RTS (reset) before DTR (boot strap).
     let _ = port.write_request_to_send(false);
     let _ = port.write_data_terminal_ready(false);

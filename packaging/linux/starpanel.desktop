@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=StarPanel
+GenericName=Cockpit displays
+Comment=Physical cockpit displays for Star Citizen
+Exec=@EXEC@
+Icon=starpanel
+Terminal=false
+Categories=Game;Utility;
+Keywords=Star Citizen;MFD;cockpit;telemetry;
+StartupWMClass=StarPanel

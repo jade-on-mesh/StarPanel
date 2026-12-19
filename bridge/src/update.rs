@@ -2,7 +2,8 @@
 //! six hours), panels show what it found in Settings, and a person can update the bridge or a
 //! panel from there.
 //!
-//! - **The bridge** downloads `starpanel-bridge.exe` from the release, checks it against the
+//! - **The bridge** downloads its own file (`starpanel-bridge.exe`, `StarPanel.exe`, or on Linux
+//!   `starpanel-bridge-linux-x86_64`, `StarPanel-linux-x86_64`) from the release, checks it against the
 //!   release's `SHA256SUMS`, puts it in place of the running copy (Windows lets a running exe be
 //!   renamed, not overwritten) and starts it again with the same options.
 //! - **A panel** is flashed over its USB cable: the bridge closes the panel's session, downloads
@@ -27,8 +28,15 @@ pub const DEFAULT_REPO: &str = "jade-on-mesh/StarPanel";
 const EVERY: Duration = Duration::from_secs(6 * 3600);
 const STALE: Duration = Duration::from_secs(3600);
 const MIN_GAP: Duration = Duration::from_secs(20);
+// The release files each build updates itself from.
+#[cfg(windows)]
 const BRIDGE_ASSET: &str = "starpanel-bridge.exe";
+#[cfg(windows)]
 const APP_ASSET: &str = "StarPanel.exe";
+#[cfg(not(windows))]
+const BRIDGE_ASSET: &str = "starpanel-bridge-linux-x86_64";
+#[cfg(not(windows))]
+const APP_ASSET: &str = "StarPanel-linux-x86_64";
 const SUMS_ASSET: &str = "SHA256SUMS";
 /// Where every supported board keeps its app (default_8MB.csv and huge_app.csv alike).
 pub const APP_OFFSET: u32 = 0x10000;
@@ -254,8 +262,8 @@ impl Updater {
     }
 
     fn update_bridge_inner(&self) -> Result<()> {
-        if !cfg!(windows) {
-            bail!("the bridge updates itself on Windows only");
+        if !(cfg!(windows) || (cfg!(target_os = "linux") && cfg!(target_arch = "x86_64"))) {
+            bail!("there are no bridge downloads for this computer: build it from source");
         }
         if cfg!(feature = "verseguide-dev") {
             bail!("this is a VerseGuide development build: get the next one by hand");
@@ -264,24 +272,13 @@ impl Updater {
         if !is_newer(&rel.version, &self.current) {
             bail!("this bridge is already {}", self.current);
         }
-        let exe = std::env::current_exe().context("finding this exe")?;
-        // StarPanel.exe (the app) updates from StarPanel.exe, the command-line bridge from its own.
-        let name = exe.file_name().and_then(|n| n.to_str()).unwrap_or(BRIDGE_ASSET);
-        let asset = if name.eq_ignore_ascii_case(APP_ASSET) { APP_ASSET } else { BRIDGE_ASSET };
+        let exe = std::env::current_exe().context("finding this program")?;
+        // The app (StarPanel) updates from the app's file, the command-line bridge from its own.
+        let asset = if cfg!(feature = "app") { APP_ASSET } else { BRIDGE_ASSET };
         self.set(State::Downloading, "Downloading the bridge", 0.0);
         let data = self.download(asset)?;
         self.set(State::Installing, "Installing the bridge", 100.0);
-        let dir = exe.parent().ok_or_else(|| anyhow!("no folder for this exe"))?;
-        let stem = asset.trim_end_matches(".exe");
-        let new = dir.join(format!("{stem}.new.exe"));
-        let old = dir.join(format!("{stem}.old.exe"));
-        std::fs::write(&new, &data).with_context(|| format!("writing {}", new.display()))?;
-        let _ = std::fs::remove_file(&old);
-        std::fs::rename(&exe, &old).context("moving the running bridge aside")?;
-        if let Err(e) = std::fs::rename(&new, &exe) {
-            let _ = std::fs::rename(&old, &exe);
-            return Err(e).context("putting the new bridge in place");
-        }
+        install_over(&exe, &data)?;
         let mut args: Vec<String> = std::env::args().skip(1).filter(|a| a != "--update" && a != "--app-restart").collect();
         if cfg!(feature = "app") && args.is_empty() {
             // The app: the new copy waits for this one to let go of the window's port.
@@ -377,6 +374,40 @@ pub fn worker(up: Updater, auto: bool, requests: std::sync::mpsc::Receiver<u8>) 
     }
 }
 
+/// Puts `data` in place of the running program `exe`.
+fn install_over(exe: &std::path::Path, data: &[u8]) -> Result<()> {
+    let dir = exe.parent().ok_or_else(|| anyhow!("no folder for this program"))?;
+    let name = exe.file_name().and_then(|n| n.to_str()).unwrap_or("starpanel");
+    #[cfg(windows)]
+    {
+        // A running exe can't be overwritten, but it can be renamed.
+        let stem = name.trim_end_matches(".exe");
+        let new = dir.join(format!("{stem}.new.exe"));
+        let old = dir.join(format!("{stem}.old.exe"));
+        std::fs::write(&new, data).with_context(|| format!("writing {}", new.display()))?;
+        let _ = std::fs::remove_file(&old);
+        std::fs::rename(exe, &old).context("moving the running bridge aside")?;
+        if let Err(e) = std::fs::rename(&new, exe) {
+            let _ = std::fs::rename(&old, exe);
+            return Err(e).context("putting the new bridge in place");
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        // Linux keeps the running program's file open until it exits, so the new one can simply
+        // replace its name.
+        use std::os::unix::fs::PermissionsExt;
+        let new = dir.join(format!(".{name}.new"));
+        std::fs::write(&new, data).with_context(|| format!("writing {} (is StarPanel's folder writable?)", new.display()))?;
+        std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o755)).context("making the new bridge runnable")?;
+        if let Err(e) = std::fs::rename(&new, exe) {
+            let _ = std::fs::remove_file(&new);
+            return Err(e).context("putting the new bridge in place");
+        }
+    }
+    Ok(())
+}
+
 pub mod flash {
     use anyhow::{anyhow, Result};
     use espflash::connection::{Connection, ResetAfterOperation, ResetBeforeOperation};
@@ -417,7 +448,7 @@ pub mod flash {
         let serial = serialport::new(port, 115_200)
             .flow_control(serialport::FlowControl::None)
             .open_native()
-            .map_err(|e| anyhow!("can't open {port}: {e}"))?;
+            .map_err(|e| anyhow!(crate::flasher::open_error(port, &e)))?;
         let conn = Connection::new(serial, info, ResetAfterOperation::HardReset, ResetBeforeOperation::DefaultReset, 115_200);
         Flasher::connect(conn, true, true, false, None, Some(460_800)).map_err(|e| anyhow!("no answer from the board's bootloader: {e}"))
     }

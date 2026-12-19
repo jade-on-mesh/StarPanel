@@ -1690,7 +1690,11 @@ static bool ver_newer(const char *a, const char *b) {
     return false;
 }
 
+__attribute__((weak)) bool vmfd_board_updates_itself(void) { return false; }
+__attribute__((weak)) void vmfd_board_update_self(void) {}
+
 static bool board_in_release(void) {
+    if (vmfd_board_updates_itself()) return true;
     const char *boards = vmfd_get_s(VF_UPD_BOARDS);
     const char *me = vmfd_board_id();
     if (!boards || !me || !*me) return false;
@@ -1738,6 +1742,8 @@ static void upd_cb(lv_event_t *e) {
     if (op == 2) {
         vmfd_send_update(2);
         ui_toast("Updating the bridge", SEV_NONE);
+    } else if (vmfd_board_updates_itself()) {
+        vmfd_board_update_self();
     } else {
         upd_overlay();
         vmfd_send_update(3);

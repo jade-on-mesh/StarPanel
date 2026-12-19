@@ -12,11 +12,13 @@ mod fields_gen;
 mod gamelog;
 mod panels;
 mod passphrase;
+mod paths;
 mod recorder;
 mod shipmodel;
 mod snapshot;
 mod trade;
 mod voice;
+mod wifi;
 mod wing;
 mod update;
 mod app;
@@ -68,10 +70,11 @@ struct Args {
     /// Telemetry passphrase. If omitted: $VMFD_PASSPHRASE, then the game profile.
     #[arg(long)]
     passphrase: Option<String>,
-    /// Star Citizen install folder, if not in C:\Program Files\Roberts Space Industries.
+    /// Star Citizen install folder, if not in C:\Program Files\Roberts Space Industries (on Linux: the
+    /// StarCitizen folder or the Wine prefix, if not found in the usual prefixes).
     #[arg(long, value_name = "DIR")]
     game_dir: Option<PathBuf>,
-    /// Only use these serial ports (e.g. --port COM5 --port COM7). Default: scan USB serial ports.
+    /// Only use these serial ports (e.g. --port COM5 --port COM7, or /dev/ttyACM0 on Linux). Default: scan USB serial ports.
     #[arg(long = "port", value_name = "PORT")]
     ports: Vec<String>,
     /// Scan every serial port, not only ESP32-style USB serial chips.
@@ -86,7 +89,7 @@ struct Args {
     /// hundred MB) or names separated by commas, e.g. --fetch-models "Cutlass Black,Gladius".
     #[arg(long, value_name = "SHIPS")]
     fetch_models: Option<String>,
-    /// Where --ship-models keeps its files. Default: %LOCALAPPDATA%\StarPanel\models.
+    /// Where --ship-models keeps its files. Default: the models folder in StarPanel's data folder.
     #[arg(long, value_name = "DIR")]
     model_cache: Option<PathBuf>,
     /// Don't look for panels at all (useful with --record-wire).
@@ -98,6 +101,16 @@ struct Args {
     /// Record the byte stream a full panel would receive, for the desktop simulator.
     #[arg(long, value_name = "FILE")]
     record_wire: Option<PathBuf>,
+    /// Let phones and tablets running the StarPanel Android app join as panels over Wi-Fi (local
+    /// network only; pair them with the code in StarPanel's Options or `--wifi-code`).
+    #[arg(long)]
+    wifi: bool,
+    /// The TCP port Wi-Fi panels connect to.
+    #[arg(long, default_value_t = wifi::DEFAULT_PORT, value_name = "PORT")]
+    wifi_port: u16,
+    /// Print the Wi-Fi pairing code and paired devices, then exit.
+    #[arg(long)]
+    wifi_code: bool,
     /// Stop after this many seconds (handy with --record-wire).
     #[arg(long, value_name = "SECS")]
     seconds: Option<u64>,
@@ -118,7 +131,7 @@ struct Args {
     /// Don't record flights.
     #[arg(long)]
     no_record: bool,
-    /// Where flights are recorded. Default: %LOCALAPPDATA%\StarPanel\flights.
+    /// Where flights are recorded. Default: the flights folder in StarPanel's data folder.
     #[arg(long, value_name = "DIR")]
     flights: Option<PathBuf>,
     /// Read kills, deaths and destroyed ships from the game's own Game.log for the combat log.
@@ -165,7 +178,7 @@ struct Args {
     /// firmware folder next to the exe. Give a file to flash that one instead.
     #[arg(long, value_name = "FILE", num_args = 0..=1, default_missing_value = "")]
     flash: Option<String>,
-    /// With --flash: the port (COM23 or just 23).
+    /// With --flash: the port (COM23 or just 23; on Linux /dev/ttyACM0 or ttyACM0).
     #[arg(long, value_name = "PORT")]
     flash_port: Option<String>,
     /// With --flash: the board (waveshare7, crow35, cyd40), when it can't be told from the chip.
@@ -278,6 +291,17 @@ async fn main() -> Result<()> {
         panels::list_ports();
         return Ok(());
     }
+    if args.wifi_code {
+        let st = wifi::load_store();
+        println!("Wi-Fi pairing code: {}", st.code);
+        if let Some(a) = wifi::local_addr() {
+            println!("This computer: {a} port {}", args.wifi_port);
+        }
+        for d in &st.devices {
+            println!("paired: {} ({})", d.name, d.id);
+        }
+        return Ok(());
+    }
 
     if let Some(which) = &args.fetch_models {
         let dir = args.model_cache.clone().unwrap_or_else(shipmodel::FleetYards::default_dir);
@@ -379,6 +403,12 @@ async fn main() -> Result<()> {
         let cfg = panels::DiscoveryConfig { explicit_ports: args.ports.clone(), scan_all: args.scan_all, baud: args.baud };
         let (p, a, sh) = (pub_rx.clone(), act_tx.clone(), shared.clone());
         std::thread::spawn(move || panels::discover_forever(cfg, p, a, sh, VERSION));
+    }
+    if args.wifi {
+        let (p, a, sh) = (pub_rx.clone(), act_tx.clone(), shared.clone());
+        if let Err(e) = wifi::start(args.wifi_port, p, a, sh, VERSION) {
+            tracing::warn!("{e:#}");
+        }
     }
     if let Some(path) = &args.record_wire {
         let link = panels::RecordLink::create(path).with_context(|| format!("can't create {}", path.display()))?;

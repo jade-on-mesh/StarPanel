@@ -27,6 +27,8 @@ pub const PORT: u16 = 2960;
 const PAGE: &str = include_str!("../assets/app.html");
 const LOGO: &str = include_str!("../../assets/brand/starpanel-logo-dark.svg");
 const MBTC: &[u8] = include_bytes!("../../assets/community/MadeByTheCommunity_White.png");
+/// The app icon: the window's title bar and taskbar take it from the page.
+const ICON: &[u8] = include_bytes!("../../assets/brand/starpanel-icon-256.png");
 
 /// What the app saves: every bridge option a player would set, as switches and boxes.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -69,6 +71,10 @@ pub struct Settings {
     pub wing_handle: String,
     pub wing_name: String,
     pub wing_relay: String,
+    #[serde(default)]
+    pub wifi: bool,
+    #[serde(default = "default_wifi_port")]
+    pub wifi_port: u16,
     // App
     pub update_check: bool,
     pub start_with_windows: bool,
@@ -112,6 +118,8 @@ impl Default for Settings {
             wing_handle: String::new(),
             wing_name: String::new(),
             wing_relay: String::new(),
+            wifi: false,
+            wifi_port: crate::wifi::DEFAULT_PORT,
             update_check: true,
             start_with_windows: false,
             seen_intro: false,
@@ -120,8 +128,12 @@ impl Default for Settings {
     }
 }
 
+fn default_wifi_port() -> u16 {
+    crate::wifi::DEFAULT_PORT
+}
+
 pub fn data_dir() -> PathBuf {
-    std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("StarPanel")
+    crate::paths::data_dir()
 }
 
 fn settings_file() -> PathBuf {
@@ -193,6 +205,13 @@ pub fn args_for(s: &Settings) -> Vec<String> {
         opt("--wing-name", &s.wing_name);
     }
     opt("--wing-relay", &s.wing_relay);
+    if s.wifi {
+        a.push("--wifi".into());
+        if s.wifi_port != crate::wifi::DEFAULT_PORT {
+            a.push("--wifi-port".into());
+            a.push(s.wifi_port.to_string());
+        }
+    }
     for p in s.ports.split([',', ' ', '\n']).map(str::trim).filter(|p| !p.is_empty()) {
         a.push("--port".into());
         a.push(crate::flasher::normalize(p));
@@ -417,8 +436,31 @@ pub fn open_window(key: &str) {
     }
     #[cfg(not(windows))]
     {
+        // A Chromium-family browser in app mode looks like a window of its own; else the default browser.
+        let profile = data_dir().join("window");
+        for b in ["chromium", "chromium-browser", "google-chrome-stable", "google-chrome", "brave-browser", "microsoft-edge-stable", "microsoft-edge", "vivaldi-stable"] {
+            if on_path(b)
+                && std::process::Command::new(b)
+                    .arg(format!("--app={url}"))
+                    .arg("--window-size=1180,800")
+                    .arg(format!("--user-data-dir={}", profile.display()))
+                    .arg("--no-first-run")
+                    .arg("--class=StarPanel")
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .spawn()
+                    .is_ok()
+            {
+                return;
+            }
+        }
         let _ = std::process::Command::new("xdg-open").arg(&url).spawn();
     }
+}
+
+#[cfg(not(windows))]
+fn on_path(name: &str) -> bool {
+    std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(name).is_file()))
 }
 
 pub fn serve(ctx: Ctx) -> Result<()> {
@@ -515,7 +557,7 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
         if req.param("k").as_deref() != Some(ctx.key.as_str()) {
             return respond(&stream, "403 Forbidden", "text/html", b"<p>Open StarPanel from its shortcut.</p>");
         }
-        let page = PAGE.replace("{{KEY}}", &ctx.key).replace("{{VERSION}}", env!("CARGO_PKG_VERSION")).replace("{{LOGO}}", LOGO).replace("{{MBTC}}", &mbtc_uri());
+        let page = PAGE.replace("{{KEY}}", &ctx.key).replace("{{VERSION}}", env!("CARGO_PKG_VERSION")).replace("{{LOGO}}", LOGO).replace("{{MBTC}}", &png_uri(MBTC)).replace("{{ICON}}", &png_uri(ICON));
         return respond(&stream, "200 OK", "text/html; charset=utf-8", page.as_bytes());
     }
     if !req.path.starts_with("/api/") {
@@ -529,6 +571,13 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
         ("GET", "/api/status") => {
             let mut v = json!({
                 "version": env!("CARGO_PKG_VERSION"),
+                "os": if cfg!(windows) { "windows" } else { "linux" },
+                "data_dir": data_dir().display().to_string(),
+                "wifi": {
+                    "code": crate::wifi::load_store().code,
+                    "devices": crate::wifi::load_store().devices.iter().map(|d| json!({"id": d.id, "name": d.name})).collect::<Vec<_>>(),
+                    "addr": crate::wifi::local_addr().map(|a| a.to_string()),
+                },
                 "game": *GAME.lock().expect("game"),
                 "panels": PANELS.lock().expect("panels").values().cloned().collect::<Vec<_>>(),
                 "flash": *JOB.lock().expect("job"),
@@ -553,7 +602,7 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
         }
         ("GET", "/api/ports") => {
             let mut ports = serialport::available_ports().unwrap_or_default();
-            ports.sort_by_key(|p| p.port_name.trim_start_matches("COM").parse::<u32>().unwrap_or(9999));
+            ports.sort_by_key(|p| crate::flasher::port_sort_key(&p.port_name));
             let connected = PANELS.lock().expect("panels").clone();
             let list: Vec<J> = ports
                 .iter()
@@ -639,19 +688,37 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             std::thread::sleep(Duration::from_millis(200));
             std::process::exit(0);
         }
+        ("POST", "/api/wifi") => {
+            let v: serde_json::Value = serde_json::from_slice(&req.body).unwrap_or_default();
+            match v["op"].as_str() {
+                Some("new_code") => {
+                    crate::wifi::renew_code();
+                }
+                Some("forget") => {
+                    if let Some(id) = v["id"].as_str() {
+                        crate::wifi::forget(id);
+                    }
+                }
+                _ => {}
+            }
+            json_ok(&stream, &json!({"ok": true}))
+        }
         ("POST", "/api/folder") => {
+            let _ = std::fs::create_dir_all(data_dir());
             #[cfg(windows)]
             let _ = std::process::Command::new("explorer").arg(data_dir()).spawn();
+            #[cfg(not(windows))]
+            let _ = std::process::Command::new("xdg-open").arg(data_dir()).spawn();
             json_ok(&stream, &json!({"ok": true}))
         }
         _ => respond(&stream, "404 Not Found", "text/plain", b""),
     }
 }
 
-fn mbtc_uri() -> String {
+fn png_uri(png: &[u8]) -> String {
     const A: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::from("data:image/png;base64,");
-    for c in MBTC.chunks(3) {
+    for c in png.chunks(3) {
         let n = (u32::from(c[0]) << 16) | (u32::from(*c.get(1).unwrap_or(&0)) << 8) | u32::from(*c.get(2).unwrap_or(&0));
         for i in 0..4 {
             if i <= c.len() {
@@ -691,7 +758,23 @@ fn set_start_with_windows(on: bool) {
         }
     }
     #[cfg(not(windows))]
-    let _ = on;
+    {
+        // The freedesktop autostart folder: most desktops (GNOME, KDE, XFCE...) start these at sign-in.
+        let Some(dir) = crate::paths::config_home().map(|c| c.join("autostart")) else { return };
+        let file = dir.join("starpanel.desktop");
+        if on {
+            if let Ok(exe) = std::env::current_exe() {
+                let _ = std::fs::create_dir_all(&dir);
+                let exec = exe.display().to_string().replace('\\', "\\\\").replace('"', "\\\"");
+                let _ = std::fs::write(
+                    &file,
+                    format!("[Desktop Entry]\nType=Application\nName=StarPanel\nComment=Physical cockpit displays for Star Citizen\nExec=\"{exec}\" --background\nIcon=starpanel\nTerminal=false\nX-GNOME-Autostart-enabled=true\n"),
+                );
+            }
+        } else {
+            let _ = std::fs::remove_file(file);
+        }
+    }
 }
 
 fn set_job(f: impl FnOnce(&mut FlashJob)) {

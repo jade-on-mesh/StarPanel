@@ -3,7 +3,7 @@
 #pragma once
 
 // This firmware's version; releases on GitHub are tagged v<this>.
-#define VMFD_FW_VERSION "0.2.0"
+#define VMFD_FW_VERSION "0.3.0"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -41,6 +41,11 @@ void vmfd_board_set_brightness(uint8_t pct);
 bool vmfd_board_has_speaker(void);          // a speaker or buzzer the volume setting applies to
 const char *vmfd_board_aux_pin_name(void);  // the spare pin for a buzzer or vibration motor, NULL = none
 const char *vmfd_board_id(void);            // the board's id in release file names: waveshare7, crow35, cyd40
+// Optional (weak defaults: false / nothing): a board that installs its own updates, such as the
+// Android app, which opens its download page instead of being flashed by the bridge.
+bool vmfd_board_updates_itself(void);
+void vmfd_board_update_self(void);
+const char *vmfd_board_link_hint(void);     // what to do while there's no bridge (weak default: USB)
 
 // ---- Layouts --------------------------------------------------------------------------------
 typedef enum {

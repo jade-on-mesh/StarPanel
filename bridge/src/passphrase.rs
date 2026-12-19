@@ -1,17 +1,33 @@
 //! Finds the telemetry passphrase that the game saved in the player's profile, so the player
 //! doesn't have to paste it. Profiles live at
 //! `<install>\StarCitizen\<LIVE|PTU|...>\USER\Client\<n>\Profiles\default\attributes.xml`.
+//! On Linux the install is inside a Wine prefix (see `paths`).
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-const DEFAULT_ROOTS: &[&str] = &[
-    r"C:\Program Files\Roberts Space Industries\StarCitizen\LIVE",
-    r"C:\Program Files\Roberts Space Industries\StarCitizen\PTU",
-    r"C:\Program Files\Roberts Space Industries\StarCitizen\EPTU",
-    r"C:\Program Files\Roberts Space Industries\StarCitizen\TECH-PREVIEW",
-];
+const CHANNELS: &[&str] = &["LIVE", "PTU", "EPTU", "TECH-PREVIEW"];
+
+/// The folders that may be a channel folder: the given folder (a StarCitizen folder, one channel
+/// folder or, on Linux, a Wine prefix) or the default installs.
+fn candidates(game_dir: Option<&Path>) -> Vec<PathBuf> {
+    let installs: Vec<PathBuf> = match game_dir {
+        Some(dir) if dir.join("drive_c").is_dir() => vec![crate::paths::game_in_prefix(dir)],
+        Some(dir) => vec![dir.to_path_buf()],
+        None => crate::paths::game_roots(),
+    };
+    let mut v = Vec::new();
+    for i in installs {
+        if game_dir.is_some() {
+            v.push(i.clone());
+        }
+        for ch in CHANNELS {
+            v.push(i.join(ch));
+        }
+    }
+    v
+}
 
 fn child(dir: &Path, name: &str) -> Option<PathBuf> {
     fs::read_dir(dir)
@@ -63,33 +79,13 @@ pub fn passphrase_in(xml: &str) -> Option<String> {
 /// The game's channel folders (LIVE, PTU, ...) that exist, for the given install folder or the
 /// default installs.
 pub fn channel_dirs(game_dir: Option<&Path>) -> Vec<PathBuf> {
-    let roots: Vec<PathBuf> = match game_dir {
-        Some(dir) => {
-            let mut v = vec![dir.to_path_buf()];
-            for ch in ["LIVE", "PTU", "EPTU", "TECH-PREVIEW"] {
-                v.push(dir.join(ch));
-            }
-            v
-        }
-        None => DEFAULT_ROOTS.iter().map(PathBuf::from).collect(),
-    };
-    roots.into_iter().filter(|r| r.is_dir()).collect()
+    candidates(game_dir).into_iter().filter(|r| r.is_dir()).collect()
 }
 
 /// Searches the given install folder (or the default installs) for a saved passphrase.
 pub fn lookup(game_dir: Option<&Path>) -> Option<(String, PathBuf)> {
-    let roots: Vec<PathBuf> = match game_dir {
-        Some(dir) => {
-            // Accept the StarCitizen folder or one channel folder.
-            let mut v = vec![dir.to_path_buf()];
-            for ch in ["LIVE", "PTU", "EPTU", "TECH-PREVIEW"] {
-                v.push(dir.join(ch));
-            }
-            v
-        }
-        None => DEFAULT_ROOTS.iter().map(PathBuf::from).collect(),
-    };
-    let mut files: Vec<PathBuf> = roots.iter().filter(|r| r.is_dir()).flat_map(|r| profiles(r)).collect();
+    let roots = channel_dirs(game_dir);
+    let mut files: Vec<PathBuf> = roots.iter().flat_map(|r| profiles(r)).collect();
     files.sort_by_key(|f| std::cmp::Reverse(fs::metadata(f).and_then(|m| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH)));
     files.into_iter().find_map(|f| {
         let xml = fs::read_to_string(&f).ok()?;

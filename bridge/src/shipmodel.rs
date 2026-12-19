@@ -518,12 +518,9 @@ impl FleetYards {
         Ok(Self { dir, agent })
     }
 
-    /// Where the cache lives by default: %LOCALAPPDATA%\StarPanel\models.
+    /// Where the cache lives by default: StarPanel's data folder, under `models`.
     pub fn default_dir() -> PathBuf {
-        std::env::var_os("LOCALAPPDATA")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| std::env::temp_dir())
-            .join("StarPanel")
+        crate::paths::data_dir()
             .join("models")
     }
 

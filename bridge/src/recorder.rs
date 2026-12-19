@@ -2,7 +2,7 @@
 //! back to the panels with pause and seek, and keeps debrief statistics for each.
 //!
 //! A flight starts when the player takes a vehicle and ends when they've been out of it for a few
-//! seconds. Files go in `%LOCALAPPDATA%\StarPanel\flights`: `<start> <ship>.vmfr` (the recording)
+//! seconds. Files go in StarPanel's data folder (`paths::data_dir()`), under `flights`: `<start> <ship>.vmfr` (the recording)
 //! and `.json` (the debrief).
 //!
 //! Recording format: `VMFR1\n`, one JSON header line, then frames
@@ -363,10 +363,7 @@ pub struct Recorder {
 }
 
 pub fn default_dir() -> PathBuf {
-    std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir)
-        .join("StarPanel")
+    crate::paths::data_dir()
         .join("flights")
 }
 

@@ -21,6 +21,8 @@ static int s_page = PG_FLT;
 static bool s_dead;
 static int s_last_op = -1;
 
+__attribute__((weak)) const char *vmfd_board_link_hint(void) { return "Start StarPanel on your PC and connect this panel by USB."; }
+
 static lv_obj_t *s_content, *s_rail, *s_actions, *s_top_name, *s_top_badge, *s_top_page, *s_top_link, *s_top_clock;
 static lv_obj_t *s_strip_lamps[10];
 static lv_obj_t *s_overlay, *s_overlay_title, *s_overlay_text, *s_dead_tint, *s_toast;
@@ -4454,7 +4456,7 @@ static void update_chrome(void) {
     // Overlay card.
     const char *title = NULL, *text = NULL;
     switch (link) {
-        case VMFD_LINK_NO_BRIDGE: title = "WAITING FOR BRIDGE"; text = "Run starpanel-bridge on your PC and connect this panel by USB."; break;
+        case VMFD_LINK_NO_BRIDGE: title = "WAITING FOR BRIDGE"; text = vmfd_board_link_hint(); break;
         case VMFD_LINK_NO_GAME: title = "NO GAME"; text = "Start Star Citizen and turn on Game Telemetry in Options > Comms, FOIP, VR & Head Tracking."; break;
         case VMFD_LINK_CONNECTING: title = "CONNECTING"; text = "Talking to the game..."; break;
         case VMFD_LINK_REJECTED: title = "PASSPHRASE REJECTED"; text = "Copy the Game Telemetry Passphrase again in the game options, then restart the bridge."; break;

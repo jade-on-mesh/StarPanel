@@ -96,7 +96,7 @@ fn ask(prompt: &str) -> Result<String> {
 
 fn pick_port(given: Option<&str>) -> Result<String> {
     let mut ports = serialport::available_ports().unwrap_or_default();
-    ports.sort_by_key(|p| p.port_name.trim_start_matches("COM").parse::<u32>().unwrap_or(9999));
+    ports.sort_by_key(|p| port_sort_key(&p.port_name));
     if let Some(g) = given {
         return Ok(normalize(g));
     }
@@ -110,13 +110,13 @@ fn pick_port(given: Option<&str>) -> Result<String> {
         if l {
             likely.push(i);
         }
-        println!("  {:>2}  {:<7} {}{}", i + 1, p.port_name, what, if l { "   <- likely a panel" } else { "" });
+        println!("  {:>2}  {:<13} {}{}", i + 1, p.port_name, what, if l { "   <- likely a panel" } else { "" });
     }
     println!();
     let default = (likely.len() == 1).then(|| likely[0]);
     let prompt = match default {
-        Some(d) => format!("Which port? [1-{}, or a COM name; Enter = {}]: ", ports.len(), ports[d].port_name),
-        None => format!("Which port? [1-{}, or a COM name]: ", ports.len()),
+        Some(d) => format!("Which port? [1-{}, or a port name; Enter = {}]: ", ports.len(), ports[d].port_name),
+        None => format!("Which port? [1-{}, or a port name]: ", ports.len()),
     };
     let a = ask(&prompt)?;
     if a.is_empty() {
@@ -130,9 +130,33 @@ fn pick_port(given: Option<&str>) -> Result<String> {
     Ok(normalize(&a))
 }
 
-/// "23", "com23" and "COM23" all mean COM23 on Windows.
+/// Orders COM3 before COM10 and /dev/ttyACM0 before /dev/ttyUSB0.
+pub fn port_sort_key(name: &str) -> (String, u32) {
+    let digits = name.len() - name.trim_end_matches(|c: char| c.is_ascii_digit()).len();
+    let (head, num) = name.split_at(name.len() - digits);
+    (head.to_owned(), num.parse().unwrap_or(0))
+}
+
+/// Why a port won't open, with what to do about the usual Linux cause.
+pub fn open_error(port: &str, e: &serialport::Error) -> String {
+    let denied = matches!(e.kind(), serialport::ErrorKind::Io(std::io::ErrorKind::PermissionDenied)) || e.to_string().contains("ermission denied");
+    if denied && !cfg!(windows) {
+        format!(
+            "can't open {port}: permission denied. Run the installer's udev step (sudo ./install.sh --udev) and plug the panel in again, \
+             or add yourself to the dialout group (uucp on Arch) and sign in again"
+        )
+    } else {
+        format!("can't open {port}: {e}")
+    }
+}
+
+/// "23", "com23" and "COM23" all mean COM23 on Windows; "ttyACM0" means /dev/ttyACM0 on Linux.
 pub fn normalize(a: &str) -> String {
     let a = a.trim();
+    if !cfg!(windows) && !a.is_empty() && !a.contains('/') {
+        // "ttyACM0" means /dev/ttyACM0.
+        return format!("/dev/{a}");
+    }
     if cfg!(windows) {
         if a.chars().all(|c| c.is_ascii_digit()) && !a.is_empty() {
             return format!("COM{a}");
@@ -227,7 +251,7 @@ pub fn run(file: Option<PathBuf>, port: Option<&str>, board: Option<&str>, yes: 
         }
     })?;
     println!("\n\nDone. The panel restarts by itself (press RESET if it doesn't).");
-    println!("Next: start the bridge (Start bridge.bat). Later updates come from Settings > Updates on the panel.");
+    println!("Next: start StarPanel. Later updates come from Settings > Updates on the panel.");
     Ok(())
 }
 
@@ -240,7 +264,12 @@ mod tests {
         if cfg!(windows) {
             assert_eq!(normalize("23"), "COM23");
             assert_eq!(normalize("com7"), "COM7");
+        } else {
+            assert_eq!(normalize("ttyACM0"), "/dev/ttyACM0");
         }
+        let mut v = vec!["COM10", "COM3", "/dev/ttyUSB0", "/dev/ttyACM1", "/dev/ttyACM0"];
+        v.sort_by_key(|n| port_sort_key(n));
+        assert_eq!(v, ["/dev/ttyACM0", "/dev/ttyACM1", "/dev/ttyUSB0", "COM3", "COM10"]);
         assert_eq!(normalize("/dev/ttyACM0"), "/dev/ttyACM0");
     }
 }

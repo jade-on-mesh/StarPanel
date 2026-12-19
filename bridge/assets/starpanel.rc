@@ -1,7 +1,7 @@
-1 ICON "starpanel.ico"
+1 ICON "@ICON@"
 1 VERSIONINFO
-FILEVERSION 0,2,0,0
-PRODUCTVERSION 0,2,0,0
+FILEVERSION @VERC@
+PRODUCTVERSION @VERC@
 BEGIN
   BLOCK "StringFileInfo"
   BEGIN
@@ -10,7 +10,8 @@ BEGIN
       VALUE "CompanyName", "StarPanel (unofficial)"
       VALUE "FileDescription", "StarPanel: physical cockpit displays for Star Citizen"
       VALUE "ProductName", "StarPanel"
-      VALUE "ProductVersion", "0.2.0"
+      VALUE "ProductVersion", "@VER@"
+      VALUE "FileVersion", "@VER@"
       VALUE "LegalCopyright", "MIT licence. Not endorsed by Cloud Imperium Games."
     END
   END

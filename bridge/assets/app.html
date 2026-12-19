@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StarPanel</title>
+<link rel="icon" type="image/png" href="{{ICON}}">
+<link rel="apple-touch-icon" href="{{ICON}}">
 <style>
 :root {
   --bg: #F4F7FC; --card: #FFFFFF; --text: #0A1630; --dim: #4A5C7A; --line: #D5DEEC;
@@ -68,6 +70,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
 .step.on { border-color: var(--accent); color: var(--text); }
 .step b { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; }
 @media (max-width: 760px) { body { flex-direction: column; } nav { width: auto; flex-direction: row; flex-wrap: wrap; } nav .logo, nav .tag, nav .foot { display: none; } .steps { grid-template-columns: 1fr; } }
+.os-linux .win-only, .os-windows .linux-only { display: none; }
 </style>
 </head>
 <body>
@@ -109,7 +112,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
     <div class="card">
       <div class="row"><h2 class="grow">USB ports</h2><button class="btn ghost" id="b-scan">Refresh</button></div>
       <table><thead><tr><th>Port</th><th>What's on it</th><th></th></tr></thead><tbody id="ports"></tbody></table>
-      <p id="no-ports" class="dim hide">No serial ports. Plug the board in with a USB cable that carries data (some only charge).</p>
+      <p id="no-ports" class="dim hide">No serial ports. Plug the board in with a USB cable that carries data (some only charge).<span class="linux-only"> On Linux, a port you can't open needs the udev rule: run <code>sudo ./install.sh --udev</code> from StarPanel's folder, then plug the board in again.</span></p>
     </div>
     <div class="card">
       <h2>Board</h2>
@@ -160,11 +163,11 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
     </div>
 
     <div class="card"><h2>Voice</h2>
-      <label class="sw"><input type="checkbox" data-k="voice"><span><b>Voice commands</b><span class="dim">"Computer, show map". Uses the Windows speech recognizer; also speaks warnings.</span></span></label>
+      <label class="sw"><input type="checkbox" data-k="voice"><span><b>Voice commands</b><span class="dim"><span class="win-only">"Computer, show map". Uses the Windows speech recognizer; also speaks warnings.</span><span class="linux-only">Voice commands need Windows for now. On Linux this speaks warnings through speech-dispatcher or espeak-ng.</span></span></span></label>
       <label class="sw"><input type="checkbox" data-k="speech"><span><b>Spoken warnings only</b><span class="dim">Warnings out loud, no microphone.</span></span></label>
       <div class="fields">
         <label>Wake word <input type="text" data-t="wake" placeholder="computer"></label>
-        <label>Windows voice <input type="text" data-t="tts_voice" placeholder="Default (or part of a name, e.g. Zira)"></label>
+        <label><span class="win-only">Windows voice</span><span class="linux-only">Voice</span> <input type="text" data-t="tts_voice" placeholder="Default (or part of a name, e.g. Zira)"></label>
       </div>
     </div>
 
@@ -185,9 +188,20 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       </div>
     </div>
 
+    <div class="card"><h2>Wi-Fi panels</h2>
+      <label class="sw"><input type="checkbox" data-k="wifi"><span><b>Phones and tablets as panels</b><span class="dim">Run the StarPanel Android app on a device on this network. Only devices on your local network can connect, and each one pairs once with the code below.</span></span></label>
+      <div id="wifi-box">
+        <p>Pairing code <b id="wifi-code" style="font-size:1.4em;letter-spacing:.12em">------</b> <button id="b-wifi-code" class="btn ghost" type="button">New code</button></p>
+        <p class="dim" id="wifi-addr"></p>
+        <p class="dim"><span class="win-only">The first time, Windows may ask whether StarPanel can use the network: allow it on private networks.</span><span class="linux-only">If this computer has a firewall (ufw, firewalld), allow TCP port 2962 and UDP port 2963 on your local network.</span></p>
+        <table><tbody id="wifi-devices"></tbody></table>
+        <div class="fields"><label>Port <input type="text" data-t="wifi_port" inputmode="numeric" placeholder="2962"></label></div>
+      </div>
+    </div>
+
     <div class="card"><h2>App</h2>
       <label class="sw"><input type="checkbox" data-k="update_check"><span><b>Check for updates</b><span class="dim">Ask GitHub for a new release at start and every six hours.</span></span></label>
-      <label class="sw"><input type="checkbox" data-k="start_with_windows"><span><b>Start with Windows</b><span class="dim">Run in the background when you sign in. Open this window from the StarPanel shortcut.</span></span></label>
+      <label class="sw"><input type="checkbox" data-k="start_with_windows"><span><b><span class="win-only">Start with Windows</span><span class="linux-only">Start when I sign in</span></b><span class="dim">Run in the background when you sign in. Open this window from the StarPanel shortcut.</span></span></label>
       <div class="fields"><label>More options <input type="text" data-t="extra" placeholder="As on the command line"></label></div>
     </div>
     <div class="row"><button class="btn" id="b-save">Save and restart</button><button class="btn ghost" id="b-folder">Open data folder</button><button class="btn ghost" id="b-quit">Quit StarPanel</button></div>
@@ -211,7 +225,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <p>This project is unofficial and independent. It is neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games.</p>
       <p class="dim">Star Citizen®, Squadron 42®, Roberts Space Industries® and Cloud Imperium® are registered trademarks of Cloud Imperium Rights LLC. The Made by the Community logo is Cloud Imperium's fan logo, used unaltered under RSI's Fankit and Fandom FAQ.</p></div></div>
     </div>
-    <div class="card"><h2>Star Citizen SDK</h2><p class="dim">The bridge uses the Star Citizen SDK's telemetry crates under the Star Citizen Developer Terms and Licence. Its licence and notice are in the <code>licenses</code> folder next to StarPanel.exe.</p></div>
+    <div class="card"><h2>Star Citizen SDK</h2><p class="dim">The bridge uses the Star Citizen SDK's telemetry crates under the Star Citizen Developer Terms and Licence. Its licence and notice are in the <code>licenses</code> folder next to <span class="win-only">StarPanel.exe</span><span class="linux-only">StarPanel</span>.</p></div>
     <div class="card"><h2>StarPanel</h2><p class="dim">MIT licence. Source: <a href="https://github.com/jade-on-mesh/StarPanel" target="_blank" rel="noopener">github.com/jade-on-mesh/StarPanel</a>. Fonts under the SIL Open Font License; LVGL (MIT), LovyanGFX (FreeBSD), espflash (MIT/Apache-2.0). Trade data from UEX; ship models from FleetYards.net.</p></div>
   </section>
 
@@ -242,6 +256,17 @@ document.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => show(b.d
 
 async function refresh() {
   try { S = await api("/api/status"); } catch (e) { $("g-link").textContent = "StarPanel isn't running."; return; }
+  if (!document.body.dataset.os) {
+    document.body.dataset.os = S.os;
+    document.body.classList.add("os-" + S.os);
+    if (S.os === "linux") {
+      // Port names on Linux.
+      document.querySelector('[data-t="ports"]').placeholder = "All panels found (or e.g. /dev/ttyACM0)";
+      document.querySelector('[data-t="roles"]').placeholder = "/dev/ttyACM0=FLT,NAV\n/dev/ttyUSB0=SYS,WPN";
+      document.querySelector('[data-t="mirrors"]').placeholder = "/dev/ttyACM0,/dev/ttyUSB0";
+      document.querySelector('[data-t="tts_voice"]').placeholder = "Default (or a voice name, e.g. en-us)";
+    }
+  }
   $("g-link").textContent = S.game.link || "Starting…";
   $("g-link").className = /Connected|Demo/.test(S.game.link) ? "ok" : "dim";
   $("g-ship").textContent = S.game.ship ? `${S.game.ship}${S.game.place ? " · " + S.game.place : ""}` : "";
@@ -289,6 +314,13 @@ async function refresh() {
     document.querySelectorAll("#options [data-k]").forEach((i) => i.checked = !!S.settings[i.dataset.k]);
     document.querySelectorAll("#options [data-t]").forEach((i) => i.value = S.settings[i.dataset.t] ?? "");
   }
+  if (S.wifi) {
+    $("wifi-code").textContent = S.wifi.code;
+    $("wifi-addr").textContent = S.wifi.addr ? `On the phone, pick this computer from the list, or type ${S.wifi.addr} (port ${S.settings.wifi_port || 2962}).` : "";
+    const devs = S.wifi.devices || [];
+    const html = devs.length ? devs.map((d) => `<tr><td>${esc(d.name)}</td><td><button class="btn ghost" type="button" data-forget="${esc(d.id)}">Forget</button></td></tr>`).join("") : '<tr><td class="dim">No devices paired yet.</td></tr>';
+    if ($("wifi-devices").dataset.html !== html) { $("wifi-devices").innerHTML = html; $("wifi-devices").dataset.html = html; }
+  }
   const lt = $("logtext"), atEnd = lt.scrollTop + lt.clientHeight >= lt.scrollHeight - 8;
   lt.textContent = S.log.join("\n");
   if (atEnd) lt.scrollTop = lt.scrollHeight;
@@ -330,12 +362,18 @@ $("b-save").onclick = async () => {
   const s = { seen_intro: !!S.settings.seen_intro };
   document.querySelectorAll("#options [data-k]").forEach((i) => s[i.dataset.k] = i.checked);
   document.querySelectorAll("#options [data-t]").forEach((i) => s[i.dataset.t] = i.value);
+  s.wifi_port = parseInt(s.wifi_port, 10) || 2962;
   if (s.wing && (!s.wing_host || !s.wing_key || !s.wing_handle)) { alert("Wing pings need the relay address, the shared phrase and your handle."); return; }
   await api("/api/settings", s);
   $("g-link").textContent = "Restarting…";
   setTimeout(() => location.reload(), 2500);
 };
 $("b-models").onclick = () => api("/api/models", {});
+$("b-wifi-code").onclick = async () => { if (confirm("Make a new pairing code? Devices already paired keep working.")) { await api("/api/wifi", { op: "new_code" }); refresh(); } };
+$("wifi-devices").onclick = async (e) => {
+  const id = e.target.dataset.forget;
+  if (id && confirm("Forget this device? It has to pair again with the code.")) { await api("/api/wifi", { op: "forget", id }); refresh(); }
+};
 $("b-intro").onclick = async () => { await api("/api/intro", {}); $("intro").classList.add("hide"); };
 $("b-restart").onclick = async () => { await api("/api/restart", {}); setTimeout(() => location.reload(), 2500); };
 $("b-quit").onclick = async () => { if (confirm("Quit StarPanel? Your panels stop updating until you start it again.")) { await api("/api/quit", {}); document.body.innerHTML = '<main><h1>StarPanel has stopped.</h1><p class="lead">Start it again from its shortcut.</p></main>'; } };

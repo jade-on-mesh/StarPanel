@@ -43,7 +43,7 @@ pub struct Vg {
 
 #[cfg(feature = "verseguide-dev")]
 fn data_dir() -> PathBuf {
-    std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("StarPanel")
+    crate::paths::data_dir()
 }
 
 #[cfg(feature = "verseguide-dev")]

@@ -1,0 +1,6 @@
+# StarPanel: lets the person at the computer open StarPanel panels' USB serial ports without
+# joining the dialout group. Espressif native USB (303a), WCH CH340/CH343 (1a86), Silicon Labs
+# CP210x (10c4). Installed by: sudo ./install.sh --udev
+SUBSYSTEM=="tty", ATTRS{idVendor}=="303a", TAG+="uaccess"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", TAG+="uaccess"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="10c4", TAG+="uaccess"

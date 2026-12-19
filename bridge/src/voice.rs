@@ -1,6 +1,7 @@
 //! Voice on the PC: say "<wake word> <command>" to change pages or press game actions, and hear
 //! spoken warnings. Uses Windows' built-in speech engine through a small PowerShell helper
-//! (assets/voice.ps1), so nothing extra is installed. Panels have no microphone or speaker for
+//! (assets/voice.ps1), so nothing extra is installed. On Linux a shell helper (assets/voice.sh)
+//! speaks warnings with speech-dispatcher or espeak-ng; voice commands are Windows-only for now. Panels have no microphone or speaker for
 //! this; the PC's are used.
 
 use std::io::{BufRead, BufReader, Write};
@@ -12,7 +13,10 @@ use crate::fields_gen::id;
 use crate::snapshot::Snapshot;
 use crate::wire::Value;
 
+#[cfg(windows)]
 const SCRIPT: &str = include_str!("../assets/voice.ps1");
+#[cfg(not(windows))]
+const SCRIPT: &str = include_str!("../assets/voice.sh");
 
 /// What a recognised phrase does.
 #[derive(Clone, Debug, PartialEq)]
@@ -205,12 +209,21 @@ pub struct Voice {
 impl Voice {
     /// Starts the helper. `listen` false: speech only (no microphone).
     pub fn start(wake: &str, listen: bool, voice_name: Option<&str>) -> anyhow::Result<Voice> {
-        let path = std::env::temp_dir().join("starpanel-voice.ps1");
-        std::fs::write(&path, SCRIPT)?;
-        let mut cmd = Command::new("powershell.exe");
-        cmd.args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File"])
-            .arg(&path)
-            .stdin(Stdio::piped())
+        #[cfg(windows)]
+        let mut cmd = {
+            let path = std::env::temp_dir().join("starpanel-voice.ps1");
+            std::fs::write(&path, SCRIPT)?;
+            let mut c = Command::new("powershell.exe");
+            c.args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File"]).arg(&path);
+            c
+        };
+        #[cfg(not(windows))]
+        let mut cmd = {
+            let mut c = Command::new("sh");
+            c.arg("-c").arg(SCRIPT).arg("starpanel-voice");
+            c
+        };
+        cmd.stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
         #[cfg(windows)]

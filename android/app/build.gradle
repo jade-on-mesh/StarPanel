@@ -1,0 +1,59 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Release signing: CI passes a keystore through these environment variables (repository secrets).
+// Without them the release APK is signed with the debug key, which works but can't update an
+// install signed with the real key.
+def ks = System.getenv('SP_KEYSTORE')
+
+android {
+    namespace 'org.cascadiamesh.starpanel'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'org.cascadiamesh.starpanel'
+        minSdk 26
+        targetSdk 35
+        // Keep in step with VMFD_FW_VERSION and bridge/Cargo.toml (the release job checks).
+        versionName '0.3.0'
+        versionCode 300
+        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' }
+    }
+
+    externalNativeBuild {
+        cmake { path 'src/main/cpp/CMakeLists.txt' }
+    }
+
+    signingConfigs {
+        release {
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv('SP_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('SP_KEY_ALIAS')
+                keyPassword System.getenv('SP_KEY_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig ks ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}

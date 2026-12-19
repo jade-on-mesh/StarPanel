@@ -54,12 +54,14 @@ pub fn key_file() -> Option<PathBuf> {
     if let Some(h) = std::env::var_os("STARGLANCE_HOME") {
         return Some(PathBuf::from(h).join("local-secret"));
     }
-    std::env::var_os("LOCALAPPDATA").map(|l| PathBuf::from(l).join("Starglance").join("local-secret"))
+    // On Linux, Starglance runs in Wine: its %LOCALAPPDATA% is inside the prefix.
+    let all: Vec<PathBuf> = crate::paths::windows_local_app_data().into_iter().map(|l| l.join("Starglance").join("local-secret")).collect();
+    all.iter().find(|f| f.is_file()).cloned().or_else(|| all.first().cloned())
 }
 
 fn read_key() -> Result<String> {
-    let f = key_file().ok_or_else(|| anyhow!("no %LOCALAPPDATA% folder"))?;
-    let k = std::fs::read_to_string(&f).map_err(|_| anyhow!("Starglance isn't set up on this PC"))?;
+    let f = key_file().ok_or_else(|| anyhow!("Starglance isn't set up on this computer (set STARGLANCE_HOME to its folder)"))?;
+    let k = std::fs::read_to_string(&f).map_err(|_| anyhow!("Starglance isn't set up on this computer"))?;
     let k = k.trim().to_owned();
     if k.len() < 32 || k.len() > 128 || !k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') {
         bail!("Starglance's key file isn't readable");

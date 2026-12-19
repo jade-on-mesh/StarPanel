@@ -36,6 +36,32 @@ jobs:
             bridge/starpanel-bridge.exe
             bridge/StarPanel.exe
 
+  # Built on the oldest supported Ubuntu so the binaries run on older glibc too.
+  bridge-linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-protoc@v3
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Test
+        working-directory: bridge
+        run: cargo test --release
+      - name: Build the command-line bridge and the app
+        working-directory: bridge
+        run: |
+          cargo build --release
+          cp target/release/starpanel-bridge starpanel-bridge-linux-x86_64
+          cargo build --release --features app
+          cp target/release/starpanel-bridge StarPanel-linux-x86_64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: starpanel-bridge-linux
+          path: |
+            bridge/starpanel-bridge-linux-x86_64
+            bridge/StarPanel-linux-x86_64
+
   firmware:
     runs-on: ubuntu-latest
     strategy:
@@ -67,6 +93,44 @@ jobs:
             firmware/.pio/build/${{ matrix.env }}/StarPanel-${{ matrix.env }}.bin
             firmware/.pio/build/${{ matrix.env }}/StarPanel-${{ matrix.env }}-app.bin
 
+  # The Android app: the panel core (C) plus a small Java app. Signed with the repository's key when
+  # the ANDROID_KEYSTORE_B64 secret (and its passwords) are set, else with a debug key.
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+      - run: git clone --depth 1 -b release/v9.2 https://github.com/lvgl/lvgl.git android/lvgl
+      - name: Signing key, if the repository has one
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/starpanel.jks"
+            echo "SP_KEYSTORE=$RUNNER_TEMP/starpanel.jks" >> "$GITHUB_ENV"
+          else
+            echo "No signing key: the APK is signed with a debug key."
+          fi
+      - name: Test and build the APK
+        working-directory: android
+        env:
+          SP_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          SP_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          SP_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          gradle --no-daemon testReleaseUnitTest assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk ../StarPanel-android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: starpanel-android
+          path: StarPanel-android.apk
+
   simulator:
     runs-on: ubuntu-latest
     steps:
@@ -82,7 +146,7 @@ jobs:
   # and offer the update in Settings. The tag must match VMFD_FW_VERSION and bridge/Cargo.toml.
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [bridge-windows, firmware]
+    needs: [bridge-windows, bridge-linux, firmware, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -93,6 +157,7 @@ jobs:
           TAG=${GITHUB_REF_NAME#v}
           grep -q "^version = \"$TAG\"" bridge/Cargo.toml || { echo "bridge/Cargo.toml isn't $TAG"; exit 1; }
           grep -q "VMFD_FW_VERSION \"$TAG\"" firmware/lib/vmfd_core/src/vmfd_core.h || { echo "VMFD_FW_VERSION isn't $TAG"; exit 1; }
+          grep -q "versionName '$TAG'" android/app/build.gradle || { echo "android versionName isn't $TAG"; exit 1; }
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -108,17 +173,35 @@ jobs:
           cp LEGAL.md bundle/StarPanel/NOTICES.md
           cp release/START-HERE.md bundle/StarPanel/
           (cd bundle && zip -qr ../dist/StarPanel-windows.zip StarPanel)
+      - name: The Linux bundle
+        run: |
+          L=bundle-linux/StarPanel
+          mkdir -p $L/firmware $L/licenses $L/icons
+          cp dist/StarPanel-linux-x86_64 $L/StarPanel
+          cp dist/starpanel-bridge-linux-x86_64 $L/starpanel-bridge
+          cp dist/StarPanel-*.bin $L/firmware/
+          rm -f $L/firmware/*-app.bin
+          cp -r licenses/* $L/licenses/
+          cp LICENSE $L/licenses/StarPanel-LICENSE.txt 2>/dev/null || true
+          cp LEGAL.md $L/NOTICES.md
+          cp packaging/linux/* $L/
+          for s in 64 256 512; do cp assets/brand/starpanel-icon-$s.png $L/icons/starpanel-$s.png; done
+          chmod 755 $L/StarPanel $L/starpanel-bridge $L/install.sh
+          tar -C bundle-linux -czf dist/StarPanel-linux-x86_64.tar.gz StarPanel
       - name: Checksums
         working-directory: dist
         run: |
           ls -la
-          sha256sum StarPanel-*.bin starpanel-bridge.exe StarPanel.exe StarPanel-windows.zip > SHA256SUMS
+          sha256sum StarPanel-*.bin starpanel-bridge.exe StarPanel.exe StarPanel-windows.zip \
+            starpanel-bridge-linux-x86_64 StarPanel-linux-x86_64 StarPanel-linux-x86_64.tar.gz StarPanel-android.apk > SHA256SUMS
           cat SHA256SUMS
       - name: Publish the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          FILES="dist/StarPanel-windows.zip dist/StarPanel.exe dist/StarPanel-*.bin dist/starpanel-bridge.exe dist/SHA256SUMS"
+          FILES="dist/StarPanel-windows.zip dist/StarPanel.exe dist/StarPanel-*.bin dist/starpanel-bridge.exe \
+            dist/StarPanel-linux-x86_64.tar.gz dist/StarPanel-linux-x86_64 dist/starpanel-bridge-linux-x86_64 \
+            dist/StarPanel-android.apk dist/SHA256SUMS"
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             # A release made on GitHub's page first (which also made the tag): add the files to it.
             gh release upload "$GITHUB_REF_NAME" $FILES --clobber
