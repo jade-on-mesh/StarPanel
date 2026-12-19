@@ -118,7 +118,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          PRE=""
-          case "$GITHUB_REF_NAME" in *-*) PRE="--prerelease";; esac
-          gh release create "$GITHUB_REF_NAME" $PRE --title "StarPanel $GITHUB_REF_NAME" --generate-notes \
-            dist/StarPanel-windows.zip dist/StarPanel.exe dist/StarPanel-*.bin dist/starpanel-bridge.exe dist/SHA256SUMS
+          FILES="dist/StarPanel-windows.zip dist/StarPanel.exe dist/StarPanel-*.bin dist/starpanel-bridge.exe dist/SHA256SUMS"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            # A release made on GitHub's page first (which also made the tag): add the files to it.
+            gh release upload "$GITHUB_REF_NAME" $FILES --clobber
+          else
+            PRE=""
+            case "$GITHUB_REF_NAME" in *-*) PRE="--prerelease";; esac
+            gh release create "$GITHUB_REF_NAME" $PRE --title "StarPanel $GITHUB_REF_NAME" --generate-notes $FILES
+          fi
