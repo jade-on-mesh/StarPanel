@@ -59,6 +59,10 @@ pub struct Settings {
     pub speech: bool,
     pub wake: String,
     pub tts_voice: String,
+    #[serde(default)]
+    pub mic: String,
+    #[serde(default = "yes")]
+    pub situation: bool,
     // Starglance
     pub starglance: bool,
     pub starglance_show: String,
@@ -108,6 +112,8 @@ impl Default for Settings {
             speech: false,
             wake: String::new(),
             tts_voice: String::new(),
+            mic: String::new(),
+            situation: true,
             starglance: false,
             starglance_show: "wing".into(),
             starglance_hub: String::new(),
@@ -126,6 +132,10 @@ impl Default for Settings {
             extra: String::new(),
         }
     }
+}
+
+fn yes() -> bool {
+    true
 }
 
 fn default_wifi_port() -> u16 {
@@ -161,6 +171,7 @@ pub fn args_for(s: &Settings) -> Vec<String> {
     flag(s.demo, "--demo");
     flag(s.scan_all, "--scan-all");
     flag(s.no_swap, "--no-swap");
+    flag(!s.situation, "--no-situation");
     flag(s.ship_models, "--ship-models");
     flag(s.trade, "--trade");
     flag(s.game_log, "--game-log");
@@ -192,6 +203,9 @@ pub fn args_for(s: &Settings) -> Vec<String> {
     if s.voice || s.speech {
         opt("--wake", &s.wake);
         opt("--tts-voice", &s.tts_voice);
+        if s.voice {
+            opt("--mic", &s.mic);
+        }
     }
     if s.starglance {
         opt("--starglance-show", &s.starglance_show);
@@ -687,6 +701,10 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             json_ok(&stream, &json!({"ok": true}))?;
             std::thread::sleep(Duration::from_millis(200));
             std::process::exit(0);
+        }
+        ("GET", "/api/mics") => {
+            // Listing starts PowerShell (a second or two): only when the Options page asks.
+            json_ok(&stream, &json!({"mics": crate::voice::list_mics(), "windows": cfg!(windows)}))
         }
         ("POST", "/api/wifi") => {
             let v: serde_json::Value = serde_json::from_slice(&req.body).unwrap_or_default();

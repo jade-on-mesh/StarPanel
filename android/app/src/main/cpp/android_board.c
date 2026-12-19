@@ -170,7 +170,6 @@ static void audio_start(void) {
     AAudioStreamBuilder_setChannelCount(b, 1);
     AAudioStreamBuilder_setSampleRate(b, VMFD_AUDIO_RATE);
     AAudioStreamBuilder_setPerformanceMode(b, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
-    AAudioStreamBuilder_setUsage(b, AAUDIO_USAGE_GAME);
     AAudioStreamBuilder_setDataCallback(b, audio_cb, NULL);
     aaudio_result_t r = AAudioStreamBuilder_openStream(b, &s_audio);
     if (r != AAUDIO_OK) {

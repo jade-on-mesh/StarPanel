@@ -150,7 +150,7 @@ pub fn mate_from(m: &J, now_ms: u64) -> Mate {
         "DOWN"
     } else if ship.is_null() {
         match s(m, "locomotion") {
-            Some("foot") | Some("on_foot") | Some("walking") => "FOOT",
+            Some("foot") | Some("on_foot") | Some("walking") => "ON FOOT",
             _ => "",
         }
     } else if ship["quantum"].as_bool() == Some(true) || en_route {

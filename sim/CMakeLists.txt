@@ -16,3 +16,11 @@ add_executable(vmfd_sim main.c ${CORE_SRC})
 target_include_directories(vmfd_sim PRIVATE "${CORE}")
 target_compile_options(vmfd_sim PRIVATE -O1 -g -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers)
 target_link_libraries(vmfd_sim lvgl m)
+# --perf names the functions that ask for redraws: wrap LVGL's invalidation, keep frames and
+# addresses fixed (no PIE) so addr2line can read the stacks.
+target_link_options(vmfd_sim PRIVATE -no-pie -Wl,--wrap=lv_inv_area)
+# Redraw only what changed (firmware/lib/vmfd_core/src/vmfd_lvfast.c): every build needs these.
+target_link_options(vmfd_sim PRIVATE -Wl,--wrap=lv_obj_set_local_style_prop -Wl,--wrap=lv_obj_add_flag -Wl,--wrap=lv_obj_remove_flag)
+set_target_properties(vmfd_sim lvgl PROPERTIES POSITION_INDEPENDENT_CODE OFF)
+target_compile_options(vmfd_sim PRIVATE -fno-omit-frame-pointer -fno-pie)
+target_compile_options(lvgl PRIVATE -fno-omit-frame-pointer -fno-pie -g)

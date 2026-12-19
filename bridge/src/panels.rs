@@ -167,7 +167,7 @@ impl PanelLink for RecordLink {
 
 const FULL_RESEND: Duration = Duration::from_secs(2);
 const PING_EVERY: Duration = Duration::from_secs(1);
-const STATE_EVERY: Duration = Duration::from_millis(50);
+const STATE_EVERY: Duration = Duration::from_millis(33);
 const PANEL_SILENT: Duration = Duration::from_secs(10);
 
 /// Runs one panel session until the link fails or the panel goes silent.
@@ -334,7 +334,7 @@ fn run_session_inner(
             out.extend(wire::frame(&reply));
         }
 
-        // State: changes at most every 50 ms, everything every 2 s.
+        // State: changes at most every 33 ms (30 a second), everything every 2 s.
         if last_state.elapsed() >= STATE_EVERY {
             last_state = Instant::now();
             let pubd = published.borrow_and_update().clone();
@@ -385,9 +385,11 @@ fn run_session_inner(
                 }
             }
             if let Some(id) = *coord_id {
-                let pending = shared.coord.lock().expect("coord").take_pending(id);
-                if let Some(page) = pending {
-                    out.extend(wire::frame(&wire::page(&page)));
+                let pending = shared.coord.lock().expect("coord").take_pending_auto(id);
+                match pending {
+                    Some((page, Some(why))) => out.extend(wire::frame(&wire::page_auto(&page, &why))),
+                    Some((page, None)) => out.extend(wire::frame(&wire::page(&page))),
+                    None => {}
                 }
             }
             for &(seq, code) in &pubd.events {

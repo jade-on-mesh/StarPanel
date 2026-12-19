@@ -21,3 +21,5 @@ add_library(starpanel SHARED android_board.c ${CORE_SRC})
 target_include_directories(starpanel PRIVATE "${CORE}")
 target_compile_options(starpanel PRIVATE -O2 -Wall -Wno-unused-parameter -Wno-missing-field-initializers)
 target_link_libraries(starpanel lvgl android log aaudio m)
+# Redraw only what changed (firmware/lib/vmfd_core/src/vmfd_lvfast.c): every build needs these.
+target_link_options(starpanel PRIVATE -Wl,--wrap=lv_obj_set_local_style_prop -Wl,--wrap=lv_obj_add_flag -Wl,--wrap=lv_obj_remove_flag)

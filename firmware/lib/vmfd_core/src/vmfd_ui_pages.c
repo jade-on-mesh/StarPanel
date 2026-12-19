@@ -1310,7 +1310,7 @@ static void build_self(void) {
     W.v_arm = ui_chip(e3, "ARMISTICE");
 
     ui_action_btn(s_rail, "Helmet", "toggleEquipHelmet", NULL, BTN_TAP);
-    ui_action_btn(s_rail, "Torch", "toggle_flashlight", NULL, BTN_TAP);
+    ui_action_btn(s_rail, "Light", "toggle_flashlight", NULL, BTN_TAP);
     ui_action_btn(s_rail, "Visor wipe", "visor_wipe", NULL, BTN_TAP);
     ui_action_btn(s_rail, "mobiGlas", "mobiglas", NULL, BTN_TAP);
     ui_action_btn(s_rail, "Star map", "v_starmap", NULL, BTN_TAP);
@@ -1891,7 +1891,7 @@ void settings_build(lv_obj_t *content) {
     snprintf(fb, sizeof fb, "Unknown ships: %s", VMFD_THEMES[g_settings.fallback % VMFD_THEME_COUNT].name);
     lv_obj_t *fbb = ui_nav_btn(opts, fb, fallback_cb, NULL, false);
     lv_obj_set_width(fbb, LV_PCT(100));
-    struct { const char *name; uint8_t *flag; } toggles[3] = {{"Night red with night vision", &g_settings.night_auto}, {"Follow seat mode", &g_settings.auto_page},
+    struct { const char *name; uint8_t *flag; } toggles[3] = {{"Night red with night vision", &g_settings.night_auto}, {"Follow the situation", &g_settings.auto_page},
                                                               {"Screen effects (power-up, page changes, damage)", &g_settings.effects}};
     for (int i = 0; i < 3; i++) {
         lv_obj_t *r = ui_row(opts, 8);

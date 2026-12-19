@@ -179,11 +179,45 @@ static void aux_tick(void) {
 
 static uint32_t tick_cb(void) { return millis(); }
 
-static void flush_cb(lv_display_t *disp, const lv_area_t *a, uint8_t *px) {
+// LVGL draws RGB565; the panels take it byte-swapped. Swapping in internal RAM (one tight loop)
+// and handing LovyanGFX its native format lets it copy rows with memcpy instead of converting
+// every pixel.
+static inline void push_strip(const lv_area_t *a, uint8_t *px) {
     uint32_t w = lv_area_get_width(a), h = lv_area_get_height(a);
-    lcd.pushImage(a->x1, a->y1, w, h, (lgfx::rgb565_t *)px);
+    lv_draw_sw_rgb565_swap(px, w * h);
+    lcd.pushImage(a->x1, a->y1, w, h, (lgfx::swap565_t *)px);
+}
+
+#ifdef BOARD_RGB_FREQ
+// RGB panels: the copy into the PSRAM frame buffer runs on the other core while LVGL draws the
+// next strip into its second buffer.
+struct flush_job_t {
+    lv_display_t *disp;
+    lv_area_t area;
+    uint8_t *px;
+};
+static QueueHandle_t s_flush_q;
+
+static void flush_task(void *arg) {
+    (void)arg;
+    flush_job_t j;
+    for (;;) {
+        if (xQueueReceive(s_flush_q, &j, portMAX_DELAY) != pdTRUE) continue;
+        push_strip(&j.area, j.px);
+        lv_display_flush_ready(j.disp);
+    }
+}
+
+static void flush_cb(lv_display_t *disp, const lv_area_t *a, uint8_t *px) {
+    flush_job_t j = {disp, *a, px};
+    xQueueSend(s_flush_q, &j, portMAX_DELAY);
+}
+#else
+static void flush_cb(lv_display_t *disp, const lv_area_t *a, uint8_t *px) {
+    push_strip(a, px);
     lv_display_flush_ready(disp);
 }
+#endif
 
 static void touch_cb(lv_indev_t *indev, lv_indev_data_t *data) {
     (void)indev;
@@ -246,6 +280,10 @@ void setup() {
     void *buf2 = heap_caps_malloc(buf_bytes, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
     lv_display_set_buffers(disp, buf1, buf2, buf_bytes, LV_DISPLAY_RENDER_MODE_PARTIAL);
     lv_display_set_flush_cb(disp, flush_cb);
+#ifdef BOARD_RGB_FREQ
+    s_flush_q = xQueueCreate(2, sizeof(flush_job_t));
+    xTaskCreatePinnedToCore(flush_task, "flush", 3072, NULL, 3, NULL, 0);
+#endif
     lv_indev_t *indev = lv_indev_create();
     lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(indev, touch_cb);
@@ -266,5 +304,5 @@ void loop() {
     vmfd_core_tick();
     lv_timer_handler();
     aux_tick();
-    delay(2);
+    delay(1);
 }

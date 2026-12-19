@@ -285,9 +285,12 @@ static void draw_trans(lv_layer_t *layer, float p) {
             outside_octagon(layer, &a, rx, ry, bg);
             break;
         }
-        case TR_FADE:
-            fill(layer, a.x1, a.y1, a.x2, a.y2, bg, (lv_opa_t)(LV_OPA_COVER * (1 - q)));
+        case TR_FADE: {
+            // Four steps, not one per frame: each step redraws the whole page under it.
+            int step = (int)(q * 4);
+            if (step < 4) fill(layer, a.x1, a.y1, a.x2, a.y2, bg, (lv_opa_t)(LV_OPA_COVER * (4 - step) / 5));
             break;
+        }
         case TR_LCARS: {
             static const uint32_t pal[4] = {0xFF9C00, 0xCC99CC, 0x9999FF, 0xFFCC66};
             int bands = 6, bh = h / bands;
@@ -310,6 +313,126 @@ static void draw_trans(lv_layer_t *layer, float p) {
         }
         default: break;
     }
+}
+
+// ---- Redraw only the moving edge -------------------------------------------------------------
+// A transition's cover is solid; between two frames only the strip its edge crossed changes, so
+// only that is invalidated (the page under it is drawn once, not on every frame).
+static float s_prev_p;
+
+static void inv(int x1, int y1, int x2, int y2) {
+    if (x1 > x2) { int t = x1; x1 = x2; x2 = t; }
+    if (y1 > y2) { int t = y1; y1 = y2; y2 = t; }
+    lv_area_t r = {x1, y1, x2, y2};
+    lv_obj_invalidate_area(s_full, &r);
+}
+
+static float ease(float p) { return p * p * (3 - 2 * p); }
+
+static void trans_dirty(float p0, float p1) {
+    lv_area_t a = s_trans_area;
+    int w = lv_area_get_width(&a), h = lv_area_get_height(&a);
+    float q0 = ease(p0), q1 = ease(p1);
+    switch (s_trans_style) {
+        case TR_CHEVRON: {
+            int k = h / 4, x0 = a.x1 + (int)(q0 * (w + h / 2)), x1 = a.x1 + (int)(q1 * (w + h / 2));
+            inv(x0 - k - 3, a.y1, x1 + 3, a.y2);
+            break;
+        }
+        case TR_ROLL: {
+            int y0 = a.y1 + (int)(q0 * h), y1 = a.y1 + (int)(q1 * h);
+            inv(a.x1, y0 - 9, a.x2, y1 + 1);
+            break;
+        }
+        case TR_SHUTTER: {
+            int h0 = (int)((1 - q0) * h / 2), h1 = (int)((1 - q1) * h / 2);
+            inv(a.x1, a.y1 + h1 - 3, a.x2, a.y1 + h0 + 1);
+            inv(a.x1, a.y2 - h0 - 1, a.x2, a.y2 - h1 + 3);
+            break;
+        }
+        case TR_IRIS: {
+            // The ring between the old and the new octagon: four bands around the old one's middle.
+            float r0x = 6 + q0 * w * 0.75f, r0y = 6 + q0 * h * 0.75f, r1x = 6 + q1 * w * 0.75f, r1y = 6 + q1 * h * 0.75f;
+            int cx = (a.x1 + a.x2) / 2, cy = (a.y1 + a.y2) / 2;
+            int ix = (int)(r0x * 0.5f), iy = (int)(r0y * 0.5f), ox = (int)r1x + 2, oy = (int)r1y + 2;
+            inv(cx - ox, cy - oy, cx + ox, cy - iy);
+            inv(cx - ox, cy + iy, cx + ox, cy + oy);
+            inv(cx - ox, cy - iy, cx - ix, cy + iy);
+            inv(cx + ix, cy - iy, cx + ox, cy + iy);
+            break;
+        }
+        case TR_FADE:
+            if ((int)(q0 * 4) != (int)(q1 * 4)) lv_obj_invalidate_area(s_full, &a);
+            break;
+        case TR_LCARS: {
+            int bands = 6, bh = h / bands;
+            for (int i = 0; i < bands; i++) {
+                float a0 = (p0 - i * 0.07f) / 0.6f, a1 = (p1 - i * 0.07f) / 0.6f;
+                a0 = a0 < 0 ? 0 : a0 > 1 ? 1 : a0;
+                a1 = a1 < 0 ? 0 : a1 > 1 ? 1 : a1;
+                if (a0 == a1) continue;
+                int y1 = a.y1 + i * bh, y2 = i == bands - 1 ? a.y2 : y1 + bh - 1;
+                inv(a.x1 + (int)(a0 * w) - 3, y1, a.x1 + (int)(a1 * w) + bh + 2, y2);
+            }
+            break;
+        }
+        default:
+            lv_obj_invalidate_area(s_full, &a);
+            break;
+    }
+}
+
+// Boots likewise: only what moved since the last frame, and no more than 30 whole-screen frames
+// a second for the parts that do change everywhere.
+static void inv_full_capped(void) {
+    static uint32_t last;
+    uint32_t now = vmfd_millis();
+    if (now - last >= 33) { last = now; lv_obj_invalidate(s_full); }
+}
+
+static void boot_dirty(float p0, float p1) {
+    int w = g_w, h = g_h, cx = w / 2, cy = h / 2;
+    switch (style().boot) {
+        case BOOT_SWEEP: {
+            float a = p0 < 0.75f ? ease(p0 / 0.75f) : 1, b = p1 < 0.75f ? ease(p1 / 0.75f) : 1;
+            int x0 = (int)(a * (w + 40)) - 20, x1 = (int)(b * (w + 40)) - 20;
+            if (p1 > 0.75f) inv_full_capped();  // the glow fades over the whole screen
+            else if (x0 != x1) inv(x0 - 42, 0, x1 + 12, h - 1);
+            break;
+        }
+        case BOOT_TEXT: {
+            const lv_font_t *f = g_compact ? F.small : F.label;
+            int lh = lv_font_get_line_height(f) + 2;
+            if (p1 < 0.7f) {
+                // New lines and the cursor's blink, in the text block.
+                int n0 = (int)(p0 / 0.7f * (s_boot_nlines + 1)), n1 = (int)(p1 / 0.7f * (s_boot_nlines + 1));
+                static int blink_prev = -1;
+                int blink = (int)((vmfd_millis() / 250) & 1);
+                if (n0 != n1 || blink != blink_prev) inv(w / 10, h / 6 + (n0 < n1 ? n0 : n1) * lh - 2, w - 1, h / 6 + ((n0 > n1 ? n0 : n1) + 1) * lh + 2);
+                blink_prev = blink;
+            } else if (p0 < 0.7f) {
+                lv_obj_invalidate(s_full);  // the printout ends: the page shows under the wipe
+            } else {
+                int y0 = (int)((p0 - 0.7f) / 0.3f * h), y1 = (int)((p1 - 0.7f) / 0.3f * h);
+                inv(0, y0 - 3, w - 1, y1 + 1);
+            }
+            break;
+        }
+        case BOOT_CRT:
+            if (p1 < 0.12f) inv(0, cy - 5, w - 1, cy + 5);
+            else if (p1 < 0.45f) {
+                // The picture opens from the middle: the two moving edges.
+                float a = p0 < 0.12f ? 0 : (p0 - 0.12f) / 0.33f, b = (p1 - 0.12f) / 0.33f;
+                int h0 = (int)(2 + ease(a) * h / 2), h1 = (int)(2 + ease(b) * h / 2);
+                if (p0 < 0.12f) lv_obj_invalidate(s_full);
+                else { inv(0, cy - h1 - 3, w - 1, cy + h1 + 3); (void)h0; }
+            } else inv_full_capped();
+            break;
+        default:
+            inv_full_capped();
+            break;
+    }
+    (void)cx;
 }
 
 static void full_draw_cb(lv_event_t *e) {
@@ -367,21 +490,28 @@ void fx_build(lv_obj_t *content) {
         s_bars[i] = layer_obj();
         lv_obj_set_style_bg_opa(s_bars[i], LV_OPA_60, 0);
     }
-    // Keep a running effect running across a theme rebuild.
-    if (s_mode != M_IDLE) lv_obj_remove_flag(s_full, LV_OBJ_FLAG_HIDDEN);
+    // Always shown (it draws nothing when idle), so effects never redraw the whole screen to appear.
+    lv_obj_remove_flag(s_full, LV_OBJ_FLAG_HIDDEN);
     vmfd_audio_set_profile(fx_sound_profile());
     vmfd_audio_set_volume(g_settings.volume);
 }
 
 static void set_mode(int mode, uint32_t dur) {
+    int was = s_mode;
+    float was_p = s_prev_p;
     s_mode = mode;
     s_t0 = vmfd_millis();
     s_dur = dur;
     s_forced = false;
+    s_prev_p = 0;
     if (!s_full) return;
-    if (mode == M_IDLE) lv_obj_add_flag(s_full, LV_OBJ_FLAG_HIDDEN);
-    else lv_obj_remove_flag(s_full, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_invalidate(s_full);
+    // The layer stays visible (drawing nothing when idle): hiding or showing it would redraw the
+    // whole screen. Only what the change touches is invalidated.
+    lv_obj_remove_flag(s_full, LV_OBJ_FLAG_HIDDEN);
+    if (mode == M_TRANS) lv_obj_invalidate_area(s_full, &s_trans_area);
+    else if (mode == M_IDLE && was == M_TRANS) trans_dirty(was_p, 1.0f);
+    else if (mode == M_IDLE && was == M_IDLE) return;
+    else lv_obj_invalidate(s_full);
 }
 
 static void boot_text(void) {
@@ -565,9 +695,15 @@ void fx_tick(void) {
 
     // Timed effects end; running ones redraw.
     if ((s_mode == M_BOOT || s_mode == M_TRANS || s_mode == M_FLASH) && !s_forced && now - s_t0 >= s_dur) set_mode(M_IDLE, 0);
-    if (s_mode == M_BOOT || s_mode == M_TRANS || s_mode == M_EMP || s_mode == M_FLASH) {
-        if (s_mode == M_TRANS) lv_obj_invalidate_area(s_full, &s_trans_area);
-        else lv_obj_invalidate(s_full);
+    if (s_mode == M_TRANS || s_mode == M_BOOT) {
+        float p = progress();
+        if (s_mode == M_TRANS) trans_dirty(s_prev_p, p);
+        else boot_dirty(s_prev_p, p);
+        s_prev_p = p;
+    } else if (s_mode == M_EMP || s_mode == M_FLASH) {
+        // Static and flashes: about 30 frames a second is plenty.
+        static uint32_t last;
+        if (now - last >= 33) { last = now; lv_obj_invalidate(s_full); }
     }
     static uint32_t last_glitch;
     if (now - last_glitch >= 60) {

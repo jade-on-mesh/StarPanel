@@ -15,6 +15,7 @@ mod passphrase;
 mod paths;
 mod recorder;
 mod shipmodel;
+mod situation;
 mod snapshot;
 mod trade;
 mod voice;
@@ -111,6 +112,9 @@ struct Args {
     /// Print the Wi-Fi pairing code and paired devices, then exit.
     #[arg(long)]
     wifi_code: bool,
+    /// Don't move pages to fit the situation (on foot, combat, quantum, trading, a new contract...).
+    #[arg(long)]
+    no_situation: bool,
     /// Stop after this many seconds (handy with --record-wire).
     #[arg(long, value_name = "SECS")]
     seconds: Option<u64>,
@@ -173,6 +177,13 @@ struct Args {
     /// Part of the name of the Windows voice to speak with, e.g. "Zira".
     #[arg(long, value_name = "NAME")]
     tts_voice: Option<String>,
+    /// The microphone for voice commands (its name, as in the app's list or --list-mics); default:
+    /// the Windows default input.
+    #[arg(long, value_name = "NAME")]
+    mic: Option<String>,
+    /// List the audio inputs voice commands can use, then exit (Windows).
+    #[arg(long)]
+    list_mics: bool,
 
     /// Flash a panel over USB: lists the ports, finds the chip and writes the image from the
     /// firmware folder next to the exe. Give a file to flash that one instead.
@@ -289,6 +300,16 @@ async fn main() -> Result<()> {
     }
     if args.list_ports {
         panels::list_ports();
+        return Ok(());
+    }
+    if args.list_mics {
+        let mics = voice::list_mics();
+        if mics.is_empty() {
+            println!("No audio inputs found (voice commands need Windows).");
+        }
+        for m in mics {
+            println!("{m}");
+        }
         return Ok(());
     }
     if args.wifi_code {
@@ -547,7 +568,7 @@ async fn main() -> Result<()> {
         _ => None,
     };
     let mut voice = if args.voice || args.speech {
-        match voice::Voice::start(&args.wake, args.voice, args.tts_voice.as_deref()) {
+        match voice::Voice::start(&args.wake, args.voice, args.tts_voice.as_deref(), args.mic.as_deref()) {
             Ok(v) => {
                 tracing::info!("voice started{}", if args.voice { format!("; say \"{} show map\"", args.wake) } else { String::new() });
                 Some(v)
@@ -561,6 +582,7 @@ async fn main() -> Result<()> {
         None
     };
     let mut announcer = voice::Announcer::default();
+    let mut director = (!args.no_situation).then(situation::Director::new);
     let (mut voice_state, mut voice_text, mut voice_seq) = (0u8, String::new(), 0i32);
     let mut demo_logged: f32 = -1.0;
 
@@ -713,6 +735,7 @@ async fn main() -> Result<()> {
             while let Ok(h) = v.rx.try_recv() {
                 match h {
                     voice::Heard::Ready => voice_state = 1,
+                    voice::Heard::Info(text) => tracing::info!("voice: {text}"),
                     voice::Heard::NoRecognizer(why) => {
                         tracing::warn!("voice commands aren't available: {why}");
                         voice_state = 0;
@@ -812,6 +835,11 @@ async fn main() -> Result<()> {
         snap.put(fields_gen::id::TGT_REV, target.as_ref().map_or(wire::Value::Absent, |t| wire::Value::I32(t.rev)));
         published.model = model;
         published.target = target;
+        if let Some(d) = director.as_mut() {
+            if published.link == LinkState::Live || is_demo {
+                d.tick(&snap, &mut coord.lock().expect("coord"));
+            }
+        }
         published.snap = Arc::new(snap);
 
         published.link = match status {

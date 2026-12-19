@@ -380,6 +380,15 @@ pub fn page(name: &str) -> Vec<u8> {
     p
 }
 
+/// A page the situation picked: flags (1 = situational, so a panel set not to follow ignores it)
+/// and the reason, shown briefly. Older panels read the name and ignore the rest.
+pub fn page_auto(name: &str, why: &str) -> Vec<u8> {
+    let mut p = page(name);
+    p.push(1);
+    put_str(&mut p, why, 40);
+    p
+}
+
 pub fn parse_from_panel(payload: &[u8]) -> Option<FromPanel> {
     let mut r = Reader::new(payload);
     match r.u8()? {

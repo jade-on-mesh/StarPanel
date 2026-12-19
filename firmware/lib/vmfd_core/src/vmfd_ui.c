@@ -2099,9 +2099,11 @@ static void elbow_chrome(lv_obj_t *scr) {
     lv_obj_set_style_bg_color(side, C(T->accent), 0);
     lv_obj_set_style_bg_opa(side, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(side, r, 0);
+    // The top bar starts halfway across the side bar: its rounded left end sits on solid orange and
+    // its square part covers the side bar's rounded top-right corner, so the join has no gap.
     lv_obj_t *top = ui_box(scr);
-    lv_obj_set_pos(top, s_rail_w - r, 0);
-    lv_obj_set_size(top, g_w - s_rail_w + r, s_top_h - 6);
+    lv_obj_set_pos(top, s_rail_w / 2, 0);
+    lv_obj_set_size(top, g_w - s_rail_w / 2, s_top_h - 6);
     lv_obj_set_style_bg_color(top, C(T->accent), 0);
     lv_obj_set_style_bg_opa(top, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(top, (s_top_h - 6) / 2, 0);
@@ -2211,26 +2213,31 @@ static void build_mfd(lv_obj_t *scr) {
     build_page();
 }
 
+static void scanlines_draw_cb(lv_event_t *e) {
+    // Only the lines crossing the area being redrawn, one thin rectangle each. (A tiled 1x3
+    // image did the same picture with a draw call per 3 pixels: most of a Drake panel's time.)
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t clip = layer->_clip_area;
+    lv_draw_rect_dsc_t d;
+    lv_draw_rect_dsc_init(&d);
+    d.bg_color = lv_color_black();
+    d.bg_opa = 70;  // 27% black, every third row
+    int y0 = clip.y1 + ((2 - clip.y1 % 3) + 3) % 3;
+    for (int y = y0; y <= clip.y2; y += 3) {
+        lv_area_t a = {clip.x1, y, clip.x2, y};
+        lv_draw_rect(layer, &d, &a);
+    }
+}
+
 static void scanlines(lv_obj_t *scr) {
     // CRT scanlines: a dark line every 3 px.
-    static uint8_t px[3 * 4];
-    static lv_image_dsc_t img;
-    memset(px, 0, sizeof px);
-    px[2 * 4 + 3] = 70;  // ARGB8888, third row 27% black
-    img.header.magic = LV_IMAGE_HEADER_MAGIC;
-    img.header.cf = LV_COLOR_FORMAT_ARGB8888;
-    img.header.w = 1;
-    img.header.h = 3;
-    img.header.stride = 4;
-    img.data_size = sizeof px;
-    img.data = px;
     lv_obj_t *o = ui_box(scr);
     lv_obj_set_size(o, g_w, g_h);
     lv_obj_add_flag(o, LV_OBJ_FLAG_IGNORE_LAYOUT | LV_OBJ_FLAG_FLOATING);
+    lv_obj_remove_flag(o, LV_OBJ_FLAG_CLICKABLE);
     // Cover the whole screen even when the screen has padding (the side-panel layout).
     lv_obj_set_pos(o, -lv_obj_get_style_pad_left(scr, 0), -lv_obj_get_style_pad_top(scr, 0));
-    lv_obj_set_style_bg_image_src(o, &img, 0);
-    lv_obj_set_style_bg_image_tiled(o, true, 0);
+    lv_obj_add_event_cb(o, scanlines_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
 }
 
 // ---- Origin chrome ----------------------------------------------------------------------------------
@@ -4423,7 +4430,7 @@ static void update_chrome(void) {
     const char *code = vmfd_get_s(VF_VEH_MAKER_CODE);
     const char *name = vmfd_get_s(VF_VEH_NAME);
     bool veh = vmfd_b(VF_VEH_PRESENT);
-    if (s_top_badge) ui_set_text(lv_obj_get_child(s_top_badge, 0), code ? code : (veh ? "VEH" : vmfd_i(VF_LOCOMOTION, 0) == 2 ? "EVA" : "FOOT"));
+    if (s_top_badge) ui_set_text(lv_obj_get_child(s_top_badge, 0), code ? code : (veh ? "VEH" : vmfd_i(VF_LOCOMOTION, 0) == 2 ? "EVA" : "ON FOOT"));
     const char *player = vmfd_get_s(VF_PLAYER);
     if (s_top_name) ui_set_text(s_top_name, name ? ui_up(name) : (player ? player : ""));
 
@@ -4501,7 +4508,14 @@ static int flight_phase(void) {
     return -1;
 }
 
+static bool s_director;  // the bridge picks pages for the situation: it decides, not the seat mode
+
 static void auto_page(void) {
+    // Pages follow the situation from the bridge, which sees every panel and never gives two the
+    // same page. A panel switching by itself on the seat mode put every panel on the same page,
+    // so it no longer does.
+    (void)s_director;
+    return;
     if (!g_settings.auto_page || g_layout != VMFD_LAYOUT_MFD || s_forced_theme >= 0) return;
     int phase = flight_phase();
     if (phase == s_last_phase) return;
@@ -4522,7 +4536,7 @@ void vmfd_ui_tick(void) {
     }
     fx_tick();
     uint32_t now = vmfd_millis();
-    if (now - s_last_update < 50) return;
+    if (now - s_last_update < 33) return;  // 30 updates a second, as often as the bridge sends
     s_last_update = now;
     more_tick();
     ui_updates_tick();
@@ -4614,6 +4628,21 @@ void vmfd_ui_on_page(const char *name) {
             else vmfd_send_page_shown(PAGE_NAMES[i]);
             return;
         }
+}
+
+void vmfd_ui_on_page_auto(const char *name, const char *why) {
+    s_director = true;
+    if (!g_settings.auto_page || g_layout != VMFD_LAYOUT_MFD) {
+        // Set not to follow: stay, and tell the bridge which page this panel keeps.
+        if (s_page >= 0 && s_page < PG_COUNT) vmfd_send_page_shown(PAGE_NAMES[s_page]);
+        return;
+    }
+    if (s_page == PG_SET) {
+        vmfd_send_page_shown(PAGE_NAMES[s_page]);  // never pull someone out of Settings
+        return;
+    }
+    vmfd_ui_on_page(name);
+    if (why && *why) ui_toast(why, SEV_NONE);
 }
 
 int vmfd_theme_check_all(char *report, size_t size) {

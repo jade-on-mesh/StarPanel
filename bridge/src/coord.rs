@@ -7,11 +7,20 @@
 //!   old page, so two screens never show the same thing (turn off with --no-swap).
 //! - Mirror: `--mirror COM5,COM7` makes those panels follow each other.
 //! - Voice and "battle stations" go to the panel touched last.
+//! - Situations (see situation.rs) spread their pages across the panels, skipping panels the
+//!   player touched in the last few seconds.
 
 use std::collections::HashMap;
-use std::time::Instant;
+use std::time::{Duration, Instant};
+
+/// A panel the player touched this recently keeps its page when the situation changes.
+pub const TOUCH_GUARD: Duration = Duration::from_secs(10);
 
 const AUTO_ORDER: &[&str] = &["FLT", "SYS", "CMBT", "NAV", "WPN", "MAP", "SHIP", "QT"];
+
+/// After a situation's own pages, the rest in a generally useful order, so any number of panels
+/// each gets a page of its own.
+const FALLBACK: &[&str] = &["FLT", "NAV", "SYS", "SHIP", "MSN", "MAP", "CMBT", "WPN", "QT", "IFCS", "OPS", "VIT", "TRADE", "PERF", "WING", "LOG"];
 
 #[derive(Debug)]
 struct Panel {
@@ -19,7 +28,13 @@ struct Panel {
     port: String,
     page: String,
     pending: Option<String>,
+    /// Why the pending page was picked by the situation (None: the player, voice or a role).
+    pending_why: Option<String>,
+    /// The page the bridge asked for and the panel hasn't confirmed yet: its confirmation isn't a touch.
+    requested: Option<String>,
     touched: Instant,
+    /// When the player last picked a page on this panel.
+    user_at: Option<Instant>,
 }
 
 #[derive(Default)]
@@ -51,7 +66,16 @@ impl Coord {
                 AUTO_ORDER.iter().find(|p| !used.contains(p)).unwrap_or(&"FLT").to_string()
             }
         };
-        self.panels.push(Panel { id, port: port.to_owned(), page: page.clone(), pending: Some(page), touched: Instant::now() });
+        self.panels.push(Panel {
+            id,
+            port: port.to_owned(),
+            page: page.clone(),
+            pending: Some(page.clone()),
+            pending_why: None,
+            requested: Some(page),
+            touched: Instant::now(),
+            user_at: None,
+        });
         id
     }
 
@@ -69,11 +93,17 @@ impl Coord {
         if self.panels[i].pending.as_deref() == Some(page) {
             self.panels[i].pending = None;
         }
+        if self.panels[i].requested.take().as_deref() == Some(page) {
+            // The page the bridge asked for: not the player's doing.
+            self.panels[i].page = page.to_owned();
+            return;
+        }
         let old = std::mem::replace(&mut self.panels[i].page, page.to_owned());
         if old == page {
             return;
         }
         self.panels[i].touched = Instant::now();
+        self.panels[i].user_at = Some(Instant::now());
         let port = self.panels[i].port.clone();
         let group: Vec<String> = self.mirror_group(&port).cloned().unwrap_or_default();
         for p in self.panels.iter_mut() {
@@ -83,22 +113,151 @@ impl Coord {
             if group.iter().any(|g| g.eq_ignore_ascii_case(&p.port)) {
                 p.page = page.to_owned();
                 p.pending = Some(page.to_owned());
+                p.requested = Some(page.to_owned());
             } else if self.swap && p.page == page && page != "SET" && !old.is_empty() && old != "SET" {
                 p.page = old.clone();
                 p.pending = Some(old.clone());
+                p.requested = Some(old.clone());
             }
         }
     }
 
     /// The page change waiting for a panel, if any (taken once).
+    #[allow(dead_code)]
     pub fn take_pending(&mut self, id: u64) -> Option<String> {
-        self.panels.iter_mut().find(|p| p.id == id).and_then(|p| p.pending.take())
+        self.take_pending_auto(id).map(|p| p.0)
+    }
+
+    /// The page change waiting for a panel and, when the situation picked it, why.
+    pub fn take_pending_auto(&mut self, id: u64) -> Option<(String, Option<String>)> {
+        let p = self.panels.iter_mut().find(|p| p.id == id)?;
+        let page = p.pending.take()?;
+        Some((page, p.pending_why.take()))
+    }
+
+    /// Spreads a situation's pages across the panels, most useful page on the first panel, in the
+    /// order they connected. Panels the player touched in the last few seconds keep their page
+    /// (and nobody else is given it); panels in a mirror group get the same page. Afterwards no
+    /// two panels show the same page: spare panels keep theirs if nobody else has it, else they
+    /// take the next most useful one.
+    pub fn apply_situation(&mut self, pages: &[&str], why: &str) {
+        let now = Instant::now();
+        let busy = |p: &Panel| p.user_at.is_some_and(|t| now.duration_since(t) < TOUCH_GUARD);
+        let mut ranked: Vec<&str> = pages.to_vec();
+        for f in FALLBACK {
+            if !ranked.contains(f) {
+                ranked.push(f);
+            }
+        }
+        let mut taken: Vec<String> = self.panels.iter().filter(|p| busy(p)).map(|p| p.page.clone()).collect();
+        let mut order: Vec<usize> = (0..self.panels.len()).filter(|&i| !busy(&self.panels[i])).collect();
+        order.sort_by_key(|&i| self.panels[i].id);
+        let mut group_page: Vec<(Vec<String>, String)> = Vec::new();
+        let mut assigned: Vec<(usize, String)> = Vec::new();
+        let mut spare: Vec<usize> = Vec::new();
+        // The situation's own pages first, one per panel.
+        let mut own = pages.iter();
+        for &i in &order {
+            let group = self.mirror_group(&self.panels[i].port).cloned();
+            if let Some(g) = &group {
+                if let Some((_, pg)) = group_page.iter().find(|(k, _)| k == g) {
+                    assigned.push((i, pg.clone()));
+                    continue;
+                }
+            }
+            match own.by_ref().find(|p| !taken.iter().any(|t| t == *p)) {
+                Some(pg) => {
+                    taken.push(pg.to_string());
+                    if let Some(g) = group {
+                        group_page.push((g, pg.to_string()));
+                    }
+                    assigned.push((i, pg.to_string()));
+                }
+                None => spare.push(i),
+            }
+        }
+        // Spare panels: keep a page nobody else shows, else the next most useful free one.
+        for i in spare {
+            let cur = self.panels[i].page.clone();
+            let pg = if !cur.is_empty() && cur != "SET" && !taken.contains(&cur) {
+                cur
+            } else {
+                ranked.iter().find(|p| !taken.iter().any(|t| t == *p)).map(|p| p.to_string()).unwrap_or(cur)
+            };
+            taken.push(pg.clone());
+            assigned.push((i, pg));
+        }
+        for (i, page) in assigned {
+            let p = &mut self.panels[i];
+            if p.page != page {
+                p.page = page.clone();
+                p.requested = Some(page.clone());
+                p.pending = Some(page);
+                p.pending_why = Some(why.to_owned());
+            }
+        }
+    }
+
+    /// Whether two panels share a page that they shouldn't (mirrored panels may).
+    #[cfg(test)]
+    pub fn duplicates(&self) -> Vec<String> {
+        let mut seen: Vec<(&str, &str)> = Vec::new();
+        let mut dup = Vec::new();
+        for p in &self.panels {
+            let mirrored = |a: &str, b: &str| self.mirror_group(a).is_some_and(|g| g.iter().any(|x| x.eq_ignore_ascii_case(b)));
+            if seen.iter().any(|(pg, port)| *pg == p.page && !mirrored(port, &p.port)) {
+                dup.push(p.page.clone());
+            }
+            seen.push((&p.page, &p.port));
+        }
+        dup
+    }
+
+    /// After an automatic change on `keep`, moves any other panel showing the same page to a free one.
+    fn dedupe_after(&mut self, keep: &[u64]) {
+        let pages: Vec<String> = self.panels.iter().map(|p| p.page.clone()).collect();
+        let mut taken: Vec<String> = self.panels.iter().filter(|p| keep.contains(&p.id)).map(|p| p.page.clone()).collect();
+        let ids: Vec<u64> = {
+            let mut v: Vec<&Panel> = self.panels.iter().filter(|p| !keep.contains(&p.id)).collect();
+            v.sort_by_key(|p| p.id);
+            v.iter().map(|p| p.id).collect()
+        };
+        for id in ids {
+            let i = self.panels.iter().position(|p| p.id == id).expect("panel");
+            let cur = self.panels[i].page.clone();
+            let mirrored_with_kept = keep.iter().any(|k| {
+                self.panels.iter().find(|p| p.id == *k).is_some_and(|kp| self.mirror_group(&kp.port).is_some_and(|g| g.iter().any(|x| x.eq_ignore_ascii_case(&self.panels[i].port))))
+            });
+            if !taken.contains(&cur) || mirrored_with_kept {
+                taken.push(cur);
+                continue;
+            }
+            let free = FALLBACK.iter().find(|f| !taken.iter().any(|t| t == *f) && !pages.iter().any(|p| p == *f)).or_else(|| FALLBACK.iter().find(|f| !taken.iter().any(|t| t == *f)));
+            if let Some(f) = free {
+                let f = f.to_string();
+                taken.push(f.clone());
+                let p = &mut self.panels[i];
+                p.page = f.clone();
+                p.requested = Some(f.clone());
+                p.pending = Some(f);
+                p.pending_why = None;
+            }
+        }
     }
 
     /// Puts a page on the panel touched last (voice commands).
     pub fn show_on_primary(&mut self, page: &str) {
         if let Some(id) = self.panels.iter().max_by_key(|p| p.touched).map(|p| p.id) {
+            // The panel that had this page takes the primary's old one.
+            let old = self.panels.iter().find(|p| p.id == id).map(|p| p.page.clone()).unwrap_or_default();
+            let other = self.panels.iter().find(|p| p.id != id && p.page == page).map(|p| p.id);
             self.force(id, page);
+            if let Some(o) = other {
+                if !old.is_empty() && old != "SET" {
+                    self.force(o, &old);
+                }
+            }
+            self.dedupe_after(&[id]);
         }
     }
 
@@ -109,15 +268,19 @@ impl Coord {
             v.sort_by(|a, b| b.touched.cmp(&a.touched));
             v.iter().map(|p| p.id).collect()
         };
+        let kept: Vec<u64> = order.iter().take(4).copied().collect();
         for (id, page) in order.drain(..).zip(["CMBT", "SYS", "FLT", "WPN"]) {
             self.force(id, page);
         }
+        self.dedupe_after(&kept);
     }
 
     fn force(&mut self, id: u64, page: &str) {
         if let Some(p) = self.panels.iter_mut().find(|p| p.id == id) {
             p.page = page.to_owned();
             p.pending = Some(page.to_owned());
+            p.pending_why = None;
+            p.requested = Some(page.to_owned());
         }
     }
 }
@@ -169,5 +332,33 @@ mod tests {
         c.show_on_primary("MAP");
         assert_eq!(c.take_pending(b).as_deref(), Some("MAP"));
         assert_eq!(c.take_pending(a), None);
+    }
+
+    #[test]
+    fn automatic_pages_never_repeat() {
+        use crate::situation::{pages, Facts, Situ};
+        for n in 1..=6 {
+            let mut c = Coord::new(HashMap::new(), vec![], true);
+            let ids: Vec<u64> = (0..n).map(|k| c.join(&format!("COM{}", k + 3))).collect();
+            for &id in &ids {
+                c.take_pending(id);
+            }
+            // The player had two panels on the same page (swaps off), then situations come and go.
+            let f = Facts { contract: true, trade_here: true, cargo: 46, ..Default::default() };
+            for s in [Situ::Flight, Situ::OnFoot, Situ::Combat, Situ::Quantum, Situ::Eva, Situ::Trading, Situ::Operations(7), Situ::Flight] {
+                let (list, why) = pages(s, &f);
+                c.apply_situation(&list, why);
+                assert!(c.duplicates().is_empty(), "{n} panels, {s:?}: {:?}", c.duplicates());
+                for &id in &ids {
+                    if let Some(p) = c.take_pending(id) {
+                        c.shown(id, &p);
+                    }
+                }
+            }
+            c.show_on_primary("MAP");
+            assert!(c.duplicates().is_empty(), "{n} panels after voice: {:?}", c.duplicates());
+            c.battle_stations();
+            assert!(c.duplicates().is_empty(), "{n} panels after battle stations: {:?}", c.duplicates());
+        }
     }
 }

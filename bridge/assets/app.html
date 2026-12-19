@@ -139,6 +139,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
     </div>
 
     <div class="card"><h2>Panels</h2>
+      <label class="sw"><input type="checkbox" data-k="situation"><span><b>Pages follow the situation</b><span class="dim">On foot: VIT. A contract accepted: MSN. Quantum: QT. Combat: CMBT. At a trade terminal: TRADE. Spread across your panels, never the same page twice. A panel you just touched is left alone; each panel can opt out in its Settings.</span></span></label>
       <label class="sw"><input type="checkbox" data-k="no_swap"><span><b>Let two panels show the same page</b><span class="dim">Off: picking a page another panel shows swaps them.</span></span></label>
       <label class="sw"><input type="checkbox" data-k="scan_all"><span><b>Look on every serial port</b><span class="dim">Not only the USB chips StarPanel boards use.</span></span></label>
       <div class="fields">
@@ -167,6 +168,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <label class="sw"><input type="checkbox" data-k="speech"><span><b>Spoken warnings only</b><span class="dim">Warnings out loud, no microphone.</span></span></label>
       <div class="fields">
         <label>Wake word <input type="text" data-t="wake" placeholder="computer"></label>
+        <label class="win-only">Microphone <select data-t="mic" id="mic-select"><option value="">Windows default input</option></select><span class="dim">A headset mic works best: it hears you, not the game.</span></label>
         <label><span class="win-only">Windows voice</span><span class="linux-only">Voice</span> <input type="text" data-t="tts_voice" placeholder="Default (or part of a name, e.g. Zira)"></label>
       </div>
     </div>
@@ -312,6 +314,7 @@ async function refresh() {
   if (!settingsLoaded) {
     settingsLoaded = true;
     document.querySelectorAll("#options [data-k]").forEach((i) => i.checked = !!S.settings[i.dataset.k]);
+    loadMics(S.settings.mic || "");
     document.querySelectorAll("#options [data-t]").forEach((i) => i.value = S.settings[i.dataset.t] ?? "");
   }
   if (S.wifi) {
@@ -324,6 +327,19 @@ async function refresh() {
   const lt = $("logtext"), atEnd = lt.scrollTop + lt.clientHeight >= lt.scrollHeight - 8;
   lt.textContent = S.log.join("\n");
   if (atEnd) lt.scrollTop = lt.scrollHeight;
+}
+
+async function loadMics(current) {
+  const sel = $("mic-select");
+  if (!sel || S.os !== "windows") return;
+  const add = (v) => { const o = document.createElement("option"); o.value = v; o.textContent = v; sel.appendChild(o); };
+  if (current) add(current);  // keep the saved choice even before the list arrives (or if it's unplugged)
+  sel.value = current;
+  try {
+    const r = await api("/api/mics");
+    for (const m of r.mics || []) if (m !== current) add(m);
+    sel.value = current;
+  } catch (e) { /* keep the default */ }
 }
 
 function filterBoards(chip) {

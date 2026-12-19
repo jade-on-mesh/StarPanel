@@ -481,13 +481,21 @@ static void handle_payload(const uint8_t *p, size_t len) {
         case 0x09:
             apply_shape(p, len);
             break;
-        case 0x0A:  // PAGE: show this page
+        case 0x0A:  // PAGE: show this page [flags: 1 = the situation picked it] [reason]
             if (len >= 2 && (size_t)p[1] + 2 <= len) {
-                char name[16];
+                char name[16], why[41] = "";
                 size_t n = p[1] > 15 ? 15 : p[1];
                 memcpy(name, p + 2, n);
                 name[n] = 0;
-                vmfd_ui_on_page(name);
+                size_t at = 2 + (size_t)p[1];
+                uint8_t flags = at < len ? p[at] : 0;
+                if (at + 2 <= len && at + 2 + p[at + 1] <= len) {
+                    size_t wn = p[at + 1] > 40 ? 40 : p[at + 1];
+                    memcpy(why, p + at + 2, wn);
+                    why[wn] = 0;
+                }
+                if (flags & 1) vmfd_ui_on_page_auto(name, why);
+                else vmfd_ui_on_page(name);
             }
             break;
         case 0x0C:

@@ -174,7 +174,7 @@ void panel_build(lv_obj_t *scr) {
 void panel_update(void) {
     const char *code = vmfd_get_s(VF_VEH_MAKER_CODE);
     const char *name = vmfd_get_s(VF_VEH_NAME);
-    ui_set_text(lv_obj_get_child(s_badge, 0), code ? code : (vmfd_b(VF_VEH_PRESENT) ? "VEH" : vmfd_i(VF_LOCOMOTION, 0) == 2 ? "EVA" : "FOOT"));
+    ui_set_text(lv_obj_get_child(s_badge, 0), code ? code : (vmfd_b(VF_VEH_PRESENT) ? "VEH" : vmfd_i(VF_LOCOMOTION, 0) == 2 ? "EVA" : "ON FOOT"));
     ui_set_text(s_name, name ? ui_up(name) : "");
     vmfd_link_t link = vmfd_link();
     ui_chip_set(s_link, link == VMFD_LINK_LIVE ? "LIVE" : link == VMFD_LINK_NO_BRIDGE ? "NO BRIDGE" : link == VMFD_LINK_NO_GAME ? "NO GAME" : link == VMFD_LINK_STALE ? "STALE" : link == VMFD_LINK_REJECTED ? "PASS?" : "CONNECT",

@@ -31,6 +31,30 @@ pub enum Cmd {
     BattleStations,
 }
 
+/// The audio inputs voice commands can listen to (Windows; empty elsewhere).
+pub fn list_mics() -> Vec<String> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let path = std::env::temp_dir().join("starpanel-voice.ps1");
+        if std::fs::write(&path, SCRIPT).is_err() {
+            return Vec::new();
+        }
+        let out = Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File"])
+            .arg(&path)
+            .arg("-ListMics")
+            .creation_flags(0x0800_0000)
+            .output();
+        return match out {
+            Ok(o) => String::from_utf8_lossy(&o.stdout).lines().filter_map(|l| l.strip_prefix("MIC ")).map(|l| l.trim().to_owned()).filter(|l| !l.is_empty()).collect(),
+            Err(_) => Vec::new(),
+        };
+    }
+    #[cfg(not(windows))]
+    Vec::new()
+}
+
 /// Every phrase the recogniser listens for (after the wake word).
 pub fn phrases() -> Vec<(&'static str, Cmd)> {
     use Cmd::*;
@@ -110,6 +134,10 @@ pub fn already(snap: &Snapshot, field: u16, want: bool) -> bool {
 pub struct Announcer {
     active: std::collections::HashSet<&'static str>,
     last_said: Option<Instant>,
+    /// When the ship's power came on (gauges read 0 until then, and for a moment after).
+    powered_since: Option<Instant>,
+    /// Shields have been up since the generator came on: only then can they go "down".
+    shields_were_up: bool,
 }
 
 fn fv(s: &Snapshot, f: u16) -> Option<f32> {
@@ -125,22 +153,52 @@ fn uv(s: &Snapshot, f: u16) -> u8 {
     }
 }
 
+/// Gauges settle this long after the ship powers up before they can raise a warning.
+const SETTLE: Duration = Duration::from_secs(3);
+
 impl Announcer {
+    /// The warning to say now, if any. Each says what is actually happening: nothing is announced
+    /// about an unpowered ship (its gauges read 0), shields charging after the generator comes on
+    /// aren't "down", and a warning repeats only after its condition clears.
     pub fn check(&mut self, s: &Snapshot, now: Instant) -> Option<String> {
         if !matches!(s.get(id::VEH_PRESENT), Value::Bool(true)) {
             self.active.clear();
+            self.powered_since = None;
+            self.shields_were_up = false;
             return None;
         }
+        let b = |f| matches!(s.get(f), Value::Bool(true));
+        // Power: unknown counts as on (older game builds don't say), off silences everything.
+        let powered = !matches!(s.get(id::PWR_PLANTS), Value::Bool(false));
+        if !powered {
+            self.active.clear();
+            self.powered_since = None;
+            self.shields_were_up = false;
+            return None;
+        }
+        let since = *self.powered_since.get_or_insert(now);
+        let settled = now.duration_since(since) >= SETTLE;
+
         let hull = fv(s, id::HULL).unwrap_or(1.0);
         let shield = fv(s, id::SHIELD_LEVEL);
+        let gen_on = b(id::PWR_SHIELD_GEN);
+        if !gen_on {
+            self.shields_were_up = false;
+            self.active.remove("shields");
+        } else if shield.is_some_and(|v| v > 0.3) {
+            self.shields_were_up = true;
+        }
+        let shields_down = gen_on && self.shields_were_up && shield.is_some_and(|v| v < 0.05);
+        let h2 = fv(s, id::H2_FUEL).filter(|_| settled);
+        let qf = fv(s, id::QT_FUEL).filter(|_| settled);
         let conds: [(&'static str, bool, bool, &'static str); 9] = [
-            ("emp", matches!(s.get(id::EMP), Value::Bool(true)), false, "Warning. Power failure."),
+            ("emp", b(id::EMP), false, "Warning. Power failure."),
             ("missile", matches!(uv(s, id::ANN_MISL), 3..=6), false, "Warning. Incoming missile."),
-            ("hull25", hull < 0.25, hull > 0.35, "Warning. Hull integrity critical."),
-            ("hull50", hull < 0.5, hull > 0.6, "Hull integrity fifty percent."),
-            ("shields", shield.is_some_and(|v| v < 0.05) && matches!(s.get(id::PWR_SHIELD_GEN), Value::Bool(true)), shield.is_some_and(|v| v > 0.3), "Shields down."),
-            ("h2", fv(s, id::H2_FUEL).is_some_and(|v| v < 0.15), fv(s, id::H2_FUEL).is_some_and(|v| v > 0.25), "Hydrogen fuel low."),
-            ("qtfuel", fv(s, id::QT_FUEL).is_some_and(|v| v < 0.1), fv(s, id::QT_FUEL).is_some_and(|v| v > 0.2), "Quantum fuel low."),
+            ("hull25", settled && hull < 0.25, hull > 0.35, "Warning. Hull integrity critical."),
+            ("hull50", settled && hull < 0.5, hull > 0.6, "Hull integrity fifty percent."),
+            ("shields", shields_down, shield.is_some_and(|v| v > 0.3), "Shields down."),
+            ("h2", h2.is_some_and(|v| v < 0.15), h2.is_some_and(|v| v > 0.25), "Hydrogen fuel low."),
+            ("qtfuel", qf.is_some_and(|v| v < 0.1), qf.is_some_and(|v| v > 0.2), "Quantum fuel low."),
             ("qtready", uv(s, id::QT_STATE) == 3 && fv(s, id::QT_CALIB).is_some_and(|v| v >= 0.999), uv(s, id::QT_STATE) != 3, "Quantum drive calibrated."),
             ("arrive", uv(s, id::QT_STATE) == 4 && fv(s, id::QT_ETA).is_some_and(|v| v < 5.0 && v > 0.0), uv(s, id::QT_STATE) != 4, "Arriving."),
         ];
@@ -194,6 +252,7 @@ pub fn status_report(s: &Snapshot) -> String {
 
 pub enum Heard {
     Ready,
+    Info(String),
     NoRecognizer(String),
     Phrase(String, f32),
 }
@@ -208,7 +267,7 @@ pub struct Voice {
 
 impl Voice {
     /// Starts the helper. `listen` false: speech only (no microphone).
-    pub fn start(wake: &str, listen: bool, voice_name: Option<&str>) -> anyhow::Result<Voice> {
+    pub fn start(wake: &str, listen: bool, voice_name: Option<&str>, mic: Option<&str>) -> anyhow::Result<Voice> {
         #[cfg(windows)]
         let mut cmd = {
             let path = std::env::temp_dir().join("starpanel-voice.ps1");
@@ -239,6 +298,8 @@ impl Voice {
             for line in BufReader::new(stdout).lines().map_while(Result::ok) {
                 let msg = if line == "READY" {
                     Heard::Ready
+                } else if let Some(i) = line.strip_prefix("INFO ") {
+                    Heard::Info(i.to_owned())
                 } else if let Some(r) = line.strip_prefix("NOREC ") {
                     Heard::NoRecognizer(r.to_owned())
                 } else if let Some(h) = line.strip_prefix("HEARD ") {
@@ -255,6 +316,9 @@ impl Voice {
         let list = phrases();
         if let Some(v) = voice_name {
             writeln!(stdin, "VOICE {v}")?;
+        }
+        if let Some(m) = mic.filter(|m| !m.trim().is_empty()) {
+            writeln!(stdin, "MIC {}", m.trim())?;
         }
         if listen {
             let all: Vec<&str> = list.iter().map(|(p, _)| *p).collect();
@@ -310,6 +374,43 @@ mod tests {
         assert_eq!(a.check(&s, t + Duration::from_secs(2)), None);
         s.put(id::ANN_MISL, Value::U8(5));
         assert!(a.check(&s, t + Duration::from_secs(3)).is_some());
+    }
+
+    #[test]
+    fn no_false_warnings_from_power_or_charging_shields() {
+        let mut a = Announcer::default();
+        let mut s = Snapshot::empty();
+        let t = Instant::now();
+        s.put(id::VEH_PRESENT, Value::Bool(true));
+        // Ship off: the gauges read 0, nothing is said.
+        s.put(id::PWR_PLANTS, Value::Bool(false));
+        s.put(id::H2_FUEL, Value::F32(0.0));
+        s.put(id::QT_FUEL, Value::F32(0.0));
+        assert_eq!(a.check(&s, t), None);
+        // Power on: the gauges come up; still nothing while they settle, then nothing (they're full).
+        s.put(id::PWR_PLANTS, Value::Bool(true));
+        assert_eq!(a.check(&s, t + Duration::from_secs(1)), None);
+        s.put(id::H2_FUEL, Value::F32(0.9));
+        s.put(id::QT_FUEL, Value::F32(0.8));
+        assert_eq!(a.check(&s, t + Duration::from_secs(5)), None);
+        // Shields switched on: they charge from 0. Not "down".
+        s.put(id::PWR_SHIELD_GEN, Value::Bool(true));
+        s.put(id::SHIELD_LEVEL, Value::F32(0.0));
+        assert_eq!(a.check(&s, t + Duration::from_secs(6)), None);
+        s.put(id::SHIELD_LEVEL, Value::F32(0.8));
+        assert_eq!(a.check(&s, t + Duration::from_secs(9)), None);
+        // Knocked down by fire: now it is.
+        s.put(id::SHIELD_LEVEL, Value::F32(0.02));
+        assert_eq!(a.check(&s, t + Duration::from_secs(12)).as_deref(), Some("Shields down."));
+        // Ship off again with low readings: silence.
+        s.put(id::PWR_PLANTS, Value::Bool(false));
+        s.put(id::H2_FUEL, Value::F32(0.0));
+        assert_eq!(a.check(&s, t + Duration::from_secs(20)), None);
+        // Really low on fuel while flying: said once, after the settle.
+        s.put(id::PWR_PLANTS, Value::Bool(true));
+        s.put(id::H2_FUEL, Value::F32(0.1));
+        assert_eq!(a.check(&s, t + Duration::from_secs(21)), None);
+        assert_eq!(a.check(&s, t + Duration::from_secs(25)).as_deref(), Some("Hydrogen fuel low."));
     }
 
     #[test]

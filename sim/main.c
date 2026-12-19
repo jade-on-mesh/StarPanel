@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 
 #include "lvgl.h"
 #include "vmfd_core.h"
@@ -204,6 +205,66 @@ static void ov_walk(lv_obj_t *o, int depth) {
 
 typedef struct { uint8_t *data; size_t len, pos; } wire_t;
 
+// ---- Performance: what the panel redraws, frame by frame (--perf seconds) ----------------------
+static uint32_t *s_heat;            // how many times each pixel was redrawn
+static uint64_t s_px, s_flushes;
+static int s_frame_px, s_frames, s_max_frame_px;
+static void perf_flush(lv_display_t *disp, const lv_area_t *a, uint8_t *px) {
+    int w = lv_area_get_width(a), h = lv_area_get_height(a);
+    s_px += (uint64_t)w * h;
+    s_frame_px += w * h;
+    s_flushes++;
+    for (int y = a->y1; y <= a->y2; y++)
+        for (int x = a->x1; x <= a->x2; x++) s_heat[y * s_w + x]++;
+    if (lv_display_flush_is_last(disp)) {
+        s_frames++;
+        if (s_frame_px > s_max_frame_px) s_max_frame_px = s_frame_px;
+        s_frame_px = 0;
+    }
+    lv_display_flush_ready(disp);
+}
+// Who asks for redraws: lv_inv_area is wrapped (link with -Wl,--wrap=lv_inv_area) and each call's
+// stack is kept, to name the first panel function in it at the end.
+#include <execinfo.h>
+typedef struct { void *bt[14]; int n; int px; } inv_t;
+static inv_t *s_inv;
+static int s_inv_n, s_inv_cap, s_track;
+void __real_lv_inv_area(lv_display_t *d, const lv_area_t *a);
+void __wrap_lv_inv_area(lv_display_t *d, const lv_area_t *a) {
+    if (s_track && a) {
+        if (s_inv_n == s_inv_cap) { s_inv_cap = s_inv_cap ? s_inv_cap * 2 : 4096; s_inv = realloc(s_inv, sizeof(inv_t) * s_inv_cap); }
+        inv_t *e = &s_inv[s_inv_n++];
+        e->n = backtrace(e->bt, 14);
+        int x1 = a->x1 < 0 ? 0 : a->x1, y1 = a->y1 < 0 ? 0 : a->y1, x2 = a->x2 >= s_w ? s_w - 1 : a->x2, y2 = a->y2 >= s_h ? s_h - 1 : a->y2;
+        e->px = x2 >= x1 && y2 >= y1 ? (x2 - x1 + 1) * (y2 - y1 + 1) : 0;
+    }
+    __real_lv_inv_area(d, a);
+}
+static void inv_report(const char *exe, const char *out) {
+    // Every address once through addr2line, then sum the pixels by the first non-LVGL function.
+    char path[600];
+    snprintf(path, sizeof path, "%s/inv_addrs.txt", out);
+    FILE *f = fopen(path, "w");
+    for (int i = 0; i < s_inv_n; i++) for (int k = 1; k < s_inv[i].n; k++) fprintf(f, "%p\n", s_inv[i].bt[k]);
+    fclose(f);
+    char cmd[1400];
+    snprintf(cmd, sizeof cmd, "sort -u %s/inv_addrs.txt > %s/inv_u.txt && addr2line -f -s -e %s < %s/inv_u.txt | paste - - > %s/inv_names.txt", out, out, exe, out, out);
+    if (system(cmd) != 0) return;
+    snprintf(path, sizeof path, "%s/inv_events.txt", out);
+    f = fopen(path, "w");
+    for (int i = 0; i < s_inv_n; i++) {
+        fprintf(f, "%d", s_inv[i].px);
+        for (int k = 1; k < s_inv[i].n; k++) fprintf(f, " %p", s_inv[i].bt[k]);
+        fputc('\n', f);
+    }
+    fclose(f);
+}
+static double now_us(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec * 1e6 + t.tv_nsec / 1e3;
+}
+
 static wire_t load(const char *path) {
     wire_t w = {0};
     FILE *f = fopen(path, "rb");
@@ -264,6 +325,7 @@ int main(int argc, char **argv) {
     int fx_which = 0, effects = 0;
     const char *bridge_page = NULL;
     int vgqr = 0;
+    double perf = 0;
     float fx_p = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--wire")) wire_path = argv[++i];
@@ -289,6 +351,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--lap") && i + 1 < argc) s_lap = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--bridge-page") && i + 1 < argc) bridge_page = argv[++i];
         else if (!strcmp(argv[i], "--vgqr")) vgqr = 1;
+        else if (!strcmp(argv[i], "--perf") && i + 1 < argc) perf = atof(argv[++i]);
         else if (!strcmp(argv[i], "--wav") && i + 1 < argc) { render_sounds(argv[++i]); return 0; }
     }
 
@@ -325,6 +388,64 @@ int main(int argc, char **argv) {
         printf("at demo t=%.2f s, ship %s\n", demo_t(), vmfd_get_s(VF_VEH_NAME) ? vmfd_get_s(VF_VEH_NAME) : "(none)");
     }
     vmfd_ui_set_dead(dead);
+    if (perf > 0) {
+        // Render like an ESP32 board: 48-line strips into a small buffer; effects on, as on a panel.
+        vmfd_ui_set_effects(getenv("PERF_NOFX") ? 0 : 1);
+        if (strcmp(page, "all")) for (int i = 0; i < vmfd_ui_page_count(); i++) if (!strcmp(vmfd_ui_page_name(i), page)) vmfd_ui_show_page(i);
+        if (strcmp(theme, "all") && strcmp(theme, "auto")) vmfd_ui_force_theme(vmfd_theme_by_code(theme));
+        size_t sb = (size_t)w * 48 * 2;
+        lv_display_set_buffers(disp, malloc(sb), NULL, sb, LV_DISPLAY_RENDER_MODE_PARTIAL);
+        lv_display_set_flush_cb(disp, perf_flush);
+        s_heat = calloc((size_t)w * h, 4);
+        for (int i = 0; i < 30; i++) { s_now += 16; vmfd_core_tick(); lv_timer_handler(); }  // settle
+        s_px = s_flushes = 0; s_frames = s_max_frame_px = 0;
+        s_track = 1;
+        memset(s_heat, 0, (size_t)w * h * 4);
+        double render_us = 0, t_end = s_now + perf * 1000, switch_us = 0, worst_us = 0;
+        int switches = 0;
+        uint32_t next_switch = s_now + 1500;
+        while (s_now < t_end) {
+            s_now += 16;
+            if (getenv("PERF_PAGES") && s_now >= next_switch) {
+                // Like a person paging: a different page every 1.5 s; time the switch.
+                static const char *cycle[] = {"FLT", "SHIP", "SYS", "WPN", "NAV", "MAP", "MSN", "VIT"};
+                const char *want = cycle[switches % 8];
+                double t0 = now_us();
+                for (int i = 0; i < vmfd_ui_page_count(); i++) if (!strcmp(vmfd_ui_page_name(i), want)) vmfd_ui_show_page(i);
+                lv_timer_handler();
+                double dt = now_us() - t0;
+                switch_us += dt;
+                if (dt > worst_us) worst_us = dt;
+                switches++;
+                next_switch = s_now + 1500;
+            }
+            while (wire.data && wire.pos + 6 <= wire.len) {
+                uint32_t ts = (uint32_t)wire.data[wire.pos] | (uint32_t)wire.data[wire.pos + 1] << 8 | (uint32_t)wire.data[wire.pos + 2] << 16 | (uint32_t)wire.data[wire.pos + 3] << 24;
+                uint16_t n = (uint16_t)(wire.data[wire.pos + 4] | wire.data[wire.pos + 5] << 8);
+                if (10000 + ts > s_now) break;
+                vmfd_core_rx(wire.data + wire.pos + 6, n);
+                wire.pos += 6 + n;
+            }
+            double t0 = now_us();
+            vmfd_core_tick();
+            lv_timer_handler();
+            render_us += now_us() - t0;
+        }
+        printf("perf %s %s %dx%d over %.0f s: %d frames, %.1f full screens/s redrawn, avg %.0f px/frame, max %d px/frame, %llu flushes, cpu %.1f ms/s\n",
+               theme, page, w, h, perf, s_frames, (double)s_px / (w * h) / perf, s_frames ? (double)s_px / s_frames : 0, s_max_frame_px,
+               (unsigned long long)s_flushes, render_us / 1000 / perf);
+        // Heat map: dark = never redrawn, bright = redrawn on most frames.
+        char hp[512];
+        snprintf(hp, sizeof hp, "%s/heat_%s_%s.pgm", out, theme, page);
+        FILE *hf = fopen(hp, "wb");
+        fprintf(hf, "P5 %d %d 255\n", w, h);
+        for (int i = 0; i < w * h; i++) { double v = s_frames ? 255.0 * s_heat[i] / (perf * 60) : 0; fputc(v > 255 ? 255 : (int)v, hf); }
+        fclose(hf);
+        if (switches) printf("page switches: %d, average %.1f ms, worst %.1f ms (desktop CPU)\n", switches, switch_us / 1000 / switches, worst_us / 1000);
+        s_track = 0;
+        inv_report(argv[0], out);
+        return 0;
+    }
     if (bridge_page) {
         // The bridge asks for a page: a real PAGE frame through the protocol.
         uint8_t p[24], frame[64];

@@ -24,7 +24,7 @@ typedef struct {
     uint8_t theme;        // 0 = AUTO (by ship maker), else theme index + 1
     uint8_t fallback;     // theme index used by AUTO when the maker is unknown
     uint8_t night_auto;   // switch to NIGHT while the canopy night vision is on
-    uint8_t auto_page;    // follow the seat's operator mode
+    uint8_t auto_page;    // follow the situation (the bridge's pages for it; without it, the seat's mode)
     uint8_t brightness;   // 10..100
     uint8_t volume;       // 0..100, 0 = silent
     uint8_t effects;      // 0 off, 1 on: power-up, page transitions, damage
@@ -115,6 +115,7 @@ void shipmap_open_verseguide(void);
 void vmfd_ui_on_event(uint8_t event);
 void vmfd_ui_on_action_result(uint8_t req, uint8_t status);
 void vmfd_ui_on_page(const char *name);   // the bridge asks for a page (by short name)
+void vmfd_ui_on_page_auto(const char *name, const char *why);  // ...because of the situation
 
 // ---- Sound (vmfd_audio.c) -------------------------------------------------------------------------
 // The board pulls 16 kHz mono samples with vmfd_audio_render from its audio task (or polls

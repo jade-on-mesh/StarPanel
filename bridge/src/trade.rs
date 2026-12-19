@@ -50,7 +50,21 @@ pub struct Where {
     pub place: String,
     pub body: String,
     pub system: String,
+    /// Every level of the game's location below the system and its star, deepest first. A station
+    /// in open space (People's Service Station Delta: Nyx system > Nyx > the station) has no
+    /// planet level, so its name is only here, not in `place`.
+    pub levels: Vec<String>,
     pub cargo_scu: Option<i32>,
+}
+
+impl Where {
+    /// The name to show for where the player is.
+    pub fn shown(&self) -> String {
+        if !self.place.is_empty() {
+            return self.place.clone();
+        }
+        self.levels.first().cloned().unwrap_or_else(|| self.body.clone())
+    }
 }
 
 fn norm(s: &str) -> String {
@@ -156,7 +170,17 @@ impl Market {
             .iter()
             .filter(|t| text(t, "type").is_empty() || text(t, "type") == "commodity")
             .filter(|t| w.system.is_empty() || text(t, "star_system_name").is_empty() || norm(text(t, "star_system_name")) == norm(&w.system))
-            .map(|t| (terminal_score(t, &w.place).max(terminal_score(t, &w.body) / 2), t))
+            .map(|t| {
+                // The place counts fully; the deepest level counts fully only when it is (almost)
+                // exactly the terminal's station or outpost (it may be a planet); the levels above
+                // count half.
+                let mut sc = terminal_score(t, &w.place).max(terminal_score(t, &w.body) / 2);
+                for (i, l) in w.levels.iter().enumerate() {
+                    let v = terminal_score(t, l);
+                    sc = sc.max(if i == 0 && v >= 80 { v } else { v / 2 });
+                }
+                (sc, t)
+            })
             .filter(|(s, _)| *s >= 60)
             .collect();
         best.sort_by(|a, b| b.0.cmp(&a.0));
@@ -166,7 +190,7 @@ impl Market {
     /// What the terminal where you are trades, and the best runs from it, worked out here.
     pub fn info(&self, w: &Where) -> TradeInfo {
         let Some(term) = self.terminal_for(w) else {
-            return TradeInfo { state: 3, terminal: w.place.clone(), ..Default::default() };
+            return TradeInfo { state: 3, terminal: w.shown(), ..Default::default() };
         };
         let tid = num(term, "id") as i64;
         let system = text(term, "star_system_name").to_owned();
@@ -272,13 +296,14 @@ impl Trade {
             Value::Str(v) => v.clone(),
             _ => String::new(),
         };
-        let w = Where { place: s(id::LOC_PLACE), body: s(id::LOC_BODY), system: s(id::LOC_SYSTEM), cargo_scu };
+        let levels: Vec<String> = [id::LOC_L5, id::LOC_L4, id::LOC_L3, id::LOC_L2].iter().map(|f| s(*f)).filter(|l| !l.is_empty()).collect();
+        let w = Where { place: s(id::LOC_PLACE), body: s(id::LOC_BODY), system: s(id::LOC_SYSTEM), levels, cargo_scu };
         let generation = *self.generation.lock().expect("trade");
         if self.last.as_ref().is_some_and(|(lw, g)| *lw == w && *g == generation) {
             return;
         }
         let mut info = match self.market.lock().expect("trade").as_ref() {
-            Some(m) if !w.place.is_empty() || !w.body.is_empty() => m.info(&w),
+            Some(m) if !w.place.is_empty() || !w.body.is_empty() || !w.levels.is_empty() => m.info(&w),
             Some(_) => TradeInfo { state: 3, ..Default::default() },
             None => TradeInfo { state: if *self.failed.lock().expect("trade") { 4 } else { 1 }, ..Default::default() },
         };
@@ -343,12 +368,34 @@ mod tests {
                 json!({"id_terminal": 3, "id_commodity": 7, "commodity_name": "Agricium", "price_sell": 9999.0, "scu_sell": 900.0}),
             ],
         };
-        let w = Where { place: "Area18".into(), body: "ArcCorp".into(), system: "Stanton".into(), cargo_scu: Some(100) };
+        let w = Where { place: "Area18".into(), body: "ArcCorp".into(), system: "Stanton".into(), levels: vec!["Area18".into(), "ArcCorp".into()], cargo_scu: Some(100) };
         let i = m.info(&w);
         assert_eq!(i.state, 2);
         assert_eq!(i.terminal, "Area18 TDD");
         // The best run stays in the system: Port Tressler, not Pyro.
         assert_eq!(i.routes[0], "Agricium|Port Tressler|400|40000|0.0");
+    }
+
+    #[test]
+    fn a_station_orbiting_the_star_is_found() {
+        // Nyx system > Nyx > People's Service Station Delta: no planet level, so no "place".
+        let m = Market {
+            terminals: vec![
+                json!({"id": 9, "type": "commodity", "displayname": "Admin - People's Service Station Delta", "space_station_name": "People's Service Station Delta", "star_system_name": "Nyx"}),
+                json!({"id": 10, "type": "commodity", "displayname": "Levski", "city_name": "Levski", "star_system_name": "Nyx"}),
+            ],
+            prices: vec![json!({"id_terminal": 9, "id_commodity": 3, "commodity_name": "Hydrogen", "price_sell": 1.2, "scu_sell": 4000.0})],
+        };
+        let w = Where { place: "".into(), body: "People's Service Station Delta".into(), system: "Nyx".into(), levels: vec!["People's Service Station Delta".into()], cargo_scu: Some(46) };
+        let i = m.info(&w);
+        assert_eq!(i.state, 2, "found the station's terminal");
+        assert!(i.terminal.contains("Delta"));
+        // A planet surface with no place doesn't pick a terminal that merely mentions the planet.
+        let m2 = Market { terminals: vec![json!({"id": 1, "type": "commodity", "displayname": "Hurston Dynamics Admin Office", "star_system_name": "Stanton"})], prices: vec![] };
+        let w2 = Where { place: "".into(), body: "Hurston".into(), system: "Stanton".into(), levels: vec!["Hurston".into()], cargo_scu: None };
+        let i2 = m2.info(&w2);
+        assert_eq!(i2.state, 3);
+        assert_eq!(i2.terminal, "Hurston", "shows where it looked");
     }
 
     #[test]
