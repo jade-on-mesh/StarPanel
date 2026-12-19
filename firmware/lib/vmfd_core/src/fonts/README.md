@@ -5,7 +5,7 @@ open-licence (SIL OFL 1.1) typefaces. Symbols fall back to LVGL's built-in Monts
 
 | Files | Typeface | Used by |
 |---|---|---|
-| `vmfd_barlow_ci_*.c` | Barlow Condensed SemiBold Italic (Jeremy Tribby), OFL 1.1, see `OFL-Barlow.txt` | Origin |
+| `vmfd_barlow_ci_*.c` | Barlow Condensed SemiBold Italic (The Barlow Project Authors), OFL 1.1, see `OFL-Barlow.txt` | Origin |
 
 Regenerate a size:
 
