@@ -1705,6 +1705,15 @@ static void build_cfg_std(void) {
         lv_obj_add_event_cb(t, cfg_tab_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
         lv_obj_center(ui_label(t, F.label, on ? (T->variant == VT_VAR_BANU ? T->on_caution : T->on_accent) : (T->variant == VT_VAR_BANU ? T->accent : T->text), ui_up(CFG_TAB_NAMES[i])));
         if (T->variant == VT_VAR_CNOU) lv_obj_set_style_radius(t, 2, 0);
+        if (T->variant == VT_VAR_KRUGER) {
+            // L-22 tabs: the chosen one mint-ringed with mint text, the others olive blocks.
+            lv_obj_set_style_radius(t, 2, 0);
+            lv_obj_set_style_bg_color(t, C(on ? 0x0E2A1E : 0x7C806A), 0);
+            lv_obj_set_style_bg_opa(t, LV_OPA_COVER, 0);
+            lv_obj_set_style_border_width(t, on ? 1 : 0, 0);
+            lv_obj_set_style_border_color(t, C(0x5FE0A0), 0);
+            ui_set_color(lv_obj_get_child(t, 0), on ? 0x7FF0B8 : 0x161A12);
+        }
         if (T->variant == VT_VAR_GREYCAT) {
             // UTV tabs: the chosen one a tan block, the others tan text on black.
             lv_obj_set_style_radius(t, 1, 0);

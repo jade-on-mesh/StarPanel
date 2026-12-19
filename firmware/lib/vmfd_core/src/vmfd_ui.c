@@ -74,6 +74,15 @@ LV_FONT_DECLARE(vmfd_orb_28)
 LV_FONT_DECLARE(vmfd_orb_32)
 LV_FONT_DECLARE(vmfd_orb_40)
 LV_FONT_DECLARE(vmfd_orb_48)
+LV_FONT_DECLARE(vmfd_exo_12)
+LV_FONT_DECLARE(vmfd_exo_14)
+LV_FONT_DECLARE(vmfd_exo_16)
+LV_FONT_DECLARE(vmfd_exo_20)
+LV_FONT_DECLARE(vmfd_exo_24)
+LV_FONT_DECLARE(vmfd_exo_28)
+LV_FONT_DECLARE(vmfd_exo_32)
+LV_FONT_DECLARE(vmfd_exo_40)
+LV_FONT_DECLARE(vmfd_exo_48)
 LV_FONT_DECLARE(vmfd_wide_12)
 LV_FONT_DECLARE(vmfd_barlow_c_14)
 LV_FONT_DECLARE(vmfd_wide_14)
@@ -118,6 +127,13 @@ static const lv_font_t *font_size(int px) {
             case 12: return &vmfd_orb_12; case 14: return &vmfd_orb_14; case 16: return &vmfd_orb_16;
             case 20: return &vmfd_orb_20; case 24: return &vmfd_orb_24; case 28: return &vmfd_orb_28;
             case 32: return &vmfd_orb_32; case 40: return &vmfd_orb_40; default: return &vmfd_orb_48;
+        }
+    }
+    if (T && T->font == VT_FONT_EXO) {
+        switch (px) {
+            case 12: return &vmfd_exo_12; case 14: return &vmfd_exo_14; case 16: return &vmfd_exo_16;
+            case 20: return &vmfd_exo_20; case 24: return &vmfd_exo_24; case 28: return &vmfd_exo_28;
+            case 32: return &vmfd_exo_32; case 40: return &vmfd_exo_40; default: return &vmfd_exo_48;
         }
     }
     if (T && T->font == VT_FONT_MONO) {
@@ -1219,6 +1235,12 @@ void ui_lamp_update(lv_obj_t *l) {
             // Argo's pod: amber outlines when nominal; a caution fills amber, a warning red.
             if (s == 1) { border = T->caution; fg = T->caution; opa = LV_OPA_TRANSP; }
             else if (level > 0) { bg = col; fg = lv == 2 ? T->on_warning : T->on_caution; opa = LV_OPA_COVER; }
+        } else if (T->variant == VT_VAR_KRUGER) {
+            // L-22 lamps: round buttons, pale-ringed when lit, a cream face when they want
+            // attention, red for a warning, bare text when off.
+            if (s == 1) { bg = 0x101A16; border = 0xE6F2EA; fg = 0xF2FFF6; opa = LV_OPA_COVER; }
+            else if (level > 0) { bg = lv == 2 ? T->warning : 0xF2E6A0; border = bg; fg = lv == 2 ? T->on_warning : 0x2A2410; opa = LV_OPA_COVER; }
+            else { fg = 0xD6E8DC; }
         } else if (T->variant == VT_VAR_GREYCAT) {
             // UTV status panel: small orange tiles when lit, yellow or red when they want
             // attention, dark grey tiles when off.
@@ -1974,8 +1996,8 @@ static lv_obj_t *std_tabs(lv_obj_t *parent, int first, int w, int h) {
     int tw = (w - 4 * (g_compact ? 2 : 4)) / 5;
     for (int i = 0; i < 5; i++) {
         lv_obj_t *l = ui_lamp(row, names[first + i], (uint16_t)(VF_ANN_PWR + first + i), tw, h);
-        lv_obj_set_style_radius(l, T->radius, 0);
-        lv_obj_set_style_border_width(l, T->variant == VT_VAR_ANVIL ? 2 : 1, 0);
+        lv_obj_set_style_radius(l, T->variant == VT_VAR_KRUGER ? LV_RADIUS_CIRCLE : T->radius, 0);
+        lv_obj_set_style_border_width(l, (T->variant == VT_VAR_ANVIL || T->variant == VT_VAR_KRUGER) ? 2 : 1, 0);
         s_strip_lamps[first + i] = l;
     }
     return row;
@@ -2005,6 +2027,14 @@ static lv_obj_t *std_toggle(lv_obj_t *parent, const char *text, const char *acti
         lv_obj_set_style_radius(lt, 2, 0);
         lv_obj_t *lab = lv_obj_get_child(b, 0);
         lv_obj_align(lab, LV_ALIGN_BOTTOM_MID, 0, 0);
+    } else if (T->variant == VT_VAR_KRUGER) {
+        // Kruger: right-set text with a small bar at its edge, as on the L-22's side pods.
+        lv_obj_t *bar = ui_box(b);
+        lv_obj_set_size(bar, g_compact ? 3 : 4, h / 2);
+        lv_obj_add_flag(bar, LV_OBJ_FLAG_IGNORE_LAYOUT);
+        lv_obj_align(bar, LV_ALIGN_RIGHT_MID, -(g_compact ? 3 : 6), 0);
+        lv_obj_set_style_radius(bar, 1, 0);
+        lv_obj_set_style_pad_right(b, g_compact ? 8 : 14, 0);
     } else if (T->variant == VT_VAR_GREYCAT) {
         // Greycat: a square-cornered utility button that fills tan when on.
         lv_obj_set_style_radius(b, 2, 0);
@@ -2068,6 +2098,13 @@ static void std_toggle_style(lv_obj_t *b) {
         lv_obj_set_style_shadow_opa(lt, LV_OPA_50, 0);
         ui_set_color(lab, T->warning);
         lv_obj_align(lab, LV_ALIGN_BOTTOM_MID, 0, 0);
+    } else if (T->variant == VT_VAR_KRUGER) {
+        lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
+        lv_obj_set_style_border_width(b, 0, 0);
+        lv_obj_t *bar = lv_obj_get_child(b, 1);
+        lv_obj_set_style_bg_color(bar, C(s == 1 ? 0xF2FFF6 : s == 2 ? T->warning : 0x3A4A44), 0);
+        lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
+        ui_set_color(lab, s == 1 ? 0xF2FFF6 : 0xA8BCB2);
     } else if (T->variant == VT_VAR_GREYCAT) {
         bool on = s == 1;
         lv_obj_set_style_bg_color(b, C(on ? 0xE8D78E : s == 2 ? T->warning : 0x0C0C0A), 0);
@@ -2212,7 +2249,8 @@ static void std_gatac_frame_cb(lv_event_t *e) {
 static void build_mfd_std(lv_obj_t *scr) {
     bool anvil = T->variant == VT_VAR_ANVIL, argo = T->variant == VT_VAR_ARGO, banu = T->variant == VT_VAR_BANU,
          cnou = T->variant == VT_VAR_CNOU, drake = T->variant == VT_VAR_DRAKE,
-         gatac = T->variant == VT_VAR_GATAC, greycat = T->variant == VT_VAR_GREYCAT;
+         gatac = T->variant == VT_VAR_GATAC, greycat = T->variant == VT_VAR_GREYCAT,
+         kruger = T->variant == VT_VAR_KRUGER;
     int pad = g_compact ? 5 : 8;
     s_top_h = g_compact ? 28 : 40;
     int foot_h = g_compact ? 28 : 40;
@@ -2307,6 +2345,17 @@ static void build_mfd_std(lv_obj_t *scr) {
         lv_obj_set_style_outline_width(frame, 2, 0);
         lv_obj_set_style_outline_color(frame, C(0x46464B), 0);
         lv_obj_set_style_bg_color(frame, C(0x1C1C1F), 0);
+        lv_obj_set_style_bg_opa(frame, LV_OPA_COVER, 0);
+    } else if (kruger) {
+        // A rounded black screen in a dark rim, its edge picked out faintly in mint.
+        lv_obj_set_style_border_width(frame, g_compact ? 4 : 7, 0);
+        lv_obj_set_style_border_color(frame, C(0x1A201E), 0);
+        lv_obj_set_style_border_opa(frame, LV_OPA_COVER, 0);
+        lv_obj_set_style_radius(frame, g_compact ? 22 : 44, 0);
+        lv_obj_set_style_outline_width(frame, 1, 0);
+        lv_obj_set_style_outline_color(frame, C(0x5FE0A0), 0);
+        lv_obj_set_style_outline_opa(frame, LV_OPA_40, 0);
+        lv_obj_set_style_bg_color(frame, C(0x030605), 0);
         lv_obj_set_style_bg_opa(frame, LV_OPA_COVER, 0);
     } else if (greycat) {
         // A chunky grey housing with an orange trim round it, black glass inside.
@@ -2407,6 +2456,30 @@ static void build_mfd_std(lv_obj_t *scr) {
             if (ch) ui_set_color(ch, ec);
         }
         lv_obj_set_x(next, pad * 2 + body_w - pad * 2 - lv_obj_get_style_width(next, 0));
+    } else if (kruger) {
+        // A mint-tinted band with the title in mint, small pale outlined arrow boxes either side.
+        lv_obj_set_style_bg_color(s_std_band, C(0x5FE0A0), 0);
+        lv_obj_set_style_bg_opa(s_std_band, LV_OPA_20, 0);
+        lv_obj_set_style_border_width(s_std_band, 1, 0);
+        lv_obj_set_style_border_color(s_std_band, C(0x5FE0A0), 0);
+        lv_obj_set_style_border_opa(s_std_band, LV_OPA_60, 0);
+        lv_obj_set_style_radius(s_std_band, 2, 0);
+        int bh2 = fh * 2 / 3;
+        lv_obj_set_height(s_std_band, bh2);
+        lv_obj_set_y(s_std_band, fy + (fh - bh2) / 2);
+        lv_obj_t *ends[2] = {prev, next};
+        for (int i = 0; i < 2; i++) {
+            lv_obj_set_size(ends[i], chev_w * 3 / 4, bh2 * 3 / 4);
+            lv_obj_set_y(ends[i], fy + (fh - bh2) / 2 + bh2 / 8);
+            lv_obj_set_style_bg_opa(ends[i], LV_OPA_TRANSP, 0);
+            lv_obj_set_style_radius(ends[i], 2, 0);
+            lv_obj_set_style_border_width(ends[i], 1, 0);
+            lv_obj_set_style_border_color(ends[i], C(0xD6E8DC), 0);
+            lv_obj_t *ch = lv_obj_get_child(ends[i], 0);
+            if (ch) ui_set_color(ch, 0xD6E8DC);
+        }
+        lv_obj_set_x(prev, pad * 3);
+        lv_obj_set_x(next, pad + body_w - pad * 2 - chev_w * 3 / 4);
     } else if (greycat) {
         // A dark band ruled top and bottom in tan, between two solid orange arrow tiles.
         lv_obj_set_style_bg_color(s_std_band, C(0x14130F), 0);
@@ -2505,6 +2578,7 @@ static void build_mfd_std(lv_obj_t *scr) {
     lv_obj_center(s_origin_title);
     if (drake) ui_set_color(s_origin_title, 0x2A1A0A);
     if (gatac) ui_set_color(s_origin_title, 0xFFFFFF);
+    if (kruger) ui_set_color(s_origin_title, 0x7FF0B8);
     if (argo || banu) {
         // Knock the rule out behind the title.
         lv_obj_set_style_bg_color(s_origin_title, C(argo ? 0x1C1C1F : T->bg), 0);
@@ -2555,6 +2629,15 @@ static void build_mfd_std(lv_obj_t *scr) {
     } else {
         lv_obj_set_pos(s_caps, cx, s_top_h + pad);
         lv_obj_set_size(s_caps, col_w, g_h - s_top_h - pad * 2);
+    }
+    if (kruger) {
+        // The L-22's side pods: a dark rounded slab, the switch names set right.
+        lv_obj_set_style_bg_color(s_caps, C(0x141A18), 0);
+        lv_obj_set_style_bg_opa(s_caps, LV_OPA_COVER, 0);
+        lv_obj_set_style_radius(s_caps, g_compact ? 14 : 28, 0);
+        lv_obj_set_style_border_width(s_caps, 2, 0);
+        lv_obj_set_style_border_color(s_caps, C(0x2A3330), 0);
+        lv_obj_set_style_pad_ver(s_caps, g_compact ? 6 : 14, 0);
     }
     if (drake) {
         // The Command Module's side pod: a 2 x 4 keypad of glowing keys.
@@ -2608,6 +2691,10 @@ static void origin_after_page(void) {
     for (uint32_t i = 0; i < lv_obj_get_child_count(s_actions); i++) {
         lv_obj_t *b = lv_obj_get_child(s_actions, (int32_t)i);
         lv_obj_set_size(b, bw, bh);
+    }
+    if (T->variant == VT_VAR_KRUGER) {
+        for (uint32_t i = 0; i < lv_obj_get_child_count(s_actions); i++)
+            lv_obj_set_style_radius(lv_obj_get_child(s_actions, (int32_t)i), LV_RADIUS_CIRCLE, 0);
     }
     if (T->variant == VT_VAR_GATAC) {
         // Syulen buttons: violet outlined with cyan text, like HAIL.

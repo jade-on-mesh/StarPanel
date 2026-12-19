@@ -146,7 +146,8 @@ you allow it.
 | Vanduul / Esperia | VNCL, ESPR | Red, jagged |
 | Tumbril | TMBL | Desert utility, brackets |
 | Greycat | GRIN | Matched to the UTV: cream and orange on black glass in a chunky grey housing with orange trim, rounded-square type (Orbitron), solid orange lamp tiles, tan utility buttons, tan-ruled title band between orange arrow tiles, red lights for settings that are off |
-| Mirai / Kruger | MRAI, KRIG | Racing violet and cyan |
+| Mirai | MRAI | Racing violet and cyan |
+| Kruger | KRIG | Matched to the L-22 Alpha Wolf: mint on black in deeply rounded screens, rounded geometric type (Exo 2), round lamp buttons, side pods with right-set switch names and small bars, mint-tinted title band, olive idle tabs |
 | Elbow (TNG-inspired) | | Elbow bars, pill buttons, pastel blocks |
 | Glass cockpit | default fallback | Airliner black with green, magenta, amber |
 | Steam gauges | | Bezels and needle dials |
@@ -214,7 +215,7 @@ On the SHIP page, drag the hologram to turn it (left and right) and tilt it (up 
   hierarchy's star level.
 - [FleetYards.net](https://fleetyards.net) for its public ship data and 3D models (with
   `--ship-models`). The models stay FleetYards'; the bridge keeps a cache on your PC only.
-- Fonts: Barlow Condensed, Saira Semi Condensed, Michroma, Chakra Petch, Orbitron and Share Tech Mono, all SIL OFL 1.1 (see `firmware/lib/vmfd_core/src/fonts`). The Saira, Michroma and Share Tech Mono bitmaps are renamed because those names are Reserved Font Names.
+- Fonts: Barlow Condensed, Saira Semi Condensed, Michroma, Chakra Petch, Orbitron, Exo 2 and Share Tech Mono, all SIL OFL 1.1 (see `firmware/lib/vmfd_core/src/fonts`). The Saira, Michroma and Share Tech Mono bitmaps are renamed because those names are Reserved Font Names.
 
 ## Licence notes
 

@@ -115,6 +115,15 @@ const vmfd_theme_t VMFD_THEMES[] = {
       .frame = VT_FRAME_GLASS, .gauge = VT_GAUGE_BAR, .radius = 2, .border = 1, .flags = VT_FLAG_UPPER,
       .font = VT_FONT_ORB, .chrome = VT_CHROME_STD, .shape = VT_SHAPE_RECT, .bg2 = 0, .variant = VT_VAR_GREYCAT },
 
+    // Kruger Intergalactic: mint on black in rounded screens, round lamps, matched to the L-22.
+    { .code = "KRIG", .name = "Kruger", .makers = "KRIG",
+      .bg = 0x040807, .panel = 0x0C1412, .panel2 = 0x16231F, .line = 0x2E4A40,
+      .text = 0xDDF7E6, .dim = 0x9CC4AE, .accent = 0x5FE0A0, .on_accent = 0x02140A, .accent2 = 0xBDF2D2,
+      .ok = 0x5FE0A0, .caution = 0xF2DE6A, .on_caution = 0x1A1604, .warning = 0xFF5A5A, .on_warning = 0x1E0404,
+      .lamp_off = 0x0C1412, .lamp_off_text = 0xD6E8DC,
+      .frame = VT_FRAME_GLASS, .gauge = VT_GAUGE_ARC, .radius = 10, .border = 1, .flags = VT_FLAG_UPPER,
+      .font = VT_FONT_EXO, .chrome = VT_CHROME_STD, .shape = VT_SHAPE_RECT, .bg2 = 0, .variant = VT_VAR_KRUGER },
+
     { .code = "VNCL", .name = "Vanduul / Esperia", .makers = "VNCL ESPR",
       .bg = 0x0D0505, .panel = 0x1A0909, .panel2 = 0x260D0D, .line = 0x5C1A1A,
       .text = 0xFFE2E2, .dim = 0xD69A9A, .accent = 0xFF3B3B, .on_accent = 0x1A0000, .accent2 = 0xFFB000,
@@ -129,7 +138,7 @@ const vmfd_theme_t VMFD_THEMES[] = {
       .lamp_off = 0x2B2720, .lamp_off_text = 0xAB9F87,
       .frame = VT_FRAME_BRACKET, .gauge = VT_GAUGE_BAR, .radius = 3, .border = 2, .flags = VT_FLAG_UPPER },
 
-    { .code = "RACE", .name = "Mirai / Kruger", .makers = "MRAI KRIG",
+    { .code = "RACE", .name = "Mirai", .makers = "MRAI",
       .bg = 0x08080C, .panel = 0x121219, .panel2 = 0x1B1B26, .line = 0x3A3A55,
       .text = 0xF4F4FF, .dim = 0xA9A9C9, .accent = 0xB388FF, .on_accent = 0x0E0020, .accent2 = 0x00E5FF,
       .ok = 0x69F0AE, .caution = 0xFFD740, .on_caution = 0x171000, .warning = 0xFF5252, .on_warning = 0x170000,
