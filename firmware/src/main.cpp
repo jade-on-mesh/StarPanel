@@ -275,6 +275,20 @@ static void touch_calibration(void) {
 extern "C" esp_err_t esp_crt_bundle_attach(void *conf);
 
 #define REPO_URL "https://github.com/jade-on-mesh/StarPanel"
+#include "esp_ota_ops.h"
+
+// A Wi-Fi update starts on probation: Arduino would accept it before setup() even runs, so it is
+// accepted here instead, after 15 s of running. If it crashes or hangs before then, the bootloader
+// goes back to the firmware that was there before.
+extern "C" bool verifyRollbackLater() { return true; }
+static void accept_after_boot() {
+    static bool done = false;
+    if (done || millis() < 15000) return;
+    done = true;
+    esp_ota_img_states_t st;
+    if (esp_ota_get_state_partition(esp_ota_get_running_partition(), &st) == ESP_OK && st == ESP_OTA_IMG_PENDING_VERIFY)
+        esp_ota_mark_app_valid_cancel_rollback();
+}
 
 static char s_wifi_ssid[33], s_wifi_pass[64];
 static SemaphoreHandle_t s_wifi_lock;
@@ -583,6 +597,7 @@ void loop() {
     aux_tick();
 #ifdef BOARD_WIFI_OTA
     mem_service();
+    accept_after_boot();
 #endif
     delay(1);
 }
