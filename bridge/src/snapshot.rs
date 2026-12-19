@@ -67,7 +67,7 @@ impl Builder {
         self.set(field, Value::I32(v));
     }
     fn s(&mut self, field: u16, v: &str) {
-        self.set(field, if v.is_empty() { Value::Absent } else { Value::Str(v.to_owned()) });
+        self.set(field, if v.is_empty() { Value::Absent } else { Value::Str(plain_text(v)) });
     }
     /// IFCS tri-state: 1 not installed, 2 off, 3 on.
     fn tri(&mut self, field: u16, a: Option<&Availability>) {
@@ -381,9 +381,32 @@ pub fn build(frame: &TelemetryStreamResponse, contract: Option<&TrackedContract>
     b.snap
 }
 
+/// Game text with typographic quotes and dashes made plain, which every panel font has
+/// ("People’s Service Station" draws as People's, not People□s).
+pub fn plain_text(v: &str) -> String {
+    if v.is_ascii() {
+        return v.to_owned();
+    }
+    v.chars()
+        .map(|c| match c {
+            '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{2032}' => '\'',
+            '\u{201C}' | '\u{201D}' | '\u{201E}' | '\u{2033}' => '"',
+            '\u{2013}' | '\u{2014}' | '\u{2212}' => '-',
+            '\u{00A0}' => ' ',
+            c => c,
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn typographic_quotes_become_plain() {
+        assert_eq!(plain_text("People\u{2019}s Service Station Delta"), "People's Service Station Delta");
+        assert_eq!(plain_text("A \u{2014} B"), "A - B");
+    }
 
     #[test]
     fn maker_code_prefers_the_class_prefix() {

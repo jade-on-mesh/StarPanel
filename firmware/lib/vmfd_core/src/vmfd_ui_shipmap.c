@@ -20,6 +20,7 @@ typedef struct {
     int8_t parent;    // index of the parent body in the same system, -1 for the star
     uint8_t orbit;    // ring number around the parent (1 = innermost)
     int16_t angle;    // degrees around the parent, 0 = right, counter-clockwise on screen
+    uint8_t lpoint;   // stations: the parent planet's Lagrange point they sit at (1-5), 0 = none
 } chart_body_t;
 
 typedef struct {
@@ -64,6 +65,7 @@ static const chart_body_t NYX[] = {
     {"Stanton Gateway", BK_GATE, -1, 6, 230},
     {"Pyro Gateway", BK_GATE, -1, 6, 110},
     {"Delamar", BK_MOON, 2, 1, 210},
+    {"People's Service Station Delta", BK_STATION, 0, 0, 0, 1},   // Nyx I L1
 };
 
 static const chart_t CHARTS[] = {
@@ -72,13 +74,16 @@ static const chart_t CHARTS[] = {
     {"Nyx", NYX, sizeof NYX / sizeof NYX[0]},
 };
 
+// Names match ignoring case, spaces and punctuation (the game may write People’s or People's).
 static bool same(const char *a, const char *b) {
     if (!a || !b) return false;
-    while (*a && *b) {
+    for (;;) {
+        while (*a && !isalnum((unsigned char)*a)) a++;
+        while (*b && !isalnum((unsigned char)*b)) b++;
+        if (!*a || !*b) return !*a && !*b;
         if (tolower((unsigned char)*a) != tolower((unsigned char)*b)) return false;
         a++, b++;
     }
-    return !*a && !*b;
 }
 
 static const chart_t *chart_for(const char *system) {
@@ -127,7 +132,9 @@ static void locate(where_t *w) {
         if (b >= 0) { w->body = b; w->place = NULL; }
         else w->place = lv[i];
     }
-    if (w->body >= 0) {
+    if (w->body >= 0 && w->chart->bodies[w->body].kind == BK_STATION) {
+        w->planet = -1;  // a station in open space: shown on the system view
+    } else if (w->body >= 0) {
         int b = w->body;
         while (w->chart->bodies[b].parent >= 0 && w->chart->bodies[b].kind == BK_MOON) b = w->chart->bodies[b].parent;
         w->planet = b;
@@ -147,11 +154,28 @@ static uint8_t s_map_view;
 // The chart's camera: orbits seen from above at an angle, as the mobiGlas shows them. Drag across
 // to turn the chart, up and down to change the angle; + and - zoom.
 static float TILT = 0.42f, s_map_rot = 0, s_map_zoom = 1.0f;
+static bool s_focus_you = true;   // zoom keeps you in place (true) or the star / planet (false)
 
 static void ell_point(int cx, int cy, float rx, float ry, int deg, int32_t *x, int32_t *y) {
     float a = (deg + s_map_rot) * 3.14159265f / 180.0f;
     *x = cx + (int32_t)(rx * cosf(a));
     *y = cy - (int32_t)(ry * sinf(a));
+}
+
+// A station at its planet's Lagrange point on the system view: L1 inside the orbit towards the
+// star, L2 outside, L3 opposite, L4 ahead and L5 behind by 60 degrees.
+static void lpoint_pos(const chart_t *c, int idx, int cx, int cy, float step, int32_t *x, int32_t *y) {
+    const chart_body_t *s = &c->bodies[idx], *p = &c->bodies[s->parent];
+    float R = step * (p->orbit + 0.3f), r = R;
+    int a = p->angle;
+    switch (s->lpoint) {
+        case 1: r = R * 0.82f; break;
+        case 2: r = R * 1.18f; break;
+        case 3: a += 180; break;
+        case 4: a += 60; break;
+        case 5: a -= 60; break;
+    }
+    ell_point(cx, cy, r, r * TILT, a, x, y);
 }
 
 static void draw_ellipse(lv_layer_t *layer, int cx, int cy, float rx, float ry, uint32_t col, lv_opa_t opa, int dash) {
@@ -287,8 +311,16 @@ typedef struct { const chart_t *c; int cx, cy; float step; int planet; } pos_ctx
 static bool sys_pos(int idx, int32_t *x, int32_t *y, void *v) {
     pos_ctx_t *p = v;
     const chart_body_t *b = &p->c->bodies[idx];
-    while (b->parent >= 0) b = &p->c->bodies[b->parent];
-    if (b->kind == BK_BELT) return false;
+    if (b->kind == BK_STATION && b->parent >= 0) { lpoint_pos(p->c, idx, p->cx, p->cy, p->step, x, y); return true; }
+    int ang = b->angle;
+    while (b->parent >= 0) { ang = b->angle; b = &p->c->bodies[b->parent]; }
+    if (b->kind == BK_BELT) {
+        // A body in a belt (Delamar in the Glaciem Ring): on the ring at its own angle.
+        if (b == &p->c->bodies[idx]) return false;
+        float rx = p->step * (b->orbit + 0.3f), ry = rx * TILT;
+        ell_point(p->cx, p->cy, rx, ry, ang, x, y);
+        return true;
+    }
     float rx = p->step * (b->orbit + 0.3f), ry = rx * TILT;
     ell_point(p->cx, p->cy, rx, ry, b->angle, x, y);
     return true;
@@ -303,6 +335,54 @@ static bool local_pos(int idx, int32_t *x, int32_t *y, void *v) {
     float rx = p->step * (b->orbit + 0.9f), ry = rx * TILT;
     ell_point(p->cx, p->cy, rx, ry, b->angle, x, y);
     return true;
+}
+
+// A shorter label for long place names on the chart: "People's Service Station Delta" -> "PSS Delta".
+static const char *short_name(const char *n) {
+    static char buf[48];
+    if (!n) return "";
+    const char *pss = "People's Service Station ";
+    if (!strncmp(n, pss, strlen(pss))) { snprintf(buf, sizeof buf, "PSS %s", n + strlen(pss)); return buf; }
+    return n;
+}
+
+// Where you are on the system view, for a star at (cx, cy) and this ring step.
+static void sys_you(const where_t *W, int cx, int cy, float step, int rings, int32_t *x, int32_t *y) {
+    const chart_t *c = W->chart;
+    if (c && W->body >= 0 && c->bodies[W->body].kind == BK_STATION && c->bodies[W->body].parent >= 0) {
+        lpoint_pos(c, W->body, cx, cy, step, x, y);
+        return;
+    }
+    if (c && W->planet >= 0) {
+        const chart_body_t *b = &c->bodies[W->planet];
+        float rx = step * (b->orbit + 0.3f), ry = rx * TILT;
+        ell_point(cx, cy, rx, ry, b->kind == BK_BELT ? 210 : b->angle, x, y);
+        return;
+    }
+    if (W->place) {
+        float rx = step * (rings + 0.6f) * 0.8f, ry = rx * TILT;
+        ell_point(cx, cy, rx, ry, hash_angle(W->place), x, y);
+        return;
+    }
+    *x = cx + (int)step / 2;
+    *y = cy;
+}
+
+// Where you are on the local view, for the planet at (cx, cy).
+static void local_you(const where_t *W, int cx, int cy, float step, int32_t *x, int32_t *y) {
+    const chart_t *c = W->chart;
+    int pr = (int)(step * 0.55f);
+    *x = cx;
+    *y = cy - pr;
+    if (W->body >= 0 && W->body != W->planet && c->bodies[W->body].parent == W->planet) {
+        const chart_body_t *b = &c->bodies[W->body];
+        float rx = step * (b->orbit + 0.9f), ry = rx * TILT;
+        ell_point(cx, cy, rx, ry, b->angle, x, y);
+    } else if (W->body == W->planet && W->place) {
+        int ang = hash_angle(W->place);
+        *x = cx + (int)(pr * cosf((ang + s_map_rot) * 0.01745f));
+        *y = cy - (int)(pr * sinf((ang + s_map_rot) * 0.01745f) * TILT * 2.0f);
+    }
 }
 
 static void map_draw_cb(lv_event_t *e) {
@@ -342,8 +422,15 @@ static void map_draw_cb(lv_event_t *e) {
         float rmax = (w / 2 - mx) < (h / 2 - 14) / TILT ? (w / 2 - mx) : (h / 2 - 14) / TILT;
         int rings = 1;
         if (c) for (int i = 0; i < c->count; i++) if (c->bodies[i].parent < 0 && c->bodies[i].orbit > rings) rings = c->bodies[i].orbit;
-        rmax *= s_map_zoom;
-        float step = rmax / (rings + 0.3f);
+        float step1 = rmax / (rings + 0.3f);
+        float step = step1 * s_map_zoom;
+        if (s_focus_you) {
+            // Zoom about where you are: you stay put on screen, the chart grows around you.
+            int32_t ox, oy;
+            sys_you(&W, 0, 0, step1, rings, &ox, &oy);
+            cx -= (int)(ox * (s_map_zoom - 1));
+            cy -= (int)(oy * (s_map_zoom - 1));
+        }
         draw_dot(layer, cx, cy, g_compact ? 5 : 8, T->caution, LV_OPA_30, false);
         draw_dot(layer, cx, cy, g_compact ? 3 : 4, T->caution, LV_OPA_COVER, false);
         draw_text(layer, a.x1 + 6, a.y1 + (g_compact ? 10 : 16), W.system, g_compact ? F.body : F.value, label, LV_OPA_COVER, false);
@@ -375,37 +462,81 @@ static void map_draw_cb(lv_event_t *e) {
                 if (here) { you_x = x; you_y = y; }
             }
         }
-        if (you_x < 0) {
-            // Deep space or a place the chart doesn't know: put it on the outer area at a fixed spot.
-            if (W.place) {
-                float rx = step * (rings + 0.6f) * 0.8f, ry = rx * TILT;
+        // Stations at Lagrange points.
+        if (c) {
+            for (int i = 0; i < c->count; i++) {
+                const chart_body_t *b = &c->bodies[i];
+                if (b->kind != BK_STATION || b->parent < 0) continue;
                 int32_t x, y;
-                ell_point(cx, cy, rx, ry, hash_angle(W.place), &x, &y);
-                you_x = x; you_y = y;
-            } else {
-                you_x = cx + (int)step / 2; you_y = cy;
+                lpoint_pos(c, i, cx, cy, step, &x, &y);
+                bool here = i == W.body;
+                int r = g_compact ? 2 : 3;
+                lv_draw_rect_dsc_t d;
+                lv_draw_rect_dsc_init(&d);
+                d.bg_color = C(here ? T->ok : label);
+                d.bg_opa = LV_OPA_COVER;
+                lv_area_t sq = {x - r, y - r, x + r, y + r};
+                lv_draw_rect(layer, &d, &sq);
+                static const char *LP[6] = {"", "L1", "L2", "L3", "L4", "L5"};
+                if (!here && !g_compact && b->lpoint <= 5) draw_text(layer, x, y + 11, LP[b->lpoint], tiny, faint, LV_OPA_COVER, true);
             }
         }
+        if (you_x < 0 || (c && W.body >= 0 && c->bodies[W.body].kind == BK_STATION)) {
+            // A station, deep space or a place the chart doesn't know.
+            int32_t x, y;
+            sys_you(&W, cx, cy, step, rings, &x, &y);
+            you_x = x; you_y = y;
+        }
         draw_you(layer, you_x, you_y, g_compact ? 6 : 9);
+        if (!W.place && c && W.body >= 0 && c->bodies[W.body].kind == BK_STATION)
+            draw_text(layer, you_x + (g_compact ? 10 : 14), you_y - (g_compact ? 10 : 14), short_name(c->bodies[W.body].name), tiny, T->ok, LV_OPA_COVER, false);
         if (W.place) draw_text(layer, you_x + (g_compact ? 10 : 14), you_y - (g_compact ? 10 : 14), W.place, tiny, T->ok, LV_OPA_COVER, false);
 
-        // Quantum destination, when it's a body on this chart.
+        // The quantum jump in progress (the game sends one jump at a time, not the whole route):
+        // a dashed line to the destination, a marker along it as you travel, the name and ETA.
         const char *dest = vmfd_get_s(VF_QT_DEST);
-        int di = body_index(c, dest);
-        if (di >= 0 && c->bodies[di].parent < 0 && c->bodies[di].kind != BK_BELT) {
-            const chart_body_t *b = &c->bodies[di];
-            float rx = step * (b->orbit + 0.3f), ry = rx * TILT;
-            int32_t x, y;
-            ell_point(cx, cy, rx, ry, b->angle, &x, &y);
-            lv_draw_line_dsc_t l;
-            lv_draw_line_dsc_init(&l);
-            l.color = C(T->accent);
-            l.width = 2;
-            l.dash_width = 6;
-            l.dash_gap = 4;
-            l.p1.x = you_x; l.p1.y = you_y; l.p2.x = x; l.p2.y = y;
-            if (you_x != x || you_y != y) lv_draw_line(layer, &l);
-            draw_dot(layer, x, y, g_compact ? 6 : 9, T->accent, LV_OPA_COVER, true);
+        int qts = vmfd_i(VF_QT_STATE, 0);
+        if (dest && *dest && (qts == 3 || qts == 4)) {
+            static char s_dest_seen[64];
+            static float s_rem_start;
+            float rem = vmfd_f(VF_QT_REMAINING, -1);
+            if (strncmp(s_dest_seen, dest, sizeof s_dest_seen - 1)) {
+                snprintf(s_dest_seen, sizeof s_dest_seen, "%s", dest);
+                s_rem_start = 0;
+            }
+            if (rem > s_rem_start) s_rem_start = rem;
+            char eta[48] = "";
+            float es = vmfd_f(VF_QT_ETA, -1);
+            if (qts == 4 && es >= 0) snprintf(eta, sizeof eta, "%d:%02d", (int)es / 60, (int)es % 60);
+            else if (qts == 3) snprintf(eta, sizeof eta, "%s", ui_up("Aligning"));
+            int di = body_index(c, dest);
+            if (c && di >= 0 && c->bodies[di].kind != BK_BELT) {
+                pos_ctx_t pq = {c, cx, cy, step, -1};
+                int32_t x = cx, y = cy;
+                if (!sys_pos(di, &x, &y, &pq)) { x = cx; y = cy; }
+                lv_draw_line_dsc_t l;
+                lv_draw_line_dsc_init(&l);
+                l.color = C(T->accent);
+                l.width = 2;
+                l.dash_width = 6;
+                l.dash_gap = 4;
+                l.p1.x = you_x; l.p1.y = you_y; l.p2.x = x; l.p2.y = y;
+                if (you_x != x || you_y != y) lv_draw_line(layer, &l);
+                draw_dot(layer, x, y, g_compact ? 6 : 9, T->accent, LV_OPA_COVER, true);
+                if (qts == 4 && s_rem_start > 0 && rem >= 0) {
+                    float f = 1.0f - rem / s_rem_start;
+                    f = f < 0 ? 0 : f > 1 ? 1 : f;
+                    int px = you_x + (int)((x - you_x) * f), py = you_y + (int)((y - you_y) * f);
+                    draw_dot(layer, px, py, g_compact ? 3 : 4, T->accent, LV_OPA_COVER, false);
+                }
+                char lab[96];
+                snprintf(lab, sizeof lab, "%s %s", short_name(c->bodies[di].name), eta);
+                draw_text(layer, x, y - (g_compact ? 12 : 16), lab, tiny, T->accent, LV_OPA_COVER, true);
+            } else {
+                char lab[112];
+                snprintf(lab, sizeof lab, "QT > %s  %s", dest, eta);
+                draw_text(layer, cx, a.y2 - (g_compact ? 26 : 32), lab, tiny, T->accent, LV_OPA_COVER, true);
+            }
         }
         if (!c) draw_text(layer, cx, a.y2 - 12, "No chart for this system", tiny, faint, LV_OPA_COVER, true);
         pos_ctx_t pc = {c, cx, cy, step, -1};
@@ -416,8 +547,14 @@ static void map_draw_cb(lv_event_t *e) {
         int moons = 0;
         for (int i = 0; i < c->count; i++) if (c->bodies[i].parent == W.planet && c->bodies[i].orbit > moons) moons = c->bodies[i].orbit;
         float rmax = (w / 2 - 8) < (h / 2 - 8) / TILT ? (w / 2 - 8) : (h / 2 - 8) / TILT;
-        rmax *= s_map_zoom;
-        float step = rmax / (moons + 1.6f);
+        float step1 = rmax / (moons + 1.6f);
+        float step = step1 * s_map_zoom;
+        if (s_focus_you) {
+            int32_t ox, oy;
+            local_you(&W, 0, 0, step1, &ox, &oy);
+            cx -= (int)(ox * (s_map_zoom - 1));
+            cy -= (int)(oy * (s_map_zoom - 1));
+        }
         int pr = (int)(step * 0.55f);
         if (p->kind == BK_BELT) {
             draw_ellipse(layer, cx, cy, step * 0.8f, step * 0.8f * TILT, orbit, LV_OPA_60, 1);
@@ -473,6 +610,53 @@ static void map_zoom_cb(lv_event_t *e) {
     if (s_map) lv_obj_invalidate(s_map);
 }
 
+// The zoom's centre: X = where you are, a star = the star (or the planet, close up). Tap to swap.
+static void focus_draw_cb(lv_event_t *e) {
+    lv_obj_t *b = lv_event_get_target(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_coords(b, &a);
+    int cx = (a.x1 + a.x2) / 2, cy = (a.y1 + a.y2) / 2, r = lv_area_get_width(&a) / 3;
+    if (s_focus_you) {
+        lv_draw_line_dsc_t l;
+        lv_draw_line_dsc_init(&l);
+        l.color = C(T->ok);
+        l.width = 2;
+        l.round_start = l.round_end = 1;
+        l.p1.x = cx - r; l.p1.y = cy - r; l.p2.x = cx + r; l.p2.y = cy + r;
+        lv_draw_line(layer, &l);
+        l.p1.x = cx + r; l.p1.y = cy - r; l.p2.x = cx - r; l.p2.y = cy + r;
+        lv_draw_line(layer, &l);
+    } else {
+        // A five-pointed star from five triangles.
+        lv_draw_triangle_dsc_t t;
+        lv_draw_triangle_dsc_init(&t);
+        t.bg_color = C(T->caution);
+        t.bg_opa = LV_OPA_COVER;
+        float ri = r * 0.42f;
+        for (int k = 0; k < 5; k++) {
+            float ao = (-90 + k * 72) * 0.0174533f, al = ao - 0.6283f, ar = ao + 0.6283f;
+            t.p[0].x = cx + (int32_t)(r * cosf(ao)); t.p[0].y = cy + (int32_t)(r * sinf(ao));
+            t.p[1].x = cx + (int32_t)(ri * cosf(al)); t.p[1].y = cy + (int32_t)(ri * sinf(al));
+            t.p[2].x = cx + (int32_t)(ri * cosf(ar)); t.p[2].y = cy + (int32_t)(ri * sinf(ar));
+            lv_draw_triangle(layer, &t);
+        }
+        lv_draw_rect_dsc_t d;
+        lv_draw_rect_dsc_init(&d);
+        d.bg_color = C(T->caution);
+        d.radius = LV_RADIUS_CIRCLE;
+        lv_area_t m = {cx - (int)ri, cy - (int)ri, cx + (int)ri, cy + (int)ri};
+        lv_draw_rect(layer, &d, &m);
+    }
+}
+
+static void focus_cb(lv_event_t *e) {
+    s_focus_you = !s_focus_you;
+    lv_obj_invalidate(lv_event_get_target(e));
+    if (s_map) lv_obj_invalidate(s_map);
+    ui_toast(s_focus_you ? "Zoom on your location" : "Zoom on the star", SEV_NONE);
+}
+
 static uint32_t map_key(void) {
     uint32_t h = 2166136261u;
     const uint16_t ids[] = {VF_LOC_SYSTEM, VF_LOC_L2, VF_LOC_L3, VF_LOC_L4, VF_LOC_L5, VF_QT_DEST, VF_MSN_PLACE,
@@ -482,6 +666,10 @@ static uint32_t map_key(void) {
         for (; s && *s; s++) h = (h ^ (uint8_t)*s) * 16777619u;
         h = (h ^ 0x1F) * 16777619u;
     }
+    // A quantum jump redraws once a second (its ETA and the marker along the line).
+    int qs = vmfd_i(VF_QT_STATE, 0);
+    h = (h ^ (uint32_t)qs) * 16777619u;
+    if (qs == 3 || qs == 4) h = (h ^ (uint32_t)(int)vmfd_f(VF_QT_ETA, 0)) * 16777619u;
     return h ^ s_map_view;
 }
 
@@ -639,9 +827,16 @@ void shipmap_build_map(lv_obj_t *content, lv_obj_t *rail) {
     // Zoom in, out and reset, top right.
     lv_obj_t *zoombox = ui_box(mid);
     int zs = g_compact ? 22 : 30;
-    lv_obj_set_size(zoombox, zs, zs * 3 + 8);
+    lv_obj_set_size(zoombox, zs, zs * 4 + 12);
     lv_obj_align(zoombox, LV_ALIGN_TOP_RIGHT, 0, 0);
     ui_view_buttons(zoombox, map_zoom_cb);
+    // + and - on top, then the zoom's centre (X / star), then reset.
+    lv_obj_t *fb = ui_view_btn(zoombox, "", focus_cb, 0);
+    lv_obj_add_event_cb(fb, focus_draw_cb, LV_EVENT_DRAW_POST, NULL);
+    lv_obj_align(lv_obj_get_child(zoombox, 0), LV_ALIGN_TOP_RIGHT, 0, 0);
+    lv_obj_align(lv_obj_get_child(zoombox, 1), LV_ALIGN_TOP_RIGHT, 0, zs + 4);
+    lv_obj_align(fb, LV_ALIGN_TOP_RIGHT, 0, 2 * (zs + 4));
+    lv_obj_align(lv_obj_get_child(zoombox, 2), LV_ALIGN_TOP_RIGHT, 0, 3 * (zs + 4));
     // Breadcrumb: system > planet > place.
     lv_obj_t *crumb = ui_row(col, 6);
     lv_obj_set_width(crumb, cw);

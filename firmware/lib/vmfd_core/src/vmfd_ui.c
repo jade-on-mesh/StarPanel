@@ -1116,6 +1116,8 @@ static lv_obj_t *view_btn(lv_obj_t *parent, const char *sym, lv_event_cb_t cb, i
     return b;
 }
 
+lv_obj_t *ui_view_btn(lv_obj_t *parent, const char *sym, lv_event_cb_t cb, int v) { return view_btn(parent, sym, cb, v); }
+
 // Zoom in, zoom out and back to the cockpit's view, in a column on the widget's right edge.
 void ui_view_buttons(lv_obj_t *o, lv_event_cb_t cb) {
     int s = g_compact ? 22 : 30, g = 4;

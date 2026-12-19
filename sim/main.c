@@ -326,6 +326,8 @@ int main(int argc, char **argv) {
     const char *bridge_page = NULL;
     int vgqr = 0;
     double perf = 0;
+    const char *sets[32];
+    int nsets = 0;
     float fx_p = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--wire")) wire_path = argv[++i];
@@ -352,6 +354,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--bridge-page") && i + 1 < argc) bridge_page = argv[++i];
         else if (!strcmp(argv[i], "--vgqr")) vgqr = 1;
         else if (!strcmp(argv[i], "--perf") && i + 1 < argc) perf = atof(argv[++i]);
+        else if (!strcmp(argv[i], "--set") && i + 1 < argc && nsets < 32) sets[nsets++] = argv[++i];
         else if (!strcmp(argv[i], "--wav") && i + 1 < argc) { render_sounds(argv[++i]); return 0; }
     }
 
@@ -386,6 +389,26 @@ int main(int argc, char **argv) {
         wire = load(wire_path);
         if (!play_until(&wire, t)) fprintf(stderr, "warning: the recording ended before t=%.1f\n", t);
         printf("at demo t=%.2f s, ship %s\n", demo_t(), vmfd_get_s(VF_VEH_NAME) ? vmfd_get_s(VF_VEH_NAME) : "(none)");
+    }
+    // --set 0x0908=s:Nyx / u:4 / f:9.5 / b:1 / i:3: a real STATE frame, as the bridge would send.
+    for (int k = 0; k < nsets; k++) {
+        uint8_t p[96] = {0x03, 2, 1}, fr[200];
+        unsigned id = 0;
+        char ty = 0;
+        const char *eq = strchr(sets[k], '=');
+        if (!eq || sscanf(sets[k], "%x", &id) != 1 || eq[1] == 0 || eq[2] != ':') continue;
+        ty = eq[1];
+        const char *v = eq + 3;
+        size_t n = 3;
+        p[n++] = id & 0xFF; p[n++] = id >> 8;
+        if (ty == 's') { size_t l = strlen(v) > 63 ? 63 : strlen(v); p[n++] = 6; p[n++] = (uint8_t)l; memcpy(p + n, v, l); n += l; }
+        else if (ty == 'u') { p[n++] = 2; p[n++] = (uint8_t)atoi(v); }
+        else if (ty == 'b') { p[n++] = 1; p[n++] = (uint8_t)atoi(v); }
+        else if (ty == 'i') { int32_t x = atoi(v); p[n++] = 3; memcpy(p + n, &x, 4); n += 4; }
+        else if (ty == 'f') { float x = (float)atof(v); p[n++] = 4; memcpy(p + n, &x, 4); n += 4; }
+        else continue;
+        size_t fl = vmfd_frame_encode(p, n, fr, sizeof fr);
+        vmfd_core_rx(fr, fl);
     }
     vmfd_ui_set_dead(dead);
     if (perf > 0) {
