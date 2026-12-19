@@ -105,6 +105,16 @@ const vmfd_theme_t VMFD_THEMES[] = {
       .frame = VT_FRAME_GLASS, .gauge = VT_GAUGE_ARC, .radius = 4, .border = 1, .flags = VT_FLAG_UPPER,
       .font = VT_FONT_MONTSERRAT, .chrome = VT_CHROME_STD, .shape = VT_SHAPE_RECT, .bg2 = 0x1C1236, .variant = VT_VAR_GATAC },
 
+    // Greycat Industrial: cream and orange on black glass in a chunky grey housing, matched to
+    // the UTV.
+    { .code = "GRIN", .name = "Greycat", .makers = "GRIN",
+      .bg = 0x050505, .panel = 0x0F0F0D, .panel2 = 0x1C1B16, .line = 0x4A4430,
+      .text = 0xF0E4B4, .dim = 0xB8AC82, .accent = 0xF29A3A, .on_accent = 0x1C0E02, .accent2 = 0xE8D78E,
+      .ok = 0xE8D78E, .caution = 0xF2C23A, .on_caution = 0x1C1404, .warning = 0xFF4E4E, .on_warning = 0x1E0404,
+      .lamp_off = 0x1A1A17, .lamp_off_text = 0xA89E78,
+      .frame = VT_FRAME_GLASS, .gauge = VT_GAUGE_BAR, .radius = 2, .border = 1, .flags = VT_FLAG_UPPER,
+      .font = VT_FONT_ORB, .chrome = VT_CHROME_STD, .shape = VT_SHAPE_RECT, .bg2 = 0, .variant = VT_VAR_GREYCAT },
+
     { .code = "VNCL", .name = "Vanduul / Esperia", .makers = "VNCL ESPR",
       .bg = 0x0D0505, .panel = 0x1A0909, .panel2 = 0x260D0D, .line = 0x5C1A1A,
       .text = 0xFFE2E2, .dim = 0xD69A9A, .accent = 0xFF3B3B, .on_accent = 0x1A0000, .accent2 = 0xFFB000,
@@ -112,7 +122,7 @@ const vmfd_theme_t VMFD_THEMES[] = {
       .lamp_off = 0x2A0F0F, .lamp_off_text = 0xC48A8A,
       .frame = VT_FRAME_CHAMFER, .gauge = VT_GAUGE_BAR, .radius = 0, .border = 2, .flags = VT_FLAG_UPPER },
 
-    { .code = "TMBL", .name = "Tumbril / Greycat", .makers = "TMBL GRIN",
+    { .code = "TMBL", .name = "Tumbril", .makers = "TMBL",
       .bg = 0x12100C, .panel = 0x1E1B15, .panel2 = 0x29251D, .line = 0x5A5140,
       .text = 0xF1EAD8, .dim = 0xBFB39A, .accent = 0xE0A458, .on_accent = 0x1A0F00, .accent2 = 0xA7C4A0,
       .ok = 0xA7C4A0, .caution = 0xE9C46A, .on_caution = 0x171000, .warning = 0xE76F51, .on_warning = 0x170500,

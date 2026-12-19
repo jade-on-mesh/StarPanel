@@ -1705,6 +1705,13 @@ static void build_cfg_std(void) {
         lv_obj_add_event_cb(t, cfg_tab_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
         lv_obj_center(ui_label(t, F.label, on ? (T->variant == VT_VAR_BANU ? T->on_caution : T->on_accent) : (T->variant == VT_VAR_BANU ? T->accent : T->text), ui_up(CFG_TAB_NAMES[i])));
         if (T->variant == VT_VAR_CNOU) lv_obj_set_style_radius(t, 2, 0);
+        if (T->variant == VT_VAR_GREYCAT) {
+            // UTV tabs: the chosen one a tan block, the others tan text on black.
+            lv_obj_set_style_radius(t, 1, 0);
+            lv_obj_set_style_bg_color(t, C(on ? 0xE8D78E : 0x14130F), 0);
+            lv_obj_set_style_bg_opa(t, LV_OPA_COVER, 0);
+            ui_set_color(lv_obj_get_child(t, 0), on ? 0x1C1A10 : 0xE8D78E);
+        }
         if (T->variant == VT_VAR_GATAC) {
             // Syulen tabs: violet blocks, the chosen one brighter.
             lv_obj_set_style_radius(t, 3, 0);
@@ -1772,7 +1779,7 @@ static void update_cfg_std(void) {
     for (int i = 0; i < 8 && s_cfg_sw[i]; i++) {
         int st = cfg_state(&rows[i]);
         lv_obj_t *sw = s_cfg_sw[i], *knob = lv_obj_get_child(sw, 0);
-        bool sq = anvil || T->variant == VT_VAR_DRAKE;
+        bool sq = anvil || T->variant == VT_VAR_DRAKE || T->variant == VT_VAR_GREYCAT;
         uint32_t on_col = anvil ? T->accent : T->variant == VT_VAR_CNOU ? 0xE6EEEE : T->variant == VT_VAR_GATAC ? 0xD9C8FF : T->ok;
         lv_obj_set_style_border_color(sw, C(st == 1 ? on_col : T->dim), 0);
         lv_obj_set_style_bg_color(sw, C(on_col), 0);
@@ -1790,6 +1797,11 @@ static void update_cfg_std(void) {
             lv_obj_set_style_radius(knob, 0, 0);
             lv_obj_set_style_bg_opa(sw, LV_OPA_TRANSP, 0);
             lv_obj_set_style_border_color(sw, C(T->accent2), 0);
+            if (T->variant == VT_VAR_GREYCAT && st != 1) {
+                // The UTV shows an off setting as a small red light.
+                lv_obj_set_style_border_color(sw, C(T->warning), 0);
+                lv_obj_set_style_bg_color(knob, C(T->warning), 0);
+            }
         }
         lv_obj_set_style_opa(sw, st < 0 ? LV_OPA_40 : LV_OPA_COVER, 0);
     }

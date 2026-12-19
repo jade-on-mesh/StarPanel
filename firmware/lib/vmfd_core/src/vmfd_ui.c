@@ -65,6 +65,15 @@ LV_FONT_DECLARE(vmfd_mono_28)
 LV_FONT_DECLARE(vmfd_mono_32)
 LV_FONT_DECLARE(vmfd_mono_40)
 LV_FONT_DECLARE(vmfd_mono_48)
+LV_FONT_DECLARE(vmfd_orb_12)
+LV_FONT_DECLARE(vmfd_orb_14)
+LV_FONT_DECLARE(vmfd_orb_16)
+LV_FONT_DECLARE(vmfd_orb_20)
+LV_FONT_DECLARE(vmfd_orb_24)
+LV_FONT_DECLARE(vmfd_orb_28)
+LV_FONT_DECLARE(vmfd_orb_32)
+LV_FONT_DECLARE(vmfd_orb_40)
+LV_FONT_DECLARE(vmfd_orb_48)
 LV_FONT_DECLARE(vmfd_wide_12)
 LV_FONT_DECLARE(vmfd_barlow_c_14)
 LV_FONT_DECLARE(vmfd_wide_14)
@@ -104,6 +113,13 @@ static const lv_font_t *font_size(int px) {
             case 32: return &vmfd_barlow_c_32; case 40: return &vmfd_barlow_c_40; default: return &vmfd_barlow_c_48;
         }
     }
+    if (T && T->font == VT_FONT_ORB && !(g_compact && px < 20)) {
+        switch (px) {
+            case 12: return &vmfd_orb_12; case 14: return &vmfd_orb_14; case 16: return &vmfd_orb_16;
+            case 20: return &vmfd_orb_20; case 24: return &vmfd_orb_24; case 28: return &vmfd_orb_28;
+            case 32: return &vmfd_orb_32; case 40: return &vmfd_orb_40; default: return &vmfd_orb_48;
+        }
+    }
     if (T && T->font == VT_FONT_MONO) {
         switch (px) {
             case 12: return &vmfd_mono_12; case 14: return &vmfd_mono_14; case 16: return &vmfd_mono_16;
@@ -127,7 +143,7 @@ static const lv_font_t *font_size(int px) {
             case 32: return &vmfd_wide_32; case 40: return &vmfd_wide_40; default: return &vmfd_wide_48;
         }
     }
-    if (T && (T->font == VT_FONT_SQ || T->font == VT_FONT_WIDE)) {
+    if (T && (T->font == VT_FONT_SQ || T->font == VT_FONT_WIDE || T->font == VT_FONT_ORB)) {
         switch (px) {
             case 12: return &vmfd_sq_12;
             case 14: return &vmfd_sq_14;
@@ -169,7 +185,7 @@ static void pick_fonts(void) {
     int sm = 14, lb = 14, bd = 16, vl = 24, bg = 40, hg = 48;
     if (g_compact) { sm = 12; lb = 12; bd = 14; vl = 20; bg = 28; hg = 32; }
     if (T->font == VT_FONT_BARLOW_CI || T->font == VT_FONT_BARLOW_C) { sm = step_up(sm); lb = step_up(lb); bd = step_up(bd); vl = step_up(vl); }
-    if (T->font == VT_FONT_WIDE && !g_compact) { sm = step_down(sm); lb = step_down(lb); bd = step_down(step_down(bd)); vl = step_down(vl); bg = step_down(bg); hg = step_down(hg); }
+    if ((T->font == VT_FONT_WIDE || T->font == VT_FONT_ORB) && !g_compact) { sm = step_down(sm); lb = step_down(lb); bd = step_down(step_down(bd)); vl = step_down(vl); bg = step_down(bg); hg = step_down(hg); }
     if (T->flags & VT_FLAG_BIG) { sm = step_up(sm); lb = step_up(lb); bd = step_up(bd); vl = step_up(vl); bg = step_up(bg); hg = step_up(hg); }
     F.small = font_size(sm);
     F.label = font_size(lb);
@@ -1203,6 +1219,12 @@ void ui_lamp_update(lv_obj_t *l) {
             // Argo's pod: amber outlines when nominal; a caution fills amber, a warning red.
             if (s == 1) { border = T->caution; fg = T->caution; opa = LV_OPA_TRANSP; }
             else if (level > 0) { bg = col; fg = lv == 2 ? T->on_warning : T->on_caution; opa = LV_OPA_COVER; }
+        } else if (T->variant == VT_VAR_GREYCAT) {
+            // UTV status panel: small orange tiles when lit, yellow or red when they want
+            // attention, dark grey tiles when off.
+            if (s == 1) { bg = 0xF29A3A; border = 0xF7B866; fg = 0x1C0E02; opa = LV_OPA_COVER; }
+            else if (level > 0) { bg = col; border = col; fg = lv == 2 ? T->on_warning : T->on_caution; opa = LV_OPA_COVER; }
+            else { bg = 0x1A1A17; border = 0x2E2C24; fg = 0xA89E78; opa = LV_OPA_COVER; }
         } else if (T->variant == VT_VAR_GATAC) {
             // Syulen lamps: violet outlined pills when lit, yellow when they want attention,
             // bare text when off.
@@ -1983,6 +2005,9 @@ static lv_obj_t *std_toggle(lv_obj_t *parent, const char *text, const char *acti
         lv_obj_set_style_radius(lt, 2, 0);
         lv_obj_t *lab = lv_obj_get_child(b, 0);
         lv_obj_align(lab, LV_ALIGN_BOTTOM_MID, 0, 0);
+    } else if (T->variant == VT_VAR_GREYCAT) {
+        // Greycat: a square-cornered utility button that fills tan when on.
+        lv_obj_set_style_radius(b, 2, 0);
     } else if (T->variant == VT_VAR_GATAC) {
         // Gatac: a small dark tag with a cyan bar at its edge when on, as on the Syulen's HUD.
         lv_obj_t *bar = ui_box(b);
@@ -2043,6 +2068,13 @@ static void std_toggle_style(lv_obj_t *b) {
         lv_obj_set_style_shadow_opa(lt, LV_OPA_50, 0);
         ui_set_color(lab, T->warning);
         lv_obj_align(lab, LV_ALIGN_BOTTOM_MID, 0, 0);
+    } else if (T->variant == VT_VAR_GREYCAT) {
+        bool on = s == 1;
+        lv_obj_set_style_bg_color(b, C(on ? 0xE8D78E : s == 2 ? T->warning : 0x0C0C0A), 0);
+        lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(b, 1, 0);
+        lv_obj_set_style_border_color(b, C(on ? 0xE8D78E : 0x5A5440), 0);
+        ui_set_color(lab, on ? 0x1C1A10 : T->dim);
     } else if (T->variant == VT_VAR_GATAC) {
         lv_obj_set_style_bg_color(b, C(0x1D1A2C), 0);
         lv_obj_set_style_bg_opa(b, LV_OPA_80, 0);
@@ -2180,7 +2212,7 @@ static void std_gatac_frame_cb(lv_event_t *e) {
 static void build_mfd_std(lv_obj_t *scr) {
     bool anvil = T->variant == VT_VAR_ANVIL, argo = T->variant == VT_VAR_ARGO, banu = T->variant == VT_VAR_BANU,
          cnou = T->variant == VT_VAR_CNOU, drake = T->variant == VT_VAR_DRAKE,
-         gatac = T->variant == VT_VAR_GATAC;
+         gatac = T->variant == VT_VAR_GATAC, greycat = T->variant == VT_VAR_GREYCAT;
     int pad = g_compact ? 5 : 8;
     s_top_h = g_compact ? 28 : 40;
     int foot_h = g_compact ? 28 : 40;
@@ -2276,6 +2308,16 @@ static void build_mfd_std(lv_obj_t *scr) {
         lv_obj_set_style_outline_color(frame, C(0x46464B), 0);
         lv_obj_set_style_bg_color(frame, C(0x1C1C1F), 0);
         lv_obj_set_style_bg_opa(frame, LV_OPA_COVER, 0);
+    } else if (greycat) {
+        // A chunky grey housing with an orange trim round it, black glass inside.
+        lv_obj_set_style_border_width(frame, g_compact ? 5 : 9, 0);
+        lv_obj_set_style_border_color(frame, C(0x2B2E30), 0);
+        lv_obj_set_style_border_opa(frame, LV_OPA_COVER, 0);
+        lv_obj_set_style_radius(frame, g_compact ? 8 : 14, 0);
+        lv_obj_set_style_outline_width(frame, g_compact ? 2 : 3, 0);
+        lv_obj_set_style_outline_color(frame, C(0xC2661E), 0);
+        lv_obj_set_style_bg_color(frame, C(0x050505), 0);
+        lv_obj_set_style_bg_opa(frame, LV_OPA_COVER, 0);
     } else if (gatac) {
         lv_obj_set_style_border_width(frame, 0, 0);
         lv_obj_set_style_radius(frame, g_compact ? 4 : 8, 0);
@@ -2365,6 +2407,29 @@ static void build_mfd_std(lv_obj_t *scr) {
             if (ch) ui_set_color(ch, ec);
         }
         lv_obj_set_x(next, pad * 2 + body_w - pad * 2 - lv_obj_get_style_width(next, 0));
+    } else if (greycat) {
+        // A dark band ruled top and bottom in tan, between two solid orange arrow tiles.
+        lv_obj_set_style_bg_color(s_std_band, C(0x14130F), 0);
+        lv_obj_set_style_bg_opa(s_std_band, LV_OPA_COVER, 0);
+        lv_obj_set_style_radius(s_std_band, 0, 0);
+        lv_obj_set_style_border_side(s_std_band, LV_BORDER_SIDE_TOP | LV_BORDER_SIDE_BOTTOM, 0);
+        lv_obj_set_style_border_width(s_std_band, 1, 0);
+        lv_obj_set_style_border_color(s_std_band, C(0x8A7E58), 0);
+        int bh2 = fh * 2 / 3;
+        lv_obj_set_height(s_std_band, bh2);
+        lv_obj_set_y(s_std_band, fy + (fh - bh2) / 2);
+        lv_obj_t *ends[2] = {prev, next};
+        for (int i = 0; i < 2; i++) {
+            lv_obj_set_size(ends[i], chev_w * 3 / 4, bh2);
+            lv_obj_set_y(ends[i], fy + (fh - bh2) / 2);
+            lv_obj_set_style_bg_color(ends[i], C(0xF29A3A), 0);
+            lv_obj_set_style_bg_opa(ends[i], LV_OPA_COVER, 0);
+            lv_obj_set_style_radius(ends[i], 1, 0);
+            lv_obj_set_style_border_width(ends[i], 0, 0);
+            lv_obj_t *ch = lv_obj_get_child(ends[i], 0);
+            if (ch) ui_set_color(ch, 0x1C0E02);
+        }
+        lv_obj_set_x(next, pad * 2 + body_w - pad * 2 - chev_w * 3 / 4);
     } else if (gatac) {
         // A translucent pink-to-violet band, a small violet box at each end, the right one
         // raised a step as on the Syulen.
