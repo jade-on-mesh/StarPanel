@@ -21,9 +21,9 @@ const vmfd_theme_t VMFD_THEMES[] = {
     // paging and a capsule toggle column. Matched to in-game reference screenshots (325a cockpit).
     { .code = "ORIG", .name = "Origin", .makers = "ORIG",
       .bg = 0x030B13, .panel = 0x071A2B, .panel2 = 0x0D2A44, .line = 0x2B5F8A,
-      .text = 0xDCE9EF, .dim = 0x93B8D0, .accent = 0x8CC8F2, .on_accent = 0x04121E, .accent2 = 0x6FB6E8,
-      .ok = 0x8CC8F2, .caution = 0xD4E24E, .on_caution = 0x11160A, .warning = 0xFF5A82, .on_warning = 0x1A0008,
-      .lamp_off = 0x061726, .lamp_off_text = 0xA3C8DF,
+      .text = 0xEFE9DA, .dim = 0x9CC6E8, .accent = 0xA9D4F5, .on_accent = 0x1B2B40, .accent2 = 0x6FB6E8,
+      .ok = 0xA9D4F5, .caution = 0xD2E04A, .on_caution = 0x2A3008, .warning = 0xFF5A82, .on_warning = 0x1A0008,
+      .lamp_off = 0x0A1A2A, .lamp_off_text = 0xA8D8FF,
       .frame = VT_FRAME_GLASS, .gauge = VT_GAUGE_ARC, .radius = 10, .border = 1, .flags = VT_FLAG_UPPER | VT_FLAG_SEGMENTS,
       .font = VT_FONT_BARLOW_CI, .chrome = VT_CHROME_ORIGIN, .shape = VT_SHAPE_SLANT, .bg2 = 0x0A2238 },
 

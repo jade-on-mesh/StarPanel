@@ -163,5 +163,6 @@ int main(int argc, char **argv) {
         if (!strcmp(theme, "auto")) break;
     }
     printf("wrote screenshots to %s\n", out);
+    free(wire.data);
     return 0;
 }

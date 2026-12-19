@@ -438,6 +438,9 @@ void ui_radio_set(lv_obj_t *r, bool on) {
     lv_obj_set_style_bg_opa(r, on ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_color(r, C(on ? T->text : T->accent2), 0);
     lv_obj_set_style_border_width(r, on ? 3 : 2, 0);
+    lv_obj_set_style_shadow_color(r, C(T->accent), 0);
+    lv_obj_set_style_shadow_width(r, on ? 10 : 0, 0);
+    lv_obj_set_style_shadow_opa(r, LV_OPA_50, 0);
 }
 
 lv_obj_t *ui_hudbar(lv_obj_t *parent, int w, int h) {
@@ -1325,12 +1328,14 @@ static lv_obj_t *origin_tabs(lv_obj_t *parent, int first, int w, int h) {
     lv_obj_set_size(row, w, h);
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    int tw = (w + (int)(h * 0.36f) * 4) / 5;  // tabs overlap by their slant, like the cockpit's
+    int ov = (int)(h * (g_compact ? 0.28f : 0.40f));
+    int tw = (w + ov * 4) / 5;  // tabs overlap by their slant, like the cockpit's
     for (int i = 0; i < 5; i++) {
         lv_obj_t *l = ui_lamp(row, names[first + i], (uint16_t)(VF_ANN_PWR + first + i), tw, h);
+        ui_shape(l, first ? VT_SHAPE_TAB_R : VT_SHAPE_TAB_L);
         s_strip_lamps[first + i] = l;
     }
-    lv_obj_set_style_pad_column(row, -(int)(h * 0.30f), 0);
+    lv_obj_set_style_pad_column(row, -ov, 0);
     return row;
 }
 
@@ -1406,8 +1411,38 @@ static void build_mfd_origin(lv_obj_t *scr) {
     lv_obj_set_size(foot, body_w - pad * 2, foot_h - pad);
     lv_obj_set_pos(foot, pad * 2, g_h - foot_h);
     int chev_w = g_compact ? 54 : 84;
+    // The hatched band runs behind the whole title row.
+    lv_obj_t *band = ui_box(foot);
+    lv_obj_add_flag(band, LV_OBJ_FLAG_IGNORE_LAYOUT);
+    lv_obj_set_size(band, body_w - pad * 2 - chev_w, foot_h - pad - 8);
+    lv_obj_align(band, LV_ALIGN_LEFT_MID, chev_w / 2, 0);
+    lv_obj_set_style_bg_color(band, C(T->panel2), 0);
+    lv_obj_set_style_bg_opa(band, LV_OPA_60, 0);
+    lv_obj_set_style_bg_grad_color(band, C(T->bg), 0);
+    lv_obj_set_style_bg_grad_dir(band, LV_GRAD_DIR_VER, 0);
+    lv_obj_set_style_border_width(band, 1, 0);
+    lv_obj_set_style_border_color(band, C(T->line), 0);
+    lv_obj_set_style_border_side(band, LV_BORDER_SIDE_TOP | LV_BORDER_SIDE_BOTTOM, 0);
+    {
+        static lv_point_precise_t bp[2];
+        int bh = foot_h - pad - 8;
+        bp[0].x = 0; bp[0].y = bh; bp[1].x = bh * 0.9f; bp[1].y = 0;
+        int bw2 = body_w - pad * 2 - chev_w;
+        int lo = g_compact ? bw2 / 7 : bw2 / 5, hi = bw2 - lo;
+        int c1 = g_compact ? bw2 * 2 / 9 : bw2 * 2 / 7, c2 = bw2 - c1;
+        for (int x = lo; x < hi; x += g_compact ? 7 : 10) {
+            if (x > c1 && x < c2) continue;   // keep the title clear
+            lv_obj_t *ln = lv_line_create(band);
+            lv_line_set_points(ln, bp, 2);
+            lv_obj_set_style_line_color(ln, C(T->line), 0);
+            lv_obj_set_style_line_opa(ln, LV_OPA_50, 0);
+            lv_obj_set_style_line_width(ln, g_compact ? 2 : 4, 0);
+            lv_obj_set_pos(ln, x, 0);
+        }
+    }
     lv_obj_t *prev = ui_nav_btn(foot, LV_SYMBOL_LEFT, origin_step_cb, (void *)(intptr_t)-1, false);
     lv_obj_set_size(prev, chev_w, foot_h - pad - 2);
+    ui_shape(prev, VT_SHAPE_TAB_L);
     lv_obj_t *mid2 = lv_button_create(foot);
     lv_obj_remove_style_all(mid2);
     lv_obj_set_height(mid2, LV_PCT(100));
@@ -1415,22 +1450,11 @@ static void build_mfd_origin(lv_obj_t *scr) {
     lv_obj_add_event_cb(mid2, picker_open_cb, LV_EVENT_CLICKED, NULL);
     s_origin_title = ui_label(mid2, F.value, T->text, "");
     lv_obj_center(s_origin_title);
-    lv_obj_t *hatch = ui_box(mid2);
-    lv_obj_set_size(hatch, g_compact ? 30 : 52, foot_h - pad - 10);
-    lv_obj_align(hatch, LV_ALIGN_RIGHT_MID, 0, 0);
-    static lv_point_precise_t hp[2];
-    int hh = foot_h - pad - 10;
-    hp[0].x = 0; hp[0].y = hh; hp[1].x = hh * 0.6f; hp[1].y = 0;
-    for (int i = 0; i < (g_compact ? 4 : 6); i++) {
-        lv_obj_t *ln = lv_line_create(hatch);
-        lv_line_set_points(ln, hp, 2);
-        lv_obj_set_style_line_color(ln, C(T->accent2), 0);
-        lv_obj_set_style_line_opa(ln, LV_OPA_60, 0);
-        lv_obj_set_style_line_width(ln, 2, 0);
-        lv_obj_set_pos(ln, i * (g_compact ? 6 : 8), 0);
-    }
     lv_obj_t *next = ui_nav_btn(foot, LV_SYMBOL_RIGHT, origin_step_cb, (void *)(intptr_t)1, false);
     lv_obj_set_size(next, chev_w, foot_h - pad - 2);
+    ui_shape(next, VT_SHAPE_TAB_R);
+    lv_obj_set_style_border_color(next, C(T->caution), 0);   // the live chevron is ringed in yellow
+    lv_obj_set_style_border_width(next, 2, 0);
 
     // Capsule column with the console glow behind it.
     int cx = g_w - caps_w - pad;
@@ -1438,9 +1462,14 @@ static void build_mfd_origin(lv_obj_t *scr) {
     lv_obj_set_pos(glow, cx, s_top_h);
     lv_obj_set_size(glow, caps_w, g_h - s_top_h - pad);
     lv_obj_set_style_bg_color(glow, C(T->accent2), 0);
-    lv_obj_set_style_bg_opa(glow, LV_OPA_20, 0);
+    lv_obj_set_style_bg_opa(glow, LV_OPA_40, 0);
     lv_obj_set_style_bg_grad_color(glow, C(T->bg), 0);
-    lv_obj_set_style_bg_grad_dir(glow, LV_GRAD_DIR_VER, 0);
+    lv_obj_set_style_bg_grad_dir(glow, LV_GRAD_DIR_HOR, 0);
+    lv_obj_set_style_bg_main_stop(glow, 0, 0);
+    lv_obj_set_style_bg_grad_stop(glow, 255, 0);
+    lv_obj_set_style_shadow_color(glow, C(T->accent2), 0);
+    lv_obj_set_style_shadow_width(glow, g_compact ? 10 : 18, 0);
+    lv_obj_set_style_shadow_opa(glow, LV_OPA_30, 0);
     lv_obj_set_style_radius(glow, g_compact ? 12 : 20, 0);
     lv_obj_set_style_border_width(glow, 1, 0);
     lv_obj_set_style_border_color(glow, C(T->accent2), 0);

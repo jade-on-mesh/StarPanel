@@ -37,6 +37,9 @@ typedef enum {
     VT_SHAPE_RECT = 0,
     VT_SHAPE_SLANT,       // parallelogram leaning right
     VT_SHAPE_CAPSULE,     // elongated hexagon with pointed ends
+    VT_SHAPE_TAB_L,       // lamp tab leaning back, with a foot line (left group of Origin tabs)
+    VT_SHAPE_TAB_R,       // lamp tab leaning forward, with a foot line (right group)
+    VT_SHAPE_PILL,        // fully rounded
 } vmfd_shape_t;
 
 typedef enum {

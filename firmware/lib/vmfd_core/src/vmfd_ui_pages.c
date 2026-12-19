@@ -26,6 +26,7 @@ static struct {
     lv_obj_t *p_fps, *p_frame, *p_gpu, *p_main, *p_render, *p_ping, *p_loss, *p_srv, *p_vram, *p_shard, *p_off;
     lv_obj_t *h_mode1, *h_mode2, *h_spd_bar, *h_spd, *h_g, *h_ab, *h_h, *h_ab_bar, *h_decoy, *h_noise, *h_dsq, *h_nsq;
     lv_obj_t *f_h2_arc, *f_qt_arc, *f_h2_val, *f_qt_val, *t_scale, *t_val, *t_unit;
+    lv_obj_t *o_cols[5], *o_stat[4], *o_out, *o_pwr_dot[9];
 } W;
 
 static lv_obj_t *s_content, *s_rail;
@@ -481,7 +482,9 @@ static void power_cb(lv_event_t *e) {
     else ui_toast("Display only", SEV_NONE);
 }
 
+static void build_sys_origin(void);
 static void build_sys(void) {
+    if (T->chrome == VT_CHROME_ORIGIN && g_layout == VMFD_LAYOUT_MFD) { build_sys_origin(); return; }
     int ch = content_h(), gap = UI_PAD;
     lv_obj_t *cols = columns(s_content, gap);
     lv_obj_t *sh = grow_panel(cols, "shields", 5);
@@ -564,7 +567,199 @@ static void build_sys(void) {
     ui_action_btn(s_rail, "Lights", "v_lights", st_lights, BTN_TAP);
 }
 
+// ---- SYS, Origin glass style: stat stack | level columns | power list ------------------------------
+
+static void levelcol_draw_cb(lv_event_t *e) {
+    lv_obj_t *o = lv_event_get_target(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    int v = (int)(intptr_t)lv_obj_get_user_data(o);   // 0..1000, or -1 for unknown
+    lv_area_t a;
+    lv_obj_get_coords(o, &a);
+    int segs = g_compact ? 8 : 12, mk = g_compact ? 5 : 8;
+    int x1 = a.x1 + mk + 2, x2 = a.x2;
+    int h = lv_area_get_height(&a), sh = h / segs, gap = g_compact ? 2 : 3;
+    int lit = v < 0 ? 0 : (v * segs + 500) / 1000;
+    uint32_t col = v < 0 ? T->line : v < 250 ? T->warning : v < 500 ? T->caution : T->accent;
+    for (int i = 0; i < segs; i++) {
+        lv_area_t r = {x1, a.y2 - (i + 1) * sh + gap, x2, a.y2 - i * sh};
+        lv_draw_rect_dsc_t d;
+        lv_draw_rect_dsc_init(&d);
+        d.radius = sh / 3;
+        d.border_width = 1;
+        d.border_color = C(i < lit ? col : T->line);
+        d.border_opa = i == lit - 1 ? LV_OPA_COVER : i < lit ? LV_OPA_70 : LV_OPA_40;
+        d.bg_color = C(col);
+        d.bg_opa = i == lit - 1 ? LV_OPA_COVER : i < lit ? LV_OPA_10 : LV_OPA_TRANSP;
+        lv_draw_rect(layer, &d, &r);
+    }
+    if (v >= 0) {
+        // Marker at the level, like the cockpit's slider handles.
+        int y = a.y2 - lit * sh + sh / 2;
+        if (lit == 0) y = a.y2 - sh / 2;
+        lv_draw_triangle_dsc_t t;
+        lv_draw_triangle_dsc_init(&t);
+        t.bg_color = C(T->text);
+        t.bg_opa = LV_OPA_COVER;
+        t.p[0].x = a.x1;      t.p[0].y = y - mk / 2;
+        t.p[1].x = a.x1 + mk; t.p[1].y = y;
+        t.p[2].x = a.x1;      t.p[2].y = y + mk / 2;
+        lv_draw_triangle(layer, &t);
+    }
+}
+
+static lv_obj_t *levelcol(lv_obj_t *parent, const char *label, int w, int h) {
+    lv_obj_t *c = ui_col(parent, g_compact ? 3 : 6);
+    lv_obj_set_size(c, w, h);
+    lv_obj_set_flex_align(c, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_t *bar = ui_box(c);
+    lv_obj_set_width(bar, w - 6);
+    lv_obj_set_flex_grow(bar, 1);
+    lv_obj_set_user_data(bar, (void *)(intptr_t)-1);
+    lv_obj_add_event_cb(bar, levelcol_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
+    lv_obj_t *tag = ui_box(c);
+    lv_obj_set_size(tag, w, g_compact ? 20 : 30);
+    lv_obj_set_style_bg_color(tag, C(T->lamp_off), 0);
+    lv_obj_set_style_bg_opa(tag, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(tag, 1, 0);
+    lv_obj_set_style_border_color(tag, C(T->accent2), 0);
+    ui_shape(tag, VT_SHAPE_SLANT);
+    lv_obj_t *l = ui_label(tag, F.small, T->text, ui_up(label));
+    lv_obj_center(l);
+    return bar;
+}
+
+static lv_obj_t *statcell(lv_obj_t *parent, const char *name, int w, int h) {
+    lv_obj_t *b = ui_box(parent);
+    lv_obj_set_size(b, w, h);
+    lv_obj_set_style_bg_color(b, C(T->lamp_off), 0);
+    lv_obj_set_style_bg_opa(b, LV_OPA_70, 0);
+    lv_obj_set_style_border_width(b, 1, 0);
+    lv_obj_set_style_border_color(b, C(T->accent2), 0);
+    ui_shape(b, VT_SHAPE_TAB_L);
+    lv_obj_t *col = ui_col(b, 0);
+    lv_obj_set_style_pad_left(col, h * 0.45f, 0);
+    lv_obj_align(col, LV_ALIGN_LEFT_MID, 0, 0);
+    ui_label(col, F.small, T->dim, ui_up(name));
+    return ui_label(col, F.body, T->text, "--");
+}
+
+static void build_sys_origin(void) {
+    int cw = content_w(), ch = content_h(), gap = UI_PAD;
+    lv_obj_t *row = ui_row(s_content, gap * 2);
+    lv_obj_set_size(row, cw, ch);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+
+    int sw = cw * 27 / 100;
+    lv_obj_t *stack = ui_col(row, g_compact ? 2 : 4);
+    lv_obj_set_size(stack, sw, ch);
+    int cellh = (ch - (g_compact ? 2 : 4) * 4) * 2 / 11;
+    static const char *names[4] = {"Shield", "Hull", "Hydrogen", "Quantum"};
+    for (int i = 0; i < 4; i++) W.o_stat[i] = statcell(stack, names[i], sw, cellh);
+    lv_obj_t *out = ui_box(stack);
+    lv_obj_set_width(out, sw);
+    lv_obj_set_flex_grow(out, 1);
+    lv_obj_set_style_border_width(out, 1, 0);
+    lv_obj_set_style_border_color(out, C(T->accent2), 0);
+    lv_obj_set_style_bg_color(out, C(T->panel2), 0);
+    lv_obj_set_style_bg_opa(out, LV_OPA_50, 0);
+    ui_shape(out, UI_SHAPE_SCREEN);
+    lv_obj_t *oc = ui_col(out, 0);
+    lv_obj_center(oc);
+    lv_obj_set_flex_align(oc, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    ui_label(oc, F.small, T->dim, ui_up("Systems on"));
+    W.o_out = ui_label(oc, F.value, T->text, "--/09");
+
+    float faces[4];
+    int n = vmfd_get_f4(VF_SHIELD_FACES, faces);
+    W.face_count = n > 0 ? n : 4;
+    static const char *fn4[4] = {"Front", "Back", "Left", "Right"};
+    static const char *fn2[2] = {"Front", "Back"};
+    int pl = cw * 22 / 100;
+    int ncol = W.face_count + 1;
+    int colw = (cw - sw - pl - gap * 6) / ncol - gap * 2;
+    if (colw > (g_compact ? 44 : 70)) colw = g_compact ? 44 : 70;
+    lv_obj_t *cols = ui_row(row, gap * 2);
+    lv_obj_set_size(cols, LV_SIZE_CONTENT, ch);
+    lv_obj_set_flex_grow(cols, 1);
+    lv_obj_set_flex_align(cols, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
+    for (int i = 0; i < W.face_count; i++)
+        W.o_cols[i] = levelcol(cols, W.face_count == 4 ? fn4[i] : W.face_count == 2 ? fn2[i] : "Shield", colw, ch);
+    W.o_cols[W.face_count] = levelcol(cols, "Hull", colw, ch);
+
+    lv_obj_t *list = ui_col(row, 0);
+    lv_obj_set_size(list, pl, ch);
+    lv_obj_set_flex_align(list, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    for (int i = 0; i < 9; i++) {
+        lv_obj_t *r = lv_button_create(list);
+        lv_obj_remove_style_all(r);
+        lv_obj_set_size(r, pl, ch / 9);
+        lv_obj_add_event_cb(r, power_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+        lv_obj_set_style_border_side(r, LV_BORDER_SIDE_BOTTOM, 0);
+        lv_obj_set_style_border_width(r, 1, 0);
+        lv_obj_set_style_border_color(r, C(T->line), 0);
+        lv_obj_set_style_border_opa(r, LV_OPA_50, 0);
+        lv_obj_t *l = ui_label(r, F.small, T->text, g_compact ? POWER[i].shortname : POWER[i].name);
+        ui_tick_label(l);
+        lv_obj_align(l, LV_ALIGN_LEFT_MID, 0, 0);
+        lv_obj_t *d = ui_box(r);
+        int ds = g_compact ? 8 : 12;
+        lv_obj_set_size(d, ds, ds);
+        lv_obj_align(d, LV_ALIGN_RIGHT_MID, -2, 0);
+        lv_obj_set_style_border_width(d, 1, 0);
+        lv_obj_set_style_border_color(d, C(T->accent2), 0);
+        W.o_pwr_dot[i] = d;
+    }
+
+    ui_action_btn(s_rail, "Power", "v_power_toggle", st_pwr_all, BTN_TAP);
+    ui_action_btn(s_rail, "Shields", "v_power_toggle_shields", st_pwr_shields, BTN_TAP);
+    ui_action_btn(s_rail, "Thrust", "v_power_toggle_thrusters", st_pwr_engines, BTN_TAP);
+    ui_action_btn(s_rail, "Weapons", "v_power_toggle_weapons", st_pwr_weapons, BTN_TAP);
+    ui_action_btn(s_rail, "Doors", "v_toggle_all_doors", st_doors, BTN_TAP);
+    ui_action_btn(s_rail, "Locks", "v_toggle_all_doorlocks", st_locks, BTN_TAP);
+    ui_action_btn(s_rail, "Lights", "v_lights", st_lights, BTN_TAP);
+}
+
+static void levelcol_set(lv_obj_t *bar, bool known, float v) {
+    intptr_t nv = known ? (intptr_t)(v * 1000) : -1;
+    if (nv > 1000) nv = 1000;
+    if (nv < -1) nv = 0;
+    if ((intptr_t)lv_obj_get_user_data(bar) != nv) {
+        lv_obj_set_user_data(bar, (void *)nv);
+        lv_obj_invalidate(bar);
+    }
+}
+
+static void update_sys_origin(void) {
+    char b[24];
+    float faces[4], v;
+    int n = vmfd_get_f4(VF_SHIELD_FACES, faces);
+    if (n && n != W.face_count) { pages_build(PG_SYS, s_content, s_rail); return; }
+    for (int i = 0; i < W.face_count; i++) levelcol_set(W.o_cols[i], i < n, i < n ? faces[i] : 0);
+    bool hk = vmfd_get_f(VF_HULL, &v);
+    levelcol_set(W.o_cols[W.face_count], hk, v);
+    static const uint16_t sf[4] = {VF_SHIELD_LEVEL, VF_HULL, VF_H2_FUEL, VF_QT_FUEL};
+    for (int i = 0; i < 4; i++) {
+        if (vmfd_get_f(sf[i], &v)) {
+            fmt_pct(b, sizeof b, v);
+            ui_set_text(W.o_stat[i], b);
+            ui_set_color(W.o_stat[i], v < 0.25f ? T->warning : T->text);
+        } else ui_set_text(W.o_stat[i], "--");
+    }
+    int on_n = 0, known_n = 0;
+    for (int i = 0; i < 9; i++) {
+        bool on;
+        bool known = vmfd_get_b(POWER[i].field, &on);
+        known_n += known;
+        on_n += known && on;
+        lv_obj_set_style_bg_color(W.o_pwr_dot[i], C(T->accent), 0);
+        lv_obj_set_style_bg_opa(W.o_pwr_dot[i], known && on ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+    }
+    if (known_n) { snprintf(b, sizeof b, "%02d/%02d", on_n, 9); ui_set_text(W.o_out, b); }
+    else ui_set_text(W.o_out, "--/09");
+}
+
 static void update_sys(void) {
+    if (T->chrome == VT_CHROME_ORIGIN && g_layout == VMFD_LAYOUT_MFD) { update_sys_origin(); return; }
     char b[24];
     float faces[4];
     int n = vmfd_get_f4(VF_SHIELD_FACES, faces);
@@ -703,13 +898,17 @@ static void build_wpn(void) {
     lv_obj_set_style_pad_row(wl, g_compact ? 2 : 4, 0);
     lv_obj_t *head = ui_row(wl, gap);
     lv_obj_set_flex_align(head, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    if (T->frame == VT_FRAME_GLASS && !g_compact) {
+        lv_obj_t *cap = ui_label(wl, F.small, T->dim, "Group    Preset");
+        lv_obj_move_to_index(cap, lv_obj_get_index(head));
+    }
     W.w_preset = ui_label(head, g_compact ? F.body : F.value, T->accent, "--");
     lv_obj_set_flex_grow(W.w_preset, 1);
     lv_label_set_long_mode(W.w_preset, LV_LABEL_LONG_DOT);
     lv_obj_set_height(W.w_preset, lv_font_get_line_height(g_compact ? F.body : F.value));
     W.w_ready = ui_label(head, g_compact ? F.label : F.body, T->text, "");
     bool glass = T->frame == VT_FRAME_GLASS;
-    int rs = g_compact ? 14 : 20, rcol = g_compact ? 30 : 44;
+    int rs = g_compact ? 14 : 22, rcol = g_compact ? 30 : 48;
     if (glass) {
         lv_obj_t *hr = ui_row(wl, 4);
         lv_obj_t *hn = ui_label(hr, F.small, T->dim, "Weapon");
@@ -733,10 +932,16 @@ static void build_wpn(void) {
             lv_obj_set_style_border_width(r, 1, 0);
             lv_obj_set_style_border_color(r, C(T->line), 0);
             lv_obj_set_style_border_opa(r, LV_OPA_50, 0);
-            lv_obj_set_style_pad_ver(r, 3, 0);
+            lv_obj_set_style_pad_ver(r, 0, 0);
+            lv_obj_set_height(r, rs + (g_compact ? 8 : 18));
             for (int k = 0; k < (g_compact ? 2 : 3); k++) {
                 lv_obj_t *cell = ui_box(r);
-                lv_obj_set_size(cell, rcol, rs);
+                lv_obj_set_size(cell, rcol, LV_PCT(100));
+                if (k == 0) {
+                    // The selected column gets a lit band, as in the cockpit's group table.
+                    lv_obj_set_style_bg_color(cell, C(T->panel2), 0);
+                    lv_obj_set_style_bg_opa(cell, LV_OPA_70, 0);
+                }
                 lv_obj_center(ui_radio(cell, rs));
             }
         } else {
@@ -1096,7 +1301,78 @@ static void update_nav(void) {
 
 // ---- PERF -----------------------------------------------------------------------------------------
 
+// Origin glass list helpers: a ▼ group band and a ticked row with the value on the right.
+static void glass_band(lv_obj_t *parent, const char *title) {
+    lv_obj_t *b = ui_row(parent, 6);
+    lv_obj_set_width(b, LV_PCT(100));
+    lv_obj_set_height(b, g_compact ? 18 : 26);
+    lv_obj_set_style_bg_color(b, C(T->panel2), 0);
+    lv_obj_set_style_bg_opa(b, LV_OPA_80, 0);
+    lv_obj_set_style_pad_hor(b, 6, 0);
+    lv_obj_set_flex_align(b, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    ui_label(b, &lv_font_montserrat_12, T->accent, LV_SYMBOL_DOWN);
+    ui_label(b, F.body, T->text, title);
+}
+
+static lv_obj_t *glass_row(lv_obj_t *parent, const char *name) {
+    lv_obj_t *r = ui_box(parent);
+    lv_obj_set_width(r, LV_PCT(100));
+    lv_obj_set_flex_grow(r, 1);
+    lv_obj_set_style_border_side(r, LV_BORDER_SIDE_BOTTOM, 0);
+    lv_obj_set_style_border_width(r, 1, 0);
+    lv_obj_set_style_border_color(r, C(T->line), 0);
+    lv_obj_set_style_border_opa(r, LV_OPA_50, 0);
+    lv_obj_t *l = ui_label(r, F.label, T->text, name);
+    ui_tick_label(l);
+    lv_obj_align(l, LV_ALIGN_LEFT_MID, g_compact ? 4 : 10, 0);
+    lv_obj_t *v = ui_label(r, F.body, T->text, "--");
+    lv_obj_align(v, LV_ALIGN_RIGHT_MID, -6, 0);
+    return r;
+}
+
+static void build_perf_origin(void) {
+    int cw = content_w(), ch = content_h(), gap = UI_PAD;
+    lv_obj_t *row = ui_row(s_content, gap * 2);
+    lv_obj_set_size(row, cw, ch);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    int sw = cw * 30 / 100;
+    lv_obj_t *stack = ui_col(row, g_compact ? 2 : 4);
+    lv_obj_set_size(stack, sw, ch);
+    int cellh = (ch - (g_compact ? 2 : 4) * 2) / 3;
+    static const char *names[3] = {"fps", "ping", "server fps"};
+    lv_obj_t **dst[3] = {&W.p_fps, &W.p_ping, &W.p_srv};
+    for (int i = 0; i < 3; i++) {
+        lv_obj_t *b = ui_box(stack);
+        lv_obj_set_size(b, sw, cellh);
+        lv_obj_set_style_bg_color(b, C(T->lamp_off), 0);
+        lv_obj_set_style_bg_opa(b, LV_OPA_70, 0);
+        lv_obj_set_style_border_width(b, 1, 0);
+        lv_obj_set_style_border_color(b, C(T->accent2), 0);
+        ui_shape(b, VT_SHAPE_TAB_L);
+        lv_obj_t *r = ui_readout(b, names[i], i == 0 ? F.big : F.value);
+        lv_obj_set_style_pad_left(r, cellh * 0.5f, 0);
+        lv_obj_align(r, LV_ALIGN_LEFT_MID, 0, 0);
+        *dst[i] = r;
+    }
+    lv_obj_t *list = ui_col(row, 0);
+    lv_obj_set_height(list, ch);
+    lv_obj_set_flex_grow(list, 1);
+    glass_band(list, ui_up("Client"));
+    W.p_frame = glass_row(list, "Frame time");
+    W.p_gpu = glass_row(list, "GPU");
+    W.p_main = glass_row(list, "Main thread");
+    W.p_render = glass_row(list, "Render thread");
+    W.p_vram = ui_barrow(list, "vram");
+    glass_band(list, ui_up("Network"));
+    W.p_loss = glass_row(list, "Packet loss");
+    W.p_shard = glass_row(list, "Shard");
+    W.p_off = ui_label(list, F.small, T->caution, "Turn on Game Telemetry Debug Info in the game options.");
+    lv_label_set_long_mode(W.p_off, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(W.p_off, LV_PCT(100));
+}
+
 static void build_perf(void) {
+    if (T->chrome == VT_CHROME_ORIGIN && g_layout == VMFD_LAYOUT_MFD) { build_perf_origin(); return; }
     int gap = UI_PAD;
     lv_obj_t *cols = columns(s_content, gap);
     lv_obj_t *cl = grow_panel(cols, "client", 1);
