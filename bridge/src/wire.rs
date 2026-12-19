@@ -1,0 +1,392 @@
+//! VerseMFD wire protocol v1: COBS framing, CRC-16/CCITT-FALSE, and message encoding.
+//! See protocol/PROTOCOL.md.
+
+pub const PROTO_VERSION: u8 = 1;
+pub const MAX_FRAME: usize = 512;
+
+pub mod msg {
+    pub const HELLO: u8 = 0x01;
+    pub const WELCOME: u8 = 0x02;
+    pub const STATE: u8 = 0x03;
+    pub const EVENT: u8 = 0x04;
+    pub const ACTION: u8 = 0x05;
+    pub const ACTION_RESULT: u8 = 0x06;
+    pub const PING: u8 = 0x07;
+    pub const LOG: u8 = 0x08;
+}
+
+/// Link state sent in every STATE message.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum LinkState {
+    NoGame = 0,
+    Connecting = 1,
+    Live = 2,
+    Stale = 3,
+    Rejected = 4,
+}
+
+/// Bridge-side action status codes, after the game's own (1..=7).
+pub mod status {
+    pub const NOT_CONNECTED: u8 = 100;
+    pub const ACTIONS_OFF: u8 = 101;
+    pub const NOT_ALLOWED: u8 = 102;
+}
+
+/// One field value. `Absent` means the game didn't send it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Value {
+    Absent,
+    Bool(bool),
+    U8(u8),
+    I32(i32),
+    F32(f32),
+    I64(i64),
+    Str(String),
+    F32x4(Vec<f32>),
+}
+
+impl Value {
+    fn type_code(&self) -> u8 {
+        match self {
+            Value::Absent => 0,
+            Value::Bool(_) => 1,
+            Value::U8(_) => 2,
+            Value::I32(_) => 3,
+            Value::F32(_) => 4,
+            Value::I64(_) => 5,
+            Value::Str(_) => 6,
+            Value::F32x4(_) => 7,
+        }
+    }
+
+    /// Exact comparison, treating every NaN as equal so a NaN doesn't resend each frame.
+    pub fn same(&self, other: &Value) -> bool {
+        match (self, other) {
+            (Value::F32(a), Value::F32(b)) => a.to_bits() == b.to_bits() || (a.is_nan() && b.is_nan()),
+            (Value::F32x4(a), Value::F32x4(b)) => {
+                a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits())
+            }
+            _ => self == other,
+        }
+    }
+
+    pub fn encode(&self, out: &mut Vec<u8>) {
+        out.push(self.type_code());
+        match self {
+            Value::Absent => {}
+            Value::Bool(b) => out.push(u8::from(*b)),
+            Value::U8(v) => out.push(*v),
+            Value::I32(v) => out.extend_from_slice(&v.to_le_bytes()),
+            Value::F32(v) => out.extend_from_slice(&v.to_le_bytes()),
+            Value::I64(v) => out.extend_from_slice(&v.to_le_bytes()),
+            Value::Str(s) => put_str(out, s, 63),
+            Value::F32x4(v) => {
+                let n = v.len().min(4);
+                out.push(n as u8);
+                for f in &v[..n] {
+                    out.extend_from_slice(&f.to_le_bytes());
+                }
+            }
+        }
+    }
+
+    /// Encoded size in bytes, including the type code.
+    pub fn encoded_len(&self) -> usize {
+        1 + match self {
+            Value::Absent => 0,
+            Value::Bool(_) | Value::U8(_) => 1,
+            Value::I32(_) | Value::F32(_) => 4,
+            Value::I64(_) => 8,
+            Value::Str(s) => 1 + truncate_utf8(s, 63).len(),
+            Value::F32x4(v) => 1 + 4 * v.len().min(4),
+        }
+    }
+}
+
+/// The longest prefix of `s` that fits in `max` bytes without splitting a character.
+pub fn truncate_utf8(s: &str, max: usize) -> &str {
+    if s.len() <= max {
+        return s;
+    }
+    let mut end = max;
+    while !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    &s[..end]
+}
+
+pub fn put_str(out: &mut Vec<u8>, s: &str, max: usize) {
+    let s = truncate_utf8(s, max);
+    out.push(s.len() as u8);
+    out.extend_from_slice(s.as_bytes());
+}
+
+pub fn crc16(data: &[u8]) -> u16 {
+    let mut crc: u16 = 0xFFFF;
+    for &byte in data {
+        crc ^= u16::from(byte) << 8;
+        for _ in 0..8 {
+            crc = if crc & 0x8000 != 0 { (crc << 1) ^ 0x1021 } else { crc << 1 };
+        }
+    }
+    crc
+}
+
+/// COBS-encodes `payload ‖ crc16` and appends the 0x00 delimiter.
+pub fn frame(payload: &[u8]) -> Vec<u8> {
+    let mut body = Vec::with_capacity(payload.len() + 2);
+    body.extend_from_slice(payload);
+    body.extend_from_slice(&crc16(payload).to_le_bytes());
+
+    let mut out = Vec::with_capacity(body.len() + body.len() / 254 + 3);
+    let mut code_at = out.len();
+    out.push(0);
+    let mut code: u8 = 1;
+    for &b in &body {
+        if b == 0 {
+            out[code_at] = code;
+            code_at = out.len();
+            out.push(0);
+            code = 1;
+        } else {
+            out.push(b);
+            code += 1;
+            if code == 0xFF {
+                out[code_at] = code;
+                code_at = out.len();
+                out.push(0);
+                code = 1;
+            }
+        }
+    }
+    out[code_at] = code;
+    out.push(0);
+    out
+}
+
+fn cobs_decode(input: &[u8]) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(input.len());
+    let mut i = 0;
+    while i < input.len() {
+        let code = input[i] as usize;
+        if code == 0 {
+            return None;
+        }
+        i += 1;
+        let end = i + code - 1;
+        if end > input.len() {
+            return None;
+        }
+        out.extend_from_slice(&input[i..end]);
+        i = end;
+        if code < 0xFF && i < input.len() {
+            out.push(0);
+        }
+    }
+    Some(out)
+}
+
+/// Splits a byte stream into checked payloads.
+#[derive(Default)]
+pub struct Decoder {
+    buf: Vec<u8>,
+    overflow: bool,
+}
+
+impl Decoder {
+    /// Feeds bytes; returns every complete payload (type byte first) with a good CRC.
+    pub fn push(&mut self, bytes: &[u8]) -> Vec<Vec<u8>> {
+        let mut out = Vec::new();
+        for &b in bytes {
+            if b == 0 {
+                if !self.overflow && !self.buf.is_empty() {
+                    if let Some(body) = cobs_decode(&self.buf) {
+                        if body.len() >= 3 {
+                            let (payload, crc) = body.split_at(body.len() - 2);
+                            if crc16(payload).to_le_bytes() == [crc[0], crc[1]] {
+                                out.push(payload.to_vec());
+                            }
+                        }
+                    }
+                }
+                self.buf.clear();
+                self.overflow = false;
+            } else if self.buf.len() < MAX_FRAME + 8 {
+                self.buf.push(b);
+            } else {
+                self.overflow = true;
+            }
+        }
+        out
+    }
+}
+
+/// A little cursor for reading payloads.
+pub struct Reader<'a> {
+    data: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> Reader<'a> {
+    pub fn new(data: &'a [u8]) -> Self {
+        Self { data, pos: 0 }
+    }
+    pub fn u8(&mut self) -> Option<u8> {
+        let v = *self.data.get(self.pos)?;
+        self.pos += 1;
+        Some(v)
+    }
+    pub fn u16(&mut self) -> Option<u16> {
+        let b = self.data.get(self.pos..self.pos + 2)?;
+        self.pos += 2;
+        Some(u16::from_le_bytes([b[0], b[1]]))
+    }
+    pub fn str(&mut self) -> Option<String> {
+        let n = self.u8()? as usize;
+        let b = self.data.get(self.pos..self.pos + n)?;
+        self.pos += n;
+        Some(String::from_utf8_lossy(b).into_owned())
+    }
+}
+
+/// Builds STATE payloads that each fit in one frame.
+pub fn state_payloads(link: LinkState, entries: &[(u16, &Value)]) -> Vec<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut cur: Vec<u8> = Vec::new();
+    let mut count = 0u8;
+    let start = |link: LinkState| vec![msg::STATE, link as u8, 0u8];
+    for (id, value) in entries {
+        let need = 2 + value.encoded_len();
+        if cur.is_empty() {
+            cur = start(link);
+        }
+        if count == 255 || cur.len() + need > MAX_FRAME - 8 {
+            cur[2] = count;
+            out.push(std::mem::replace(&mut cur, start(link)));
+            count = 0;
+        }
+        cur.extend_from_slice(&id.to_le_bytes());
+        value.encode(&mut cur);
+        count += 1;
+    }
+    if cur.is_empty() {
+        cur = start(link);
+    }
+    cur[2] = count;
+    out.push(cur);
+    out
+}
+
+pub fn welcome(version: &str) -> Vec<u8> {
+    let mut p = vec![msg::WELCOME, PROTO_VERSION];
+    put_str(&mut p, version, 60);
+    p
+}
+
+pub fn action_result(req: u8, status: u8) -> Vec<u8> {
+    vec![msg::ACTION_RESULT, req, status]
+}
+
+pub fn event(code: u8) -> Vec<u8> {
+    vec![msg::EVENT, code]
+}
+
+pub fn ping() -> Vec<u8> {
+    vec![msg::PING]
+}
+
+/// A parsed message from a panel.
+#[derive(Debug, PartialEq)]
+pub enum FromPanel {
+    Hello { kind: u8, name: String, ids: Option<Vec<u16>> },
+    Action { req: u8, hold_ms: u16, action: String },
+    Ping,
+    Log(String),
+}
+
+pub fn parse_from_panel(payload: &[u8]) -> Option<FromPanel> {
+    let mut r = Reader::new(payload);
+    match r.u8()? {
+        msg::HELLO => {
+            let _proto = r.u8()?;
+            let kind = r.u8()?;
+            let name = r.str()?;
+            let count = r.u16()?;
+            let ids = if count == 0xFFFF {
+                None
+            } else {
+                Some((0..count).map(|_| r.u16()).collect::<Option<Vec<_>>>()?)
+            };
+            Some(FromPanel::Hello { kind, name, ids })
+        }
+        msg::ACTION => {
+            let req = r.u8()?;
+            let hold_ms = r.u16()?;
+            let action = r.str()?;
+            Some(FromPanel::Action { req, hold_ms, action })
+        }
+        msg::PING => Some(FromPanel::Ping),
+        msg::LOG => Some(FromPanel::Log(r.str()?)),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn crc_matches_the_ccitt_false_check_value() {
+        assert_eq!(crc16(b"123456789"), 0x29B1);
+    }
+
+    #[test]
+    fn frames_round_trip_with_zeros_and_long_runs() {
+        let mut d = Decoder::default();
+        for payload in [vec![1u8, 0, 0, 2, 0], (0..=255u8).cycle().take(500).collect(), vec![7u8; 300]] {
+            let got = d.push(&frame(&payload));
+            assert_eq!(got, vec![payload]);
+        }
+    }
+
+    #[test]
+    fn a_corrupt_frame_is_dropped_and_the_next_one_decodes() {
+        let mut d = Decoder::default();
+        let mut bad = frame(&[3, 1, 2, 3]);
+        bad[2] ^= 0x40;
+        let good = frame(&[3, 9]);
+        let mut stream = bad;
+        stream.extend_from_slice(&good);
+        assert_eq!(d.push(&stream), vec![vec![3, 9]]);
+    }
+
+    #[test]
+    fn state_splits_into_frames_that_fit() {
+        let long = Value::Str("x".repeat(63));
+        let entries: Vec<(u16, &Value)> = (0..40).map(|i| (i, &long)).collect();
+        let payloads = state_payloads(LinkState::Live, &entries);
+        assert!(payloads.len() > 1);
+        let total: usize = payloads.iter().map(|p| p[2] as usize).sum();
+        assert_eq!(total, 40);
+        assert!(payloads.iter().all(|p| p.len() + 2 <= MAX_FRAME));
+    }
+
+    #[test]
+    fn hello_parses() {
+        let mut p = vec![msg::HELLO, 1, 2];
+        put_str(&mut p, "CYD", 60);
+        p.extend_from_slice(&2u16.to_le_bytes());
+        p.extend_from_slice(&0x0200u16.to_le_bytes());
+        p.extend_from_slice(&0x0500u16.to_le_bytes());
+        assert_eq!(
+            parse_from_panel(&p),
+            Some(FromPanel::Hello { kind: 2, name: "CYD".into(), ids: Some(vec![0x0200, 0x0500]) })
+        );
+    }
+
+    #[test]
+    fn utf8_truncation_keeps_whole_characters() {
+        assert_eq!(truncate_utf8("ééé", 5), "éé");
+    }
+}

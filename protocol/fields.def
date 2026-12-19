@@ -1,0 +1,190 @@
+# VerseMFD field table: the single source of truth for every value the bridge sends to a panel.
+#
+#   id      name                 type    description
+#
+# Ids are stable forever: never reuse or renumber one. Add new fields at the end of a group.
+# Types: bool, u8 (enums: proto ordinals, unchanged), i32, i64, f32, str (<= 63 bytes), f32x4 (up to 4 floats).
+# Any field may arrive as ABSENT: the game didn't send it (no vehicle, no debug info, no target...).
+#
+# Regenerate the Rust and C tables after editing:  python tools/gen_fields.py
+
+# --- game session -------------------------------------------------------------------------------
+0x0001  game_state           u8      GameState: 1 front end, 2 loading, 3 in game
+0x0002  menu_open            bool    Pause menu open
+0x0003  game_mode            str     Game mode id, e.g. SC_Default
+0x0004  game_time_ms         i64     Server-synced game clock, UTC ms
+0x0010  dbg_fps              f32     Client FPS (needs Game Telemetry Debug Info)
+0x0011  dbg_frame_ms         f32     Frame time ms
+0x0012  dbg_gpu_ms           f32     GPU time ms
+0x0013  dbg_ping_ms          f32     Ping ms
+0x0014  dbg_loss_pct         f32     Packet loss %
+0x0015  dbg_server_fps       f32     Server FPS
+0x0016  dbg_shard            str     Shard display name
+0x0017  dbg_universe_ms      i64     Universe clock ms
+0x0018  dbg_vram_used        i32     VRAM used MiB
+0x0019  dbg_vram_budget      i32     VRAM budget MiB
+0x001A  dbg_main_ms          f32     Main thread ms
+0x001B  dbg_render_ms        f32     Render thread ms
+
+# --- vehicle identity --------------------------------------------------------------------------
+0x0100  veh_present          bool    Player controls a vehicle
+0x0101  veh_name             str     Display name, e.g. Drake Cutlass Black
+0x0102  veh_class            str     Class name, e.g. DRAK_Cutlass_Black
+0x0103  veh_maker            str     Manufacturer, e.g. Drake Interplanetary
+0x0104  veh_maker_code       str     Maker code from the bridge: AEGS ANVL DRAK RSI ORIG ...
+0x0105  veh_type             u8      VehicleType: 1 ship, 2 ground, 3 gravlev, 4 boat
+0x0106  lights               bool    External lights on
+0x0107  door_open            u8      DoorOpenState: 1 opened, 2 closed
+0x0108  door_lock            u8      DoorLockState: 1 unlocked, 2 locked
+0x0109  hull                 f32     Overall health 0..1
+0x010A  master_mode          u8      VehicleMasterMode: 1 NAV, 2 SCM, 3 stealth
+0x010B  mm_spooled           bool    Master mode finished spooling
+
+# --- flight instruments ------------------------------------------------------------------------
+0x0200  speed                f32     m/s
+0x0201  h2_fuel              f32     Hydrogen 0..1
+0x0202  qt_fuel              f32     Quantum fuel 0..1
+0x0203  g_cur                f32     Current G
+0x0204  g_peak               f32     Peak G since reset
+0x0205  boost_engaged        bool    Afterburner engaged
+0x0206  boost_output         f32     Boost output 0..1
+0x0207  boost_reserve        f32     Boost reserve 0..1
+0x0208  boost_critical       bool    Boost reserve critical
+0x0209  altitude             f32     Altitude above sea level m (near a planet)
+0x020A  radar_alt            f32     Radar altitude m
+0x020B  vsi                  f32     Vertical speed m/s
+0x020C  atmo                 f32     Air density kg/m3
+0x020D  heading              f32     Heading degrees 0..360
+0x020E  landed               bool    Resting on a surface
+0x020F  gear                 u8      Deployment: 1 retracted, 2 deploying, 3 deployed, 4 retracting
+0x0210  vtol                 u8      Deployment state of VTOL
+0x0211  transform            u8      Deployment state of transformation
+
+# --- IFCS settings: 1 not installed, 2 off, 3 on --------------------------------------------------
+0x0300  ifcs_coupled         u8      Coupled flight
+0x0301  ifcs_esp             u8      Enhanced stick precision
+0x0302  ifcs_gravcomp        u8      Gravity compensation
+0x0303  ifcs_gsafe           u8      G-Safe
+0x0304  ifcs_cruise          u8      Cruise control
+0x0305  ifcs_limiter         u8      Speed limiter
+0x0306  ifcs_prox            u8      Proximity assist
+0x0307  ifcs_prox_land       u8      Proximity assist when landing
+0x0308  ifcs_stability       u8      Stability assist
+0x0309  ifcs_core            u8      IFCS core
+0x030A  ifcs_wind            u8      Wind compensation
+0x030B  ifcs_command         u8      Command behaviour
+0x0310  light_amp            bool    Night vision on canopy
+0x0311  adv_hud_scm          bool    Advanced HUD in SCM
+0x0312  adv_hud_nav          bool    Advanced HUD in NAV
+
+# --- power -------------------------------------------------------------------------------------
+0x0400  pwr_plants           bool    Powerplants
+0x0401  pwr_engines          bool    Engines
+0x0402  pwr_weapons          bool    Weapons
+0x0403  pwr_coolers          bool    Coolers
+0x0404  pwr_life             bool    Life support
+0x0405  pwr_gravity          bool    Gravity generators
+0x0406  pwr_sensors          bool    Sensors
+0x0407  pwr_shield_gen       bool    Shield generators
+0x0408  pwr_shield_emit      bool    Shield emitters
+
+# --- annunciators: 1 nominal, 2 off, 3 minor flash, 4 minor on, 5 major flash, 6 major on --------
+0x0500  ann_pwr              u8      Power
+0x0501  ann_wpn              u8      Weapons
+0x0502  ann_thr              u8      Thrusters
+0x0503  ann_shld             u8      Shields
+0x0504  ann_cool             u8      Cooling
+0x0505  ann_qdrv             u8      Quantum drive
+0x0506  ann_radr             u8      Radar
+0x0507  ann_prox             u8      Proximity
+0x0508  ann_hit              u8      Incoming hit
+0x0509  ann_misl             u8      Incoming missile
+
+# --- shields -----------------------------------------------------------------------------------
+0x0600  shield_level         f32     Overall 0..1
+0x0601  shield_faces         f32x4   Faces 0..1: 1 bubble, 2 front/back, 4 front/back/left/right
+
+# --- quantum travel ----------------------------------------------------------------------------
+0x0700  qt_state             u8      QuantumTravelState: 1 off, 2 idle, 3 aligning, 4 traveling, 5 cooldown
+0x0701  qt_spool             f32     Spool 0..1
+0x0702  qt_calib             f32     Calibration 0..1
+0x0703  qt_dest              str     Destination
+0x0704  qt_eta               f32     Seconds to arrival
+0x0705  qt_remaining         f32     Metres to arrival
+
+# --- weapons -----------------------------------------------------------------------------------
+0x0800  wpn_present          bool    Weapon controls available
+0x0801  wpn_preset_idx       i32     Active preset index
+0x0802  wpn_preset           str     Active preset name
+0x0803  wpn_count            i32     Weapons
+0x0804  wpn_ready            i32     Ready to fire
+0x0805  wpn_powered          i32     Powered
+0x0806  wpn_in_preset        i32     In active preset
+0x0807  cm_decoy             i32     Decoy charges (-1 none fitted)
+0x0808  cm_noise             i32     Noise charges (-1 none fitted)
+0x0809  gimbals_locked       bool    Gimbals locked
+0x080A  staggered            bool    Staggered fire
+0x080B  lag_pips             bool    Lag pips
+0x080C  single_pip           bool    Single combined pip
+0x080D  fading_pips          bool    Fading pips
+0x080E  precision_lines      bool    Precision lines
+0x080F  magnified_ui         bool    Magnified weapon UI
+0x0810  wpn0_name            str     Weapon 1 name
+0x0811  wpn1_name            str     Weapon 2 name
+0x0812  wpn2_name            str     Weapon 3 name
+0x0813  wpn3_name            str     Weapon 4 name
+0x0814  wpn4_name            str     Weapon 5 name
+0x0815  wpn5_name            str     Weapon 6 name
+0x0816  wpn6_name            str     Weapon 7 name
+0x0817  wpn7_name            str     Weapon 8 name
+0x0820  wpn0_flags           u8      Bit 0 powered, bit 1 ready, bit 2 in preset
+0x0821  wpn1_flags           u8      Weapon 2 flags
+0x0822  wpn2_flags           u8      Weapon 3 flags
+0x0823  wpn3_flags           u8      Weapon 4 flags
+0x0824  wpn4_flags           u8      Weapon 5 flags
+0x0825  wpn5_flags           u8      Weapon 6 flags
+0x0826  wpn6_flags           u8      Weapon 7 flags
+0x0827  wpn7_flags           u8      Weapon 8 flags
+
+# --- player character --------------------------------------------------------------------------
+0x0900  actor_present        bool    Player character exists
+0x0901  locomotion           u8      1 on foot, 2 EVA, 3 seated
+0x0902  crew_role            u8      1 pilot, 2 gunner, 3 crew
+0x0903  seat                 str     Seat name
+0x0904  uec                  i64     UEC balance
+0x0905  op_mode              u8      ActorOperatorMode: 2 flight, 3 combat, 4 turret, 5 missile, 6 scan, 7 mining, 8 QT, 9 refuel, 11 salvage
+0x0906  crimestat            i32     CrimeStat
+0x0907  player               str     Player handle
+0x0908  loc_system           str     Outermost location (system)
+0x0909  loc_body             str     Second-to-last location (planet or moon)
+0x090A  loc_place            str     Innermost location
+0x090B  jurisdiction         str     Law jurisdiction
+0x090C  armistice            bool    Inside an armistice zone
+
+# --- vitals and environment --------------------------------------------------------------------
+0x0A00  hp                   f32     Health ratio 0..1
+0x0A01  o2                   f32     Blood oxygen ratio 0..1
+0x0A02  hunger               f32     Hunger ratio 0..1 (1 = fed)
+0x0A03  thirst               f32     Thirst ratio 0..1 (1 = hydrated)
+0x0A04  body_temp            f32     Body temperature C
+0x0A05  heart_rate           f32     BPM
+0x0A06  gravity              f32     Local gravity G
+0x0A07  pressure             f32     Atmospheres
+0x0A08  intox                i32     0 sober .. 3 overdosed
+0x0A09  ext_temp             f32     Outside temperature C
+0x0A0A  radiation            f32     Ambient radiation rate
+0x0A0B  breathable           bool    Atmosphere breathable
+
+# --- tracked contract --------------------------------------------------------------------------
+0x0B00  has_contract         bool    A contract is tracked
+0x0B01  contract_title       str     Title
+0x0B02  contract_giver       str     Giver
+0x0B03  contract_objective   str     Current objective text
+0x0B04  obj_done             i32     Objectives completed
+0x0B05  obj_total            i32     Objectives total
+0x0B06  contract_ends_ms     i64     Deadline, UTC ms
+
+# --- force feedback and turret -----------------------------------------------------------------
+0x0C00  stick_shaker         f32     Stall warning 0..1
+0x0C01  gunfire              f32     Recoil 0..1
+0x0D00  turret_present       bool    Operating a manned turret

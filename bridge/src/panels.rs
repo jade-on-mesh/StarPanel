@@ -1,0 +1,389 @@
+//! Panel links: finds VerseMFD panels on COM ports and runs one session per panel.
+//!
+//! Discovery is listen-only: the bridge opens a candidate port, waits for a HELLO, and closes the
+//! port again if none comes. It never writes to a port that hasn't identified itself as a panel,
+//! so other serial devices (radios, flight controllers) aren't disturbed beyond a short open.
+
+use std::collections::{HashMap, HashSet};
+use std::io::{self, Read, Write};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use tokio::sync::{mpsc, watch};
+
+use crate::fields_gen::FIELDS;
+use crate::snapshot::{index_of, Snapshot};
+use crate::wire::{self, FromPanel, LinkState, Value};
+
+/// What the bridge publishes to every panel session.
+#[derive(Clone)]
+pub struct Published {
+    pub snap: Arc<Snapshot>,
+    pub link: LinkState,
+    /// Increases by one per game event; `events` holds the most recent ones with their numbers.
+    pub event_seq: u64,
+    pub events: Vec<(u64, u8)>,
+}
+
+impl Published {
+    pub fn initial() -> Self {
+        Self { snap: Arc::new(Snapshot::empty()), link: LinkState::NoGame, event_seq: 0, events: Vec::new() }
+    }
+}
+
+/// A request from a panel to trigger a game action.
+pub struct ActionRequest {
+    pub panel: String,
+    pub action: String,
+    pub hold_ms: u16,
+    pub reply: Box<dyn FnOnce(u8) + Send>,
+}
+
+/// A byte link to one panel.
+pub trait PanelLink: Send {
+    /// Reads what's available, waiting at most a few milliseconds. `Ok(0)` means nothing yet.
+    fn read_some(&mut self, buf: &mut [u8]) -> io::Result<usize>;
+    fn write_all(&mut self, bytes: &[u8]) -> io::Result<()>;
+    fn name(&self) -> String;
+}
+
+pub struct SerialLink {
+    port: Box<dyn serialport::SerialPort>,
+    name: String,
+}
+
+impl PanelLink for SerialLink {
+    fn read_some(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        match self.port.read(buf) {
+            Ok(n) => Ok(n),
+            Err(e) if e.kind() == io::ErrorKind::TimedOut => Ok(0),
+            Err(e) => Err(e),
+        }
+    }
+    fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
+        self.port.write_all(bytes)?;
+        self.port.flush()
+    }
+    fn name(&self) -> String {
+        self.name.clone()
+    }
+}
+
+/// Records what a panel subscribed to every field would receive, with timestamps, for the
+/// desktop simulator: repeated `t_ms:u32 ‖ len:u16 ‖ bytes`.
+pub struct RecordLink {
+    file: std::io::BufWriter<std::fs::File>,
+    start: Instant,
+    hello_sent: bool,
+    last_ping: Instant,
+}
+
+impl RecordLink {
+    pub fn create(path: &std::path::Path) -> io::Result<Self> {
+        Ok(Self { file: std::io::BufWriter::new(std::fs::File::create(path)?), start: Instant::now(), hello_sent: false, last_ping: Instant::now() })
+    }
+}
+
+impl PanelLink for RecordLink {
+    fn read_some(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if self.hello_sent {
+            // Ping like a real panel so the session doesn't close it as silent.
+            if self.last_ping.elapsed() >= PING_EVERY {
+                self.last_ping = Instant::now();
+                let f = wire::frame(&wire::ping());
+                buf[..f.len()].copy_from_slice(&f);
+                return Ok(f.len());
+            }
+            thread::sleep(Duration::from_millis(5));
+            return Ok(0);
+        }
+        // Pretend to be a panel that wants every field.
+        self.hello_sent = true;
+        let mut p = vec![wire::msg::HELLO, wire::PROTO_VERSION, 1];
+        wire::put_str(&mut p, "recorder", 60);
+        p.extend_from_slice(&0xFFFFu16.to_le_bytes());
+        let f = wire::frame(&p);
+        buf[..f.len()].copy_from_slice(&f);
+        Ok(f.len())
+    }
+    fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
+        let t = self.start.elapsed().as_millis() as u32;
+        self.file.write_all(&t.to_le_bytes())?;
+        self.file.write_all(&(bytes.len() as u16).to_le_bytes())?;
+        self.file.write_all(bytes)?;
+        self.file.flush()
+    }
+    fn name(&self) -> String {
+        "recorder".to_owned()
+    }
+}
+
+const FULL_RESEND: Duration = Duration::from_secs(2);
+const PING_EVERY: Duration = Duration::from_secs(1);
+const STATE_EVERY: Duration = Duration::from_millis(50);
+const PANEL_SILENT: Duration = Duration::from_secs(10);
+
+/// Runs one panel session until the link fails or the panel goes silent.
+pub fn run_session(
+    mut link: Box<dyn PanelLink>,
+    mut published: watch::Receiver<Published>,
+    actions: mpsc::Sender<ActionRequest>,
+    version: &str,
+    first_bytes: Vec<u8>,
+) {
+    let port = link.name();
+    let mut decoder = wire::Decoder::default();
+    let mut subs: Option<Vec<usize>> = None; // None until HELLO
+    let mut panel_name = String::from("?");
+    let mut last_sent: Vec<Option<Value>> = vec![None; FIELDS.len()];
+    let mut last_link: Option<LinkState> = None;
+    let mut last_full = Instant::now() - FULL_RESEND;
+    let mut last_state = Instant::now();
+    let mut last_ping = Instant::now();
+    let mut last_rx = Instant::now();
+    let mut event_seen = published.borrow().event_seq;
+    let replies: Arc<Mutex<Vec<Vec<u8>>>> = Arc::new(Mutex::new(Vec::new()));
+    let mut buf = [0u8; 1024];
+    let mut pending_in = first_bytes;
+
+    loop {
+        // Read and handle panel messages.
+        let n = if pending_in.is_empty() {
+            match link.read_some(&mut buf) {
+                Ok(n) => n,
+                Err(e) => {
+                    tracing::info!(port, panel = panel_name, "panel link closed: {e}");
+                    return;
+                }
+            }
+        } else {
+            let n = pending_in.len().min(buf.len());
+            buf[..n].copy_from_slice(&pending_in[..n]);
+            pending_in.drain(..n);
+            n
+        };
+        for payload in decoder.push(&buf[..n]) {
+            last_rx = Instant::now();
+            match wire::parse_from_panel(&payload) {
+                Some(FromPanel::Hello { kind, name, ids }) => {
+                    let indices: Vec<usize> = match ids {
+                        None => (0..FIELDS.len()).collect(),
+                        Some(ids) => ids.iter().filter_map(|id| index_of(*id)).collect(),
+                    };
+                    tracing::info!(port, panel = name, kind, fields = indices.len(), "panel connected");
+                    panel_name = name;
+                    subs = Some(indices);
+                    last_sent.iter_mut().for_each(|v| *v = None);
+                    last_link = None;
+                    last_full = Instant::now() - FULL_RESEND;
+                    if link.write_all(&wire::frame(&wire::welcome(version))).is_err() {
+                        return;
+                    }
+                }
+                Some(FromPanel::Action { req, hold_ms, action }) => {
+                    tracing::info!(port, panel = panel_name, action, hold_ms, "action from panel");
+                    let replies = Arc::clone(&replies);
+                    let request = ActionRequest {
+                        panel: panel_name.clone(),
+                        action,
+                        hold_ms,
+                        reply: Box::new(move |status| {
+                            replies.lock().expect("replies").push(wire::action_result(req, status));
+                        }),
+                    };
+                    if actions.blocking_send(request).is_err() {
+                        return;
+                    }
+                }
+                Some(FromPanel::Ping) => {}
+                Some(FromPanel::Log(text)) => tracing::info!(port, panel = panel_name, "panel log: {text}"),
+                None => {}
+            }
+        }
+
+        let Some(indices) = subs.as_ref() else {
+            continue;
+        };
+        if last_rx.elapsed() > PANEL_SILENT {
+            tracing::warn!(port, panel = panel_name, "panel went silent; closing");
+            return;
+        }
+
+        let mut out: Vec<u8> = Vec::new();
+        for reply in replies.lock().expect("replies").drain(..) {
+            out.extend(wire::frame(&reply));
+        }
+
+        // State: changes at most every 50 ms, everything every 2 s.
+        if last_state.elapsed() >= STATE_EVERY {
+            last_state = Instant::now();
+            let pubd = published.borrow_and_update().clone();
+            let full = last_full.elapsed() >= FULL_RESEND;
+            if full {
+                last_full = Instant::now();
+            }
+            let mut entries: Vec<(u16, &Value)> = Vec::new();
+            for &i in indices {
+                let v = &pubd.snap.values[i];
+                let changed = last_sent[i].as_ref().is_none_or(|old| !old.same(v));
+                if full || changed {
+                    entries.push((FIELDS[i].0, v));
+                }
+            }
+            if !entries.is_empty() || last_link != Some(pubd.link) {
+                for payload in wire::state_payloads(pubd.link, &entries) {
+                    out.extend(wire::frame(&payload));
+                }
+                for (id, v) in &entries {
+                    if let Some(i) = index_of(*id) {
+                        last_sent[i] = Some((*v).clone());
+                    }
+                }
+                last_link = Some(pubd.link);
+            }
+            for &(seq, code) in &pubd.events {
+                if seq > event_seen {
+                    out.extend(wire::frame(&wire::event(code)));
+                    event_seen = seq;
+                }
+            }
+        }
+        if last_ping.elapsed() >= PING_EVERY {
+            last_ping = Instant::now();
+            out.extend(wire::frame(&wire::ping()));
+        }
+        if !out.is_empty() && link.write_all(&out).is_err() {
+            tracing::info!(port, panel = panel_name, "panel write failed; closing");
+            return;
+        }
+    }
+}
+
+/// USB vendor ids of the serial chips on the supported boards: Espressif native USB, WCH CH340/CH343,
+/// Silicon Labs CP210x.
+const PANEL_VIDS: &[u16] = &[0x303A, 0x1A86, 0x10C4];
+
+pub struct DiscoveryConfig {
+    pub explicit_ports: Vec<String>,
+    pub scan_all: bool,
+    pub baud: u32,
+}
+
+fn candidates(cfg: &DiscoveryConfig) -> Vec<String> {
+    if !cfg.explicit_ports.is_empty() {
+        return cfg.explicit_ports.clone();
+    }
+    let Ok(ports) = serialport::available_ports() else {
+        return Vec::new();
+    };
+    ports
+        .into_iter()
+        .filter(|p| {
+            cfg.scan_all
+                || matches!(&p.port_type, serialport::SerialPortType::UsbPort(u) if PANEL_VIDS.contains(&u.vid))
+        })
+        .map(|p| p.port_name)
+        .collect()
+}
+
+/// Opens a port and waits up to `wait` for a HELLO. Returns the open link and the bytes read.
+fn probe(name: &str, baud: u32, wait: Duration) -> Option<(SerialLink, Vec<u8>)> {
+    let mut port = serialport::new(name, baud).timeout(Duration::from_millis(20)).open().ok()?;
+    // Leave the ESP32 running: release RTS (reset) before DTR (boot strap).
+    let _ = port.write_request_to_send(false);
+    let _ = port.write_data_terminal_ready(false);
+    let mut link = SerialLink { port, name: name.to_owned() };
+    let mut decoder = wire::Decoder::default();
+    let mut seen = Vec::new();
+    let start = Instant::now();
+    let mut buf = [0u8; 512];
+    while start.elapsed() < wait {
+        let n = link.read_some(&mut buf).ok()?;
+        if n == 0 {
+            continue;
+        }
+        seen.extend_from_slice(&buf[..n]);
+        if decoder
+            .push(&buf[..n])
+            .iter()
+            .any(|p| matches!(wire::parse_from_panel(p), Some(FromPanel::Hello { .. })))
+        {
+            return Some((link, seen));
+        }
+        if seen.len() > 64 * 1024 {
+            break;
+        }
+    }
+    None
+}
+
+/// Finds panels and starts a session thread for each. Never returns.
+pub fn discover_forever(
+    cfg: DiscoveryConfig,
+    published: watch::Receiver<Published>,
+    actions: mpsc::Sender<ActionRequest>,
+    version: &'static str,
+) {
+    let active: Arc<Mutex<HashSet<String>>> = Arc::new(Mutex::new(HashSet::new()));
+    let mut not_panels: HashMap<String, Instant> = HashMap::new();
+    let mut announced = false;
+    loop {
+        let ports = candidates(&cfg);
+        if !announced {
+            tracing::info!("looking for panels on: {}", if ports.is_empty() { "(no candidate ports yet)".to_owned() } else { ports.join(", ") });
+            announced = true;
+        }
+        for name in ports {
+            if active.lock().expect("active").contains(&name) {
+                continue;
+            }
+            // A port that didn't answer is probed again only every 30 s, so a radio or other
+            // device on it is left alone.
+            if not_panels.get(&name).is_some_and(|t| t.elapsed() < Duration::from_secs(30)) {
+                continue;
+            }
+            match probe(&name, cfg.baud, Duration::from_millis(2500)) {
+                Some((link, first)) => {
+                    not_panels.remove(&name);
+                    active.lock().expect("active").insert(name.clone());
+                    let (published, actions, active) = (published.clone(), actions.clone(), Arc::clone(&active));
+                    thread::spawn(move || {
+                        run_session(Box::new(link), published, actions, version, first);
+                        active.lock().expect("active").remove(&name);
+                    });
+                }
+                None => {
+                    tracing::debug!(port = name, "no panel answered");
+                    not_panels.insert(name, Instant::now());
+                }
+            }
+        }
+        thread::sleep(Duration::from_secs(2));
+    }
+}
+
+pub fn list_ports() {
+    match serialport::available_ports() {
+        Ok(ports) if !ports.is_empty() => {
+            for p in ports {
+                match p.port_type {
+                    serialport::SerialPortType::UsbPort(u) => {
+                        let likely = if PANEL_VIDS.contains(&u.vid) { "  <- scanned for panels" } else { "" };
+                        println!(
+                            "{:<10} USB {:04X}:{:04X}  {}{}",
+                            p.port_name,
+                            u.vid,
+                            u.pid,
+                            u.product.unwrap_or_default(),
+                            likely
+                        );
+                    }
+                    other => println!("{:<10} {:?}", p.port_name, other),
+                }
+            }
+        }
+        Ok(_) => println!("No serial ports found."),
+        Err(e) => println!("Couldn't list serial ports: {e}"),
+    }
+}

@@ -1,0 +1,114 @@
+// Shared UI internals: theme state, fonts, widget helpers.
+#pragma once
+#include "lvgl.h"
+#include "vmfd_internal.h"
+#include "vmfd_theme.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct {
+    const lv_font_t *small;   // captions, units
+    const lv_font_t *label;   // widget titles
+    const lv_font_t *body;    // buttons, text
+    const lv_font_t *value;   // readouts
+    const lv_font_t *big;     // primary numbers
+    const lv_font_t *huge;    // hero numbers
+} vmfd_fonts_t;
+
+extern const vmfd_theme_t *T;   // current theme
+extern vmfd_fonts_t F;
+extern vmfd_layout_t g_layout;
+extern int g_w, g_h;
+extern bool g_compact;          // small screen (480x320, 320x480)
+extern vmfd_settings_t g_settings;
+
+static inline lv_color_t C(uint32_t rgb) { return lv_color_hex(rgb); }
+#define UI_PAD (g_compact ? 4 : 6)
+
+// Severity for colouring values.
+enum { SEV_NONE = -1, SEV_OK = 0, SEV_CAUTION = 1, SEV_WARNING = 2, SEV_GOOD = 3 };
+uint32_t ui_sev_color(int sev);
+
+// Text helpers.
+const char *ui_up(const char *s);                 // upper-cases if the theme wants it (static buffer ring)
+lv_obj_t *ui_label(lv_obj_t *parent, const lv_font_t *font, uint32_t color, const char *text);
+void ui_set_text(lv_obj_t *label, const char *text);   // only redraws on change
+void ui_set_color(lv_obj_t *obj, uint32_t color);
+void ui_fmt_thousands(char *out, size_t n, long long v);
+void ui_fmt_distance(char *out, size_t n, double metres);
+void ui_fmt_duration(char *out, size_t n, float seconds);
+void ui_fmt_speed(char *out, size_t n, float mps, const char **unit);
+
+// Containers.
+lv_obj_t *ui_box(lv_obj_t *parent);                              // bare, transparent, no scroll
+lv_obj_t *ui_row(lv_obj_t *parent, int gap);
+lv_obj_t *ui_col(lv_obj_t *parent, int gap);
+lv_obj_t *ui_panel(lv_obj_t *parent, const char *title);         // themed panel; returns its content column
+void ui_frame_decorate(lv_obj_t *panel);
+
+// Widgets. Each returns its container; setters take that container.
+lv_obj_t *ui_gauge(lv_obj_t *parent, int style, const char *title, const char *unit, float min, float max, int size);
+void ui_gauge_set(lv_obj_t *g, float value, const char *text, int sev);
+void ui_gauge_unit(lv_obj_t *g, const char *unit);
+lv_obj_t *ui_barrow(lv_obj_t *parent, const char *title);          // label, value text and bar
+void ui_barrow_set(lv_obj_t *b, float ratio, const char *text, int sev);
+lv_obj_t *ui_vbar(lv_obj_t *parent, const char *title, int w, int h, int min, int max);  // centred-zero vertical bar
+void ui_vbar_set(lv_obj_t *b, float value, const char *text);
+lv_obj_t *ui_readout(lv_obj_t *parent, const char *title, const lv_font_t *font);
+void ui_readout_set(lv_obj_t *r, const char *text, int sev);
+lv_obj_t *ui_chip(lv_obj_t *parent, const char *text);
+void ui_chip_set(lv_obj_t *chip, const char *text, int sev);       // SEV_NONE = unlit
+lv_obj_t *ui_lamp(lv_obj_t *parent, const char *text, uint16_t field, int w, int h);
+void ui_lamp_update(lv_obj_t *lamp);
+
+// Buttons that send a game action. state() returns -1 unknown, 0 off, 1 on, 2 moving.
+typedef int (*ui_state_fn)(void);
+enum { BTN_TAP = 0, BTN_HOLD = 1, BTN_CONFIRM = 2 };
+lv_obj_t *ui_action_btn(lv_obj_t *parent, const char *text, const char *action, ui_state_fn state, int kind);
+void ui_action_btn_update(lv_obj_t *btn);
+lv_obj_t *ui_nav_btn(lv_obj_t *parent, const char *text, lv_event_cb_t cb, void *user, bool selected);
+lv_obj_t *ui_tile(lv_obj_t *parent, const char *title, const char *action, uint16_t tri_field, int w, int h);
+void ui_tile_update(lv_obj_t *tile);
+
+// Feedback.
+void ui_toast(const char *text, int sev);
+void ui_rebuild(void);
+void ui_save_settings(void);
+
+// Common state functions.
+int st_gear(void);
+int st_lights(void);
+int st_doors(void);
+int st_locks(void);
+int st_scm(void);
+int st_decoupled(void);
+int st_vtol(void);
+int st_pwr_all(void);
+int st_pwr_shields(void);
+int st_pwr_engines(void);
+int st_pwr_weapons(void);
+int st_qt(void);
+int st_gimbal(void);
+int st_stagger(void);
+int st_lag(void);
+int st_fade(void);
+int st_prec(void);
+int st_nv(void);
+
+// MFD pages (vmfd_ui_pages.c).
+enum { PG_FLT, PG_SYS, PG_QT, PG_WPN, PG_IFCS, PG_OPS, PG_SELF, PG_NAV, PG_PERF, PG_SET, PG_COUNT };
+extern const char *const PAGE_NAMES[PG_COUNT];
+void pages_build(int page, lv_obj_t *content, lv_obj_t *rail);
+void pages_update(int page);
+void settings_build(lv_obj_t *content);
+
+// Side panel (vmfd_ui_panel.c).
+void panel_build(lv_obj_t *scr);
+void panel_update(void);
+const uint16_t *panel_subscriptions(int *count);
+
+#ifdef __cplusplus
+}
+#endif

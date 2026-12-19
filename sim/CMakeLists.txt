@@ -1,0 +1,18 @@
+cmake_minimum_required(VERSION 3.16)
+project(vmfd_sim C)
+
+# LVGL 9.2 checkout: pass -DLVGL_DIR=/path/to/lvgl (git clone -b release/v9.2 https://github.com/lvgl/lvgl)
+set(LVGL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../deps/lvgl" CACHE PATH "LVGL source folder")
+set(CORE "${CMAKE_CURRENT_SOURCE_DIR}/../firmware/lib/vmfd_core/src")
+
+file(GLOB_RECURSE LVGL_SRC "${LVGL_DIR}/src/*.c")
+add_library(lvgl STATIC ${LVGL_SRC})
+target_include_directories(lvgl PUBLIC "${LVGL_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/../firmware/include")
+target_compile_definitions(lvgl PUBLIC LV_CONF_INCLUDE_SIMPLE)
+target_compile_options(lvgl PRIVATE -O2 -w)
+
+file(GLOB CORE_SRC "${CORE}/*.c")
+add_executable(vmfd_sim main.c ${CORE_SRC})
+target_include_directories(vmfd_sim PRIVATE "${CORE}")
+target_compile_options(vmfd_sim PRIVATE -O1 -g -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers)
+target_link_libraries(vmfd_sim lvgl m)

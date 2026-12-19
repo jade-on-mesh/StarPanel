@@ -1,0 +1,1026 @@
+// VerseMFD multifunction display pages.
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "vmfd_ui_int.h"
+
+const char *const PAGE_NAMES[PG_COUNT] = {"FLT", "SYS", "QT", "WPN", "IFCS", "OPS", "SELF", "NAV", "PERF", "SET"};
+
+// Widget handles for the page on screen. Reset on every build.
+static struct {
+    lv_obj_t *speed, *compass, *heading, *gmeter, *vsi, *h2, *qtf, *boost, *alt, *ralt, *atmo;
+    lv_obj_t *c_mode, *c_gear, *c_landed, *c_cpld, *c_cruise;
+    lv_obj_t *faces[4];
+    int face_count;
+    lv_obj_t *shield_pct, *hull, *pwr[9];
+    lv_obj_t *qt_spool, *qt_calib, *qt_state, *qt_pct, *qt_dest, *qt_eta, *qt_dist, *qt_fuel, *qt_speed;
+    lv_obj_t *w_preset, *w_ready, *w_rows[8], *w_decoy, *w_noise, *w_set[5];
+    lv_obj_t *tiles[12], *i_chips[3];
+    lv_obj_t *o_mode;
+    int o_built_op;
+    lv_obj_t *v_bars[4], *v_hr, *v_temp, *v_intox, *v_ext, *v_rad, *v_press, *v_grav, *v_breath, *v_arm;
+    lv_obj_t *n_sys, *n_body, *n_place, *n_juris, *n_arm, *n_cs, *n_uec, *c_title, *c_giver, *c_obj, *c_prog, *c_time, *c_none;
+    lv_obj_t *p_fps, *p_frame, *p_gpu, *p_main, *p_render, *p_ping, *p_loss, *p_srv, *p_vram, *p_shard, *p_off;
+} W;
+
+static lv_obj_t *s_content, *s_rail;
+
+static int content_w(void) { lv_obj_update_layout(s_content); return lv_obj_get_width(s_content); }
+static int content_h(void) { return lv_obj_get_height(s_content); }
+
+static lv_obj_t *columns(lv_obj_t *parent, int gap) {
+    lv_obj_t *row = ui_box(parent);
+    lv_obj_set_size(row, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(row, gap, 0);
+    return row;
+}
+
+static lv_obj_t *grow_panel(lv_obj_t *parent, const char *title, int grow) {
+    lv_obj_t *c = ui_panel(parent, title);
+    lv_obj_t *p = lv_obj_get_parent(c);
+    lv_obj_set_height(p, LV_PCT(100));
+    lv_obj_set_flex_grow(p, grow);
+    return c;
+}
+
+static void fmt_pct(char *b, size_t n, float r) { snprintf(b, n, "%.0f%%", r * 100.0f); }
+
+static int sev_low(float r, float caution, float warning) {
+    if (r <= warning) return SEV_WARNING;
+    if (r <= caution) return SEV_CAUTION;
+    return SEV_OK;
+}
+
+// ---- FLT ------------------------------------------------------------------------------------------
+
+static const char *compass_labels[] = {"N", "E", "S", "W", "N", NULL};
+
+static lv_obj_t *compass(lv_obj_t *parent, int size) {
+    lv_obj_t *box = ui_box(parent);
+    lv_obj_set_size(box, size, size);
+    lv_obj_t *s = lv_scale_create(box);
+    lv_obj_set_size(s, size, size);
+    lv_obj_center(s);
+    lv_scale_set_mode(s, LV_SCALE_MODE_ROUND_INNER);
+    lv_scale_set_range(s, 0, 360);
+    lv_scale_set_angle_range(s, 360);
+    lv_scale_set_total_tick_count(s, 37);
+    lv_scale_set_major_tick_every(s, 9);
+    lv_scale_set_text_src(s, compass_labels);
+    lv_scale_set_label_show(s, true);
+    lv_obj_set_style_bg_color(s, C(T->panel2), 0);
+    lv_obj_set_style_bg_opa(s, (T->flags & VT_FLAG_OUTLINE) ? LV_OPA_TRANSP : LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(s, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_border_width(s, T->frame == VT_FRAME_BEZEL ? 4 : 1, 0);
+    lv_obj_set_style_border_color(s, C(T->line), 0);
+    lv_obj_set_style_arc_width(s, 0, 0);
+    lv_obj_set_style_pad_all(s, 4, 0);
+    lv_obj_set_style_line_color(s, C(T->dim), LV_PART_ITEMS);
+    lv_obj_set_style_length(s, size / 24, LV_PART_ITEMS);
+    lv_obj_set_style_line_color(s, C(T->accent), LV_PART_INDICATOR);
+    lv_obj_set_style_line_width(s, 3, LV_PART_INDICATOR);
+    lv_obj_set_style_length(s, size / 12, LV_PART_INDICATOR);
+    lv_obj_set_style_text_color(s, C(T->text), LV_PART_INDICATOR);
+    lv_obj_set_style_text_font(s, size < 160 ? F.small : F.body, LV_PART_INDICATOR);
+    lv_obj_t *mark = ui_label(box, F.body, T->accent, LV_SYMBOL_DOWN);
+    lv_obj_align(mark, LV_ALIGN_TOP_MID, 0, -2);
+    lv_obj_t *col = ui_col(box, 0);
+    lv_obj_set_flex_align(col, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_center(col);
+    W.heading = ui_label(col, size < 160 ? F.body : F.value, T->text, "---");
+    if (size >= 160) ui_label(col, F.small, T->dim, ui_up("hdg"));
+    return s;
+}
+
+static void build_flt(void) {
+    int cw = content_w(), ch = content_h(), gap = UI_PAD;
+    lv_obj_set_flex_flow(s_content, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(s_content, gap, 0);
+
+    lv_obj_t *top = ui_panel(s_content, NULL);
+    lv_obj_t *tp = lv_obj_get_parent(top);
+    lv_obj_set_size(tp, LV_PCT(100), (int)(ch * 0.56f));
+    lv_obj_set_flex_flow(top, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(top, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    int big = (int)(ch * 0.56f) - UI_PAD * 2 - 4;
+    if (big > cw * 0.36f) big = (int)(cw * 0.36f);
+    int gstyle = T->gauge == VT_GAUGE_BAR ? VT_GAUGE_ARC : T->gauge;
+    if (T->gauge == VT_GAUGE_BAR) {
+        int gw = (int)(cw * 0.38f);
+        lv_obj_t *col = ui_col(top, gap * 2);
+        lv_obj_set_width(col, gw);
+        W.speed = ui_gauge(col, VT_GAUGE_BAR, "speed", "m/s", 0, 1400, gw);
+        W.gmeter = ui_gauge(col, VT_GAUGE_BAR, "g", "G", 0, 9, gw);
+    } else {
+        W.speed = ui_gauge(top, gstyle, "speed", "m/s", 0, 1400, big);
+    }
+    W.compass = compass(top, big);
+    lv_obj_t *side = ui_col(top, gap);
+    lv_obj_set_flex_align(side, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    if (T->gauge != VT_GAUGE_BAR) W.gmeter = ui_gauge(side, gstyle, "g", "", 0, 9, (int)(big * 0.5f));
+    W.vsi = ui_vbar(top, "vsi", g_compact ? 12 : 16, T->gauge == VT_GAUGE_BAR ? big - 40 : (int)(big * 0.6f), -500, 500);
+    if (lv_obj_get_child_count(side) == 0) lv_obj_delete(side);
+
+    lv_obj_t *bottom = ui_box(s_content);
+    lv_obj_set_width(bottom, LV_PCT(100));
+    lv_obj_set_flex_grow(bottom, 1);
+    lv_obj_set_flex_flow(bottom, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(bottom, gap, 0);
+    lv_obj_t *fuel = grow_panel(bottom, "fuel", 1);
+    lv_obj_set_flex_flow(fuel, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(fuel, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    W.h2 = ui_barrow(fuel, "hydrogen");
+    W.qtf = ui_barrow(fuel, "quantum");
+    W.boost = ui_barrow(fuel, "boost");
+    lv_obj_t *nav = grow_panel(bottom, "altitude", 1);
+    lv_obj_set_flex_flow(nav, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(nav, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    const lv_font_t *rf = g_compact ? F.body : F.value;
+    lv_obj_t *r1 = ui_row(nav, gap * (g_compact ? 2 : 3));
+    W.alt = ui_readout(r1, "asl", rf);
+    W.ralt = ui_readout(r1, "radar", rf);
+    W.atmo = ui_readout(r1, "atmo", rf);
+    lv_obj_t *r2 = ui_row(nav, 4);
+    lv_obj_set_flex_flow(r2, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_style_pad_row(r2, 4, 0);
+    W.c_mode = ui_chip(r2, "MODE");
+    W.c_gear = ui_chip(r2, "GEAR");
+    W.c_cpld = ui_chip(r2, "CPLD");
+    W.c_landed = ui_chip(r2, "LANDED");
+    W.c_cruise = ui_chip(r2, "CRUISE");
+    if (g_compact) { lv_obj_add_flag(W.c_landed, LV_OBJ_FLAG_HIDDEN); lv_obj_add_flag(W.c_cruise, LV_OBJ_FLAG_HIDDEN); }
+
+    ui_action_btn(s_rail, "Gear", "v_toggle_landing_system", st_gear, BTN_TAP);
+    ui_action_btn(s_rail, "Lights", "v_lights", st_lights, BTN_TAP);
+    ui_action_btn(s_rail, "NAV/SCM", "v_master_mode_cycle", st_scm, BTN_TAP);
+    ui_action_btn(s_rail, "Decouple", "v_ifcs_vector_decoupling_toggle", st_decoupled, BTN_TAP);
+    if (st_vtol() >= 0) ui_action_btn(s_rail, "VTOL", "v_vtol_toggle", st_vtol, BTN_TAP);
+    ui_action_btn(s_rail, "G reset", "v_ifcs_reset_gmeter_max", NULL, BTN_TAP);
+    ui_action_btn(s_rail, "ATC", "v_atc_request", NULL, BTN_TAP);
+}
+
+static void update_flt(void) {
+    char b[32], u[16];
+    const char *unit;
+    float v;
+    bool veh = vmfd_b(VF_VEH_PRESENT);
+    if (veh && vmfd_get_f(VF_SPEED, &v)) {
+        ui_fmt_speed(b, sizeof b, v, &unit);
+        ui_gauge_set(W.speed, v, b, SEV_OK);
+        ui_gauge_unit(W.speed, unit);
+    } else {
+        ui_gauge_set(W.speed, 0, "--", SEV_NONE);
+    }
+    if (veh && vmfd_get_f(VF_HEADING, &v)) {
+        snprintf(b, sizeof b, "%03.0f", fmodf(v + 360.0f, 360.0f));
+        ui_set_text(W.heading, b);
+        int rot = (int)lrintf(270.0f - v);
+        rot = ((rot % 360) + 360) % 360;
+        static int last_rot = -1;
+        static lv_obj_t *last_compass;
+        if (last_compass != W.compass || last_rot != rot) {
+            lv_scale_set_rotation(W.compass, rot);
+            last_rot = rot;
+            last_compass = W.compass;
+        }
+    } else {
+        ui_set_text(W.heading, "---");
+    }
+    if (veh && vmfd_get_f(VF_G_CUR, &v)) {
+        float peak = vmfd_f(VF_G_PEAK, v);
+        snprintf(b, sizeof b, T->gauge == VT_GAUGE_BAR ? "%.1f" : "%.1f", v);
+        ui_gauge_set(W.gmeter, v, b, v > 7 ? SEV_WARNING : v > 5 ? SEV_CAUTION : SEV_OK);
+        (void)peak;
+    } else {
+        ui_gauge_set(W.gmeter, 0, "--", SEV_NONE);
+    }
+    if (veh && vmfd_get_f(VF_VSI, &v)) {
+        snprintf(b, sizeof b, "%+.0f", v);
+        ui_vbar_set(W.vsi, v, b);
+    } else {
+        ui_vbar_set(W.vsi, 0, "--");
+    }
+    if (veh && vmfd_get_f(VF_H2_FUEL, &v)) { fmt_pct(b, sizeof b, v); ui_barrow_set(W.h2, v, b, sev_low(v, 0.3f, 0.15f)); }
+    else ui_barrow_set(W.h2, 0, "--", SEV_NONE);
+    if (veh && vmfd_get_f(VF_QT_FUEL, &v)) { fmt_pct(b, sizeof b, v); ui_barrow_set(W.qtf, v, b, sev_low(v, 0.25f, 0.1f)); }
+    else ui_barrow_set(W.qtf, 0, veh ? "N/A" : "--", SEV_NONE);
+    if (veh && vmfd_get_f(VF_BOOST_RESERVE, &v)) {
+        fmt_pct(b, sizeof b, v);
+        if (vmfd_b(VF_BOOST_ENGAGED)) strncat(b, " ON", sizeof b - strlen(b) - 1);
+        ui_barrow_set(W.boost, v, b, vmfd_b(VF_BOOST_CRITICAL) ? SEV_WARNING : SEV_OK);
+    } else ui_barrow_set(W.boost, 0, "--", SEV_NONE);
+    if (veh && vmfd_get_f(VF_ALTITUDE, &v)) { ui_fmt_distance(b, sizeof b, v); ui_readout_set(W.alt, b, SEV_OK); }
+    else ui_readout_set(W.alt, "--", SEV_NONE);
+    if (veh && vmfd_get_f(VF_RADAR_ALT, &v)) { ui_fmt_distance(b, sizeof b, v); ui_readout_set(W.ralt, b, v < 30 && !vmfd_b(VF_LANDED) && st_gear() == 0 ? SEV_CAUTION : SEV_OK); }
+    else ui_readout_set(W.ralt, "--", SEV_NONE);
+    if (veh && vmfd_get_f(VF_ATMO, &v)) { snprintf(b, sizeof b, "%.2f", v); ui_readout_set(W.atmo, b, SEV_OK); }
+    else ui_readout_set(W.atmo, "--", SEV_NONE);
+    (void)u;
+
+    int32_t mm = vmfd_i(VF_MASTER_MODE, 0);
+    ui_chip_set(W.c_mode, mm == 1 ? "NAV" : mm == 2 ? "SCM" : mm == 3 ? "STEALTH" : "MODE", mm ? (vmfd_b(VF_MM_SPOOLED) ? SEV_OK : SEV_CAUTION) : SEV_NONE);
+    int g = st_gear();
+    ui_chip_set(W.c_gear, g == 1 ? "GEAR DN" : g == 0 ? "GEAR UP" : g == 2 ? "GEAR..." : "GEAR", g == 1 ? SEV_GOOD : g == 2 ? SEV_CAUTION : SEV_NONE);
+    ui_chip_set(W.c_landed, "LANDED", vmfd_b(VF_LANDED) ? SEV_GOOD : SEV_NONE);
+    int d = st_decoupled();
+    ui_chip_set(W.c_cpld, d == 1 ? "DECOUPLED" : "COUPLED", d == 1 ? SEV_CAUTION : d == 0 ? SEV_GOOD : SEV_NONE);
+    ui_chip_set(W.c_cruise, "CRUISE", vmfd_i(VF_IFCS_CRUISE, 0) == 3 ? SEV_GOOD : SEV_NONE);
+}
+
+// ---- SYS ------------------------------------------------------------------------------------------
+
+static const struct { const char *name; const char *shortname; uint16_t field; const char *action; } POWER[9] = {
+    {"Plants", "Plant", VF_PWR_PLANTS, "v_power_toggle"},
+    {"Engines", "Eng", VF_PWR_ENGINES, "v_power_toggle_thrusters"},
+    {"Weapons", "Wpn", VF_PWR_WEAPONS, "v_power_toggle_weapons"},
+    {"Shld gen", "Sh gen", VF_PWR_SHIELD_GEN, "v_power_toggle_shields"},
+    {"Shld emit", "Sh emit", VF_PWR_SHIELD_EMIT, NULL},
+    {"Coolers", "Cool", VF_PWR_COOLERS, NULL},
+    {"Life", "Life", VF_PWR_LIFE, NULL},
+    {"Gravity", "Grav", VF_PWR_GRAVITY, NULL},
+    {"Sensors", "Sens", VF_PWR_SENSORS, NULL},
+};
+
+static void power_cb(lv_event_t *e) {
+    int i = (int)(intptr_t)lv_event_get_user_data(e);
+    if (POWER[i].action) vmfd_send_action(POWER[i].action, 0);
+    else ui_toast("Display only", SEV_NONE);
+}
+
+static void build_sys(void) {
+    int ch = content_h(), gap = UI_PAD;
+    lv_obj_t *cols = columns(s_content, gap);
+    lv_obj_t *sh = grow_panel(cols, "shields", 5);
+    lv_obj_set_flex_flow(sh, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(sh, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    W.hull = NULL;
+    lv_obj_update_layout(lv_screen_active());
+    int d = lv_obj_get_content_height(sh) - (g_compact ? 34 : 44);
+    int maxw = content_w() * 5 / 11 - gap - UI_PAD * 2 - 6;
+    if (d > maxw) d = maxw;
+    if (d < 60) d = 60;
+    (void)ch;
+    lv_obj_t *dia = ui_box(sh);
+    lv_obj_set_size(dia, d, d);
+    float faces[4];
+    int n = vmfd_get_f4(VF_SHIELD_FACES, faces);
+    W.face_count = n > 0 ? n : 4;
+    static const int16_t a4[4][2] = {{230, 310}, {50, 130}, {140, 220}, {320, 40}};  // front, back, left, right
+    static const int16_t a2[2][2] = {{195, 345}, {15, 165}};
+    for (int i = 0; i < W.face_count; i++) {
+        lv_obj_t *arc = lv_arc_create(dia);
+        lv_obj_set_size(arc, d, d);
+        lv_obj_center(arc);
+        if (W.face_count == 1) lv_arc_set_bg_angles(arc, 0, 360);
+        else if (W.face_count == 2) lv_arc_set_bg_angles(arc, a2[i][0], a2[i][1]);
+        else lv_arc_set_bg_angles(arc, a4[i][0], a4[i][1]);
+        lv_arc_set_range(arc, 0, 1000);
+        lv_obj_remove_style(arc, NULL, LV_PART_KNOB);
+        lv_obj_remove_flag(arc, LV_OBJ_FLAG_CLICKABLE);
+        int w = g_compact ? 10 : 16;
+        lv_obj_set_style_arc_width(arc, w, 0);
+        lv_obj_set_style_arc_width(arc, w, LV_PART_INDICATOR);
+        lv_obj_set_style_arc_color(arc, C(T->line), 0);
+        lv_obj_set_style_arc_opa(arc, LV_OPA_60, 0);
+        lv_obj_set_style_arc_rounded(arc, false, 0);
+        lv_obj_set_style_arc_rounded(arc, false, LV_PART_INDICATOR);
+        W.faces[i] = arc;
+    }
+    lv_obj_t *hullbox = ui_box(dia);
+    lv_obj_set_size(hullbox, d / 4, d / 2);
+    lv_obj_center(hullbox);
+    lv_obj_set_style_radius(hullbox, d / 8, 0);
+    lv_obj_set_style_border_width(hullbox, 2, 0);
+    lv_obj_set_style_border_color(hullbox, C(T->line), 0);
+    lv_obj_t *col = ui_col(dia, 0);
+    lv_obj_set_flex_align(col, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_center(col);
+    W.shield_pct = ui_label(col, F.value, T->text, "--");
+    ui_label(col, F.small, T->dim, ui_up("shld"));
+    W.hull = ui_barrow(sh, "hull");
+
+    lv_obj_t *pw = grow_panel(cols, "power", 6);
+    lv_obj_set_flex_flow(pw, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_flex_align(pw, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_SPACE_EVENLY);
+    lv_obj_update_layout(pw);
+    int tw = (lv_obj_get_content_width(pw) - 2 * gap) / 3;
+    int th = (lv_obj_get_content_height(pw) - 2 * gap) / 3;
+    for (int i = 0; i < 9; i++) {
+        lv_obj_t *b = lv_button_create(pw);
+        lv_obj_set_size(b, tw, th);
+        lv_obj_set_style_radius(b, T->frame == VT_FRAME_ELBOW ? 14 : T->radius / 2, 0);
+        lv_obj_set_style_shadow_width(b, 0, 0);
+        lv_obj_set_style_border_width(b, POWER[i].action ? (T->border ? T->border : 1) : 1, 0);
+        lv_obj_set_style_border_color(b, C(T->line), 0);
+        lv_obj_set_flex_flow(b, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_flex_align(b, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        ui_label(b, F.label, T->dim, ui_up(g_compact ? POWER[i].shortname : POWER[i].name));
+        ui_label(b, F.body, T->text, "--");
+        lv_obj_add_event_cb(b, power_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+        W.pwr[i] = b;
+    }
+
+    ui_action_btn(s_rail, "Power", "v_power_toggle", st_pwr_all, BTN_TAP);
+    ui_action_btn(s_rail, "Shields", "v_power_toggle_shields", st_pwr_shields, BTN_TAP);
+    ui_action_btn(s_rail, "Thrust", "v_power_toggle_thrusters", st_pwr_engines, BTN_TAP);
+    ui_action_btn(s_rail, "Weapons", "v_power_toggle_weapons", st_pwr_weapons, BTN_TAP);
+    ui_action_btn(s_rail, "Doors", "v_toggle_all_doors", st_doors, BTN_TAP);
+    ui_action_btn(s_rail, "Locks", "v_toggle_all_doorlocks", st_locks, BTN_TAP);
+    ui_action_btn(s_rail, "Lights", "v_lights", st_lights, BTN_TAP);
+}
+
+static void update_sys(void) {
+    char b[24];
+    float faces[4];
+    int n = vmfd_get_f4(VF_SHIELD_FACES, faces);
+    if (n && n != W.face_count) { pages_build(PG_SYS, s_content, s_rail); return; }
+    for (int i = 0; i < W.face_count; i++) {
+        float r = i < n ? faces[i] : 0;
+        lv_arc_set_value(W.faces[i], (int32_t)(r * 1000));
+        int sev = n ? sev_low(r, 0.5f, 0.25f) : SEV_NONE;
+        lv_obj_set_style_arc_color(W.faces[i], C(sev == SEV_OK ? T->accent : ui_sev_color(sev)), LV_PART_INDICATOR);
+    }
+    float v;
+    if (vmfd_get_f(VF_SHIELD_LEVEL, &v)) { fmt_pct(b, sizeof b, v); ui_set_text(W.shield_pct, b); ui_set_color(W.shield_pct, v < 0.25f ? T->warning : T->text); }
+    else ui_set_text(W.shield_pct, vmfd_b(VF_VEH_PRESENT) ? "OFF" : "--");
+    if (vmfd_get_f(VF_HULL, &v)) { fmt_pct(b, sizeof b, v); ui_barrow_set(W.hull, v, b, sev_low(v, 0.5f, 0.25f)); }
+    else ui_barrow_set(W.hull, 0, "--", SEV_NONE);
+    for (int i = 0; i < 9; i++) {
+        bool on;
+        bool known = vmfd_get_b(POWER[i].field, &on);
+        lv_obj_t *t = lv_obj_get_child(W.pwr[i], 0), *val = lv_obj_get_child(W.pwr[i], 1);
+        uint32_t bg = T->panel2, fg = T->text, tfg = T->dim;
+        if (known && on) { bg = T->accent; fg = T->on_accent; tfg = T->on_accent; }
+        lv_obj_set_style_bg_color(W.pwr[i], C(bg), 0);
+        lv_obj_set_style_bg_opa(W.pwr[i], (known && on) || !(T->flags & VT_FLAG_OUTLINE) ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+        ui_set_text(val, known ? (on ? "ON" : "OFF") : "--");
+        ui_set_color(val, fg);
+        ui_set_color(t, tfg);
+    }
+}
+
+// ---- QT -------------------------------------------------------------------------------------------
+
+static lv_obj_t *ring(lv_obj_t *parent, int size, int width, uint32_t color) {
+    lv_obj_t *a = lv_arc_create(parent);
+    lv_obj_set_size(a, size, size);
+    lv_obj_center(a);
+    lv_arc_set_bg_angles(a, 0, 360);
+    lv_arc_set_rotation(a, 270);
+    lv_arc_set_range(a, 0, 1000);
+    lv_obj_remove_style(a, NULL, LV_PART_KNOB);
+    lv_obj_remove_flag(a, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_arc_width(a, (T->flags & VT_FLAG_OUTLINE) ? 2 : width, 0);
+    lv_obj_set_style_arc_width(a, width, LV_PART_INDICATOR);
+    lv_obj_set_style_arc_color(a, C(T->line), 0);
+    lv_obj_set_style_arc_opa(a, LV_OPA_60, 0);
+    lv_obj_set_style_arc_color(a, C(color), LV_PART_INDICATOR);
+    lv_obj_set_style_arc_rounded(a, T->radius > 0, LV_PART_INDICATOR);
+    return a;
+}
+
+static void build_qt(void) {
+    int ch = content_h(), gap = UI_PAD;
+    lv_obj_t *cols = columns(s_content, gap);
+    lv_obj_t *drive = grow_panel(cols, "quantum drive", 5);
+    lv_obj_set_flex_align(drive, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_flex_flow(drive, LV_FLEX_FLOW_COLUMN);
+    lv_obj_update_layout(lv_screen_active());
+    int d = lv_obj_get_content_height(drive) - 4;
+    int maxw = content_w() * 5 / 9 - gap - UI_PAD * 2 - 6;
+    if (d > maxw) d = maxw;
+    if (d < 60) d = 60;
+    (void)ch;
+    lv_obj_t *box = ui_box(drive);
+    lv_obj_set_size(box, d, d);
+    int w = g_compact ? 10 : 16;
+    W.qt_spool = ring(box, d, w, T->accent);
+    W.qt_calib = ring(box, d - 2 * w - 8, w, T->accent2);
+    lv_obj_t *col = ui_col(box, 0);
+    lv_obj_set_flex_align(col, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_center(col);
+    W.qt_state = ui_label(col, g_compact ? F.body : F.value, T->text, "--");
+    W.qt_pct = ui_label(col, F.small, T->dim, "");
+
+    lv_obj_t *info = grow_panel(cols, "travel", 4);
+    lv_obj_set_flex_flow(info, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(info, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    W.qt_dest = ui_readout(info, "destination", F.value);
+    lv_label_set_long_mode(lv_obj_get_child(W.qt_dest, 1), LV_LABEL_LONG_DOT);
+    lv_obj_set_width(lv_obj_get_child(W.qt_dest, 1), LV_PCT(100));
+    lv_obj_set_width(W.qt_dest, LV_PCT(100));
+    W.qt_eta = ui_readout(info, "eta", F.big);
+    W.qt_dist = ui_readout(info, "distance", F.value);
+    W.qt_speed = ui_readout(info, "speed", F.body);
+    W.qt_fuel = ui_barrow(info, "quantum fuel");
+
+    ui_action_btn(s_rail, "QT mode", "v_set_quantum_mode", NULL, BTN_TAP);
+    ui_action_btn(s_rail, "Engage", "v_toggle_qdrive_engagement", st_qt, BTN_TAP);
+    ui_action_btn(s_rail, "NAV", "v_master_mode_set_nav", NULL, BTN_TAP);
+    ui_action_btn(s_rail, "SCM", "v_master_mode_set_scm", NULL, BTN_TAP);
+}
+
+static void update_qt(void) {
+    char b[32];
+    int32_t s = vmfd_i(VF_QT_STATE, 0);
+    static const char *names[] = {"--", "OFF", "IDLE", "ALIGNING", "TRAVELING", "COOLDOWN"};
+    ui_set_text(W.qt_state, ui_up(names[s >= 0 && s <= 5 ? s : 0]));
+    ui_set_color(W.qt_state, s == 4 ? T->accent : s == 5 ? T->caution : T->text);
+    float spool = vmfd_f(VF_QT_SPOOL, 0), calib = vmfd_f(VF_QT_CALIB, 0);
+    if (s == 4) { spool = 1; calib = 1; }
+    lv_arc_set_value(W.qt_spool, (int32_t)(spool * 1000));
+    lv_arc_set_value(W.qt_calib, (int32_t)(calib * 1000));
+    lv_obj_set_style_arc_color(W.qt_spool, C(s == 5 ? T->caution : T->accent), LV_PART_INDICATOR);
+    if (s == 3) snprintf(b, sizeof b, "SPOOL %.0f%%  CAL %.0f%%", spool * 100, calib * 100);
+    else b[0] = 0;
+    ui_set_text(W.qt_pct, b);
+    const char *dest = vmfd_get_s(VF_QT_DEST);
+    ui_readout_set(W.qt_dest, dest ? dest : "--", dest ? SEV_OK : SEV_NONE);
+    float v;
+    if (vmfd_get_f(VF_QT_ETA, &v)) { ui_fmt_duration(b, sizeof b, v); ui_readout_set(W.qt_eta, b, SEV_OK); }
+    else ui_readout_set(W.qt_eta, "--:--", SEV_NONE);
+    if (vmfd_get_f(VF_QT_REMAINING, &v)) { ui_fmt_distance(b, sizeof b, v); ui_readout_set(W.qt_dist, b, SEV_OK); }
+    else ui_readout_set(W.qt_dist, "--", SEV_NONE);
+    if (vmfd_get_f(VF_SPEED, &v)) {
+        const char *unit;
+        char n[24];
+        ui_fmt_speed(n, sizeof n, v, &unit);
+        snprintf(b, sizeof b, "%s %s", n, unit);
+        ui_readout_set(W.qt_speed, b, SEV_OK);
+    } else ui_readout_set(W.qt_speed, "--", SEV_NONE);
+    if (vmfd_get_f(VF_QT_FUEL, &v)) { fmt_pct(b, sizeof b, v); ui_barrow_set(W.qt_fuel, v, b, sev_low(v, 0.25f, 0.1f)); }
+    else ui_barrow_set(W.qt_fuel, 0, "--", SEV_NONE);
+}
+
+// ---- WPN ------------------------------------------------------------------------------------------
+
+static void build_wpn(void) {
+    int gap = UI_PAD;
+    lv_obj_t *cols = columns(s_content, gap);
+    lv_obj_t *wl = grow_panel(cols, "weapons", 6);
+    lv_obj_set_flex_flow(wl, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(wl, g_compact ? 2 : 4, 0);
+    lv_obj_t *head = ui_row(wl, gap);
+    lv_obj_set_flex_align(head, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    W.w_preset = ui_label(head, g_compact ? F.body : F.value, T->accent, "--");
+    lv_obj_set_flex_grow(W.w_preset, 1);
+    lv_label_set_long_mode(W.w_preset, LV_LABEL_LONG_DOT);
+    lv_obj_set_height(W.w_preset, lv_font_get_line_height(g_compact ? F.body : F.value));
+    W.w_ready = ui_label(head, g_compact ? F.label : F.body, T->text, "");
+    for (int i = 0; i < 8; i++) {
+        lv_obj_t *r = ui_row(wl, 4);
+        lv_obj_t *name = ui_label(r, F.body, T->text, "");
+        lv_obj_set_flex_grow(name, 1);
+        lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
+        lv_obj_set_height(name, lv_font_get_line_height(F.body));
+        ui_chip(r, "PWR");
+        ui_chip(r, "RDY");
+        if (!g_compact) ui_chip(r, "GRP");
+        W.w_rows[i] = r;
+    }
+    lv_obj_t *right = ui_box(cols);
+    lv_obj_set_height(right, LV_PCT(100));
+    lv_obj_set_flex_grow(right, 4);
+    lv_obj_set_flex_flow(right, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(right, gap, 0);
+    lv_obj_t *cm = ui_panel(right, "countermeasures");
+    lv_obj_set_flex_grow(lv_obj_get_parent(cm), 1);
+    lv_obj_set_width(lv_obj_get_parent(cm), LV_PCT(100));
+    lv_obj_t *cmr = ui_row(cm, gap * 3);
+    lv_obj_set_flex_align(cmr, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    W.w_decoy = ui_readout(cmr, "decoy", F.big);
+    W.w_noise = ui_readout(cmr, "noise", F.big);
+    lv_obj_t *st = ui_panel(right, "settings");
+    lv_obj_set_flex_grow(lv_obj_get_parent(st), 1);
+    lv_obj_set_width(lv_obj_get_parent(st), LV_PCT(100));
+    lv_obj_set_flex_flow(st, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_style_pad_row(st, 4, 0);
+    lv_obj_set_style_pad_column(st, 4, 0);
+    static const char *names[5] = {"GIMBAL LOCK", "STAGGER", "LAG PIP", "FADE PIP", "PRECISION"};
+    for (int i = 0; i < 5; i++) W.w_set[i] = ui_chip(st, names[i]);
+
+    ui_action_btn(s_rail, "Gimbal", "v_weapon_gimbals_state_toggle", st_gimbal, BTN_TAP);
+    ui_action_btn(s_rail, "Stagger", "v_weapon_staggered_fire_toggle", st_stagger, BTN_TAP);
+    ui_action_btn(s_rail, "Lead/Lag", "v_weapon_pip_toggle_lead_lag", st_lag, BTN_TAP);
+    ui_action_btn(s_rail, "Fade", "v_weapon_pip_fade_toggle", st_fade, BTN_TAP);
+    ui_action_btn(s_rail, "Precision", "v_weapon_pip_prec_line_toggle", st_prec, BTN_TAP);
+    ui_action_btn(s_rail, "Ping", "v_invoke_ping", NULL, BTN_HOLD);
+}
+
+static void update_wpn(void) {
+    char b[32];
+    bool present = vmfd_b(VF_WPN_PRESENT);
+    const char *preset = vmfd_get_s(VF_WPN_PRESET);
+    ui_set_text(W.w_preset, present ? (preset ? ui_up(preset) : "PRESET") : ui_up("no weapons"));
+    ui_set_color(W.w_preset, present ? T->accent : T->dim);
+    int32_t ready = vmfd_i(VF_WPN_READY, 0), count = vmfd_i(VF_WPN_COUNT, 0);
+    if (present) snprintf(b, sizeof b, "%ld/%ld %s", (long)ready, (long)count, ui_up("ready")); else b[0] = 0;
+    ui_set_text(W.w_ready, b);
+    ui_set_color(W.w_ready, ready < count ? T->caution : T->text);
+    for (int i = 0; i < 8; i++) {
+        const char *name = present ? vmfd_get_s((uint16_t)(VF_WPN0_NAME + i)) : NULL;
+        lv_obj_t *r = W.w_rows[i];
+        if (!name) { lv_obj_add_flag(r, LV_OBJ_FLAG_HIDDEN); continue; }
+        lv_obj_remove_flag(r, LV_OBJ_FLAG_HIDDEN);
+        ui_set_text(lv_obj_get_child(r, 0), name);
+        int32_t f = vmfd_i((uint16_t)(VF_WPN0_FLAGS + i), 0);
+        ui_chip_set(lv_obj_get_child(r, 1), NULL, (f & 1) ? SEV_GOOD : SEV_NONE);
+        ui_chip_set(lv_obj_get_child(r, 2), NULL, (f & 2) ? SEV_GOOD : ((f & 1) ? SEV_CAUTION : SEV_NONE));
+        if (!g_compact) ui_chip_set(lv_obj_get_child(r, 3), NULL, (f & 4) ? SEV_GOOD : SEV_NONE);
+    }
+    int32_t dcy = vmfd_i(VF_CM_DECOY, -1), noi = vmfd_i(VF_CM_NOISE, -1);
+    if (present && dcy >= 0) { snprintf(b, sizeof b, "%ld", (long)dcy); ui_readout_set(W.w_decoy, b, dcy <= 4 ? SEV_CAUTION : SEV_OK); }
+    else ui_readout_set(W.w_decoy, "--", SEV_NONE);
+    if (present && noi >= 0) { snprintf(b, sizeof b, "%ld", (long)noi); ui_readout_set(W.w_noise, b, noi <= 2 ? SEV_CAUTION : SEV_OK); }
+    else ui_readout_set(W.w_noise, "--", SEV_NONE);
+    uint16_t f[5] = {VF_GIMBALS_LOCKED, VF_STAGGERED, VF_LAG_PIPS, VF_FADING_PIPS, VF_PRECISION_LINES};
+    for (int i = 0; i < 5; i++) ui_chip_set(W.w_set[i], NULL, present && vmfd_b(f[i]) ? SEV_GOOD : SEV_NONE);
+}
+
+// ---- IFCS -----------------------------------------------------------------------------------------
+
+static const struct { const char *name; uint16_t field; const char *action; } IFCS[12] = {
+    {"Coupled", VF_IFCS_COUPLED, "v_ifcs_vector_decoupling_toggle"},
+    {"ESP", VF_IFCS_ESP, "v_ifcs_toggle_esp"},
+    {"Grav comp", VF_IFCS_GRAVCOMP, "v_ifcs_gravity_compensation_toggle"},
+    {"G-safe", VF_IFCS_GSAFE, "v_ifcs_toggle_gforce_safety"},
+    {"Cruise", VF_IFCS_CRUISE, ""},
+    {"Limiter", VF_IFCS_LIMITER, "v_ifcs_speed_limiter_toggle"},
+    {"Prox", VF_IFCS_PROX, "v_ifcs_proximity_assist_toggle"},
+    {"Prox land", VF_IFCS_PROX_LAND, ""},
+    {"Stability", VF_IFCS_STABILITY, "v_ifcs_stability_toggle"},
+    {"Core", VF_IFCS_CORE, "v_ifcs_core_toggle"},
+    {"Wind", VF_IFCS_WIND, "v_ifcs_wind_compensation_toggle"},
+    {"Command", VF_IFCS_COMMAND, "v_ifcs_command_toggle"},
+};
+
+static void build_ifcs(void) {
+    int gap = UI_PAD;
+    lv_obj_t *p = ui_panel(s_content, "flight control");
+    lv_obj_t *pp = lv_obj_get_parent(p);
+    lv_obj_set_size(pp, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_flex_flow(p, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_flex_align(p, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_set_style_pad_row(p, gap, 0);
+    lv_obj_update_layout(pp);
+    int cw = lv_obj_get_content_width(p), chh = lv_obj_get_content_height(p);
+    int chip_h = g_compact ? 26 : 34;
+    int tw = (cw - 3 * gap) / 4, th = (chh - 3 * gap - chip_h) / 3;
+    for (int i = 0; i < 12; i++) W.tiles[i] = ui_tile(p, IFCS[i].name, IFCS[i].action, IFCS[i].field, tw, th);
+    lv_obj_t *r = ui_row(p, gap);
+    W.i_chips[0] = ui_chip(r, "ADV HUD SCM");
+    W.i_chips[1] = ui_chip(r, "ADV HUD NAV");
+    W.i_chips[2] = ui_chip(r, "NIGHT VISION");
+
+    ui_action_btn(s_rail, "G reset", "v_ifcs_reset_gmeter_max", NULL, BTN_TAP);
+    ui_action_btn(s_rail, "Limit +", "v_ifcs_speed_limiter_up", NULL, BTN_TAP);
+    ui_action_btn(s_rail, "Limit -", "v_ifcs_speed_limiter_down", NULL, BTN_TAP);
+    ui_action_btn(s_rail, "Night vis", "v_light_amplification_toggle", st_nv, BTN_TAP);
+    ui_action_btn(s_rail, "Adv HUD", "v_flight_advanced_hud_toggle", NULL, BTN_TAP);
+}
+
+static void update_ifcs(void) {
+    for (int i = 0; i < 12; i++) ui_tile_update(W.tiles[i]);
+    ui_chip_set(W.i_chips[0], NULL, vmfd_b(VF_ADV_HUD_SCM) ? SEV_GOOD : SEV_NONE);
+    ui_chip_set(W.i_chips[1], NULL, vmfd_b(VF_ADV_HUD_NAV) ? SEV_GOOD : SEV_NONE);
+    ui_chip_set(W.i_chips[2], NULL, vmfd_b(VF_LIGHT_AMP) ? SEV_GOOD : SEV_NONE);
+}
+
+// ---- OPS ------------------------------------------------------------------------------------------
+
+typedef struct { const char *name; const char *action; int kind; } op_btn_t;
+
+static const op_btn_t OPS_MINING[] = {{"Laser type", "v_toggle_mining_laser_type", BTN_TAP}, {"Module 1", "v_mining_use_consumable1", BTN_TAP},
+    {"Module 2", "v_mining_use_consumable2", BTN_TAP}, {"Module 3", "v_mining_use_consumable3", BTN_TAP},
+    {"Jettison volatile", "v_jettison_volatile_cargo", BTN_CONFIRM}, {NULL, NULL, 0}};
+static const op_btn_t OPS_SALVAGE[] = {{"Gimbal mode", "v_salvage_toggle_gimbal_mode", BTN_TAP}, {"Reset gimbal", "v_salvage_reset_gimbal", BTN_TAP},
+    {"All heads", "v_salvage_focus_all_heads", BTN_TAP}, {"Left head", "v_salvage_focus_left", BTN_TAP},
+    {"Right head", "v_salvage_focus_right", BTN_TAP}, {"Cycle modifier", "v_salvage_cycle_modifiers_focused", BTN_TAP},
+    {"Beam +", "v_salvage_increase_beam_spacing", BTN_TAP}, {"Beam -", "v_salvage_decrease_beam_spacing", BTN_TAP}, {NULL, NULL, 0}};
+static const op_btn_t OPS_SCAN[] = {{"Scan", "v_scanning_trigger_scan", BTN_TAP}, {"Focus +", "v_inc_scan_focus_level", BTN_TAP},
+    {"Focus -", "v_dec_scan_focus_level", BTN_TAP}, {"Ping (hold)", "v_invoke_ping", BTN_HOLD}, {NULL, NULL, 0}};
+static const op_btn_t OPS_GENERAL[] = {{"ATC request", "v_atc_request", BTN_TAP}, {"Docking", "v_toggle_docking_request", BTN_TAP},
+    {"Flight ready", "v_flightready", BTN_TAP}, {"Hail target", "v_target_hail", BTN_TAP}, {"Night vision", "v_light_amplification_toggle", BTN_TAP},
+    {"Ping (hold)", "v_invoke_ping", BTN_HOLD}, {NULL, NULL, 0}};
+
+static int st_mode_flight(void) { return vmfd_i(VF_OP_MODE, 0) == 2; }
+static int st_mode_guns(void) { return vmfd_i(VF_OP_MODE, 0) == 3; }
+static int st_mode_mining(void) { return vmfd_i(VF_OP_MODE, 0) == 7; }
+static int st_mode_salvage(void) { return vmfd_i(VF_OP_MODE, 0) == 11; }
+static int st_mode_scan(void) { return vmfd_i(VF_OP_MODE, 0) == 6; }
+static int st_mode_qt(void) { return vmfd_i(VF_OP_MODE, 0) == 8; }
+
+static const char *op_name(int op) {
+    switch (op) {
+        case 1: return "Inactive"; case 2: return "Flight"; case 3: return "Guns"; case 4: return "Turret";
+        case 5: return "Missiles"; case 6: return "Scanning"; case 7: return "Mining"; case 8: return "Quantum";
+        case 9: return "Refuel"; case 11: return "Salvage"; default: return "No seat";
+    }
+}
+
+static void build_ops(void) {
+    int op = vmfd_i(VF_OP_MODE, 0);
+    W.o_built_op = op;
+    const op_btn_t *set = op == 7 ? OPS_MINING : op == 11 ? OPS_SALVAGE : op == 6 ? OPS_SCAN : OPS_GENERAL;
+    lv_obj_t *p = ui_panel(s_content, "operator mode");
+    lv_obj_t *pp = lv_obj_get_parent(p);
+    lv_obj_set_size(pp, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_flex_flow(p, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_flex_align(p, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_set_style_pad_row(p, UI_PAD, 0);
+    W.o_mode = ui_label(p, F.big, T->accent, ui_up(op_name(op)));
+    lv_obj_set_width(W.o_mode, LV_PCT(100));
+    lv_obj_update_layout(pp);
+    int cw = lv_obj_get_content_width(p);
+    int n = 0;
+    while (set[n].name) n++;
+    int bw = (cw - UI_PAD) / 2;
+    int rows = (n + 1) / 2;
+    int bh = (lv_obj_get_content_height(p) - lv_obj_get_height(W.o_mode) - UI_PAD * (rows + 1)) / (rows > 0 ? rows : 1);
+    if (bh > (g_compact ? 48 : 70)) bh = g_compact ? 48 : 70;
+    for (int i = 0; i < n; i++) {
+        lv_obj_t *b = ui_action_btn(p, set[i].name, set[i].action, NULL, set[i].kind);
+        lv_obj_set_size(b, bw, bh);
+    }
+    if (op == 9) {
+        lv_obj_t *l = ui_label(p, F.body, T->dim, "Refuelling has no remote actions yet.");
+        lv_obj_set_width(l, LV_PCT(100));
+    }
+
+    ui_action_btn(s_rail, "Flight", "v_set_flight_mode", st_mode_flight, BTN_TAP);
+    ui_action_btn(s_rail, "Guns", "v_set_guns_mode", st_mode_guns, BTN_TAP);
+    ui_action_btn(s_rail, "Mining", "v_set_mining_mode", st_mode_mining, BTN_TAP);
+    ui_action_btn(s_rail, "Salvage", "v_set_salvage_mode", st_mode_salvage, BTN_TAP);
+    ui_action_btn(s_rail, "Scan", "v_set_scan_mode", st_mode_scan, BTN_TAP);
+    ui_action_btn(s_rail, "Quantum", "v_set_quantum_mode", st_mode_qt, BTN_TAP);
+}
+
+static void update_ops(void) {
+    if (vmfd_i(VF_OP_MODE, 0) != W.o_built_op) { pages_build(PG_OPS, s_content, s_rail); return; }
+    lv_obj_t *p = lv_obj_get_parent(W.o_mode);
+    for (uint32_t i = 0; i < lv_obj_get_child_count(p); i++) {
+        lv_obj_t *b = lv_obj_get_child(p, (int32_t)i);
+        if (lv_obj_check_type(b, &lv_button_class)) ui_action_btn_update(b);
+    }
+}
+
+// ---- SELF -----------------------------------------------------------------------------------------
+
+static void build_self(void) {
+    int gap = UI_PAD;
+    lv_obj_t *cols = columns(s_content, gap);
+    lv_obj_t *vit = grow_panel(cols, "vitals", 5);
+    lv_obj_set_flex_flow(vit, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(vit, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    static const char *names[4] = {"health", "oxygen", "food", "water"};
+    for (int i = 0; i < 4; i++) W.v_bars[i] = ui_barrow(vit, names[i]);
+    lv_obj_t *r = ui_row(vit, gap * 3);
+    W.v_hr = ui_readout(r, "heart rate", F.big);
+    W.v_temp = ui_readout(r, "body", F.value);
+    W.v_intox = ui_chip(vit, "SOBER");
+    lv_obj_t *env = grow_panel(cols, "environment", 4);
+    lv_obj_set_flex_flow(env, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(env, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_t *e1 = ui_row(env, gap * 3);
+    W.v_ext = ui_readout(e1, "outside", F.value);
+    W.v_rad = ui_readout(e1, "radiation", F.value);
+    lv_obj_t *e2 = ui_row(env, gap * 3);
+    W.v_press = ui_readout(e2, "pressure", F.value);
+    W.v_grav = ui_readout(e2, "gravity", F.value);
+    lv_obj_t *e3 = ui_row(env, 4);
+    lv_obj_set_flex_flow(e3, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_style_pad_row(e3, 4, 0);
+    W.v_breath = ui_chip(e3, "AIR");
+    W.v_arm = ui_chip(e3, "ARMISTICE");
+
+    ui_action_btn(s_rail, "Helmet", "toggleEquipHelmet", NULL, BTN_TAP);
+    ui_action_btn(s_rail, "Torch", "toggle_flashlight", NULL, BTN_TAP);
+    ui_action_btn(s_rail, "Visor wipe", "visor_wipe", NULL, BTN_TAP);
+    ui_action_btn(s_rail, "mobiGlas", "mobiglas", NULL, BTN_TAP);
+    ui_action_btn(s_rail, "Star map", "v_starmap", NULL, BTN_TAP);
+}
+
+static void update_self(void) {
+    char b[32];
+    uint16_t f[4] = {VF_HP, VF_O2, VF_HUNGER, VF_THIRST};
+    for (int i = 0; i < 4; i++) {
+        float v;
+        if (vmfd_get_f(f[i], &v)) { fmt_pct(b, sizeof b, v); ui_barrow_set(W.v_bars[i], v, b, sev_low(v, i == 0 ? 0.5f : 0.3f, i == 0 ? 0.25f : 0.15f)); }
+        else ui_barrow_set(W.v_bars[i], 0, "--", SEV_NONE);
+    }
+    float v;
+    if (vmfd_get_f(VF_HEART_RATE, &v) && v > 0) { snprintf(b, sizeof b, "%.0f", v); ui_readout_set(W.v_hr, b, v > 160 ? SEV_WARNING : v > 120 ? SEV_CAUTION : SEV_OK); }
+    else ui_readout_set(W.v_hr, "--", SEV_NONE);
+    if (vmfd_get_f(VF_BODY_TEMP, &v)) { snprintf(b, sizeof b, "%.1f C", v); ui_readout_set(W.v_temp, b, (v > 39 || v < 35) ? SEV_CAUTION : SEV_OK); }
+    else ui_readout_set(W.v_temp, "--", SEV_NONE);
+    int32_t ix = vmfd_i(VF_INTOX, 0);
+    static const char *intox[] = {"SOBER", "MILD", "INTOXICATED", "OVERDOSE"};
+    ui_chip_set(W.v_intox, intox[ix < 0 ? 0 : ix > 3 ? 3 : ix], ix >= 3 ? SEV_WARNING : ix >= 1 ? SEV_CAUTION : SEV_NONE);
+    if (vmfd_get_f(VF_EXT_TEMP, &v)) { snprintf(b, sizeof b, "%.0f C", v); ui_readout_set(W.v_ext, b, SEV_OK); }
+    else ui_readout_set(W.v_ext, "--", SEV_NONE);
+    if (vmfd_get_f(VF_RADIATION, &v)) { snprintf(b, sizeof b, "%.2f", v); ui_readout_set(W.v_rad, b, v > 1 ? SEV_WARNING : v > 0.3f ? SEV_CAUTION : SEV_OK); }
+    else ui_readout_set(W.v_rad, "--", SEV_NONE);
+    if (vmfd_get_f(VF_PRESSURE, &v)) { snprintf(b, sizeof b, "%.2f atm", v); ui_readout_set(W.v_press, b, SEV_OK); }
+    else ui_readout_set(W.v_press, "--", SEV_NONE);
+    if (vmfd_get_f(VF_GRAVITY, &v)) { snprintf(b, sizeof b, "%.2f G", v); ui_readout_set(W.v_grav, b, SEV_OK); }
+    else ui_readout_set(W.v_grav, "--", SEV_NONE);
+    bool known;
+    bool br;
+    known = vmfd_get_b(VF_BREATHABLE, &br);
+    ui_chip_set(W.v_breath, known ? (br ? "AIR OK" : "NO AIR") : "AIR", known ? (br ? SEV_GOOD : SEV_CAUTION) : SEV_NONE);
+    ui_chip_set(W.v_arm, "ARMISTICE", vmfd_b(VF_ARMISTICE) ? SEV_GOOD : SEV_NONE);
+}
+
+// ---- NAV ------------------------------------------------------------------------------------------
+
+static void build_nav(void) {
+    int gap = UI_PAD;
+    lv_obj_t *cols = columns(s_content, gap);
+    lv_obj_t *loc = grow_panel(cols, "location", 1);
+    lv_obj_set_flex_flow(loc, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(loc, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_t *stack = ui_col(loc, 0);
+    lv_obj_set_width(stack, LV_PCT(100));
+    W.n_sys = ui_label(stack, F.body, T->dim, "--");
+    W.n_body = ui_label(stack, F.value, T->text, "");
+    W.n_place = ui_label(stack, F.value, T->accent, "");
+    lv_label_set_long_mode(W.n_place, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(W.n_place, LV_PCT(100));
+    W.n_juris = ui_label(loc, F.body, T->text, "");
+    lv_label_set_long_mode(W.n_juris, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(W.n_juris, LV_PCT(100));
+    lv_obj_t *r = ui_row(loc, 4);
+    W.n_arm = ui_chip(r, "ARMISTICE");
+    W.n_cs = ui_chip(r, "CRIMESTAT 0");
+    W.n_uec = ui_readout(loc, "uec", F.value);
+
+    lv_obj_t *ct = grow_panel(cols, "contract", 1);
+    lv_obj_set_flex_flow(ct, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(ct, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    W.c_title = ui_label(ct, F.value, T->text, "");
+    lv_label_set_long_mode(W.c_title, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(W.c_title, LV_PCT(100));
+    W.c_giver = ui_label(ct, F.body, T->dim, "");
+    W.c_obj = ui_label(ct, F.body, T->accent, "");
+    lv_label_set_long_mode(W.c_obj, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(W.c_obj, LV_PCT(100));
+    W.c_prog = ui_barrow(ct, "objectives");
+    W.c_time = ui_readout(ct, "time left", F.value);
+    W.c_none = ui_label(ct, F.body, T->dim, "No tracked contract");
+
+    ui_action_btn(s_rail, "Star map", "v_starmap", NULL, BTN_TAP);
+    ui_action_btn(s_rail, "mobiGlas", "mobiglas", NULL, BTN_TAP);
+    ui_action_btn(s_rail, "Hail", "v_target_hail", NULL, BTN_TAP);
+}
+
+static void show(lv_obj_t *o, bool on) { if (on) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN); }
+
+static void update_nav(void) {
+    char b[64];
+    const char *sys = vmfd_get_s(VF_LOC_SYSTEM), *body = vmfd_get_s(VF_LOC_BODY), *place = vmfd_get_s(VF_LOC_PLACE);
+    ui_set_text(W.n_sys, sys ? ui_up(sys) : "--");
+    ui_set_text(W.n_body, body ? body : "");
+    ui_set_text(W.n_place, place ? place : "");
+    const char *j = vmfd_get_s(VF_JURISDICTION);
+    ui_set_text(W.n_juris, j ? j : "No jurisdiction");
+    ui_chip_set(W.n_arm, "ARMISTICE", vmfd_b(VF_ARMISTICE) ? SEV_GOOD : SEV_NONE);
+    int32_t cs = vmfd_i(VF_CRIMESTAT, 0);
+    snprintf(b, sizeof b, "CRIMESTAT %ld", (long)cs);
+    ui_chip_set(W.n_cs, b, cs >= 3 ? SEV_WARNING : cs > 0 ? SEV_CAUTION : SEV_NONE);
+    int64_t uec;
+    if (vmfd_get_l(VF_UEC, &uec)) { ui_fmt_thousands(b, sizeof b, (long long)uec); ui_readout_set(W.n_uec, b, SEV_OK); }
+    else ui_readout_set(W.n_uec, "--", SEV_NONE);
+
+    const char *title = vmfd_get_s(VF_CONTRACT_TITLE);
+    bool has = vmfd_b(VF_HAS_CONTRACT) && title;
+    show(W.c_title, has); show(W.c_giver, has); show(W.c_obj, has); show(W.c_prog, has); show(W.c_time, has); show(W.c_none, !has);
+    if (!has) return;
+    ui_set_text(W.c_title, title);
+    const char *g = vmfd_get_s(VF_CONTRACT_GIVER);
+    ui_set_text(W.c_giver, g ? g : "");
+    const char *o = vmfd_get_s(VF_CONTRACT_OBJECTIVE);
+    ui_set_text(W.c_obj, o ? o : "");
+    int32_t done = vmfd_i(VF_OBJ_DONE, 0), total = vmfd_i(VF_OBJ_TOTAL, 0);
+    snprintf(b, sizeof b, "%ld/%ld", (long)done, (long)total);
+    ui_barrow_set(W.c_prog, total > 0 ? (float)done / (float)total : 0, b, SEV_OK);
+    int64_t ends, now;
+    if (vmfd_get_l(VF_CONTRACT_ENDS_MS, &ends) && vmfd_get_l(VF_GAME_TIME_MS, &now)) {
+        float left = (float)(ends - now) / 1000.0f;
+        ui_fmt_duration(b, sizeof b, left);
+        ui_readout_set(W.c_time, b, left < 300 ? SEV_CAUTION : SEV_OK);
+    } else ui_readout_set(W.c_time, "No limit", SEV_NONE);
+}
+
+// ---- PERF -----------------------------------------------------------------------------------------
+
+static void build_perf(void) {
+    int gap = UI_PAD;
+    lv_obj_t *cols = columns(s_content, gap);
+    lv_obj_t *cl = grow_panel(cols, "client", 1);
+    lv_obj_set_flex_flow(cl, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(cl, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    W.p_fps = ui_readout(cl, "fps", F.huge);
+    lv_obj_t *r = ui_row(cl, gap * 3);
+    W.p_frame = ui_readout(r, "frame", F.value);
+    W.p_gpu = ui_readout(r, "gpu", F.value);
+    lv_obj_t *r2 = ui_row(cl, gap * 3);
+    W.p_main = ui_readout(r2, "main", F.value);
+    W.p_render = ui_readout(r2, "render", F.value);
+    W.p_vram = ui_barrow(cl, "vram");
+    lv_obj_t *nw = grow_panel(cols, "network", 1);
+    lv_obj_set_flex_flow(nw, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(nw, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    W.p_ping = ui_readout(nw, "ping", F.big);
+    lv_obj_t *r3 = ui_row(nw, gap * 3);
+    W.p_loss = ui_readout(r3, "loss", F.value);
+    W.p_srv = ui_readout(r3, "server fps", F.value);
+    W.p_shard = ui_readout(nw, "shard", F.body);
+    W.p_off = ui_label(nw, F.body, T->caution, "Turn on Game Telemetry Debug Info in the game options to see these.");
+    lv_label_set_long_mode(W.p_off, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(W.p_off, LV_PCT(100));
+}
+
+static void ms_readout(lv_obj_t *r, uint16_t f) {
+    char b[16];
+    float v;
+    if (vmfd_get_f(f, &v)) { snprintf(b, sizeof b, "%.1f ms", v); ui_readout_set(r, b, SEV_OK); }
+    else ui_readout_set(r, "--", SEV_NONE);
+}
+
+static void update_perf(void) {
+    char b[32];
+    float v;
+    bool on = vmfd_get_f(VF_DBG_FPS, &v);
+    show(W.p_off, !on);
+    if (on) { snprintf(b, sizeof b, "%.0f", v); ui_readout_set(W.p_fps, b, v < 20 ? SEV_WARNING : v < 30 ? SEV_CAUTION : SEV_OK); }
+    else ui_readout_set(W.p_fps, "--", SEV_NONE);
+    ms_readout(W.p_frame, VF_DBG_FRAME_MS);
+    ms_readout(W.p_gpu, VF_DBG_GPU_MS);
+    ms_readout(W.p_main, VF_DBG_MAIN_MS);
+    ms_readout(W.p_render, VF_DBG_RENDER_MS);
+    int32_t used, budget;
+    if (vmfd_get_i(VF_DBG_VRAM_USED, &used) && vmfd_get_i(VF_DBG_VRAM_BUDGET, &budget) && budget > 0) {
+        snprintf(b, sizeof b, "%.1f / %.1f GB", used / 1024.0, budget / 1024.0);
+        float r = (float)used / (float)budget;
+        ui_barrow_set(W.p_vram, r, b, r > 0.95f ? SEV_WARNING : r > 0.85f ? SEV_CAUTION : SEV_OK);
+    } else ui_barrow_set(W.p_vram, 0, "--", SEV_NONE);
+    if (vmfd_get_f(VF_DBG_PING_MS, &v)) { snprintf(b, sizeof b, "%.0f ms", v); ui_readout_set(W.p_ping, b, v > 200 ? SEV_WARNING : v > 120 ? SEV_CAUTION : SEV_OK); }
+    else ui_readout_set(W.p_ping, "--", SEV_NONE);
+    if (vmfd_get_f(VF_DBG_LOSS_PCT, &v)) { snprintf(b, sizeof b, "%.1f%%", v); ui_readout_set(W.p_loss, b, v > 2 ? SEV_CAUTION : SEV_OK); }
+    else ui_readout_set(W.p_loss, "--", SEV_NONE);
+    if (vmfd_get_f(VF_DBG_SERVER_FPS, &v)) { snprintf(b, sizeof b, "%.0f", v); ui_readout_set(W.p_srv, b, v < 10 ? SEV_CAUTION : SEV_OK); }
+    else ui_readout_set(W.p_srv, "--", SEV_NONE);
+    const char *sh = vmfd_get_s(VF_DBG_SHARD);
+    ui_readout_set(W.p_shard, sh ? sh : "--", sh ? SEV_OK : SEV_NONE);
+}
+
+// ---- Settings ---------------------------------------------------------------------------------------
+
+static void theme_pick_cb(lv_event_t *e) {
+    int v = (int)(intptr_t)lv_event_get_user_data(e);
+    g_settings.theme = (uint8_t)v;
+    ui_save_settings();
+}
+
+static void fallback_cb(lv_event_t *e) {
+    (void)e;
+    g_settings.fallback = (uint8_t)((g_settings.fallback + 1) % VMFD_THEME_COUNT);
+    ui_save_settings();
+    pages_build(PG_SET, s_content, s_rail);
+}
+
+static void toggle_cb(lv_event_t *e) {
+    uint8_t *flag = lv_event_get_user_data(e);
+    lv_obj_t *sw = lv_event_get_current_target(e);
+    *flag = lv_obj_has_state(sw, LV_STATE_CHECKED) ? 1 : 0;
+    ui_save_settings();
+}
+
+static void bright_cb(lv_event_t *e) {
+    lv_obj_t *sl = lv_event_get_current_target(e);
+    g_settings.brightness = (uint8_t)lv_slider_get_value(sl);
+    vmfd_board_set_brightness(g_settings.brightness);
+    if (lv_event_get_code(e) == LV_EVENT_RELEASED) ui_save_settings();
+}
+
+static lv_obj_t *theme_btn(lv_obj_t *parent, int value, const char *name, const vmfd_theme_t *preview, int w, int h, bool selected) {
+    lv_obj_t *b = lv_button_create(parent);
+    lv_obj_set_size(b, w, h);
+    lv_obj_set_style_shadow_width(b, 0, 0);
+    lv_obj_set_style_radius(b, preview->radius > 8 ? 8 : preview->radius, 0);
+    lv_obj_set_style_bg_color(b, C(preview->panel2), 0);
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(b, selected ? 3 : 1, 0);
+    lv_obj_set_style_border_color(b, C(selected ? T->accent : preview->line), 0);
+    lv_obj_set_style_pad_all(b, 2, 0);
+    lv_obj_t *l = ui_label(b, F.small, preview->text, name);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(l, LV_PCT(100));
+    lv_obj_set_height(l, lv_font_get_line_height(F.small));
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_center(l);
+    lv_obj_t *sw = ui_box(b);
+    lv_obj_set_size(sw, LV_PCT(60), 4);
+    lv_obj_align(sw, LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_obj_set_style_bg_color(sw, C(preview->accent), 0);
+    lv_obj_set_style_bg_opa(sw, LV_OPA_COVER, 0);
+    lv_obj_add_event_cb(b, theme_pick_cb, LV_EVENT_CLICKED, (void *)(intptr_t)value);
+    return b;
+}
+
+void settings_build(lv_obj_t *content) {
+    s_content = content;
+    lv_obj_t *p = ui_panel(content, "theme");
+    lv_obj_t *pp = lv_obj_get_parent(p);
+    lv_obj_set_size(pp, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_flex_flow(p, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_style_pad_row(p, 4, 0);
+    lv_obj_set_style_pad_column(p, 4, 0);
+    lv_obj_add_flag(p, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_update_layout(pp);
+    int cw = lv_obj_get_content_width(p);
+    int per = g_compact ? 3 : 4;
+    int bw = (cw - (per - 1) * 4) / per, bh = g_compact ? 28 : 36;
+    char autoname[48];
+    snprintf(autoname, sizeof autoname, "AUTO (by maker)");
+    theme_btn(p, 0, autoname, T, bw, bh, g_settings.theme == 0);
+    for (int i = 0; i < VMFD_THEME_COUNT; i++)
+        theme_btn(p, i + 1, VMFD_THEMES[i].name, &VMFD_THEMES[i], bw, bh, g_settings.theme == i + 1);
+
+    lv_obj_t *opts = ui_row(p, 8);
+    lv_obj_set_flex_flow(opts, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_style_pad_row(opts, 6, 0);
+    lv_obj_set_style_pad_top(opts, 6, 0);
+    char fb[64];
+    snprintf(fb, sizeof fb, "Unknown ships: %s", VMFD_THEMES[g_settings.fallback % VMFD_THEME_COUNT].name);
+    lv_obj_t *fbb = ui_nav_btn(opts, fb, fallback_cb, NULL, false);
+    lv_obj_set_width(fbb, LV_PCT(100));
+    struct { const char *name; uint8_t *flag; } toggles[2] = {{"Night red with night vision", &g_settings.night_auto}, {"Follow seat mode", &g_settings.auto_page}};
+    for (int i = 0; i < 2; i++) {
+        lv_obj_t *r = ui_row(opts, 8);
+        lv_obj_t *sw = lv_switch_create(r);
+        lv_obj_set_size(sw, g_compact ? 40 : 50, g_compact ? 22 : 26);
+        lv_obj_set_style_bg_color(sw, C(T->panel2), 0);
+        lv_obj_set_style_bg_color(sw, C(T->accent), LV_PART_INDICATOR | LV_STATE_CHECKED);
+        lv_obj_set_style_bg_color(sw, C(T->text), LV_PART_KNOB);
+        if (*toggles[i].flag) lv_obj_add_state(sw, LV_STATE_CHECKED);
+        lv_obj_add_event_cb(sw, toggle_cb, LV_EVENT_VALUE_CHANGED, toggles[i].flag);
+        ui_label(r, F.body, T->text, toggles[i].name);
+    }
+    lv_obj_t *r = ui_row(opts, 8);
+    ui_label(r, F.body, T->text, ui_up("Brightness"));
+    lv_obj_t *sl = lv_slider_create(r);
+    lv_obj_set_flex_grow(sl, 1);
+    lv_slider_set_range(sl, 10, 100);
+    lv_slider_set_value(sl, g_settings.brightness, LV_ANIM_OFF);
+    lv_obj_set_style_bg_color(sl, C(T->panel2), 0);
+    lv_obj_set_style_bg_color(sl, C(T->accent), LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(sl, C(T->text), LV_PART_KNOB);
+    lv_obj_add_event_cb(sl, bright_cb, LV_EVENT_VALUE_CHANGED, NULL);
+    lv_obj_add_event_cb(sl, bright_cb, LV_EVENT_RELEASED, NULL);
+    lv_obj_t *note = ui_label(opts, F.small, T->dim, "VerseMFD - unofficial, not endorsed by Cloud Imperium Games.");
+    lv_obj_set_width(note, LV_PCT(100));
+}
+
+// ---- Dispatch -------------------------------------------------------------------------------------
+
+void pages_build(int page, lv_obj_t *content, lv_obj_t *rail) {
+    s_content = content;
+    s_rail = rail;
+    lv_obj_clean(content);
+    lv_obj_clean(rail);
+    memset(&W, 0, sizeof W);
+    lv_obj_set_flex_flow(content, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_row(content, 0, 0);
+    switch (page) {
+        case PG_FLT: build_flt(); break;
+        case PG_SYS: build_sys(); break;
+        case PG_QT: build_qt(); break;
+        case PG_WPN: build_wpn(); break;
+        case PG_IFCS: build_ifcs(); break;
+        case PG_OPS: build_ops(); break;
+        case PG_SELF: build_self(); break;
+        case PG_NAV: build_nav(); break;
+        case PG_PERF: build_perf(); break;
+        case PG_SET: settings_build(content); break;
+        default: break;
+    }
+    pages_update(page);
+}
+
+void pages_update(int page) {
+    switch (page) {
+        case PG_FLT: update_flt(); break;
+        case PG_SYS: update_sys(); break;
+        case PG_QT: update_qt(); break;
+        case PG_WPN: update_wpn(); break;
+        case PG_IFCS: update_ifcs(); break;
+        case PG_OPS: update_ops(); break;
+        case PG_SELF: update_self(); break;
+        case PG_NAV: update_nav(); break;
+        case PG_PERF: update_perf(); break;
+        default: break;
+    }
+}

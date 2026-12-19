@@ -1,0 +1,66 @@
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  bridge-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-protoc@v3
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Test
+        working-directory: bridge
+        run: cargo test --release
+      - name: Build
+        working-directory: bridge
+        run: cargo build --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: versemfd-bridge-windows
+          path: bridge/target/release/versemfd-bridge.exe
+
+  firmware:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        env: [waveshare7, cyd40, crow35]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install platformio esptool
+      - name: Build ${{ matrix.env }}
+        working-directory: firmware
+        run: pio run -e ${{ matrix.env }}
+      - name: Merge into one image for web flashers (flash at 0x0)
+        working-directory: firmware
+        run: |
+          B=.pio/build/${{ matrix.env }}
+          CHIP=esp32s3; BOOT=0x0
+          if [ "${{ matrix.env }}" = "cyd40" ]; then CHIP=esp32; BOOT=0x1000; fi
+          python -m esptool --chip $CHIP merge_bin -o $B/versemfd-${{ matrix.env }}-full.bin \
+            $BOOT $B/bootloader.bin 0x8000 $B/partitions.bin 0x10000 $B/firmware.bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: versemfd-firmware-${{ matrix.env }}
+          path: |
+            firmware/.pio/build/${{ matrix.env }}/firmware.bin
+            firmware/.pio/build/${{ matrix.env }}/versemfd-${{ matrix.env }}-full.bin
+
+  simulator:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: git clone --depth 1 -b release/v9.2 https://github.com/lvgl/lvgl.git ../lvgl
+      - name: Build simulator and check theme contrast
+        run: |
+          cmake -S sim -B build -DLVGL_DIR=$PWD/../lvgl
+          cmake --build build -j
+          ./build/vmfd_sim --check

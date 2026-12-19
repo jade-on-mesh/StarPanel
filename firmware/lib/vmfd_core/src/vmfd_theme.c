@@ -1,0 +1,237 @@
+// VerseMFD theme table. Manufacturer themes are original designs inspired by each maker's general
+// feel; they use no game artwork, logos or fonts.
+#include "vmfd_theme.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#define T(...) {__VA_ARGS__}
+
+const vmfd_theme_t VMFD_THEMES[] = {
+    // ---- manufacturer themes ----------------------------------------------------------------
+    { .code = "DRAK", .name = "Drake", .makers = "DRAK",
+      .bg = 0x0B0A08, .panel = 0x17140F, .panel2 = 0x231D14, .line = 0x5A4628,
+      .text = 0xFFD28A, .dim = 0xBE9A60, .accent = 0xFF8A1F, .on_accent = 0x140B02, .accent2 = 0xE8D8B0,
+      .ok = 0xA5D46A, .caution = 0xFFB300, .on_caution = 0x1A1200, .warning = 0xFF5233, .on_warning = 0x1A0500,
+      .lamp_off = 0x2A2318, .lamp_off_text = 0xAE966C,
+      .frame = VT_FRAME_CHAMFER, .gauge = VT_GAUGE_BAR, .radius = 0, .border = 2, .flags = VT_FLAG_UPPER },
+
+    { .code = "ORIG", .name = "Origin", .makers = "ORIG",
+      .bg = 0xF2EFE8, .panel = 0xFFFFFF, .panel2 = 0xEBE5D8, .line = 0xC9BFA8,
+      .text = 0x1C1A16, .dim = 0x5E5747, .accent = 0x7E6024, .on_accent = 0xFFFFFF, .accent2 = 0x2B4A6B,
+      .ok = 0x2E7D32, .caution = 0x9A5800, .on_caution = 0xFFFFFF, .warning = 0xB3261E, .on_warning = 0xFFFFFF,
+      .lamp_off = 0xECE6DA, .lamp_off_text = 0x575041,
+      .frame = VT_FRAME_ROUNDED, .gauge = VT_GAUGE_ARC, .radius = 14, .border = 1, .flags = VT_FLAG_LIGHT },
+
+    { .code = "AEGS", .name = "Aegis", .makers = "AEGS",
+      .bg = 0x070B10, .panel = 0x0E151D, .panel2 = 0x15202B, .line = 0x2C4152,
+      .text = 0xE6F1F8, .dim = 0x8FA6B8, .accent = 0x37C6FF, .on_accent = 0x021018, .accent2 = 0xC4D3DE,
+      .ok = 0x4FD18B, .caution = 0xFFC23D, .on_caution = 0x140D00, .warning = 0xFF4D4D, .on_warning = 0x160000,
+      .lamp_off = 0x16212B, .lamp_off_text = 0x8297A8,
+      .frame = VT_FRAME_CHAMFER, .gauge = VT_GAUGE_ARC, .radius = 0, .border = 1, .flags = VT_FLAG_UPPER },
+
+    { .code = "ANVL", .name = "Anvil", .makers = "ANVL",
+      .bg = 0x0C0D08, .panel = 0x171A10, .panel2 = 0x212617, .line = 0x4B5432,
+      .text = 0xE9ECD6, .dim = 0xA3AA83, .accent = 0xD6B33D, .on_accent = 0x141004, .accent2 = 0x9DB065,
+      .ok = 0x9BC45A, .caution = 0xE8A43A, .on_caution = 0x140C00, .warning = 0xFF5A3C, .on_warning = 0x170300,
+      .lamp_off = 0x22261A, .lamp_off_text = 0x959C76,
+      .frame = VT_FRAME_BRACKET, .gauge = VT_GAUGE_BAR, .radius = 2, .border = 3, .flags = VT_FLAG_UPPER },
+
+    { .code = "RSI", .name = "RSI", .makers = "RSI",
+      .bg = 0x06101C, .panel = 0x0C1A2B, .panel2 = 0x132640, .line = 0x2B4A72,
+      .text = 0xF2F6FB, .dim = 0x9DB3CC, .accent = 0x5AA9FF, .on_accent = 0x03101F, .accent2 = 0xFFFFFF,
+      .ok = 0x5FD38D, .caution = 0xFFCC4D, .on_caution = 0x161000, .warning = 0xFF5C5C, .on_warning = 0x170000,
+      .lamp_off = 0x11233A, .lamp_off_text = 0x8EA6C2,
+      .frame = VT_FRAME_ROUNDED, .gauge = VT_GAUGE_ARC, .radius = 8, .border = 1, .flags = 0 },
+
+    { .code = "MISC", .name = "MISC", .makers = "MISC",
+      .bg = 0x0A0F0F, .panel = 0x111A1A, .panel2 = 0x182525, .line = 0x2F4A48,
+      .text = 0xE8F3F1, .dim = 0x93B0AC, .accent = 0xF2C94C, .on_accent = 0x161100, .accent2 = 0x3FC1B0,
+      .ok = 0x3FC1B0, .caution = 0xF2994A, .on_caution = 0x170A00, .warning = 0xEB5757, .on_warning = 0x160000,
+      .lamp_off = 0x172322, .lamp_off_text = 0x8AA6A2,
+      .frame = VT_FRAME_PLAIN, .gauge = VT_GAUGE_BAR, .radius = 4, .border = 2, .flags = VT_FLAG_UPPER },
+
+    { .code = "CRUS", .name = "Crusader", .makers = "CRUS",
+      .bg = 0xE6EFF9, .panel = 0xFFFFFF, .panel2 = 0xDCE9F7, .line = 0xA9C4E2,
+      .text = 0x0D2740, .dim = 0x3F5B78, .accent = 0x1565C0, .on_accent = 0xFFFFFF, .accent2 = 0x0D2740,
+      .ok = 0x2E7D32, .caution = 0x9A5800, .on_caution = 0xFFFFFF, .warning = 0xC62828, .on_warning = 0xFFFFFF,
+      .lamp_off = 0xE3EDF8, .lamp_off_text = 0x45607B,
+      .frame = VT_FRAME_ROUNDED, .gauge = VT_GAUGE_ARC, .radius = 16, .border = 1, .flags = VT_FLAG_LIGHT },
+
+    { .code = "ARGO", .name = "Argo", .makers = "ARGO",
+      .bg = 0x0B0B0B, .panel = 0x161616, .panel2 = 0x202020, .line = 0x6B6224,
+      .text = 0xFFF3B0, .dim = 0xC8BD7A, .accent = 0xFFD400, .on_accent = 0x000000, .accent2 = 0xFFFFFF,
+      .ok = 0x8BD450, .caution = 0xFFD400, .on_caution = 0x000000, .warning = 0xFF5A36, .on_warning = 0x000000,
+      .lamp_off = 0x232323, .lamp_off_text = 0xA8A16E,
+      .frame = VT_FRAME_STRIPE, .gauge = VT_GAUGE_BAR, .radius = 0, .border = 3, .flags = VT_FLAG_UPPER },
+
+    { .code = "CNOU", .name = "Consolidated Outland", .makers = "CNOU",
+      .bg = 0x101418, .panel = 0x1A2027, .panel2 = 0x232B34, .line = 0x3C4A58,
+      .text = 0xF5F7FA, .dim = 0xA6B3C2, .accent = 0xFF7A1A, .on_accent = 0x1A0B00, .accent2 = 0x3DDC84,
+      .ok = 0x3DDC84, .caution = 0xFFC531, .on_caution = 0x171100, .warning = 0xFF4F6D, .on_warning = 0x19000A,
+      .lamp_off = 0x222A33, .lamp_off_text = 0x96A3B1,
+      .frame = VT_FRAME_ROUNDED, .gauge = VT_GAUGE_ARC, .radius = 22, .border = 0, .flags = 0 },
+
+    { .code = "BANU", .name = "Banu", .makers = "BANU",
+      .bg = 0x140C07, .panel = 0x22140C, .panel2 = 0x2E1C10, .line = 0x6B4423,
+      .text = 0xFFE9D2, .dim = 0xD0A982, .accent = 0xE09A3C, .on_accent = 0x1A0C00, .accent2 = 0x6FB3A3,
+      .ok = 0x8FC47A, .caution = 0xF0B84A, .on_caution = 0x180F00, .warning = 0xFF6A4A, .on_warning = 0x1A0400,
+      .lamp_off = 0x2F1D12, .lamp_off_text = 0xBC966F,
+      .frame = VT_FRAME_ORNATE, .gauge = VT_GAUGE_NEEDLE, .radius = 18, .border = 2, .flags = 0 },
+
+    { .code = "XIAN", .name = "Aopoa / Gatac", .makers = "XNAA GAMA",
+      .bg = 0x061210, .panel = 0x0B1D1A, .panel2 = 0x102A26, .line = 0x22584F,
+      .text = 0xE3FBF5, .dim = 0x8FC4B8, .accent = 0x44E0C0, .on_accent = 0x01120E, .accent2 = 0xB9F27C,
+      .ok = 0xB9F27C, .caution = 0xFFD166, .on_caution = 0x161000, .warning = 0xFF6B6B, .on_warning = 0x170000,
+      .lamp_off = 0x10291F, .lamp_off_text = 0x82B6AA,
+      .frame = VT_FRAME_ROUNDED, .gauge = VT_GAUGE_ARC, .radius = 26, .border = 1, .flags = 0 },
+
+    { .code = "VNCL", .name = "Vanduul / Esperia", .makers = "VNCL ESPR",
+      .bg = 0x0D0505, .panel = 0x1A0909, .panel2 = 0x260D0D, .line = 0x5C1A1A,
+      .text = 0xFFE2E2, .dim = 0xD69A9A, .accent = 0xFF3B3B, .on_accent = 0x1A0000, .accent2 = 0xFFB000,
+      .ok = 0xC7E36B, .caution = 0xFFB000, .on_caution = 0x170F00, .warning = 0xFF3B3B, .on_warning = 0x1A0000,
+      .lamp_off = 0x2A0F0F, .lamp_off_text = 0xC48A8A,
+      .frame = VT_FRAME_CHAMFER, .gauge = VT_GAUGE_BAR, .radius = 0, .border = 2, .flags = VT_FLAG_UPPER },
+
+    { .code = "TMBL", .name = "Tumbril / Greycat", .makers = "TMBL GRIN",
+      .bg = 0x12100C, .panel = 0x1E1B15, .panel2 = 0x29251D, .line = 0x5A5140,
+      .text = 0xF1EAD8, .dim = 0xBFB39A, .accent = 0xE0A458, .on_accent = 0x1A0F00, .accent2 = 0xA7C4A0,
+      .ok = 0xA7C4A0, .caution = 0xE9C46A, .on_caution = 0x171000, .warning = 0xE76F51, .on_warning = 0x170500,
+      .lamp_off = 0x2B2720, .lamp_off_text = 0xAB9F87,
+      .frame = VT_FRAME_BRACKET, .gauge = VT_GAUGE_BAR, .radius = 3, .border = 2, .flags = VT_FLAG_UPPER },
+
+    { .code = "RACE", .name = "Mirai / Kruger", .makers = "MRAI KRIG",
+      .bg = 0x08080C, .panel = 0x121219, .panel2 = 0x1B1B26, .line = 0x3A3A55,
+      .text = 0xF4F4FF, .dim = 0xA9A9C9, .accent = 0xB388FF, .on_accent = 0x0E0020, .accent2 = 0x00E5FF,
+      .ok = 0x69F0AE, .caution = 0xFFD740, .on_caution = 0x171000, .warning = 0xFF5252, .on_warning = 0x170000,
+      .lamp_off = 0x1D1D29, .lamp_off_text = 0x9696B6,
+      .frame = VT_FRAME_CHAMFER, .gauge = VT_GAUGE_ARC, .radius = 6, .border = 1, .flags = 0 },
+
+    // ---- generic themes ---------------------------------------------------------------------
+    { .code = "ELBOW", .name = "Elbow (TNG-inspired)", .makers = "",
+      .bg = 0x000000, .panel = 0x000000, .panel2 = 0x0E0E14, .line = 0x9999FF,
+      .text = 0xFFCC99, .dim = 0xCC99CC, .accent = 0xFF9900, .on_accent = 0x000000, .accent2 = 0x9999FF,
+      .ok = 0x99CCFF, .caution = 0xFFCC66, .on_caution = 0x000000, .warning = 0xFF6655, .on_warning = 0x000000,
+      .lamp_off = 0x1A1A24, .lamp_off_text = 0xA3A3D6,
+      .frame = VT_FRAME_ELBOW, .gauge = VT_GAUGE_BAR, .radius = 20, .border = 0, .flags = VT_FLAG_UPPER },
+
+    { .code = "GLASS", .name = "Glass cockpit", .makers = "",
+      .bg = 0x000000, .panel = 0x0A0A0A, .panel2 = 0x161616, .line = 0x3A3A3A,
+      .text = 0xFFFFFF, .dim = 0xB0B0B0, .accent = 0x3DFF6E, .on_accent = 0x001A06, .accent2 = 0xFF4FD8,
+      .ok = 0x3DFF6E, .caution = 0xFFBF00, .on_caution = 0x000000, .warning = 0xFF3B30, .on_warning = 0x000000,
+      .lamp_off = 0x161616, .lamp_off_text = 0x9C9C9C,
+      .frame = VT_FRAME_PLAIN, .gauge = VT_GAUGE_ARC, .radius = 0, .border = 1, .flags = VT_FLAG_UPPER },
+
+    { .code = "STEAM", .name = "Steam gauges", .makers = "",
+      .bg = 0x15120E, .panel = 0x1F1B16, .panel2 = 0x2A251E, .line = 0x6E6150,
+      .text = 0xF3EAD7, .dim = 0xC2B59B, .accent = 0xF5D48A, .on_accent = 0x1A1200, .accent2 = 0xE8E0CC,
+      .ok = 0x9CCC65, .caution = 0xFFB74D, .on_caution = 0x170C00, .warning = 0xEF5350, .on_warning = 0x170000,
+      .lamp_off = 0x2E2820, .lamp_off_text = 0xAD9F85,
+      .frame = VT_FRAME_BEZEL, .gauge = VT_GAUGE_NEEDLE, .radius = 14, .border = 4, .flags = VT_FLAG_UPPER },
+
+    { .code = "PHOS", .name = "Phosphor CRT", .makers = "",
+      .bg = 0x020A03, .panel = 0x031005, .panel2 = 0x062009, .line = 0x0F5A1C,
+      .text = 0x6DFF8A, .dim = 0x44C45F, .accent = 0x9DFFB0, .on_accent = 0x021004, .accent2 = 0x6DFF8A,
+      .ok = 0x6DFF8A, .caution = 0xD8FF6D, .on_caution = 0x0A1000, .warning = 0xE8FFE8, .on_warning = 0x021004,
+      .lamp_off = 0x05170A, .lamp_off_text = 0x44A85B,
+      .frame = VT_FRAME_PLAIN, .gauge = VT_GAUGE_BAR, .radius = 0, .border = 1,
+      .flags = VT_FLAG_UPPER | VT_FLAG_MONO | VT_FLAG_SCAN | VT_FLAG_SHAPES },
+
+    { .code = "VECT", .name = "Vector wireframe", .makers = "",
+      .bg = 0x000000, .panel = 0x000000, .panel2 = 0x000000, .line = 0x00B8E6,
+      .text = 0xC8F6FF, .dim = 0x6FC6DD, .accent = 0x00E5FF, .on_accent = 0x000000, .accent2 = 0xFFFFFF,
+      .ok = 0x00FFA0, .caution = 0xFFE600, .on_caution = 0x000000, .warning = 0xFF4D79, .on_warning = 0x000000,
+      .lamp_off = 0x000000, .lamp_off_text = 0x5FAEC2,
+      .frame = VT_FRAME_PLAIN, .gauge = VT_GAUGE_ARC, .radius = 0, .border = 1,
+      .flags = VT_FLAG_UPPER | VT_FLAG_OUTLINE | VT_FLAG_MONO },
+
+    { .code = "NIGHT", .name = "Night red", .makers = "",
+      .bg = 0x000000, .panel = 0x080000, .panel2 = 0x120000, .line = 0x4A0A0A,
+      .text = 0xFF5A48, .dim = 0xE84E3E, .accent = 0xFF7A66, .on_accent = 0x000000, .accent2 = 0xFF9A85,
+      .ok = 0xFF9A85, .caution = 0xFF8C42, .on_caution = 0x000000, .warning = 0xFF3030, .on_warning = 0x000000,
+      .lamp_off = 0x120000, .lamp_off_text = 0xE24A3A,
+      .frame = VT_FRAME_PLAIN, .gauge = VT_GAUGE_ARC, .radius = 4, .border = 1, .flags = VT_FLAG_UPPER | VT_FLAG_SHAPES },
+
+    { .code = "HIVIS", .name = "High visibility", .makers = "",
+      .bg = 0x000000, .panel = 0x000000, .panel2 = 0x1A1A1A, .line = 0xFFFFFF,
+      .text = 0xFFFFFF, .dim = 0xE0E0E0, .accent = 0xFFD600, .on_accent = 0x000000, .accent2 = 0x00B4FF,
+      .ok = 0x00E676, .caution = 0xFFD600, .on_caution = 0x000000, .warning = 0xFF6E40, .on_warning = 0x000000,
+      .lamp_off = 0x1A1A1A, .lamp_off_text = 0xD0D0D0,
+      .frame = VT_FRAME_PLAIN, .gauge = VT_GAUGE_BAR, .radius = 6, .border = 3,
+      .flags = VT_FLAG_UPPER | VT_FLAG_BIG | VT_FLAG_SHAPES },
+};
+
+const int VMFD_THEME_COUNT = (int)(sizeof VMFD_THEMES / sizeof VMFD_THEMES[0]);
+
+int vmfd_theme_for_maker(const char *code) {
+    if (!code || !*code) return -1;
+    size_t n = strlen(code);
+    for (int i = 0; i < VMFD_THEME_COUNT; i++) {
+        const char *m = VMFD_THEMES[i].makers;
+        while (m && *m) {
+            const char *sp = strchr(m, ' ');
+            size_t len = sp ? (size_t)(sp - m) : strlen(m);
+            if (len == n && strncmp(m, code, n) == 0) return i;
+            m = sp ? sp + 1 : NULL;
+        }
+    }
+    return -1;
+}
+
+int vmfd_theme_by_code(const char *code) {
+    for (int i = 0; i < VMFD_THEME_COUNT; i++)
+        if (strcmp(VMFD_THEMES[i].code, code) == 0) return i;
+    return -1;
+}
+
+static double channel(uint32_t c) {
+    double v = c / 255.0;
+    return v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4);
+}
+
+static double luminance(uint32_t rgb) {
+    return 0.2126 * channel((rgb >> 16) & 0xFF) + 0.7152 * channel((rgb >> 8) & 0xFF) + 0.0722 * channel(rgb & 0xFF);
+}
+
+double vmfd_contrast(uint32_t a, uint32_t b) {
+    double la = luminance(a), lb = luminance(b);
+    double hi = la > lb ? la : lb, lo = la > lb ? lb : la;
+    return (hi + 0.05) / (lo + 0.05);
+}
+
+int vmfd_theme_check(const vmfd_theme_t *t, char *report, size_t size) {
+    struct { const char *what; uint32_t fg, bg; double min; } pairs[] = {
+        {"text on bg", t->text, t->bg, 4.5},
+        {"text on panel", t->text, t->panel, 4.5},
+        {"text on panel2", t->text, t->panel2, 4.5},
+        {"dim on bg", t->dim, t->bg, 4.5},
+        {"dim on panel", t->dim, t->panel, 4.5},
+        {"dim on panel2", t->dim, t->panel2, 4.5},
+        {"accent on panel", t->accent, t->panel, 4.5},
+        {"accent on panel2", t->accent, t->panel2, 4.5},
+        {"accent2 on panel", t->accent2, t->panel, 4.5},
+        {"on_accent on accent", t->on_accent, t->accent, 4.5},
+        {"ok on panel", t->ok, t->panel, 4.5},
+        {"caution on panel", t->caution, t->panel, 4.5},
+        {"warning on panel", t->warning, t->panel, 4.5},
+        {"on_caution on caution", t->on_caution, t->caution, 4.5},
+        {"on_warning on warning", t->on_warning, t->warning, 4.5},
+        {"lamp text on unlit lamp", t->lamp_off_text, t->lamp_off, 4.5},
+        {"text on bg (top bar)", t->dim, t->bg, 4.5},
+    };
+    int failures = 0;
+    size_t used = report && size ? strlen(report) : 0;
+    for (size_t i = 0; i < sizeof pairs / sizeof pairs[0]; i++) {
+        double c = vmfd_contrast(pairs[i].fg, pairs[i].bg);
+        if (c + 1e-9 < pairs[i].min) {
+            failures++;
+            if (report && used < size) {
+                int n = snprintf(report + used, size - used, "%s: %s %.2f < %.1f (#%06X on #%06X)\n", t->code,
+                                 pairs[i].what, c, pairs[i].min, (unsigned)pairs[i].fg, (unsigned)pairs[i].bg);
+                if (n > 0) used += (size_t)n;
+            }
+        }
+    }
+    return failures;
+}

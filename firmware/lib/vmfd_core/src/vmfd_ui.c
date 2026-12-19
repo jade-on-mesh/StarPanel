@@ -1,0 +1,1293 @@
+// VerseMFD UI infrastructure: theme selection, fonts, chrome, overlays, widgets and state helpers.
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
+
+#include "vmfd_ui_int.h"
+
+const vmfd_theme_t *T;
+vmfd_fonts_t F;
+vmfd_layout_t g_layout;
+int g_w, g_h;
+bool g_compact;
+vmfd_settings_t g_settings;
+
+static int s_theme = -1;          // current theme index
+static int s_forced_theme = -1;   // simulator override
+static int s_page = PG_FLT;
+static bool s_dead;
+static int s_last_op = -1, s_last_loco = -1;
+
+static lv_obj_t *s_content, *s_rail, *s_actions, *s_top_name, *s_top_badge, *s_top_page, *s_top_link, *s_top_clock;
+static lv_obj_t *s_strip_lamps[10];
+static lv_obj_t *s_overlay, *s_overlay_title, *s_overlay_text, *s_dead_tint, *s_toast;
+static lv_timer_t *s_toast_timer;
+static int s_top_h, s_rail_w, s_act_w, s_strip_h;
+
+// ---- Fonts and theme --------------------------------------------------------------------------
+
+static const lv_font_t *font_size(int px) {
+    switch (px) {
+        case 12: return &lv_font_montserrat_12;
+        case 14: return &lv_font_montserrat_14;
+        case 16: return &lv_font_montserrat_16;
+        case 20: return &lv_font_montserrat_20;
+        case 24: return &lv_font_montserrat_24;
+        case 28: return &lv_font_montserrat_28;
+        case 32: return &lv_font_montserrat_32;
+        case 40: return &lv_font_montserrat_40;
+        default: return &lv_font_montserrat_48;
+    }
+}
+
+static int step_up(int px) {
+    static const int sizes[] = {12, 14, 16, 20, 24, 28, 32, 40, 48};
+    for (int i = 0; i < 8; i++) if (sizes[i] == px) return sizes[i + 1];
+    return 48;
+}
+
+static void pick_fonts(void) {
+    int sm = 14, lb = 14, bd = 16, vl = 24, bg = 40, hg = 48;
+    if (g_compact) { sm = 12; lb = 12; bd = 14; vl = 20; bg = 28; hg = 32; }
+    if (T->flags & VT_FLAG_BIG) { sm = step_up(sm); lb = step_up(lb); bd = step_up(bd); vl = step_up(vl); bg = step_up(bg); hg = step_up(hg); }
+    F.small = font_size(sm);
+    F.label = font_size(lb);
+    F.body = font_size(bd);
+    F.value = font_size(vl);
+    F.big = font_size(bg);
+    F.huge = font_size(hg);
+    if (T->flags & VT_FLAG_MONO) {
+        if (!g_compact) { F.label = &lv_font_unscii_16; F.small = &lv_font_unscii_16; }
+    }
+}
+
+static int desired_theme(void) {
+    if (s_forced_theme >= 0) return s_forced_theme;
+    int night = vmfd_theme_by_code("NIGHT");
+    if (g_settings.night_auto && vmfd_b(VF_LIGHT_AMP) && night >= 0) return night;
+    if (g_settings.theme > 0 && g_settings.theme <= VMFD_THEME_COUNT) return g_settings.theme - 1;
+    int t = vmfd_theme_for_maker(vmfd_get_s(VF_VEH_MAKER_CODE));
+    if (t >= 0) return t;
+    return g_settings.fallback < VMFD_THEME_COUNT ? g_settings.fallback : 0;
+}
+
+uint32_t ui_sev_color(int sev) {
+    switch (sev) {
+        case SEV_CAUTION: return T->caution;
+        case SEV_WARNING: return T->warning;
+        case SEV_GOOD: return T->ok;
+        case SEV_NONE: return T->dim;
+        default: return T->accent;
+    }
+}
+
+// ---- Text helpers -----------------------------------------------------------------------------
+
+const char *ui_up(const char *s) {
+    static char ring[8][96];
+    static int k;
+    if (!s) return "";
+    if (!(T->flags & VT_FLAG_UPPER)) return s;
+    char *out = ring[k++ & 7];
+    size_t i = 0;
+    for (; s[i] && i < sizeof ring[0] - 1; i++) out[i] = (char)toupper((unsigned char)s[i]);
+    out[i] = 0;
+    return out;
+}
+
+lv_obj_t *ui_label(lv_obj_t *parent, const lv_font_t *font, uint32_t color, const char *text) {
+    lv_obj_t *l = lv_label_create(parent);
+    lv_obj_set_style_text_font(l, font, 0);
+    lv_obj_set_style_text_color(l, C(color), 0);
+    lv_label_set_text(l, text ? text : "");
+    return l;
+}
+
+void ui_set_text(lv_obj_t *label, const char *text) {
+    if (!label) return;
+    const char *cur = lv_label_get_text(label);
+    if (cur && text && strcmp(cur, text) == 0) return;
+    lv_label_set_text(label, text ? text : "");
+}
+
+void ui_set_color(lv_obj_t *obj, uint32_t color) {
+    if (!obj) return;
+    lv_color_t c = C(color);
+    if (!lv_color_eq(lv_obj_get_style_text_color(obj, 0), c)) lv_obj_set_style_text_color(obj, c, 0);
+}
+
+void ui_fmt_thousands(char *out, size_t n, long long v) {
+    char tmp[32];
+    bool neg = v < 0;
+    unsigned long long u = neg ? (unsigned long long)(-v) : (unsigned long long)v;
+    int len = 0;
+    do {
+        if (len && len % 4 == 3) tmp[len++] = ',';
+        tmp[len++] = (char)('0' + u % 10);
+        u /= 10;
+    } while (u && len < 30);
+    size_t o = 0;
+    if (neg && o < n - 1) out[o++] = '-';
+    while (len && o < n - 1) out[o++] = tmp[--len];
+    out[o] = 0;
+}
+
+// The in-game HUD's distance units.
+void ui_fmt_distance(char *out, size_t n, double m) {
+    if (m < 0) m = 0;
+    if (m < 1000) snprintf(out, n, "%.0f m", m);
+    else if (m < 1e6) snprintf(out, n, "%.1f km", m / 1e3);
+    else if (m < 1e9) snprintf(out, n, "%.2f Mm", m / 1e6);
+    else snprintf(out, n, "%.2f Gm", m / 1e9);
+}
+
+void ui_fmt_duration(char *out, size_t n, float s) {
+    if (s < 0) s = 0;
+    long t = (long)ceilf(s);
+    if (t >= 3600) snprintf(out, n, "%ld:%02ld:%02ld", t / 3600, (t / 60) % 60, t % 60);
+    else snprintf(out, n, "%ld:%02ld", t / 60, t % 60);
+}
+
+void ui_fmt_speed(char *out, size_t n, float mps, const char **unit) {
+    if (mps >= 100000.0f) {
+        ui_fmt_thousands(out, n, (long long)(mps / 1000.0f));
+        *unit = "km/s";
+    } else {
+        ui_fmt_thousands(out, n, (long long)lrintf(mps));
+        *unit = "m/s";
+    }
+}
+
+// ---- Containers -------------------------------------------------------------------------------
+
+lv_obj_t *ui_box(lv_obj_t *parent) {
+    lv_obj_t *o = lv_obj_create(parent);
+    lv_obj_remove_style_all(o);
+    lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_remove_flag(o, LV_OBJ_FLAG_CLICKABLE);
+    return o;
+}
+
+lv_obj_t *ui_row(lv_obj_t *parent, int gap) {
+    lv_obj_t *o = ui_box(parent);
+    lv_obj_set_size(o, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(o, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(o, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(o, gap, 0);
+    return o;
+}
+
+lv_obj_t *ui_col(lv_obj_t *parent, int gap) {
+    lv_obj_t *o = ui_box(parent);
+    lv_obj_set_size(o, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(o, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(o, gap, 0);
+    return o;
+}
+
+typedef struct {
+    lv_point_precise_t pts[7];
+    lv_obj_t *line, *cut_tl, *cut_br;
+} chamfer_pts_t;
+
+static void free_user_data_cb(lv_event_t *e) {
+    void *d = lv_event_get_user_data(e);
+    if (d) lv_free(d);
+}
+
+static lv_obj_t *corner_cut(lv_obj_t *panel, int cut) {
+    // A screen-coloured diamond centred on the corner clips it at 45°.
+    lv_obj_t *d = lv_obj_create(panel);
+    lv_obj_remove_style_all(d);
+    lv_obj_add_flag(d, LV_OBJ_FLAG_IGNORE_LAYOUT | LV_OBJ_FLAG_FLOATING);
+    lv_obj_remove_flag(d, LV_OBJ_FLAG_CLICKABLE);
+    int s = (int)(cut * 1.42f);
+    lv_obj_set_size(d, s, s);
+    lv_obj_set_style_bg_color(d, C(T->bg), 0);
+    lv_obj_set_style_bg_opa(d, LV_OPA_COVER, 0);
+    lv_obj_set_style_transform_pivot_x(d, s / 2, 0);
+    lv_obj_set_style_transform_pivot_y(d, s / 2, 0);
+    lv_obj_set_style_transform_rotation(d, 450, 0);
+    return d;
+}
+
+static void chamfer_size_cb(lv_event_t *e) {
+    lv_obj_t *panel = lv_event_get_current_target(e);
+    chamfer_pts_t *p = lv_event_get_user_data(e);
+    lv_obj_t *line = p->line, *cut_tl = p->cut_tl, *cut_br = p->cut_br;
+    int w = lv_obj_get_width(panel), h = lv_obj_get_height(panel);
+    int c = g_compact ? 8 : 12;
+    int b = T->border ? T->border : 1;
+    float o = b / 2.0f;
+    lv_point_precise_t pts[7] = {{c, o}, {w - o, o}, {w - o, h - c}, {w - c, h - o}, {o, h - o}, {o, c}, {c, o}};
+    memcpy(p->pts, pts, sizeof pts);
+    lv_line_set_points(line, p->pts, 7);
+    int s = (int)(c * 1.42f);
+    lv_obj_set_pos(cut_tl, -s / 2, -s / 2);
+    lv_obj_set_pos(cut_br, w - s / 2, h - s / 2);
+    lv_obj_move_to_index(line, -1);
+}
+
+static void bracket_lines(lv_obj_t *panel) {
+    static lv_point_precise_t corners[4][3];
+    static bool init;
+    int L = g_compact ? 10 : 14;
+    if (!init) init = true;
+    // Four L shapes positioned with alignment; points are local to each line object.
+    lv_point_precise_t shapes[4][3] = {
+        {{0, L}, {0, 0}, {L, 0}},
+        {{0, 0}, {L, 0}, {L, L}},
+        {{0, 0}, {0, L}, {L, L}},
+        {{L, 0}, {L, L}, {0, L}},
+    };
+    memcpy(corners, shapes, sizeof shapes);
+    lv_align_t al[4] = {LV_ALIGN_TOP_LEFT, LV_ALIGN_TOP_RIGHT, LV_ALIGN_BOTTOM_LEFT, LV_ALIGN_BOTTOM_RIGHT};
+    for (int i = 0; i < 4; i++) {
+        lv_obj_t *ln = lv_line_create(panel);
+        lv_obj_add_flag(ln, LV_OBJ_FLAG_IGNORE_LAYOUT | LV_OBJ_FLAG_FLOATING);
+        lv_line_set_points(ln, corners[i], 3);
+        lv_obj_set_style_line_color(ln, C(T->accent), 0);
+        lv_obj_set_style_line_width(ln, T->border ? T->border : 2, 0);
+        lv_obj_align(ln, al[i], 0, 0);
+    }
+}
+
+void ui_frame_decorate(lv_obj_t *panel) {
+    lv_obj_set_style_radius(panel, T->radius, 0);
+    lv_obj_set_style_border_color(panel, C(T->line), 0);
+    lv_obj_set_style_border_width(panel, T->border, 0);
+    if (T->flags & VT_FLAG_OUTLINE) lv_obj_set_style_bg_opa(panel, LV_OPA_TRANSP, 0);
+    switch (T->frame) {
+        case VT_FRAME_CHAMFER: {
+            lv_obj_set_style_border_width(panel, 0, 0);
+            lv_obj_set_style_radius(panel, 0, 0);
+            lv_obj_t *line = lv_line_create(panel);
+            lv_obj_add_flag(line, LV_OBJ_FLAG_IGNORE_LAYOUT | LV_OBJ_FLAG_FLOATING);
+            lv_obj_set_style_line_color(line, C(T->line), 0);
+            lv_obj_set_style_line_width(line, T->border ? T->border : 1, 0);
+            lv_obj_move_to_index(line, 0);
+            lv_obj_t *a = corner_cut(panel, g_compact ? 8 : 12);
+            lv_obj_t *b = corner_cut(panel, g_compact ? 8 : 12);
+            lv_obj_move_to_index(a, 1);
+            lv_obj_move_to_index(b, 2);
+            chamfer_pts_t *p = lv_malloc(sizeof *p);
+            memset(p, 0, sizeof *p);
+            p->line = line;
+            p->cut_tl = a;
+            p->cut_br = b;
+            lv_obj_add_event_cb(panel, chamfer_size_cb, LV_EVENT_SIZE_CHANGED, p);
+            lv_obj_add_event_cb(panel, free_user_data_cb, LV_EVENT_DELETE, p);
+            break;
+        }
+        case VT_FRAME_BRACKET:
+            lv_obj_set_style_border_width(panel, 0, 0);
+            bracket_lines(panel);
+            break;
+        case VT_FRAME_ELBOW:
+            lv_obj_set_style_border_width(panel, 0, 0);
+            lv_obj_set_style_border_side(panel, LV_BORDER_SIDE_LEFT, 0);
+            lv_obj_set_style_border_width(panel, g_compact ? 4 : 6, 0);
+            lv_obj_set_style_border_color(panel, C(T->accent2), 0);
+            lv_obj_set_style_radius(panel, 0, 0);
+            break;
+        case VT_FRAME_BEZEL:
+            lv_obj_set_style_outline_width(panel, 1, 0);
+            lv_obj_set_style_outline_color(panel, C(T->accent), 0);
+            lv_obj_set_style_outline_pad(panel, 1, 0);
+            break;
+        case VT_FRAME_ORNATE:
+            lv_obj_set_style_border_color(panel, C(T->accent), 0);
+            lv_obj_set_style_outline_width(panel, 2, 0);
+            lv_obj_set_style_outline_color(panel, C(T->line), 0);
+            lv_obj_set_style_outline_pad(panel, 3, 0);
+            break;
+        default: break;
+    }
+}
+
+static void stripes(lv_obj_t *parent, int h) {
+    static lv_point_precise_t pts[2];
+    pts[0].x = 0; pts[0].y = h; pts[1].x = h; pts[1].y = 0;
+    lv_obj_t *row = ui_box(parent);
+    lv_obj_set_size(row, h * 3, h);
+    for (int i = 0; i < 4; i++) {
+        lv_obj_t *ln = lv_line_create(row);
+        lv_line_set_points(ln, pts, 2);
+        lv_obj_set_style_line_color(ln, C(T->accent), 0);
+        lv_obj_set_style_line_width(ln, 3, 0);
+        lv_obj_set_pos(ln, i * (h * 3 / 4), 0);
+    }
+}
+
+lv_obj_t *ui_panel(lv_obj_t *parent, const char *title) {
+    lv_obj_t *p = lv_obj_create(parent);
+    lv_obj_remove_style_all(p);
+    lv_obj_remove_flag(p, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_remove_flag(p, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_bg_color(p, C(T->panel), 0);
+    lv_obj_set_style_bg_opa(p, LV_OPA_COVER, 0);
+    lv_obj_set_style_pad_all(p, UI_PAD + (T->frame == VT_FRAME_ORNATE ? 3 : 0), 0);
+    lv_obj_set_style_pad_row(p, g_compact ? 2 : 4, 0);
+    lv_obj_set_flex_flow(p, LV_FLEX_FLOW_COLUMN);
+    ui_frame_decorate(p);
+    if (title) {
+        lv_obj_t *head = ui_row(p, 6);
+        if (T->frame == VT_FRAME_STRIPE) stripes(head, g_compact ? 8 : 10);
+        if (T->frame == VT_FRAME_ELBOW) {
+            lv_obj_t *pill = ui_box(head);
+            lv_obj_set_size(pill, g_compact ? 14 : 22, g_compact ? 8 : 12);
+            lv_obj_set_style_radius(pill, LV_RADIUS_CIRCLE, 0);
+            lv_obj_set_style_bg_color(pill, C(T->accent), 0);
+            lv_obj_set_style_bg_opa(pill, LV_OPA_COVER, 0);
+        }
+        ui_label(head, F.label, T->dim, ui_up(title));
+    }
+    lv_obj_t *content = ui_box(p);
+    lv_obj_set_width(content, LV_PCT(100));
+    lv_obj_set_flex_grow(content, 1);
+    return content;
+}
+
+// ---- Widgets ----------------------------------------------------------------------------------
+
+typedef struct {
+    int style;
+    float min, max;
+    lv_obj_t *arc, *scale, *needle, *bar, *value, *unit;
+} gauge_t;
+
+lv_obj_t *ui_gauge(lv_obj_t *parent, int style, const char *title, const char *unit, float min, float max, int size) {
+    gauge_t *g = lv_malloc(sizeof *g);
+    memset(g, 0, sizeof *g);
+    g->style = style;
+    g->min = min;
+    g->max = max;
+    lv_obj_t *box = ui_box(parent);
+    lv_obj_set_user_data(box, g);
+    lv_obj_add_event_cb(box, free_user_data_cb, LV_EVENT_DELETE, g);
+    int track = g_compact ? 8 : 12;
+
+    if (style == VT_GAUGE_BAR) {
+        lv_obj_set_size(box, size, LV_SIZE_CONTENT);
+        lv_obj_set_flex_flow(box, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_style_pad_row(box, 2, 0);
+        lv_obj_t *row = ui_row(box, 4);
+        lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
+        lv_obj_t *t = ui_label(row, F.label, T->dim, ui_up(title));
+        lv_obj_set_flex_grow(t, 1);
+        lv_label_set_long_mode(t, LV_LABEL_LONG_CLIP);
+        lv_obj_set_height(t, lv_font_get_line_height(F.label));
+        g->value = ui_label(row, F.big, T->text, "--");
+        g->unit = ui_label(row, F.small, T->dim, unit ? unit : "");
+        g->bar = lv_bar_create(box);
+        lv_obj_set_size(g->bar, LV_PCT(100), track + 6);
+        lv_bar_set_range(g->bar, 0, 1000);
+        lv_obj_set_style_radius(g->bar, T->radius ? 4 : 0, 0);
+        lv_obj_set_style_radius(g->bar, T->radius ? 4 : 0, LV_PART_INDICATOR);
+        lv_obj_set_style_bg_color(g->bar, C(T->line), 0);
+        lv_obj_set_style_bg_opa(g->bar, LV_OPA_50, 0);
+        lv_obj_set_style_bg_color(g->bar, C(T->accent), LV_PART_INDICATOR);
+        if (T->flags & VT_FLAG_OUTLINE) {
+            lv_obj_set_style_bg_opa(g->bar, LV_OPA_TRANSP, 0);
+            lv_obj_set_style_border_width(g->bar, 1, 0);
+            lv_obj_set_style_border_color(g->bar, C(T->line), 0);
+            lv_obj_set_style_bg_opa(g->bar, LV_OPA_TRANSP, LV_PART_INDICATOR);
+            lv_obj_set_style_border_width(g->bar, 2, LV_PART_INDICATOR);
+            lv_obj_set_style_border_color(g->bar, C(T->accent), LV_PART_INDICATOR);
+        }
+        return box;
+    }
+
+    lv_obj_set_size(box, size, size);
+    if (style == VT_GAUGE_NEEDLE) {
+        g->scale = lv_scale_create(box);
+        lv_obj_set_size(g->scale, size, size);
+        lv_obj_center(g->scale);
+        lv_scale_set_mode(g->scale, LV_SCALE_MODE_ROUND_INNER);
+        lv_scale_set_range(g->scale, (int32_t)min, (int32_t)max);
+        lv_scale_set_angle_range(g->scale, 270);
+        lv_scale_set_rotation(g->scale, 135);
+        lv_scale_set_total_tick_count(g->scale, 41);
+        lv_scale_set_major_tick_every(g->scale, 10);
+        lv_scale_set_label_show(g->scale, false);
+        lv_obj_set_style_bg_color(g->scale, C(T->panel2), 0);
+        lv_obj_set_style_bg_opa(g->scale, LV_OPA_COVER, 0);
+        lv_obj_set_style_radius(g->scale, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_border_width(g->scale, T->frame == VT_FRAME_BEZEL ? 4 : 2, 0);
+        lv_obj_set_style_border_color(g->scale, C(T->line), 0);
+        lv_obj_set_style_arc_width(g->scale, 0, LV_PART_MAIN);
+        lv_obj_set_style_line_color(g->scale, C(T->dim), LV_PART_ITEMS);
+        lv_obj_set_style_length(g->scale, size / 22, LV_PART_ITEMS);
+        lv_obj_set_style_line_color(g->scale, C(T->text), LV_PART_INDICATOR);
+        lv_obj_set_style_line_width(g->scale, 3, LV_PART_INDICATOR);
+        lv_obj_set_style_length(g->scale, size / 11, LV_PART_INDICATOR);
+        lv_obj_set_style_pad_all(g->scale, 6, 0);
+        g->needle = lv_line_create(g->scale);
+        lv_obj_set_style_line_width(g->needle, g_compact ? 3 : 4, 0);
+        lv_obj_set_style_line_color(g->needle, C(T->accent), 0);
+        lv_obj_set_style_line_rounded(g->needle, true, 0);
+        lv_scale_set_line_needle_value(g->scale, g->needle, size / 2 - size / 8, (int32_t)min);
+        lv_obj_t *hub = ui_box(box);
+        lv_obj_set_size(hub, size / 10, size / 10);
+        lv_obj_center(hub);
+        lv_obj_set_style_radius(hub, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_bg_color(hub, C(T->accent), 0);
+        lv_obj_set_style_bg_opa(hub, LV_OPA_COVER, 0);
+    } else {
+        g->arc = lv_arc_create(box);
+        lv_obj_set_size(g->arc, size, size);
+        lv_obj_center(g->arc);
+        lv_arc_set_bg_angles(g->arc, 135, 45);
+        lv_arc_set_range(g->arc, 0, 1000);
+        lv_arc_set_value(g->arc, 0);
+        lv_obj_remove_style(g->arc, NULL, LV_PART_KNOB);
+        lv_obj_remove_flag(g->arc, LV_OBJ_FLAG_CLICKABLE);
+        int w = (T->flags & VT_FLAG_OUTLINE) ? 2 : track;
+        lv_obj_set_style_arc_width(g->arc, w, LV_PART_MAIN);
+        lv_obj_set_style_arc_width(g->arc, (T->flags & VT_FLAG_OUTLINE) ? 4 : track, LV_PART_INDICATOR);
+        lv_obj_set_style_arc_color(g->arc, C(T->line), LV_PART_MAIN);
+        lv_obj_set_style_arc_opa(g->arc, (T->flags & VT_FLAG_OUTLINE) ? LV_OPA_COVER : LV_OPA_60, LV_PART_MAIN);
+        lv_obj_set_style_arc_color(g->arc, C(T->accent), LV_PART_INDICATOR);
+        lv_obj_set_style_arc_rounded(g->arc, T->radius > 0, LV_PART_MAIN);
+        lv_obj_set_style_arc_rounded(g->arc, T->radius > 0, LV_PART_INDICATOR);
+    }
+    lv_obj_t *col = ui_col(box, 0);
+    lv_obj_set_flex_align(col, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_align(col, LV_ALIGN_CENTER, 0, style == VT_GAUGE_NEEDLE ? size / 5 : 0);
+    g->value = ui_label(col, style == VT_GAUGE_NEEDLE ? F.value : F.big, T->text, "--");
+    g->unit = ui_label(col, F.small, T->dim, unit ? unit : "");
+    lv_obj_t *t = ui_label(box, F.label, T->dim, ui_up(title));
+    lv_obj_align(t, LV_ALIGN_BOTTOM_MID, 0, 0);
+    return box;
+}
+
+void ui_gauge_set(lv_obj_t *box, float value, const char *text, int sev) {
+    gauge_t *g = lv_obj_get_user_data(box);
+    if (!g) return;
+    float r = (g->max > g->min) ? (value - g->min) / (g->max - g->min) : 0;
+    if (r < 0) r = 0;
+    if (r > 1) r = 1;
+    if (isnan(value) || sev == SEV_NONE) r = 0;
+    uint32_t col = ui_sev_color(sev == SEV_NONE ? SEV_OK : sev);
+    if (g->arc) {
+        lv_arc_set_value(g->arc, (int32_t)(r * 1000));
+        lv_obj_set_style_arc_color(g->arc, C(col), LV_PART_INDICATOR);
+    }
+    if (g->bar) {
+        lv_bar_set_value(g->bar, (int32_t)(r * 1000), LV_ANIM_OFF);
+        lv_obj_set_style_bg_color(g->bar, C(col), LV_PART_INDICATOR);
+        if (T->flags & VT_FLAG_OUTLINE) lv_obj_set_style_border_color(g->bar, C(col), LV_PART_INDICATOR);
+    }
+    if (g->scale) {
+        lv_scale_set_line_needle_value(g->scale, g->needle, lv_obj_get_width(g->scale) / 2 - lv_obj_get_width(g->scale) / 8,
+                                       (int32_t)(g->min + r * (g->max - g->min)));
+        lv_obj_set_style_line_color(g->needle, C(col), 0);
+    }
+    ui_set_text(g->value, text);
+    ui_set_color(g->value, sev == SEV_NONE ? T->dim : (sev == SEV_OK ? T->text : ui_sev_color(sev)));
+}
+
+void ui_gauge_unit(lv_obj_t *box, const char *unit) {
+    gauge_t *g = lv_obj_get_user_data(box);
+    if (g && g->unit) ui_set_text(g->unit, unit);
+}
+
+lv_obj_t *ui_barrow(lv_obj_t *parent, const char *title) {
+    lv_obj_t *box = ui_box(parent);
+    lv_obj_set_size(box, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(box, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(box, 2, 0);
+    lv_obj_t *row = ui_row(box, 4);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    ui_label(row, F.label, T->dim, ui_up(title));
+    ui_label(row, F.body, T->text, "--");
+    lv_obj_t *bar = lv_bar_create(box);
+    lv_obj_set_size(bar, LV_PCT(100), g_compact ? 7 : 10);
+    lv_bar_set_range(bar, 0, 1000);
+    int rad = T->radius ? 3 : 0;
+    lv_obj_set_style_radius(bar, rad, 0);
+    lv_obj_set_style_radius(bar, rad, LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(bar, C(T->line), 0);
+    lv_obj_set_style_bg_opa(bar, LV_OPA_50, 0);
+    lv_obj_set_style_bg_color(bar, C(T->accent), LV_PART_INDICATOR);
+    if (T->flags & VT_FLAG_OUTLINE) {
+        lv_obj_set_style_bg_opa(bar, LV_OPA_TRANSP, 0);
+        lv_obj_set_style_border_width(bar, 1, 0);
+        lv_obj_set_style_border_color(bar, C(T->line), 0);
+    }
+    if (T->frame == VT_FRAME_ELBOW) {
+        lv_obj_set_style_radius(bar, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_radius(bar, LV_RADIUS_CIRCLE, LV_PART_INDICATOR);
+    }
+    return box;
+}
+
+void ui_barrow_set(lv_obj_t *b, float ratio, const char *text, int sev) {
+    lv_obj_t *row = lv_obj_get_child(b, 0);
+    lv_obj_t *val = lv_obj_get_child(row, 1);
+    lv_obj_t *bar = lv_obj_get_child(b, 1);
+    if (isnan(ratio) || ratio < 0) ratio = 0;
+    if (ratio > 1) ratio = 1;
+    lv_bar_set_value(bar, (int32_t)(ratio * 1000), LV_ANIM_OFF);
+    uint32_t col = ui_sev_color(sev == SEV_NONE ? SEV_OK : sev);
+    lv_obj_set_style_bg_color(bar, C(col), LV_PART_INDICATOR);
+    ui_set_text(val, text);
+    ui_set_color(val, sev == SEV_NONE ? T->dim : (sev == SEV_OK ? T->text : ui_sev_color(sev)));
+}
+
+lv_obj_t *ui_vbar(lv_obj_t *parent, const char *title, int w, int h, int min, int max) {
+    lv_obj_t *box = ui_col(parent, 2);
+    lv_obj_set_flex_align(box, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    ui_label(box, F.label, T->dim, ui_up(title));
+    lv_obj_t *bar = lv_bar_create(box);
+    lv_obj_set_size(bar, w, h);
+    lv_bar_set_mode(bar, LV_BAR_MODE_SYMMETRICAL);
+    lv_bar_set_range(bar, min, max);
+    lv_obj_set_style_bg_color(bar, C(T->panel2), 0);
+    lv_obj_set_style_border_width(bar, 1, 0);
+    lv_obj_set_style_border_color(bar, C(T->line), 0);
+    lv_obj_set_style_bg_color(bar, C(T->accent), LV_PART_INDICATOR);
+    lv_obj_set_style_radius(bar, T->radius ? 3 : 0, 0);
+    lv_obj_set_style_radius(bar, T->radius ? 3 : 0, LV_PART_INDICATOR);
+    ui_label(box, F.body, T->text, "--");
+    return box;
+}
+
+void ui_vbar_set(lv_obj_t *b, float value, const char *text) {
+    lv_obj_t *bar = lv_obj_get_child(b, 1);
+    lv_bar_set_value(bar, (int32_t)value, LV_ANIM_OFF);
+    ui_set_text(lv_obj_get_child(b, 2), text);
+}
+
+lv_obj_t *ui_readout(lv_obj_t *parent, const char *title, const lv_font_t *font) {
+    lv_obj_t *box = ui_col(parent, 0);
+    ui_label(box, F.label, T->dim, ui_up(title));
+    ui_label(box, font ? font : F.value, T->text, "--");
+    return box;
+}
+
+void ui_readout_set(lv_obj_t *r, const char *text, int sev) {
+    lv_obj_t *v = lv_obj_get_child(r, 1);
+    ui_set_text(v, text);
+    ui_set_color(v, sev == SEV_NONE ? T->dim : (sev == SEV_OK ? T->text : ui_sev_color(sev)));
+}
+
+lv_obj_t *ui_chip(lv_obj_t *parent, const char *text) {
+    lv_obj_t *c = ui_box(parent);
+    lv_obj_set_size(c, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_style_pad_hor(c, g_compact ? 5 : 8, 0);
+    lv_obj_set_style_pad_ver(c, 2, 0);
+    lv_obj_set_style_radius(c, T->frame == VT_FRAME_ELBOW ? LV_RADIUS_CIRCLE : (T->radius ? 4 : 0), 0);
+    lv_obj_set_style_border_width(c, 1, 0);
+    lv_obj_set_style_border_color(c, C(T->line), 0);
+    lv_obj_set_style_bg_color(c, C(T->lamp_off), 0);
+    lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
+    ui_label(c, F.small, T->lamp_off_text, ui_up(text));
+    return c;
+}
+
+void ui_chip_set(lv_obj_t *c, const char *text, int sev) {
+    lv_obj_t *l = lv_obj_get_child(c, 0);
+    if (text) ui_set_text(l, ui_up(text));
+    uint32_t bg, fg;
+    switch (sev) {
+        case SEV_CAUTION: bg = T->caution; fg = T->on_caution; break;
+        case SEV_WARNING: bg = T->warning; fg = T->on_warning; break;
+        case SEV_OK: case SEV_GOOD: bg = T->accent; fg = T->on_accent; break;
+        default: bg = T->lamp_off; fg = T->lamp_off_text; break;
+    }
+    if (T->flags & VT_FLAG_OUTLINE && (sev == SEV_OK || sev == SEV_GOOD)) {
+        lv_obj_set_style_bg_color(c, C(T->bg), 0);
+        lv_obj_set_style_border_color(c, C(T->accent), 0);
+        fg = T->accent;
+    } else {
+        lv_obj_set_style_bg_color(c, C(bg), 0);
+        lv_obj_set_style_border_color(c, C(sev == SEV_NONE ? T->line : bg), 0);
+    }
+    ui_set_color(l, fg);
+}
+
+// Lamps: annunciator states 1 nominal, 2 off, 3 minor flash, 4 minor on, 5 major flash, 6 major on.
+typedef struct { uint16_t field; char text[16]; } lamp_t;
+
+lv_obj_t *ui_lamp(lv_obj_t *parent, const char *text, uint16_t field, int w, int h) {
+    lamp_t *d = lv_malloc(sizeof *d);
+    d->field = field;
+    strncpy(d->text, text, sizeof d->text - 1);
+    d->text[sizeof d->text - 1] = 0;
+    lv_obj_t *l = ui_box(parent);
+    lv_obj_set_size(l, w, h);
+    lv_obj_set_user_data(l, d);
+    lv_obj_add_event_cb(l, free_user_data_cb, LV_EVENT_DELETE, d);
+    lv_obj_set_style_radius(l, T->frame == VT_FRAME_ELBOW ? LV_RADIUS_CIRCLE : (T->radius ? 3 : 0), 0);
+    lv_obj_set_style_bg_opa(l, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(l, 1, 0);
+    lv_obj_t *lab = ui_label(l, h < 24 ? F.small : F.body, T->lamp_off_text, text);
+    lv_obj_center(lab);
+    ui_lamp_update(l);
+    return l;
+}
+
+void ui_lamp_update(lv_obj_t *l) {
+    lamp_t *d = lv_obj_get_user_data(l);
+    if (!d) return;
+    int32_t s = vmfd_i(d->field, 0);
+    bool blink_on = (vmfd_millis() / 400) % 2 == 0;
+    int level = 0;  // 0 unlit, 1 caution, 2 warning
+    if (s == 4 || (s == 3 && blink_on)) level = 1;
+    if (s == 6 || (s == 5 && blink_on)) level = 2;
+    if ((s == 3 || s == 5) && !blink_on) level = -(s == 3 ? 1 : 2);  // flashing, dark phase
+    uint32_t bg = T->lamp_off, fg = T->lamp_off_text, border = T->line;
+    if (level == 1) { bg = T->caution; fg = T->on_caution; border = bg; }
+    if (level == 2) { bg = T->warning; fg = T->on_warning; border = bg; }
+    if (level < 0) border = level == -1 ? T->caution : T->warning;
+    if (s == 1) fg = T->lamp_off_text;
+    lv_obj_set_style_bg_color(l, C(bg), 0);
+    lv_obj_set_style_border_color(l, C(border), 0);
+    lv_obj_t *lab = lv_obj_get_child(l, 0);
+    char text[32];
+    bool mono = (T->flags & VT_FLAG_MONO) != 0;
+    if ((T->flags & VT_FLAG_SHAPES) && level != 0 && lv_obj_get_width(l) >= 100) {
+        int lv = level < 0 ? -level : level;
+        snprintf(text, sizeof text, "%s %s", lv == 2 ? (mono ? "!!" : LV_SYMBOL_WARNING) : "!", d->text);
+    } else {
+        snprintf(text, sizeof text, "%s", d->text);
+    }
+    ui_set_text(lab, text);
+    ui_set_color(lab, level < 0 ? (level == -1 ? T->caution : T->warning) : fg);
+    lv_obj_center(lab);
+}
+
+// Action buttons.
+typedef struct {
+    char action[48];
+    ui_state_fn state;
+    int kind;
+    uint32_t pressed_at;
+    uint32_t armed_at;
+    char text[24];
+} btn_t;
+
+static void btn_style_base(lv_obj_t *b) {
+    lv_obj_set_style_radius(b, T->frame == VT_FRAME_ELBOW ? LV_RADIUS_CIRCLE : T->radius / 2, 0);
+    lv_obj_set_style_bg_color(b, C(T->panel2), 0);
+    lv_obj_set_style_bg_opa(b, (T->flags & VT_FLAG_OUTLINE) ? LV_OPA_TRANSP : LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(b, T->frame == VT_FRAME_ELBOW ? 0 : (T->border ? T->border : 1), 0);
+    lv_obj_set_style_border_color(b, C(T->line), 0);
+    lv_obj_set_style_shadow_width(b, 0, 0);
+    lv_obj_set_style_bg_color(b, C(T->accent2), LV_STATE_PRESSED);
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, LV_STATE_PRESSED);
+    lv_obj_set_style_pad_all(b, 2, 0);
+}
+
+static void action_btn_cb(lv_event_t *e) {
+    lv_obj_t *b = lv_event_get_current_target(e);
+    btn_t *d = lv_obj_get_user_data(b);
+    lv_event_code_t code = lv_event_get_code(e);
+    if (!d) return;
+    uint32_t now = vmfd_millis();
+    if (d->kind == BTN_HOLD) {
+        if (code == LV_EVENT_PRESSED) d->pressed_at = now;
+        if (code == LV_EVENT_RELEASED) {
+            uint32_t held = now - d->pressed_at;
+            vmfd_send_action(d->action, held < 300 ? 0 : (uint16_t)(held > 10000 ? 10000 : held));
+        }
+        return;
+    }
+    if (code != LV_EVENT_CLICKED) return;
+    if (d->kind == BTN_CONFIRM) {
+        if (d->armed_at && now - d->armed_at < 2500) {
+            d->armed_at = 0;
+            vmfd_send_action(d->action, 0);
+        } else {
+            d->armed_at = now;
+            ui_toast("TAP AGAIN TO CONFIRM", SEV_CAUTION);
+        }
+        ui_action_btn_update(b);
+        return;
+    }
+    vmfd_send_action(d->action, 0);
+}
+
+lv_obj_t *ui_action_btn(lv_obj_t *parent, const char *text, const char *action, ui_state_fn state, int kind) {
+    btn_t *d = lv_malloc(sizeof *d);
+    memset(d, 0, sizeof *d);
+    strncpy(d->action, action, sizeof d->action - 1);
+    strncpy(d->text, text, sizeof d->text - 1);
+    d->state = state;
+    d->kind = kind;
+    lv_obj_t *b = lv_button_create(parent);
+    lv_obj_set_user_data(b, d);
+    lv_obj_add_event_cb(b, free_user_data_cb, LV_EVENT_DELETE, d);
+    btn_style_base(b);
+    lv_obj_set_size(b, LV_PCT(100), g_compact ? 34 : 46);
+    const lv_font_t *bf = g_compact ? F.label : F.body;
+    lv_obj_t *l = ui_label(b, bf, T->text, ui_up(text));
+    lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_width(l, LV_PCT(100));
+    lv_obj_set_height(l, lv_font_get_line_height(bf));
+    lv_obj_center(l);
+    lv_obj_add_event_cb(b, action_btn_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_add_event_cb(b, action_btn_cb, LV_EVENT_PRESSED, NULL);
+    lv_obj_add_event_cb(b, action_btn_cb, LV_EVENT_RELEASED, NULL);
+    ui_action_btn_update(b);
+    return b;
+}
+
+void ui_action_btn_update(lv_obj_t *b) {
+    btn_t *d = lv_obj_get_user_data(b);
+    if (!d) return;
+    int s = d->state ? d->state() : -1;
+    bool armed = d->kind == BTN_CONFIRM && d->armed_at && vmfd_millis() - d->armed_at < 2500;
+    uint32_t bg = T->panel2, fg = T->text, border = T->line;
+    lv_opa_t opa = (T->flags & VT_FLAG_OUTLINE) ? LV_OPA_TRANSP : LV_OPA_COVER;
+    if (T->frame == VT_FRAME_ELBOW) { bg = T->accent2; fg = T->on_accent; }
+    if (s == 1) { bg = T->accent; fg = T->on_accent; border = T->accent; opa = LV_OPA_COVER; }
+    if (s == 2) { border = T->caution; fg = (T->frame == VT_FRAME_ELBOW) ? T->on_caution : T->caution; if (T->frame == VT_FRAME_ELBOW) bg = T->caution; }
+    if (armed) { bg = T->caution; fg = T->on_caution; border = T->caution; opa = LV_OPA_COVER; }
+    if (T->frame == VT_FRAME_ELBOW && s != 1 && s != 2 && !armed) fg = 0x000000;
+    lv_obj_set_style_bg_color(b, C(bg), 0);
+    lv_obj_set_style_bg_opa(b, opa, 0);
+    lv_obj_set_style_border_color(b, C(border), 0);
+    lv_obj_t *l = lv_obj_get_child(b, 0);
+    ui_set_color(l, fg);
+}
+
+lv_obj_t *ui_nav_btn(lv_obj_t *parent, const char *text, lv_event_cb_t cb, void *user, bool selected) {
+    lv_obj_t *b = lv_button_create(parent);
+    btn_style_base(b);
+    lv_obj_set_size(b, LV_PCT(100), g_compact ? 30 : 40);
+    uint32_t bg = selected ? T->accent : T->panel2, fg = selected ? T->on_accent : T->text;
+    if (T->frame == VT_FRAME_ELBOW) {
+        static const int cycle[] = {0, 1, 2, 3};
+        (void)cycle;
+        bg = selected ? T->accent2 : T->panel2;
+        fg = selected ? 0x000000 : T->text;
+        lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, 0);
+    }
+    lv_obj_set_style_bg_color(b, C(bg), 0);
+    lv_obj_set_style_bg_opa(b, (selected || !(T->flags & VT_FLAG_OUTLINE)) ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+    if (selected) lv_obj_set_style_border_color(b, C(T->frame == VT_FRAME_ELBOW ? T->accent2 : T->accent), 0);
+    lv_obj_t *l = ui_label(b, F.body, fg, ui_up(text));
+    lv_obj_center(l);
+    lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, user);
+    return b;
+}
+
+// IFCS-style tile: title, ON/OFF/N/A, tap toggles.
+typedef struct { uint16_t field; char action[48]; } tile_t;
+
+static void tile_cb(lv_event_t *e) {
+    tile_t *d = lv_obj_get_user_data(lv_event_get_current_target(e));
+    if (!d) return;
+    if (!d->action[0]) ui_toast("Display only", SEV_NONE);
+    else if (vmfd_i(d->field, 0) >= 2) vmfd_send_action(d->action, 0);
+    else ui_toast("Not fitted", SEV_NONE);
+}
+
+lv_obj_t *ui_tile(lv_obj_t *parent, const char *title, const char *action, uint16_t field, int w, int h) {
+    tile_t *d = lv_malloc(sizeof *d);
+    d->field = field;
+    strncpy(d->action, action, sizeof d->action - 1);
+    d->action[sizeof d->action - 1] = 0;
+    lv_obj_t *b = lv_button_create(parent);
+    lv_obj_set_user_data(b, d);
+    lv_obj_add_event_cb(b, free_user_data_cb, LV_EVENT_DELETE, d);
+    btn_style_base(b);
+    lv_obj_set_size(b, w, h);
+    lv_obj_set_flex_flow(b, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(b, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    ui_label(b, F.label, T->dim, ui_up(title));
+    ui_label(b, F.body, T->text, "--");
+    lv_obj_add_event_cb(b, tile_cb, LV_EVENT_CLICKED, NULL);
+    ui_tile_update(b);
+    return b;
+}
+
+void ui_tile_update(lv_obj_t *b) {
+    tile_t *d = lv_obj_get_user_data(b);
+    if (!d) return;
+    int32_t s = vmfd_i(d->field, 0);
+    lv_obj_t *t = lv_obj_get_child(b, 0), *v = lv_obj_get_child(b, 1);
+    uint32_t bg = T->panel2, fg = T->text, tfg = T->dim, border = T->line;
+    const char *txt = "--";
+    if (s == 1) { txt = "N/A"; fg = T->dim; }
+    if (s == 2) { txt = "OFF"; }
+    if (s == 3) { txt = "ON"; bg = T->accent; fg = T->on_accent; tfg = T->on_accent; border = T->accent; }
+    if (T->frame == VT_FRAME_ELBOW && s != 3) { bg = T->panel2; }
+    lv_obj_set_style_bg_color(b, C(bg), 0);
+    lv_obj_set_style_bg_opa(b, (s == 3 || !(T->flags & VT_FLAG_OUTLINE)) ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_color(b, C(border), 0);
+    ui_set_text(v, txt);
+    ui_set_color(v, fg);
+    ui_set_color(t, tfg);
+}
+
+// ---- State helpers ------------------------------------------------------------------------------
+
+static int deploy_state(uint16_t f) {
+    int32_t g;
+    if (!vmfd_get_i(f, &g) || g == 0) return -1;
+    return g == 3 ? 1 : g == 1 ? 0 : 2;
+}
+int st_gear(void) { return deploy_state(VF_GEAR); }
+int st_vtol(void) { return deploy_state(VF_VTOL); }
+static int b_state(uint16_t f) { bool v; return vmfd_get_b(f, &v) ? (v ? 1 : 0) : -1; }
+int st_lights(void) { return vmfd_b(VF_VEH_PRESENT) ? b_state(VF_LIGHTS) : -1; }
+int st_doors(void) { int32_t v; return vmfd_get_i(VF_DOOR_OPEN, &v) && v ? (v == 1 ? 1 : 0) : -1; }
+int st_locks(void) { int32_t v; return vmfd_get_i(VF_DOOR_LOCK, &v) && v ? (v == 2 ? 1 : 0) : -1; }
+int st_scm(void) {
+    int32_t m;
+    if (!vmfd_get_i(VF_MASTER_MODE, &m) || m == 0) return -1;
+    if (!vmfd_b(VF_MM_SPOOLED)) return 2;
+    return m == 2 ? 1 : 0;
+}
+int st_decoupled(void) { int32_t v = vmfd_i(VF_IFCS_COUPLED, 0); return v == 2 ? 1 : v == 3 ? 0 : -1; }
+int st_pwr_all(void) { return b_state(VF_PWR_PLANTS); }
+int st_pwr_shields(void) { return b_state(VF_PWR_SHIELD_GEN); }
+int st_pwr_engines(void) { return b_state(VF_PWR_ENGINES); }
+int st_pwr_weapons(void) { return b_state(VF_PWR_WEAPONS); }
+int st_qt(void) {
+    int32_t s;
+    if (!vmfd_get_i(VF_QT_STATE, &s) || s == 0) return -1;
+    return (s == 3 || s == 4) ? 1 : s == 5 ? 2 : 0;
+}
+int st_gimbal(void) { return vmfd_b(VF_WPN_PRESENT) ? b_state(VF_GIMBALS_LOCKED) : -1; }
+int st_stagger(void) { return vmfd_b(VF_WPN_PRESENT) ? b_state(VF_STAGGERED) : -1; }
+int st_lag(void) { return vmfd_b(VF_WPN_PRESENT) ? b_state(VF_LAG_PIPS) : -1; }
+int st_fade(void) { return vmfd_b(VF_WPN_PRESENT) ? b_state(VF_FADING_PIPS) : -1; }
+int st_prec(void) { return vmfd_b(VF_WPN_PRESENT) ? b_state(VF_PRECISION_LINES) : -1; }
+int st_nv(void) { return vmfd_b(VF_VEH_PRESENT) ? b_state(VF_LIGHT_AMP) : -1; }
+
+// ---- Feedback -----------------------------------------------------------------------------------
+
+static void toast_hide_cb(lv_timer_t *t) {
+    (void)t;
+    if (s_toast) lv_obj_add_flag(s_toast, LV_OBJ_FLAG_HIDDEN);
+    s_toast_timer = NULL;
+}
+
+void ui_toast(const char *text, int sev) {
+    if (!s_toast) return;
+    lv_obj_t *l = lv_obj_get_child(s_toast, 0);
+    ui_set_text(l, ui_up(text));
+    uint32_t bg = sev == SEV_WARNING ? T->warning : sev == SEV_CAUTION ? T->caution : T->accent;
+    uint32_t fg = sev == SEV_WARNING ? T->on_warning : sev == SEV_CAUTION ? T->on_caution : T->on_accent;
+    lv_obj_set_style_bg_color(s_toast, C(bg), 0);
+    ui_set_color(l, fg);
+    lv_obj_remove_flag(s_toast, LV_OBJ_FLAG_HIDDEN);
+    if (s_toast_timer) lv_timer_delete(s_toast_timer);
+    s_toast_timer = lv_timer_create(toast_hide_cb, 1600, NULL);
+    lv_timer_set_repeat_count(s_toast_timer, 1);
+}
+
+void vmfd_ui_on_action_result(uint8_t req, uint8_t status) {
+    (void)req;
+    const char *msg = NULL;
+    int sev = SEV_CAUTION;
+    switch (status) {
+        case 1: return;  // OK: the state change is the feedback
+        case 2: msg = "Not available"; break;
+        case 3: msg = "Not available in this seat"; break;
+        case 4: msg = "Too fast - try again"; break;
+        case 5: msg = "Action failed"; sev = SEV_WARNING; break;
+        case 6: msg = "Can't hold this action"; break;
+        case 7: msg = "Blocked by the game right now"; break;
+        case 100: msg = "Game not connected"; sev = SEV_WARNING; break;
+        case 101: msg = "Turn on Game Telemetry Actions"; sev = SEV_WARNING; break;
+        case 102: msg = "Action not allowed by the game"; break;
+        default: msg = "Action failed"; break;
+    }
+    ui_toast(msg, sev);
+}
+
+void vmfd_ui_on_event(uint8_t ev) {
+    if (ev == 2) s_dead = true;           // ACTOR_DEAD
+    if (ev == 1 || ev == 5) s_dead = false; // spawn, respawn
+}
+
+void vmfd_ui_set_dead(bool dead) { s_dead = dead; }
+
+void ui_save_settings(void) { vmfd_board_save_settings(&g_settings); }
+
+// ---- Chrome (MFD layout) --------------------------------------------------------------------------
+
+static void nav_cb(lv_event_t *e) {
+    int page = (int)(intptr_t)lv_event_get_user_data(e);
+    vmfd_ui_show_page(page);
+}
+
+static lv_obj_t *s_root;
+
+static void build_rail(void) {
+    lv_obj_clean(s_rail);
+    for (int i = 0; i < PG_COUNT; i++) {
+        ui_nav_btn(s_rail, PAGE_NAMES[i], nav_cb, (void *)(intptr_t)i, i == s_page);
+    }
+}
+
+static void build_page(void) {
+    lv_obj_clean(s_content);
+    lv_obj_clean(s_actions);
+    pages_build(s_page, s_content, s_actions);
+    ui_set_text(s_top_page, ui_up(PAGE_NAMES[s_page]));
+}
+
+static void elbow_chrome(lv_obj_t *scr) {
+    // Elbow: an accent bar runs down the left and along the top, joined by a curved corner.
+    int r = g_compact ? 16 : 26;
+    lv_obj_t *side = ui_box(scr);
+    lv_obj_set_pos(side, 0, 0);
+    lv_obj_set_size(side, s_rail_w, g_h - s_strip_h - 4);
+    lv_obj_set_style_bg_color(side, C(T->accent), 0);
+    lv_obj_set_style_bg_opa(side, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(side, r, 0);
+    lv_obj_t *top = ui_box(scr);
+    lv_obj_set_pos(top, s_rail_w - r, 0);
+    lv_obj_set_size(top, g_w - s_rail_w + r, s_top_h - 6);
+    lv_obj_set_style_bg_color(top, C(T->accent), 0);
+    lv_obj_set_style_bg_opa(top, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(top, (s_top_h - 6) / 2, 0);
+    lv_obj_t *fill = ui_box(scr);
+    lv_obj_set_pos(fill, s_rail_w, s_top_h - 6);
+    lv_obj_set_size(fill, r, r);
+    lv_obj_set_style_bg_color(fill, C(T->accent), 0);
+    lv_obj_set_style_bg_opa(fill, LV_OPA_COVER, 0);
+    lv_obj_t *inner = ui_box(scr);
+    lv_obj_set_pos(inner, s_rail_w, s_top_h - 6);
+    lv_obj_set_size(inner, r * 2, r * 2);
+    lv_obj_set_style_bg_color(inner, C(T->bg), 0);
+    lv_obj_set_style_bg_opa(inner, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(inner, r, 0);
+}
+
+static void build_mfd(lv_obj_t *scr) {
+    s_top_h = g_compact ? 28 : 40;
+    s_rail_w = g_compact ? 70 : 100;
+    s_act_w = g_compact ? 84 : 120;
+    s_strip_h = g_compact ? 22 : 30;
+    bool elbow = T->frame == VT_FRAME_ELBOW;
+    if (elbow) elbow_chrome(scr);
+
+    // Top bar.
+    lv_obj_t *top = ui_box(scr);
+    lv_obj_set_pos(top, elbow ? s_rail_w + 4 : 0, 0);
+    lv_obj_set_size(top, elbow ? g_w - s_rail_w - 8 : g_w, elbow ? s_top_h - 6 : s_top_h);
+    lv_obj_set_flex_flow(top, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(top, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_hor(top, UI_PAD * 2, 0);
+    lv_obj_set_style_pad_column(top, UI_PAD * 2, 0);
+    if (!elbow) {
+        lv_obj_set_style_bg_color(top, C(T->panel), 0);
+        lv_obj_set_style_bg_opa(top, (T->flags & VT_FLAG_OUTLINE) ? LV_OPA_TRANSP : LV_OPA_COVER, 0);
+        lv_obj_set_style_border_side(top, LV_BORDER_SIDE_BOTTOM, 0);
+        lv_obj_set_style_border_width(top, T->border ? T->border : 1, 0);
+        lv_obj_set_style_border_color(top, C(T->frame == VT_FRAME_STRIPE ? T->accent : T->line), 0);
+    }
+    uint32_t top_text = elbow ? 0x000000 : T->text;
+    uint32_t top_dim = elbow ? 0x000000 : T->dim;
+    s_top_badge = ui_chip(top, "----");
+    ui_chip_set(s_top_badge, NULL, SEV_OK);
+    if (elbow) {
+        lv_obj_set_style_bg_color(s_top_badge, C(0x000000), 0);
+        lv_obj_set_style_border_width(s_top_badge, 0, 0);
+        ui_set_color(lv_obj_get_child(s_top_badge, 0), T->accent);
+    }
+    if (T->frame == VT_FRAME_STRIPE) stripes(top, g_compact ? 12 : 16);
+    s_top_name = ui_label(top, F.body, top_text, "");
+    lv_obj_set_flex_grow(s_top_name, 1);
+    lv_label_set_long_mode(s_top_name, LV_LABEL_LONG_DOT);
+    s_top_page = ui_label(top, F.label, top_dim, "");
+    s_top_link = ui_chip(top, "LINK");
+    s_top_clock = ui_label(top, F.body, top_text, "--:--:--");
+
+    // Page rail.
+    s_rail = ui_box(scr);
+    lv_obj_set_pos(s_rail, elbow ? 6 : UI_PAD, s_top_h + UI_PAD + (elbow ? g_compact ? 10 : 16 : 0));
+    lv_obj_set_size(s_rail, s_rail_w - (elbow ? 12 : UI_PAD * 2), g_h - s_top_h - s_strip_h - UI_PAD * 2 - (elbow ? g_compact ? 10 : 16 : 0));
+    lv_obj_set_flex_flow(s_rail, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(s_rail, g_compact ? 3 : 4, 0);
+    lv_obj_add_flag(s_rail, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scrollbar_mode(s_rail, LV_SCROLLBAR_MODE_OFF);
+
+    // Content.
+    int cx = s_rail_w + (elbow ? UI_PAD * 2 : 0);
+    int cw = g_w - s_rail_w - s_act_w - (elbow ? UI_PAD * 2 : 0);
+    s_content = ui_box(scr);
+    lv_obj_set_pos(s_content, cx, s_top_h + UI_PAD);
+    lv_obj_set_size(s_content, cw, g_h - s_top_h - s_strip_h - UI_PAD * 2);
+
+    // Action rail.
+    s_actions = ui_box(scr);
+    lv_obj_set_pos(s_actions, g_w - s_act_w + UI_PAD, s_top_h + UI_PAD);
+    lv_obj_set_size(s_actions, s_act_w - UI_PAD * 2, g_h - s_top_h - s_strip_h - UI_PAD * 2);
+    lv_obj_set_flex_flow(s_actions, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(s_actions, g_compact ? 4 : 6, 0);
+    lv_obj_add_flag(s_actions, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scrollbar_mode(s_actions, LV_SCROLLBAR_MODE_OFF);
+
+    // Annunciator strip.
+    lv_obj_t *strip = ui_box(scr);
+    lv_obj_set_pos(strip, UI_PAD, g_h - s_strip_h);
+    lv_obj_set_size(strip, g_w - UI_PAD * 2, s_strip_h - 3);
+    lv_obj_set_flex_flow(strip, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(strip, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    static const char *names[10] = {"PWR", "WPN", "THR", "SHLD", "COOL", "QDRV", "RADR", "PROX", "HIT", "MISL"};
+    int lw = (g_w - UI_PAD * 2 - 9 * 4) / 10;
+    for (int i = 0; i < 10; i++) s_strip_lamps[i] = ui_lamp(strip, names[i], (uint16_t)(VF_ANN_PWR + i), lw, s_strip_h - 5);
+
+    build_rail();
+    build_page();
+}
+
+static void scanlines(lv_obj_t *scr) {
+    // CRT scanlines: a dark line every 3 px.
+    static uint8_t px[3 * 4];
+    static lv_image_dsc_t img;
+    memset(px, 0, sizeof px);
+    px[2 * 4 + 3] = 70;  // ARGB8888, third row 27% black
+    img.header.magic = LV_IMAGE_HEADER_MAGIC;
+    img.header.cf = LV_COLOR_FORMAT_ARGB8888;
+    img.header.w = 1;
+    img.header.h = 3;
+    img.header.stride = 4;
+    img.data_size = sizeof px;
+    img.data = px;
+    lv_obj_t *o = ui_box(scr);
+    lv_obj_set_size(o, g_w, g_h);
+    lv_obj_add_flag(o, LV_OBJ_FLAG_IGNORE_LAYOUT | LV_OBJ_FLAG_FLOATING);
+    lv_obj_set_style_bg_image_src(o, &img, 0);
+    lv_obj_set_style_bg_image_tiled(o, true, 0);
+}
+
+static void build_overlays(void) {
+    lv_obj_t *top = lv_layer_top();
+    lv_obj_clean(top);
+    int ox = g_layout == VMFD_LAYOUT_MFD ? s_rail_w : 0;
+    int ow = g_layout == VMFD_LAYOUT_MFD ? g_w - s_rail_w - s_act_w : g_w;
+    int oy = g_layout == VMFD_LAYOUT_MFD ? s_top_h : 40;
+    int oh = g_layout == VMFD_LAYOUT_MFD ? g_h - s_top_h - s_strip_h : g_h - 90;
+
+    s_dead_tint = ui_box(top);
+    lv_obj_set_pos(s_dead_tint, ox, oy);
+    lv_obj_set_size(s_dead_tint, ow, oh);
+    lv_obj_set_style_bg_color(s_dead_tint, C(T->warning), 0);
+    lv_obj_set_style_bg_opa(s_dead_tint, LV_OPA_30, 0);
+    lv_obj_t *kia = ui_label(s_dead_tint, F.huge, T->warning, "KIA");
+    lv_obj_center(kia);
+    lv_obj_add_flag(s_dead_tint, LV_OBJ_FLAG_HIDDEN);
+
+    s_overlay = ui_box(top);
+    lv_obj_set_size(s_overlay, ow * 4 / 5, LV_SIZE_CONTENT);
+    lv_obj_set_pos(s_overlay, ox + ow / 10, oy + oh / 4);
+    lv_obj_set_flex_flow(s_overlay, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(s_overlay, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_all(s_overlay, g_compact ? 10 : 18, 0);
+    lv_obj_set_style_pad_row(s_overlay, 8, 0);
+    lv_obj_set_style_bg_color(s_overlay, C(T->panel), 0);
+    lv_obj_set_style_bg_opa(s_overlay, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(s_overlay, 2, 0);
+    lv_obj_set_style_border_color(s_overlay, C(T->accent), 0);
+    lv_obj_set_style_radius(s_overlay, T->radius, 0);
+    s_overlay_title = ui_label(s_overlay, F.value, T->accent, "");
+    s_overlay_text = ui_label(s_overlay, F.body, T->text, "");
+    lv_label_set_long_mode(s_overlay_text, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(s_overlay_text, LV_PCT(100));
+    lv_obj_set_style_text_align(s_overlay_text, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_add_flag(s_overlay, LV_OBJ_FLAG_HIDDEN);
+
+    s_toast = ui_box(top);
+    lv_obj_set_size(s_toast, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_align(s_toast, LV_ALIGN_BOTTOM_MID, 0, -(g_layout == VMFD_LAYOUT_MFD ? s_strip_h + 8 : 70));
+    lv_obj_set_style_pad_hor(s_toast, 14, 0);
+    lv_obj_set_style_pad_ver(s_toast, 6, 0);
+    lv_obj_set_style_radius(s_toast, T->radius, 0);
+    lv_obj_set_style_bg_opa(s_toast, LV_OPA_COVER, 0);
+    ui_label(s_toast, F.body, T->on_accent, "");
+    lv_obj_add_flag(s_toast, LV_OBJ_FLAG_HIDDEN);
+}
+
+void ui_rebuild(void) {
+    T = &VMFD_THEMES[s_theme];
+    pick_fonts();
+    if (s_toast_timer) { lv_timer_delete(s_toast_timer); s_toast_timer = NULL; }
+    lv_obj_t *scr = lv_screen_active();
+    lv_obj_clean(scr);
+    lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_bg_color(scr, C(T->bg), 0);
+    lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
+    lv_obj_set_style_text_color(scr, C(T->text), 0);
+    s_root = scr;
+    if (g_layout == VMFD_LAYOUT_MFD) build_mfd(scr);
+    else panel_build(scr);
+    if (T->flags & VT_FLAG_SCAN) scanlines(scr);
+    build_overlays();
+}
+
+// ---- Updates ------------------------------------------------------------------------------------
+
+static void update_chrome(void) {
+    const char *code = vmfd_get_s(VF_VEH_MAKER_CODE);
+    const char *name = vmfd_get_s(VF_VEH_NAME);
+    bool veh = vmfd_b(VF_VEH_PRESENT);
+    if (s_top_badge) ui_set_text(lv_obj_get_child(s_top_badge, 0), code ? code : (veh ? "VEH" : vmfd_i(VF_LOCOMOTION, 0) == 2 ? "EVA" : "FOOT"));
+    const char *player = vmfd_get_s(VF_PLAYER);
+    if (s_top_name) ui_set_text(s_top_name, name ? ui_up(name) : (player ? player : ""));
+
+    int64_t ms;
+    char clock[16] = "--:--:--";
+    if (vmfd_get_l(VF_GAME_TIME_MS, &ms)) {
+        long long s = ms / 1000;
+        snprintf(clock, sizeof clock, "%02lld:%02lld:%02lld", (s / 3600) % 24, (s / 60) % 60, s % 60);
+    }
+    if (s_top_clock) ui_set_text(s_top_clock, clock);
+
+    vmfd_link_t link = vmfd_link();
+    if (s_top_link) {
+        const char *t = "LIVE";
+        int sev = SEV_GOOD;
+        switch (link) {
+            case VMFD_LINK_NO_BRIDGE: t = "NO BRIDGE"; sev = SEV_WARNING; break;
+            case VMFD_LINK_NO_GAME: t = "NO GAME"; sev = SEV_CAUTION; break;
+            case VMFD_LINK_CONNECTING: t = "CONNECT"; sev = SEV_CAUTION; break;
+            case VMFD_LINK_STALE: t = "STALE"; sev = SEV_CAUTION; break;
+            case VMFD_LINK_REJECTED: t = "PASS?"; sev = SEV_WARNING; break;
+            default: if (vmfd_i(VF_GAME_STATE, 3) != 3) { t = vmfd_i(VF_GAME_STATE, 3) == 2 ? "LOADING" : "MENU"; sev = SEV_NONE; } break;
+        }
+        ui_chip_set(s_top_link, t, sev);
+    }
+
+    // Overlay card.
+    const char *title = NULL, *text = NULL;
+    switch (link) {
+        case VMFD_LINK_NO_BRIDGE: title = "WAITING FOR BRIDGE"; text = "Run versemfd-bridge on your PC and connect this panel by USB."; break;
+        case VMFD_LINK_NO_GAME: title = "NO GAME"; text = "Start Star Citizen and turn on Game Telemetry in Options > Comms, FOIP, VR & Head Tracking."; break;
+        case VMFD_LINK_CONNECTING: title = "CONNECTING"; text = "Talking to the game..."; break;
+        case VMFD_LINK_REJECTED: title = "PASSPHRASE REJECTED"; text = "Copy the Game Telemetry Passphrase again in the game options, then restart the bridge."; break;
+        default: break;
+    }
+    bool on_settings = g_layout == VMFD_LAYOUT_MFD && s_page == PG_SET;
+    if (s_overlay) {
+        if (title && !on_settings) {
+            ui_set_text(s_overlay_title, title);
+            ui_set_text(s_overlay_text, text);
+            lv_obj_remove_flag(s_overlay, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_add_flag(s_overlay, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+    if (s_dead_tint) {
+        if (s_dead && link == VMFD_LINK_LIVE) lv_obj_remove_flag(s_dead_tint, LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_add_flag(s_dead_tint, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (g_layout == VMFD_LAYOUT_MFD)
+        for (int i = 0; i < 10; i++) if (s_strip_lamps[i]) ui_lamp_update(s_strip_lamps[i]);
+}
+
+static void auto_page(void) {
+    if (!g_settings.auto_page || g_layout != VMFD_LAYOUT_MFD || s_forced_theme >= 0) return;
+    int op = vmfd_i(VF_OP_MODE, 0), loco = vmfd_i(VF_LOCOMOTION, 0);
+    if (op == s_last_op && loco == s_last_loco) return;
+    bool first = s_last_op < 0 && s_last_loco < 0;
+    s_last_op = op;
+    s_last_loco = loco;
+    if (first || s_page == PG_SET) return;
+    int page = -1;
+    if (loco == 1 || loco == 2) page = PG_SELF;
+    else if (op == 6 || op == 7 || op == 9 || op == 11) page = PG_OPS;
+    else if (op == 8) page = PG_QT;
+    else if (op == 3 || op == 4 || op == 5) page = PG_WPN;
+    else if (op == 2) page = PG_FLT;
+    if (page >= 0 && page != s_page) vmfd_ui_show_page(page);
+}
+
+static uint32_t s_last_update;
+
+void vmfd_ui_tick(void) {
+    int want = desired_theme();
+    if (want != s_theme) {
+        s_theme = want;
+        ui_rebuild();
+    }
+    uint32_t now = vmfd_millis();
+    if (now - s_last_update < 50) return;
+    s_last_update = now;
+    auto_page();
+    update_chrome();
+    if (g_layout == VMFD_LAYOUT_MFD) {
+        if (s_page != PG_SET) pages_update(s_page);
+        for (uint32_t i = 0; s_actions && i < lv_obj_get_child_count(s_actions); i++) {
+            lv_obj_t *b = lv_obj_get_child(s_actions, (int32_t)i);
+            if (lv_obj_check_type(b, &lv_button_class) && lv_obj_get_user_data(b)) ui_action_btn_update(b);
+        }
+    } else {
+        panel_update();
+    }
+}
+
+// ---- Init and test hooks ------------------------------------------------------------------------
+
+const uint16_t *vmfd_ui_subscriptions(vmfd_layout_t layout, int *count) {
+    if (layout == VMFD_LAYOUT_PANEL) return panel_subscriptions(count);
+    *count = 0;
+    return NULL;
+}
+
+void vmfd_ui_init(vmfd_layout_t layout, int w, int h) {
+    g_layout = layout;
+    g_w = w;
+    g_h = h;
+    g_compact = (w < 700 && h < 700);
+    memset(&g_settings, 0, sizeof g_settings);
+    if (!vmfd_board_load_settings(&g_settings) || g_settings.version != 1) {
+        memset(&g_settings, 0, sizeof g_settings);
+        g_settings.version = 1;
+        g_settings.theme = 0;
+        int glass = vmfd_theme_by_code("GLASS");
+        g_settings.fallback = (uint8_t)(glass >= 0 ? glass : 0);
+        g_settings.night_auto = 1;
+        g_settings.auto_page = 1;
+        g_settings.brightness = 80;
+    }
+    vmfd_board_set_brightness(g_settings.brightness);
+    char report[2048] = {0};
+    int bad = vmfd_theme_check_all(report, sizeof report);
+    if (bad) {
+        // A theme with unreadable text is a build error; log it loudly over the link.
+        uint8_t p[130];
+        p[0] = 0x08;
+        size_t n = strlen(report);
+        if (n > 120) n = 120;
+        p[1] = (uint8_t)n;
+        memcpy(p + 2, report, n);
+        uint8_t frame[160];
+        size_t fl = vmfd_frame_encode(p, n + 2, frame, sizeof frame);
+        if (fl) vmfd_port_write(frame, fl);
+    }
+    s_theme = desired_theme();
+    ui_rebuild();
+}
+
+int vmfd_theme_count(void) { return VMFD_THEME_COUNT; }
+const char *vmfd_theme_name(int i) { return (i >= 0 && i < VMFD_THEME_COUNT) ? VMFD_THEMES[i].name : ""; }
+const char *vmfd_theme_code(int i) { return (i >= 0 && i < VMFD_THEME_COUNT) ? VMFD_THEMES[i].code : ""; }
+void vmfd_ui_force_theme(int index) { s_forced_theme = index; }
+int vmfd_ui_page_count(void) { return PG_COUNT; }
+const char *vmfd_ui_page_name(int p) { return (p >= 0 && p < PG_COUNT) ? PAGE_NAMES[p] : ""; }
+
+void vmfd_ui_show_page(int page) {
+    if (page < 0 || page >= PG_COUNT || g_layout != VMFD_LAYOUT_MFD) return;
+    s_page = page;
+    if (!s_rail) return;
+    build_rail();
+    build_page();
+}
+
+int vmfd_theme_check_all(char *report, size_t size) {
+    int bad = 0;
+    for (int i = 0; i < VMFD_THEME_COUNT; i++) bad += vmfd_theme_check(&VMFD_THEMES[i], report, size);
+    return bad;
+}

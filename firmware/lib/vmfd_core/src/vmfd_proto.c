@@ -1,0 +1,349 @@
+// VerseMFD wire protocol v1 (see protocol/PROTOCOL.md) and the field value store.
+#include <string.h>
+
+#include "vmfd_internal.h"
+
+// ---- Value store ----------------------------------------------------------------------------
+
+typedef struct {
+    uint8_t present;
+    uint8_t n;  // f32x4 count
+    union {
+        float f;
+        int32_t i;
+        int64_t l;
+        float f4[4];
+    } v;
+} slot_t;
+
+static slot_t s_slots[VMFD_FIELD_COUNT];
+static char s_strs[VMFD_FIELD_COUNT][VMFD_STR_MAX];
+static uint32_t s_generation;
+
+static int index_of(uint16_t id) {
+    int lo = 0, hi = VMFD_FIELD_COUNT - 1;
+    while (lo <= hi) {
+        int mid = (lo + hi) / 2;
+        uint16_t m = VMFD_FIELDS[mid].id;
+        if (m == id) return mid;
+        if (m < id) lo = mid + 1; else hi = mid - 1;
+    }
+    return -1;
+}
+
+static const slot_t *slot(uint16_t id) {
+    int i = index_of(id);
+    return (i >= 0 && s_slots[i].present) ? &s_slots[i] : NULL;
+}
+
+bool vmfd_get_f(uint16_t id, float *out) {
+    const slot_t *s = slot(id);
+    int i = index_of(id);
+    if (!s) return false;
+    switch (VMFD_FIELDS[i].type) {
+        case VT_F32: *out = s->v.f; return true;
+        case VT_I32: case VT_U8: case VT_BOOL: *out = (float)s->v.i; return true;
+        case VT_I64: *out = (float)s->v.l; return true;
+        default: return false;
+    }
+}
+
+bool vmfd_get_i(uint16_t id, int32_t *out) {
+    const slot_t *s = slot(id);
+    int i = index_of(id);
+    if (!s) return false;
+    switch (VMFD_FIELDS[i].type) {
+        case VT_I32: case VT_U8: case VT_BOOL: *out = s->v.i; return true;
+        case VT_F32: *out = (int32_t)s->v.f; return true;
+        case VT_I64: *out = (int32_t)s->v.l; return true;
+        default: return false;
+    }
+}
+
+bool vmfd_get_l(uint16_t id, int64_t *out) {
+    const slot_t *s = slot(id);
+    int i = index_of(id);
+    if (!s) return false;
+    if (VMFD_FIELDS[i].type == VT_I64) { *out = s->v.l; return true; }
+    int32_t v;
+    if (vmfd_get_i(id, &v)) { *out = v; return true; }
+    return false;
+}
+
+bool vmfd_get_b(uint16_t id, bool *out) {
+    int32_t v;
+    if (!vmfd_get_i(id, &v)) return false;
+    *out = v != 0;
+    return true;
+}
+
+const char *vmfd_get_s(uint16_t id) {
+    int i = index_of(id);
+    if (i < 0 || !s_slots[i].present || VMFD_FIELDS[i].type != VT_STR) return NULL;
+    return s_strs[i];
+}
+
+int vmfd_get_f4(uint16_t id, float out[4]) {
+    int i = index_of(id);
+    if (i < 0 || !s_slots[i].present || VMFD_FIELDS[i].type != VT_F32X4) return 0;
+    for (int k = 0; k < s_slots[i].n; k++) out[k] = s_slots[i].v.f4[k];
+    return s_slots[i].n;
+}
+
+float vmfd_f(uint16_t id, float fallback) { float v; return vmfd_get_f(id, &v) ? v : fallback; }
+int32_t vmfd_i(uint16_t id, int32_t fallback) { int32_t v; return vmfd_get_i(id, &v) ? v : fallback; }
+bool vmfd_b(uint16_t id) { bool v; return vmfd_get_b(id, &v) && v; }
+uint32_t vmfd_store_generation(void) { return s_generation; }
+
+// ---- Framing --------------------------------------------------------------------------------
+
+uint16_t vmfd_crc16(const uint8_t *data, size_t len) {
+    uint16_t crc = 0xFFFF;
+    for (size_t i = 0; i < len; i++) {
+        crc ^= (uint16_t)data[i] << 8;
+        for (int b = 0; b < 8; b++) crc = (crc & 0x8000) ? (uint16_t)((crc << 1) ^ 0x1021) : (uint16_t)(crc << 1);
+    }
+    return crc;
+}
+
+// COBS(payload ‖ crc) ‖ 0x00. Returns the frame length, 0 if it doesn't fit.
+size_t vmfd_frame_encode(const uint8_t *payload, size_t len, uint8_t *out, size_t out_size) {
+    uint8_t body[VMFD_MAX_FRAME + 2];
+    if (len > VMFD_MAX_FRAME) return 0;
+    memcpy(body, payload, len);
+    uint16_t crc = vmfd_crc16(payload, len);
+    body[len] = (uint8_t)(crc & 0xFF);
+    body[len + 1] = (uint8_t)(crc >> 8);
+    size_t blen = len + 2;
+    if (out_size < blen + blen / 254 + 3) return 0;
+
+    size_t o = 0, code_at = o++;
+    uint8_t code = 1;
+    for (size_t i = 0; i < blen; i++) {
+        if (body[i] == 0) {
+            out[code_at] = code;
+            code_at = o++;
+            code = 1;
+        } else {
+            out[o++] = body[i];
+            if (++code == 0xFF) {
+                out[code_at] = code;
+                code_at = o++;
+                code = 1;
+            }
+        }
+    }
+    out[code_at] = code;
+    out[o++] = 0;
+    return o;
+}
+
+static void send_payload(const uint8_t *payload, size_t len) {
+    uint8_t frame[VMFD_MAX_FRAME + 16];
+    size_t n = vmfd_frame_encode(payload, len, frame, sizeof frame);
+    if (n) vmfd_port_write(frame, n);
+}
+
+// ---- Protocol state -------------------------------------------------------------------------
+
+static uint8_t s_rx[VMFD_MAX_FRAME + 16];
+static size_t s_rx_len;
+static bool s_rx_overflow;
+static bool s_welcomed;
+static uint32_t s_last_rx_ms;
+static uint32_t s_last_hello_ms;
+static uint32_t s_last_ping_ms;
+static uint8_t s_link_state = VMFD_LINK_NO_GAME;
+static uint8_t s_kind;
+static char s_name[32];
+static const uint16_t *s_subs;
+static int s_sub_count;
+static uint8_t s_next_req = 1;
+
+void vmfd_proto_init(uint8_t kind, const char *name, const uint16_t *subs, int sub_count) {
+    s_kind = kind;
+    strncpy(s_name, name ? name : "panel", sizeof s_name - 1);
+    s_subs = subs;
+    s_sub_count = sub_count;
+    s_last_rx_ms = vmfd_millis() - 100000;
+    s_last_hello_ms = vmfd_millis() - 100000;
+}
+
+bool vmfd_proto_welcomed(void) { return s_welcomed; }
+
+vmfd_link_t vmfd_link(void) {
+    if (!s_welcomed || (uint32_t)(vmfd_millis() - s_last_rx_ms) > 3000) return VMFD_LINK_NO_BRIDGE;
+    return (vmfd_link_t)s_link_state;
+}
+
+static void send_hello(void) {
+    uint8_t p[8 + 32 + 2 * 200];
+    size_t o = 0;
+    p[o++] = 0x01;
+    p[o++] = VMFD_PROTO_VERSION;
+    p[o++] = s_kind;
+    size_t nl = strlen(s_name);
+    p[o++] = (uint8_t)nl;
+    memcpy(p + o, s_name, nl);
+    o += nl;
+    if (!s_subs) {
+        p[o++] = 0xFF;
+        p[o++] = 0xFF;
+    } else {
+        int n = s_sub_count > 200 ? 200 : s_sub_count;
+        p[o++] = (uint8_t)(n & 0xFF);
+        p[o++] = (uint8_t)(n >> 8);
+        for (int i = 0; i < n; i++) {
+            p[o++] = (uint8_t)(s_subs[i] & 0xFF);
+            p[o++] = (uint8_t)(s_subs[i] >> 8);
+        }
+    }
+    send_payload(p, o);
+}
+
+void vmfd_send_action(const char *action, uint16_t hold_ms) {
+    uint8_t p[8 + 64];
+    size_t n = strlen(action);
+    if (n > 63) n = 63;
+    p[0] = 0x05;
+    p[1] = s_next_req++;
+    if (s_next_req == 0) s_next_req = 1;
+    p[2] = (uint8_t)(hold_ms & 0xFF);
+    p[3] = (uint8_t)(hold_ms >> 8);
+    p[4] = (uint8_t)n;
+    memcpy(p + 5, action, n);
+    send_payload(p, 5 + n);
+}
+
+static uint32_t rd_u32(const uint8_t *b) { return (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24); }
+
+static void apply_state(const uint8_t *p, size_t len) {
+    if (len < 3) return;
+    s_link_state = p[1];
+    uint8_t count = p[2];
+    size_t o = 3;
+    for (uint8_t k = 0; k < count; k++) {
+        if (o + 3 > len) return;
+        uint16_t id = (uint16_t)(p[o] | (p[o + 1] << 8));
+        uint8_t type = p[o + 2];
+        o += 3;
+        int i = index_of(id);
+        slot_t tmp = {0};
+        char str[VMFD_STR_MAX];
+        str[0] = 0;
+        size_t need = 0;
+        switch (type) {
+            case 0: break;
+            case VT_BOOL: case VT_U8: need = 1; break;
+            case VT_I32: case VT_F32: need = 4; break;
+            case VT_I64: need = 8; break;
+            case VT_STR: need = (o < len) ? 1u + p[o] : 1; break;
+            case VT_F32X4: need = (o < len) ? 1u + 4u * (p[o] > 4 ? 4 : p[o]) : 1; break;
+            default: return;  // unknown type: can't skip safely
+        }
+        if (o + need > len) return;
+        if (type != 0) {
+            tmp.present = 1;
+            switch (type) {
+                case VT_BOOL: case VT_U8: tmp.v.i = p[o]; break;
+                case VT_I32: tmp.v.i = (int32_t)rd_u32(p + o); break;
+                case VT_F32: { uint32_t u = rd_u32(p + o); memcpy(&tmp.v.f, &u, 4); break; }
+                case VT_I64: { uint64_t lo = rd_u32(p + o), hi = rd_u32(p + o + 4); tmp.v.l = (int64_t)(lo | (hi << 32)); break; }
+                case VT_STR: { size_t n = p[o]; if (n > VMFD_STR_MAX - 1) n = VMFD_STR_MAX - 1; memcpy(str, p + o + 1, n); str[n] = 0; break; }
+                case VT_F32X4: { tmp.n = p[o] > 4 ? 4 : p[o]; for (int q = 0; q < tmp.n; q++) { uint32_t u = rd_u32(p + o + 1 + 4 * q); memcpy(&tmp.v.f4[q], &u, 4); } break; }
+            }
+        }
+        o += need;
+        if (i < 0) continue;            // a field from a newer bridge: skip it
+        if (type != 0 && type != VMFD_FIELDS[i].type) continue;
+        s_slots[i] = tmp;
+        if (type == VT_STR) memcpy(s_strs[i], str, VMFD_STR_MAX);
+    }
+    s_generation++;
+}
+
+static void handle_payload(const uint8_t *p, size_t len) {
+    s_last_rx_ms = vmfd_millis();
+    switch (p[0]) {
+        case 0x02:  // WELCOME
+            if (!s_welcomed) {
+                memset(s_slots, 0, sizeof s_slots);
+                s_generation++;
+            }
+            s_welcomed = true;
+            break;
+        case 0x03:
+            if (s_welcomed) apply_state(p, len);
+            break;
+        case 0x04:
+            if (len >= 2) vmfd_ui_on_event(p[1]);
+            break;
+        case 0x06:
+            if (len >= 3) vmfd_ui_on_action_result(p[1], p[2]);
+            break;
+        default: break;  // PING and unknown
+    }
+}
+
+static void decode_frame(void) {
+    uint8_t out[VMFD_MAX_FRAME + 16];
+    size_t o = 0, i = 0;
+    while (i < s_rx_len) {
+        uint8_t code = s_rx[i++];
+        if (code == 0) return;
+        size_t end = i + code - 1;
+        if (end > s_rx_len || o + (end - i) + 1 > sizeof out) return;
+        memcpy(out + o, s_rx + i, end - i);
+        o += end - i;
+        i = end;
+        if (code < 0xFF && i < s_rx_len) out[o++] = 0;
+    }
+    if (o < 3) return;
+    uint16_t crc = (uint16_t)(out[o - 2] | (out[o - 1] << 8));
+    if (vmfd_crc16(out, o - 2) != crc) return;
+    handle_payload(out, o - 2);
+}
+
+void vmfd_core_rx(const uint8_t *data, size_t len) {
+    for (size_t k = 0; k < len; k++) {
+        uint8_t b = data[k];
+        if (b == 0) {
+            if (!s_rx_overflow && s_rx_len) decode_frame();
+            s_rx_len = 0;
+            s_rx_overflow = false;
+        } else if (s_rx_len < sizeof s_rx) {
+            s_rx[s_rx_len++] = b;
+        } else {
+            s_rx_overflow = true;
+        }
+    }
+}
+
+void vmfd_proto_tick(void) {
+    uint32_t now = vmfd_millis();
+    bool lost = (uint32_t)(now - s_last_rx_ms) > 3000;
+    if (lost && s_welcomed) s_welcomed = false;  // the bridge restarted or the cable moved
+    if (!s_welcomed && (uint32_t)(now - s_last_hello_ms) >= 1000) {
+        s_last_hello_ms = now;
+        send_hello();
+    }
+    if (s_welcomed && (uint32_t)(now - s_last_ping_ms) >= 1000) {
+        s_last_ping_ms = now;
+        uint8_t p = 0x07;
+        send_payload(&p, 1);
+    }
+}
+
+// ---- Entry points ---------------------------------------------------------------------------
+
+void vmfd_core_init(vmfd_layout_t layout, int width, int height, const char *panel_name) {
+    int count = 0;
+    const uint16_t *subs = vmfd_ui_subscriptions(layout, &count);
+    vmfd_proto_init((uint8_t)layout, panel_name, subs, count);
+    vmfd_ui_init(layout, width, height);
+}
+
+void vmfd_core_tick(void) {
+    vmfd_proto_tick();
+    vmfd_ui_tick();
+}

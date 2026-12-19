@@ -1,0 +1,192 @@
+# VerseMFD
+
+Multifunction displays for Star Citizen on cheap ESP32 touchscreens, driven by the game's
+official Telemetry SDK. Each panel shows live ship data and sends the game actions you touch.
+Panels pick their visual theme from the manufacturer of the ship you sit in, or from a list of
+generic themes.
+
+> **Unofficial and independent.** VerseMFD is a fan project. It is not endorsed, supported or
+> affiliated with Cloud Imperium Games or Roberts Space Industries. Star Citizen is a trademark
+> of Cloud Imperium Games. Telemetry stays on your PC and the panels plugged into it.
+
+```
+ Star Citizen ──gRPC (localhost)──> versemfd-bridge.exe ──USB serial──> panels
+  (your PC)        Telemetry SDK          (your PC)          COBS + CRC   Waveshare 7", CYD 4.0", CrowPanel 3.5"
+```
+
+## Boards
+
+| Board | Layout | Connect |
+|---|---|---|
+| Waveshare ESP32-S3-Touch-LCD-7 (800×480) | Full MFD: 10 pages, page rail, action rail, caution strip | The port marked **USB** (native USB), not UART |
+| Elecrow CrowPanel Advance 3.5" (480×320) | The same MFD, compact | Its USB-C port |
+| ESP32-32E 4.0" "CYD" E32R40T / E32N40T (320×480) | Side panel: master caution, 10 lamps, power, gear, IFCS | Its USB-C port |
+
+## Quick start (Windows 11)
+
+1. **Turn on telemetry in the game.** Add to `user.cfg` in your game folder (for example
+   `C:\Program Files\Roberts Space Industries\StarCitizen\LIVE\user.cfg`):
+
+   ```
+   server.game.telemetry.enabled = 1
+   server.game.telemetry.trigger.actions.enabled = 1
+   server.game.telemetry.debug.displayinfo = 1
+   ```
+
+   The second line lets panel buttons send actions. The third feeds the PERF page. You can also
+   set these in **Options › Comms, FOIP, VR & Head Tracking**. Leave **Local Services Access** on
+   **Local Only**: the bridge runs on the same PC, so nothing needs to listen on your network.
+
+2. **Flash the panels.** Install VS Code and the PlatformIO extension, open the `firmware`
+   folder, pick the environment for your board (`waveshare7`, `crow35` or `cyd40`) in the status
+   bar and press Upload. Or from a terminal in `firmware`:
+
+   ```
+   pio run -e waveshare7 -t upload
+   ```
+
+   The resistive CYD asks you to tap four corner arrows on first boot. Hold the screen while
+   powering on to calibrate again.
+
+3. **Get the bridge.** Either download `versemfd-bridge.exe` from this repo's GitHub Actions
+   artifacts, or build it:
+
+   ```
+   winget install Rustlang.Rustup
+   winget install protobuf
+   cd bridge
+   cargo build --release
+   ```
+
+4. **Run it.** Start the game, then `versemfd-bridge.exe`. It reads the telemetry passphrase
+   from your game profile, finds the panels on their COM ports, and keeps reconnecting if the
+   game or a panel goes away. Panels show **WAITING FOR BRIDGE**, **NO GAME** or **CONNECTING**
+   until data flows.
+
+Try everything without the game: `versemfd-bridge.exe --demo` flies a scripted 100-second lap
+(board, power up, take off, quantum jump, combat, mining, land) in a different maker's ship
+each lap, through the SDK's own mock game server.
+
+## Bridge options
+
+| Option | What it does |
+|---|---|
+| `--demo` / `--demo-ship DRAK` | Demo flight, all ships or one maker |
+| `--replay FILE` | Replay a capture recorded with the SDK/StarDeck `capture` tool |
+| `--passphrase X` | Use this passphrase instead of the one in your profile (`VMFD_PASSPHRASE` also works) |
+| `--game-dir DIR` | Your Star Citizen folder, if not under `C:\Program Files\Roberts Space Industries` |
+| `--port COM7` | Only use these ports (repeat for several). Default: scan ESP32-style USB serial chips |
+| `--scan-all` | Scan every serial port |
+| `--list-ports` | Show ports with their USB ids and exit |
+| `--record-wire FILE` | Record what a panel receives, for the simulator |
+
+**Other serial devices.** The bridge only listens when it probes a port: it opens it, waits
+2.5 s for a panel's HELLO, and closes it again. A port that didn't answer is left alone for 30 s.
+If a radio or flight controller shares a COM port range with your panels, use `--port` to name
+the panels' ports and the bridge won't touch anything else.
+
+## Pages (MFD)
+
+| Page | Shows | Buttons |
+|---|---|---|
+| FLT | Speed, compass, G, VSI, fuel, boost, altitude, mode, gear | Gear, lights, NAV/SCM, decouple, VTOL, G reset, ATC |
+| SYS | Shield faces (adapts to 1, 2 or 4), hull, 9 power groups | Power, shields, thrust, weapons, doors, locks, lights |
+| QT | Drive state, spool and calibration rings, destination, ETA, distance | QT mode, engage, NAV, SCM |
+| WPN | Preset, each weapon's power/ready/group, countermeasures, settings | Gimbal, stagger, lead/lag, fade, precision, charged ping (hold) |
+| IFCS | 12 flight-control settings, tap to toggle | G reset, limiter ±, night vision, advanced HUD |
+| OPS | Context buttons for mining, salvage or scanning | Seat mode switches |
+| SELF | Vitals and environment | Helmet, torch, visor, mobiGlas, star map |
+| NAV | Location, jurisdiction, CrimeStat, UEC, tracked contract with countdown | Star map, mobiGlas, hail |
+| PERF | FPS, frame/GPU/thread times, VRAM, ping, loss, server FPS, shard | |
+| SET | Theme picker, unknown-ship theme, night auto, follow seat mode, brightness | |
+
+With **Follow seat mode** on, the MFD changes page when your situation changes: SELF on foot,
+OPS in a mining/salvage/scanning seat, QT in quantum navigation, WPN as gunner, FLT as pilot.
+A page you pick yourself stays until your situation changes again.
+
+Dangerous actions need two taps (jettison volatile cargo). Charged ping is press-and-hold: the
+hold time is sent as the game's `hold_ms` (up to 10 s).
+
+## Themes
+
+**AUTO** picks the theme from the ship's maker code; unknown makers use the theme you set as the
+fallback (Glass cockpit by default). **Night red** takes over while canopy night vision is on, if
+you allow it.
+
+| Theme | Picked for | Look |
+|---|---|---|
+| Drake | DRAK | Amber on near-black, chamfered corners, chunky bars |
+| Origin | ORIG | Light: white and champagne, rounded, thin arcs, mixed case |
+| Aegis | AEGS | Cool grey and cyan, angular |
+| Anvil | ANVL | Olive and brass, corner brackets |
+| RSI | RSI | Heritage blue and white, rounded |
+| MISC | MISC | Industrial yellow and teal |
+| Crusader | CRUS | Light: airline blue, very rounded |
+| Argo | ARGO | Hazard yellow and black with stripes |
+| Consolidated Outland | CNOU | Bright orange and green, pill shapes |
+| Banu | BANU | Warm, ornamental double frames, needle dials |
+| Aopoa / Gatac | XNAA, GAMA | Flowing teal and lime |
+| Vanduul / Esperia | VNCL, ESPR | Red, jagged |
+| Tumbril / Greycat | TMBL, GRIN | Desert utility, brackets |
+| Mirai / Kruger | MRAI, KRIG | Racing violet and cyan |
+| Elbow (TNG-inspired) | | Elbow bars, pill buttons, pastel blocks |
+| Glass cockpit | default fallback | Airliner black with green, magenta, amber |
+| Steam gauges | | Bezels and needle dials |
+| Phosphor CRT | | Green monospace with scanlines |
+| Vector wireframe | | Outlines only, cyan |
+| Night red | night vision | Dark-adapted red |
+| High visibility | | Larger text, heavy borders, shape-coded warnings |
+
+The manufacturer themes are original designs inspired by each maker's general feel. They use no
+game artwork, logos or fonts.
+
+**Readable in every theme.** `vmfd_theme_check()` tests every text/background pair of every
+theme against WCAG contrast (4.5:1), including button text on accent fills and lamp text on lit
+and unlit lamps. The simulator and CI fail on any miss, and the firmware reports one over the
+link at boot. Add a theme by adding one entry to `firmware/lib/vmfd_core/src/vmfd_theme.c`.
+
+## Repository
+
+| Path | Contents |
+|---|---|
+| `protocol/` | Wire protocol spec and `fields.def`, the single field table |
+| `tools/gen_fields.py` | Generates the Rust and C field tables from `fields.def` |
+| `bridge/` | Windows bridge (Rust, uses the SDK crates from GitHub) |
+| `firmware/` | PlatformIO project: shared core (`lib/vmfd_core`) and board drivers (`include/board_*.h`) |
+| `sim/` | Desktop simulator: the real panel core under LVGL, fed by recorded bridge output, renders screenshots |
+
+### Simulator
+
+```
+git clone -b release/v9.2 https://github.com/lvgl/lvgl.git ../lvgl
+cmake -S sim -B build -DLVGL_DIR=../lvgl && cmake --build build -j
+versemfd-bridge --demo --demo-ship DRAK --no-scan --record-wire drak.wire --seconds 105
+./build/vmfd_sim --wire drak.wire --t 68 --theme all --page all --out shots
+./build/vmfd_sim --wire drak.wire --t 68 --layout panel --w 320 --h 480 --theme DRAK
+./build/vmfd_sim --check     # contrast check only
+```
+
+`--t` is the time in the demo lap: 30 climb, 47 quantum travel, 68 combat, 85 mining.
+
+## Status and things to verify on hardware
+
+The bridge is tested end to end against the SDK's mock game server. The panel core is tested in
+the simulator (every page × theme × layout, under AddressSanitizer). The board drivers are written
+against each vendor's published pins and timings but haven't run on the hardware yet:
+
+- **Waveshare 7":** RGB timing from Waveshare's own board definition; GT911 at 0x5D after the
+  expander reset. If touch doesn't respond, try `i2c_addr = 0x14` in `board_waveshare7.h`.
+- **CYD 4.0" capacitive (E32N40T):** the touch I²C pins (SDA 32, SCL 25) are a guess from the
+  I²C header; check the board's schematic.
+- **CrowPanel Advance 3.5":** pins from Elecrow's V1.2–V1.4 driver. Older revisions differ.
+
+## Licence notes
+
+- The bridge uses the Star Citizen SDK crates under the **Star Citizen Developer Terms and
+  Licence**: free, non-commercial Star Citizen projects only; the player starts every action;
+  telemetry stays on the player's devices. The crates are fetched by Cargo, not copied here.
+- Keep the tools free. Selling panels or kits that bundle this software needs RSI's prior
+  written agreement (section 2 of the Developer Terms).
+- No Star Citizen artwork, icons or fonts are used or may be added (section 3).
+- A display may update itself from telemetry, but it must never send an action on its own. Every
+  action in VerseMFD comes from a touch.

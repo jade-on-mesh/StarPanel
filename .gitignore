@@ -1,0 +1,7 @@
+bridge/target/
+firmware/.pio/
+firmware/.vscode/
+sim/build/
+build/
+*.wire
+shots/

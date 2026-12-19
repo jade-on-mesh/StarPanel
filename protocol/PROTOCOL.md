@@ -1,0 +1,57 @@
+# VerseMFD wire protocol, version 1
+
+The bridge and each panel talk over one serial link (USB CDC or a USB-serial chip). The same
+bytes work over any byte stream, so a future Wi-Fi or ESP-NOW link can carry them unchanged.
+
+## Framing
+
+Each frame is `COBS(payload ‖ crc16)` followed by one `0x00` byte.
+
+- `crc16` is CRC-16/CCITT-FALSE (poly `0x1021`, init `0xFFFF`) over the payload, little-endian.
+- A decoded frame is at most 512 bytes. Drop frames with a bad CRC or a bad length; never reply to them.
+- `payload = type:u8 ‖ body`. All integers are little-endian. Strings are `len:u8 ‖ bytes` (UTF-8, ≤ 120).
+
+## Messages
+
+| Type | Name | Direction | Body |
+|---|---|---|---|
+| `0x01` | HELLO | panel → bridge | `proto:u8=1 ‖ kind:u8 ‖ name:str ‖ count:u16 ‖ ids:u16[count]` |
+| `0x02` | WELCOME | bridge → panel | `proto:u8=1 ‖ bridge_version:str` |
+| `0x03` | STATE | bridge → panel | `link:u8 ‖ count:u8 ‖ entries` |
+| `0x04` | EVENT | bridge → panel | `event:u8` |
+| `0x05` | ACTION | panel → bridge | `req:u8 ‖ hold_ms:u16 ‖ action:str` |
+| `0x06` | ACTION_RESULT | bridge → panel | `req:u8 ‖ status:u8` |
+| `0x07` | PING | both | empty. The bridge pings once a second; a panel that hears nothing for 3 s shows BRIDGE LOST. |
+| `0x08` | LOG | panel → bridge | `text:str`. The bridge prints it. |
+
+**HELLO.** A panel sends HELLO about once a second until it gets WELCOME, and again after
+any reset. `kind`: 1 = MFD, 2 = side panel. `count = 0xFFFF` with no ids means "every field".
+After WELCOME the bridge sends a full snapshot of the subscribed fields, then only changes,
+plus a full resend every 2 s.
+
+**STATE entries.** `id:u16 ‖ type:u8 ‖ value`. Value by type:
+
+| Type | Value |
+|---|---|
+| 0 ABSENT | nothing: the game didn't send it |
+| 1 BOOL, 2 U8 | 1 byte |
+| 3 I32, 4 F32 | 4 bytes |
+| 5 I64 | 8 bytes |
+| 6 STR | `len:u8 ‖ bytes` (≤ 63) |
+| 7 F32X4 | `n:u8 ‖ f32[n]`, n ≤ 4 |
+
+Field ids and types are in [`fields.def`](fields.def).
+
+**link** (in every STATE): 0 = no game (bridge running, game not reachable), 1 = connecting,
+2 = live, 3 = stale (no new frame for 5 s), 4 = passphrase rejected.
+
+**EVENT**: the game's `GameEventType` ordinals: 1 spawn, 2 dead, 3 enter seat, 4 leave seat,
+5 respawn, 6 downed.
+
+**ACTION.** `action` is a game action id, e.g. `v_toggle_landing_system`. `hold_ms` 0 means a
+tap; otherwise hold for that long (holdable actions only, at most 10 000). A panel sends an
+action only when the player touches a control. The bridge never invents one.
+
+**ACTION_RESULT** `status`: the game's `TriggerGameActionStatus` (1 OK, 2 unknown action, 3 map
+inactive, 4 rate limited, 5 failed, 6 hold not allowed, 7 filtered), or bridge codes:
+100 = game not connected, 101 = actions turned off in the game, 102 = not in the game's allowlist.
