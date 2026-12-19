@@ -144,7 +144,7 @@ you allow it.
 | Banu | BANU | Matched to the Defender: red-black glass in a glowing coral wing frame, wide type (Michroma), solid red lamps, yellow toggle bars and active tab |
 | Aopoa | XNAA | Flowing teal and lime |
 | Gatac | GAMA | Matched to the Syulen: holographic violet glass in a glowing neon tube frame with a slanted corner, violet outlined lamps, HUD tags with cyan bars, pink-to-violet title band with staggered arrow boxes |
-| Vanduul / Esperia | VNCL, ESPR | Red, jagged |
+| Vanduul / Esperia | VNCL, ESPR | Matched to the Scythe: smoky glass panes with no bezel, white bold italic type, slanted violet neon lamp keys with yellow for attention, lavender pill tags that glow violet when on, navy title band outlined in blue. Esperia's Vanduul replicas share it. |
 | Tumbril | TMBL | Matched to the Cyclone: charcoal screens with cut top corners in a chunky mustard housing with an orange glow along the top, cyan-lit lamp keys, dark switch keys with cyan lights, silver title band between cyan-outlined boxes, red for settings that are off |
 | Greycat | GRIN | Matched to the UTV: cream and orange on black glass in a chunky grey housing with orange trim, rounded-square type (Orbitron), solid orange lamp tiles, tan utility buttons, tan-ruled title band between orange arrow tiles, red lights for settings that are off |
 | Mirai | MRAI | Matched to the Guardian MX: deep navy hexagonal screens with glowing magenta side edges, slanted light-blue lamp tabs, light-blue HUD tags with magenta bars, navy title band between double-chevron boxes, pink for settings that are off |

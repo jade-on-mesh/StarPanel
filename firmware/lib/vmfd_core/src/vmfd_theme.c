@@ -139,12 +139,15 @@ const vmfd_theme_t VMFD_THEMES[] = {
       .frame = VT_FRAME_GLASS, .gauge = VT_GAUGE_ARC, .radius = 10, .border = 1, .flags = VT_FLAG_UPPER,
       .font = VT_FONT_EXO, .chrome = VT_CHROME_STD, .shape = VT_SHAPE_RECT, .bg2 = 0, .variant = VT_VAR_KRUGER },
 
+    // Vanduul (and Esperia's Vanduul replicas): smoky glass panes with no bezel, violet neon
+    // slanted keys and white italic type, red for warnings, matched to the Scythe.
     { .code = "VNCL", .name = "Vanduul / Esperia", .makers = "VNCL ESPR",
-      .bg = 0x0D0505, .panel = 0x1A0909, .panel2 = 0x260D0D, .line = 0x5C1A1A,
-      .text = 0xFFE2E2, .dim = 0xD69A9A, .accent = 0xFF3B3B, .on_accent = 0x1A0000, .accent2 = 0xFFB000,
-      .ok = 0xC7E36B, .caution = 0xFFB000, .on_caution = 0x170F00, .warning = 0xFF3B3B, .on_warning = 0x1A0000,
-      .lamp_off = 0x2A0F0F, .lamp_off_text = 0xC48A8A,
-      .frame = VT_FRAME_CHAMFER, .gauge = VT_GAUGE_BAR, .radius = 0, .border = 2, .flags = VT_FLAG_UPPER },
+      .bg = 0x0C0E16, .panel = 0x1E2232, .panel2 = 0x2A3048, .line = 0x4A4E7A,
+      .text = 0xF0EEFF, .dim = 0xB4B4D4, .accent = 0xA88EFF, .on_accent = 0x120A30, .accent2 = 0xFF5A66,
+      .ok = 0xA88EFF, .caution = 0xF2C820, .on_caution = 0x1C1604, .warning = 0xFF5A66, .on_warning = 0x1E0406,
+      .lamp_off = 0x1E2232, .lamp_off_text = 0xC0C0D8,
+      .frame = VT_FRAME_GLASS, .gauge = VT_GAUGE_ARC, .radius = 3, .border = 1, .flags = VT_FLAG_UPPER,
+      .font = VT_FONT_EXOI, .chrome = VT_CHROME_STD, .shape = VT_SHAPE_RECT, .bg2 = 0x141826, .variant = VT_VAR_VANDUUL },
 
     // Tumbril: charcoal screens with cut top corners in a chunky mustard housing, white italic
     // headings, red-orange and cyan for state, matched to the Cyclone.
