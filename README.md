@@ -131,7 +131,7 @@ you allow it.
 
 | Theme | Picked for | Look |
 |---|---|---|
-| Drake | DRAK | Matched to the Cutlass: olive CRT with scanlines in a thick charcoal housing, spaced monospace type, amber-outlined lamp keys, glowing orange keypad, cream title band and active tab, square slide switches |
+| Drake | DRAK | Matched to the Command Module: olive CRT with scanlines in a thick charcoal housing, spaced monospace type, amber-outlined lamp keys, glowing orange keypad, cream title band and active tab, square slide switches |
 | Origin | ORIG | Matched to the 325a cockpit: dark blue glass, ice-blue linework, condensed oblique type (Barlow Condensed), slanted lamp tabs, capsule toggle column, chevron paging, fuel ring, zoned HUD bars, altitude tape |
 | Aegis | AEGS | Matched to the Gladius: teal glass, white text, boxed lamp tabs, hatched title band, checkbox toggles, pill switches |
 | Anvil | ANVL | Matched to the Asgard: green phosphor with scanlines, corner brackets, lamps in a console grid, solid title bar, lit value blocks, boxed guns |

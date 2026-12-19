@@ -1204,7 +1204,7 @@ void ui_lamp_update(lv_obj_t *l) {
             if (s == 1) { border = T->caution; fg = T->caution; opa = LV_OPA_TRANSP; }
             else if (level > 0) { bg = col; fg = lv == 2 ? T->on_warning : T->on_caution; opa = LV_OPA_COVER; }
         } else if (T->variant == VT_VAR_DRAKE) {
-            // Cutlass keys: amber-outlined when lit, a cream face when they want attention, pink
+            // Command Module keys: amber-outlined when lit, a cream face when they want attention, pink
             // for a warning, bare text when off.
             if (s == 1) { bg = 0x1E1A10; border = 0xE8B070; fg = 0xF8E0B4; opa = LV_OPA_COVER; }
             else if (level > 0) { bg = lv == 2 ? 0xF4A0A0 : 0xF8E0B4; border = bg; fg = 0x2A1A0A; opa = LV_OPA_COVER; }
@@ -1978,7 +1978,7 @@ static lv_obj_t *std_toggle(lv_obj_t *parent, const char *text, const char *acti
         lv_obj_t *lab = lv_obj_get_child(b, 0);
         lv_obj_align(lab, LV_ALIGN_BOTTOM_MID, 0, 0);
     } else if (T->variant == VT_VAR_DRAKE) {
-        // Drake: a chunky rounded key that glows orange when on, like the Cutlass's side pod.
+        // Drake: a chunky rounded key that glows orange when on, like the Command Module's side pod.
         lv_obj_set_style_radius(b, g_compact ? 4 : 7, 0);
     } else if (T->variant == VT_VAR_CNOU) {
         // Consolidated Outland: a grey tab, with a short yellow bar at its inner edge when on,
@@ -2407,7 +2407,7 @@ static void build_mfd_std(lv_obj_t *scr) {
         lv_obj_set_size(s_caps, col_w, g_h - s_top_h - pad * 2);
     }
     if (drake) {
-        // The Cutlass's side pod: a 2 x 4 keypad of glowing keys.
+        // The Command Module's side pod: a 2 x 4 keypad of glowing keys.
         lv_obj_set_flex_flow(s_caps, LV_FLEX_FLOW_ROW_WRAP);
         lv_obj_set_flex_align(s_caps, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
         lv_obj_set_style_pad_row(s_caps, g_compact ? 6 : 12, 0);

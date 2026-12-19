@@ -1706,7 +1706,7 @@ static void build_cfg_std(void) {
         lv_obj_center(ui_label(t, F.label, on ? (T->variant == VT_VAR_BANU ? T->on_caution : T->on_accent) : (T->variant == VT_VAR_BANU ? T->accent : T->text), ui_up(CFG_TAB_NAMES[i])));
         if (T->variant == VT_VAR_CNOU) lv_obj_set_style_radius(t, 2, 0);
         if (T->variant == VT_VAR_DRAKE) {
-            // Cutlass tabs: the chosen one a cream block, the others bare amber text.
+            // Command Module tabs: the chosen one a cream block, the others bare amber text.
             lv_obj_set_style_radius(t, 0, 0);
             lv_obj_set_style_bg_color(t, C(0xF8E0B4), 0);
             lv_obj_set_style_bg_opa(t, on ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
