@@ -136,6 +136,7 @@ you allow it.
 | Aegis | AEGS | Matched to the Gladius: teal glass, white text, boxed lamp tabs, hatched title band, checkbox toggles, pill switches |
 | Anvil | ANVL | Matched to the Asgard: green phosphor with scanlines, corner brackets, lamps in a console grid, solid title bar, lit value blocks, boxed guns |
 | RSI | RSI | Matched to the Skylark: white type on slate glass in a brushed silver bezel, white-ringed rounded lamp keys that turn orange for attention, a dark bezel strip of switch names with orange bars, thin title band between slanted chevron boxes, red lights for settings that are off |
+| RSI (Zeus) | RSI Zeus-class ships | Matched to the Zeus: white bold italic type on slate glass in a blue-steel housing, lavender-ringed lamp keys, a side strip of switch tags with orange bars, solid lavender title band, steel-grey tabs. Picked by ship class, ahead of the maker theme. |
 | MISC | MISC | Matched to the Starlight: cream-gold bold italic type (Exo 2) on olive glass in a thick slate bezel, gold-outlined lamp keys, teal for whatever is on, teal and gold tabs, gold-outlined title band with staggered teal arrow boxes |
 | Crusader | CRUS | Light: airline blue, very rounded |
 | Argo | ARGO | Matched to the M.O.L.E: charcoal rugged tablet bezel, orange linework, amber lamp pod, white toggle lights with red captions, thin-rule title, numbered shield faces |

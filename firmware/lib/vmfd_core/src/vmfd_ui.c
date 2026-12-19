@@ -235,7 +235,9 @@ static int desired_theme(void) {
     int night = vmfd_theme_by_code("NIGHT");
     if (g_settings.night_auto && vmfd_b(VF_LIGHT_AMP) && night >= 0) return night;
     if (g_settings.theme > 0 && g_settings.theme <= VMFD_THEME_COUNT) return g_settings.theme - 1;
-    int t = vmfd_theme_for_maker(vmfd_get_s(VF_VEH_MAKER_CODE));
+    int t = vmfd_theme_for_class(vmfd_get_s(VF_VEH_CLASS));
+    if (t >= 0) return t;
+    t = vmfd_theme_for_maker(vmfd_get_s(VF_VEH_MAKER_CODE));
     if (t >= 0) return t;
     return g_settings.fallback < VMFD_THEME_COUNT ? g_settings.fallback : 0;
 }
@@ -1251,6 +1253,12 @@ void ui_lamp_update(lv_obj_t *l) {
             // Argo's pod: amber outlines when nominal; a caution fills amber, a warning red.
             if (s == 1) { border = T->caution; fg = T->caution; opa = LV_OPA_TRANSP; }
             else if (level > 0) { bg = col; fg = lv == 2 ? T->on_warning : T->on_caution; opa = LV_OPA_COVER; }
+        } else if (T->variant == VT_VAR_RSIZ) {
+            // Zeus lamps: lavender-ringed keys when lit, a cream ring when they want attention,
+            // red for a warning, bare text when off.
+            if (s == 1) { bg = 0x1A1E2A; border = 0xB8B4F2; fg = 0xF0F2FA; opa = LV_OPA_COVER; }
+            else if (level > 0) { bg = lv == 2 ? T->warning : 0x2E2A1A; border = lv == 2 ? T->warning : 0xF2E0A0; fg = lv == 2 ? T->on_warning : 0xF2E0A0; opa = LV_OPA_COVER; }
+            else { fg = 0xD8DEEA; }
         } else if (T->variant == VT_VAR_RSI) {
             // Skylark lamps: white-ringed rounded keys when lit, orange when they want attention,
             // red for a warning, bare text when off.
@@ -2114,8 +2122,8 @@ static lv_obj_t *std_tabs(lv_obj_t *parent, int first, int w, int h) {
     int tw = (w - 4 * (g_compact ? 2 : 4)) / 5;
     for (int i = 0; i < 5; i++) {
         lv_obj_t *l = ui_lamp(row, names[first + i], (uint16_t)(VF_ANN_PWR + first + i), tw, h);
-        lv_obj_set_style_radius(l, T->variant == VT_VAR_KRUGER ? LV_RADIUS_CIRCLE : T->variant == VT_VAR_RSI ? (g_compact ? 4 : 7) : T->radius, 0);
-        if (T->variant == VT_VAR_RSI) lv_obj_set_style_border_width(l, 2, 0);
+        lv_obj_set_style_radius(l, T->variant == VT_VAR_KRUGER ? LV_RADIUS_CIRCLE : (T->variant == VT_VAR_RSI || T->variant == VT_VAR_RSIZ) ? (g_compact ? 4 : 7) : T->radius, 0);
+        if (T->variant == VT_VAR_RSI || T->variant == VT_VAR_RSIZ) lv_obj_set_style_border_width(l, 2, 0);
         if (T->variant == VT_VAR_MIRAI) {
             lv_obj_add_event_cb(l, mirai_tab_cb, LV_EVENT_DRAW_MAIN, NULL);
             lv_obj_add_flag(l, LV_OBJ_FLAG_USER_1);
@@ -2151,7 +2159,7 @@ static lv_obj_t *std_toggle(lv_obj_t *parent, const char *text, const char *acti
         lv_obj_set_style_radius(lt, 2, 0);
         lv_obj_t *lab = lv_obj_get_child(b, 0);
         lv_obj_align(lab, LV_ALIGN_BOTTOM_MID, 0, 0);
-    } else if (T->variant == VT_VAR_RSI) {
+    } else if (T->variant == VT_VAR_RSI || T->variant == VT_VAR_RSIZ) {
         // RSI: a name in the bezel strip with a short orange bar to its left when on.
         lv_obj_t *bar = ui_box(b);
         lv_obj_set_size(bar, g_compact ? 2 : 3, h * 3 / 5);
@@ -2245,6 +2253,15 @@ static void std_toggle_style(lv_obj_t *b) {
         lv_obj_set_style_shadow_opa(lt, LV_OPA_50, 0);
         ui_set_color(lab, T->warning);
         lv_obj_align(lab, LV_ALIGN_BOTTOM_MID, 0, 0);
+    } else if (T->variant == VT_VAR_RSIZ) {
+        lv_obj_set_style_bg_color(b, C(0x1E2838), 0);
+        lv_obj_set_style_bg_opa(b, LV_OPA_80, 0);
+        lv_obj_set_style_border_width(b, 0, 0);
+        lv_obj_set_style_radius(b, 2, 0);
+        lv_obj_t *bar = lv_obj_get_child(b, 1);
+        lv_obj_set_style_bg_color(bar, C(s == 1 ? 0xF2B04A : s == 2 ? T->warning : 0x3A4658), 0);
+        lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
+        ui_set_color(lab, s == 1 ? 0xF0F2FA : 0xA8B4CC);
     } else if (T->variant == VT_VAR_RSI) {
         lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
         lv_obj_set_style_border_width(b, 0, 0);
@@ -2426,7 +2443,8 @@ static void build_mfd_std(lv_obj_t *scr) {
          cnou = T->variant == VT_VAR_CNOU, drake = T->variant == VT_VAR_DRAKE,
          gatac = T->variant == VT_VAR_GATAC, greycat = T->variant == VT_VAR_GREYCAT,
          kruger = T->variant == VT_VAR_KRUGER, misc = T->variant == VT_VAR_MISC,
-         mirai = T->variant == VT_VAR_MIRAI, rsi = T->variant == VT_VAR_RSI;
+         mirai = T->variant == VT_VAR_MIRAI, rsi = T->variant == VT_VAR_RSI,
+         rsiz = T->variant == VT_VAR_RSIZ;
     int pad = g_compact ? 5 : 8;
     s_top_h = g_compact ? 28 : 40;
     int foot_h = g_compact ? 28 : 40;
@@ -2521,6 +2539,18 @@ static void build_mfd_std(lv_obj_t *scr) {
         lv_obj_set_style_outline_width(frame, 2, 0);
         lv_obj_set_style_outline_color(frame, C(0x46464B), 0);
         lv_obj_set_style_bg_color(frame, C(0x1C1C1F), 0);
+        lv_obj_set_style_bg_opa(frame, LV_OPA_COVER, 0);
+    } else if (rsiz) {
+        // Slate glass in a chunky blue-steel housing.
+        lv_obj_set_style_border_width(frame, g_compact ? 5 : 9, 0);
+        lv_obj_set_style_border_color(frame, C(0x1E3A5C), 0);
+        lv_obj_set_style_border_opa(frame, LV_OPA_COVER, 0);
+        lv_obj_set_style_radius(frame, g_compact ? 6 : 10, 0);
+        lv_obj_set_style_outline_width(frame, 2, 0);
+        lv_obj_set_style_outline_color(frame, C(0x3A6A9A), 0);
+        lv_obj_set_style_bg_color(frame, C(0x2A323C), 0);
+        lv_obj_set_style_bg_grad_color(frame, C(0x161B22), 0);
+        lv_obj_set_style_bg_grad_dir(frame, LV_GRAD_DIR_VER, 0);
         lv_obj_set_style_bg_opa(frame, LV_OPA_COVER, 0);
     } else if (rsi) {
         // Slate glass in a brushed silver bezel with a dark inner lip and small corner screws.
@@ -2661,6 +2691,28 @@ static void build_mfd_std(lv_obj_t *scr) {
             if (ch) ui_set_color(ch, ec);
         }
         lv_obj_set_x(next, pad * 2 + body_w - pad * 2 - lv_obj_get_style_width(next, 0));
+    } else if (rsiz) {
+        // A solid lavender band with dark italic title, a small back box and a pale pink
+        // forward box, as on the Zeus.
+        lv_obj_set_style_bg_color(s_std_band, C(0xA8A6E8), 0);
+        lv_obj_set_style_bg_opa(s_std_band, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(s_std_band, 0, 0);
+        lv_obj_set_style_radius(s_std_band, 2, 0);
+        int bh2 = fh * 2 / 3;
+        lv_obj_set_height(s_std_band, bh2);
+        lv_obj_set_y(s_std_band, fy + (fh - bh2) / 2);
+        lv_obj_t *ends[2] = {prev, next};
+        for (int i = 0; i < 2; i++) {
+            lv_obj_set_size(ends[i], chev_w * 3 / 4, bh2);
+            lv_obj_set_y(ends[i], fy + (fh - bh2) / 2);
+            lv_obj_set_style_bg_color(ends[i], C(i ? 0xE6C8F0 : 0x2A3240), 0);
+            lv_obj_set_style_bg_opa(ends[i], LV_OPA_COVER, 0);
+            lv_obj_set_style_radius(ends[i], 2, 0);
+            lv_obj_set_style_border_width(ends[i], 0, 0);
+            lv_obj_t *ch = lv_obj_get_child(ends[i], 0);
+            if (ch) ui_set_color(ch, i ? 0x3A2850 : 0xD8DEEA);
+        }
+        lv_obj_set_x(next, pad * 2 + body_w - pad * 2 - chev_w * 3 / 4);
     } else if (rsi) {
         // A thin dark band with the title in white, between slanted chevron boxes, the forward
         // one outlined in orange.
@@ -2863,6 +2915,7 @@ static void build_mfd_std(lv_obj_t *scr) {
     if (misc) ui_set_color(s_origin_title, 0xF2DCA0);
     if (mirai) ui_set_color(s_origin_title, 0x6CCBFF);
     if (rsi) ui_set_color(s_origin_title, 0xF2F4F6);
+    if (rsiz) ui_set_color(s_origin_title, 0x14122E);
     if (argo || banu) {
         // Knock the rule out behind the title.
         lv_obj_set_style_bg_color(s_origin_title, C(argo ? 0x1C1C1F : T->bg), 0);
@@ -2913,6 +2966,15 @@ static void build_mfd_std(lv_obj_t *scr) {
     } else {
         lv_obj_set_pos(s_caps, cx, s_top_h + pad);
         lv_obj_set_size(s_caps, col_w, g_h - s_top_h - pad * 2);
+    }
+    if (rsiz) {
+        // The Zeus's side strip: a narrow blue-steel column of lamp-style tags.
+        lv_obj_set_style_bg_color(s_caps, C(0x12161C), 0);
+        lv_obj_set_style_bg_opa(s_caps, LV_OPA_COVER, 0);
+        lv_obj_set_style_radius(s_caps, g_compact ? 4 : 8, 0);
+        lv_obj_set_style_border_width(s_caps, g_compact ? 3 : 5, 0);
+        lv_obj_set_style_border_color(s_caps, C(0x1E3A5C), 0);
+        lv_obj_set_style_pad_ver(s_caps, g_compact ? 4 : 10, 0);
     }
     if (rsi) {
         // The Skylark's bezel strip: a dark perforated-looking column beside the screen.
@@ -2984,6 +3046,15 @@ static void origin_after_page(void) {
     for (uint32_t i = 0; i < lv_obj_get_child_count(s_actions); i++) {
         lv_obj_t *b = lv_obj_get_child(s_actions, (int32_t)i);
         lv_obj_set_size(b, bw, bh);
+    }
+    if (T->variant == VT_VAR_RSIZ) {
+        // Zeus buttons: dark with a lavender outline, like HAIL.
+        for (uint32_t i = 0; i < lv_obj_get_child_count(s_actions); i++) {
+            lv_obj_t *b = lv_obj_get_child(s_actions, (int32_t)i);
+            lv_obj_set_style_radius(b, 3, 0);
+            lv_obj_set_style_border_width(b, 1, 0);
+            lv_obj_set_style_border_color(b, C(0xB8B4F2), 0);
+        }
     }
     if (T->variant == VT_VAR_RSI) {
         // Skylark buttons: dark with a white outline, like the HAIL tags.

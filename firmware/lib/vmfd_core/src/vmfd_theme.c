@@ -54,6 +54,16 @@ const vmfd_theme_t VMFD_THEMES[] = {
       .frame = VT_FRAME_GLASS, .gauge = VT_GAUGE_ARC, .radius = 3, .border = 1, .flags = VT_FLAG_UPPER,
       .font = VT_FONT_ORB, .chrome = VT_CHROME_STD, .shape = VT_SHAPE_RECT, .bg2 = 0x1B1F23, .variant = VT_VAR_RSI },
 
+    // RSI's newer line: white italic type on slate glass in a blue-steel housing, lavender
+    // lamps and title band, matched to the Zeus. Picked for Zeus-class ships.
+    { .code = "RSIZ", .name = "RSI (Zeus)", .makers = "",
+      .bg = 0x0E1218, .panel = 0x1E252E, .panel2 = 0x2A3340, .line = 0x4A5A72,
+      .text = 0xF0F2FA, .dim = 0xAEB8CC, .accent = 0xB8B4F2, .on_accent = 0x14122E, .accent2 = 0xF2B04A,
+      .ok = 0xE8ECF6, .caution = 0xF2E0A0, .on_caution = 0x221C08, .warning = 0xFF5A5A, .on_warning = 0x1E0404,
+      .lamp_off = 0x1E252E, .lamp_off_text = 0xD8DEEA,
+      .frame = VT_FRAME_GLASS, .gauge = VT_GAUGE_ARC, .radius = 3, .border = 1, .flags = VT_FLAG_UPPER,
+      .font = VT_FONT_EXOI, .chrome = VT_CHROME_STD, .shape = VT_SHAPE_RECT, .bg2 = 0x171D25, .variant = VT_VAR_RSIZ },
+
     // MISC: cream-gold italic type on olive glass, teal for what is on, matched to the Starlight.
     { .code = "MISC", .name = "MISC", .makers = "MISC",
       .bg = 0x12110B, .panel = 0x26231A, .panel2 = 0x3A3424, .line = 0x6A5A38,
@@ -221,6 +231,16 @@ int vmfd_theme_for_maker(const char *code) {
             m = sp ? sp + 1 : NULL;
         }
     }
+    return -1;
+}
+
+int vmfd_theme_for_class(const char *cls) {
+    static const struct { const char *prefix, *theme; } MAP[] = {
+        {"RSI_Zeus", "RSIZ"},
+    };
+    if (!cls || !*cls) return -1;
+    for (size_t i = 0; i < sizeof MAP / sizeof MAP[0]; i++)
+        if (strncmp(cls, MAP[i].prefix, strlen(MAP[i].prefix)) == 0) return vmfd_theme_by_code(MAP[i].theme);
     return -1;
 }
 
