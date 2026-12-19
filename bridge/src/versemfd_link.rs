@@ -1,0 +1,129 @@
+//! VerseMFD link: receives VerseGuide's values from VerseMFD's "StarPanel touchscreens" module
+//! (integrations/versemfd-module/starpanel) and shows them on the panels, as the MSN page's
+//! VerseGuide card.
+//!
+//! VerseMFD's own VerseGuide module reads VerseGuide Desktop and publishes its values inside
+//! VerseMFD; our module forwards those values here over a WebSocket on 127.0.0.1. The bridge only
+//! listens on this PC, refuses browsers (any Origin header), acts on nothing it receives but
+//! values, and sends back only a welcome.
+//!
+//! Messages (JSON text): {"t":"hello","app","version"} → {"t":"welcome","bridge"};
+//! {"t":"vg","snapshot":bool,"values":{name:value}} with VerseGuide's value names.
+
+use std::net::{TcpListener, TcpStream};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use anyhow::{anyhow, Result};
+use serde_json::{json, Value as J};
+
+use crate::snapshot::Snapshot;
+use crate::verseguide::{publish, Vg};
+
+pub struct VerseMfdLink {
+    pub vg: Arc<Mutex<Vg>>,
+}
+
+impl VerseMfdLink {
+    pub fn start(port: u16, version: &'static str) -> Result<Self> {
+        let listener = TcpListener::bind(("127.0.0.1", port)).map_err(|e| anyhow!("can't listen for VerseMFD on 127.0.0.1:{port}: {e}"))?;
+        let vg = Arc::new(Mutex::new(Vg { state: 1, msg: "Waiting for VerseMFD's StarPanel module".into(), ..Default::default() }));
+        let v = Arc::clone(&vg);
+        tracing::info!("listening for VerseMFD's StarPanel module on 127.0.0.1:{port}");
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let v = Arc::clone(&v);
+                std::thread::spawn(move || {
+                    if let Err(e) = serve(stream, &v, version) {
+                        tracing::info!("versemfd link: {e:#}");
+                    }
+                    let mut w = v.lock().expect("vg");
+                    *w = Vg { state: 1, msg: "Waiting for VerseMFD's StarPanel module".into(), ..Default::default() };
+                });
+            }
+        });
+        Ok(Self { vg })
+    }
+
+    pub fn publish(&self, snap: &mut Snapshot) {
+        publish(&self.vg.lock().expect("vg"), snap);
+    }
+}
+
+fn serve(stream: TcpStream, out: &Arc<Mutex<Vg>>, version: &str) -> Result<()> {
+    if !stream.peer_addr()?.ip().is_loopback() {
+        return Err(anyhow!("refused a connection from outside this PC"));
+    }
+    let check = |req: &tungstenite::handshake::server::Request, resp| {
+        if req.headers().contains_key("origin") {
+            let mut r = tungstenite::handshake::server::ErrorResponse::new(Some("browsers can't connect".into()));
+            *r.status_mut() = tungstenite::http::StatusCode::FORBIDDEN;
+            return Err(r);
+        }
+        Ok(resp)
+    };
+    let mut ws = tungstenite::accept_hdr(stream, check).map_err(|e| anyhow!("handshake: {e}"))?;
+    ws.get_ref().set_read_timeout(Some(Duration::from_secs(30)))?;
+    loop {
+        let msg = ws.read().map_err(|e| anyhow!("VerseMFD closed the link: {e}"))?;
+        let text = match msg {
+            tungstenite::Message::Text(t) => t,
+            tungstenite::Message::Close(_) => return Ok(()),
+            _ => continue,
+        };
+        if text.len() > 256 * 1024 {
+            continue;
+        }
+        let Ok(j) = serde_json::from_str::<J>(&text) else { continue };
+        absorb(&j, out);
+        if j["t"].as_str() == Some("hello") {
+            tracing::info!("VerseMFD's StarPanel module connected ({})", j["version"].as_str().unwrap_or("?"));
+            ws.send(tungstenite::Message::Text(json!({"t": "welcome", "bridge": version}).to_string()))?;
+        }
+    }
+}
+
+/// Applies one message from the module.
+pub fn absorb(j: &J, out: &Arc<Mutex<Vg>>) {
+    let mut w = out.lock().expect("vg");
+    match j["t"].as_str() {
+        Some("hello") => {
+            w.state = 3;
+            w.msg.clear();
+        }
+        Some("vg") => {
+            w.state = 3;
+            if j["snapshot"].as_bool() == Some(true) {
+                w.values.clear();
+            }
+            if let Some(vals) = j["values"].as_object() {
+                for (k, v) in vals.iter().take(512) {
+                    if k.len() <= 96 {
+                        w.values.insert(k.clone(), v.clone());
+                    }
+                }
+            }
+            w.msg = if w.values.is_empty() { "VerseGuide module not running in VerseMFD".into() } else { String::new() };
+        }
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fields_gen::id;
+    use crate::wire::Value;
+
+    #[test]
+    fn forwarded_values_reach_the_panel_fields() {
+        let vg = Arc::new(Mutex::new(Vg::default()));
+        absorb(&json!({"t": "hello"}), &vg);
+        absorb(&json!({"t": "vg", "snapshot": true, "values": {"spot_active": true, "spot_body_name": "Daymar", "guide/state": "steer", "guide/instruction": "ON COURSE"}}), &vg);
+        let mut s = Snapshot::empty();
+        publish(&vg.lock().unwrap(), &mut s);
+        assert!(matches!(s.get(id::VG_STATE), Value::U8(3)));
+        assert!(matches!(s.get(id::VG_BODY), Value::Str(b) if b == "Daymar"));
+        assert!(matches!(s.get(id::VG_GUIDE_INSTR), Value::Str(b) if b == "ON COURSE"));
+    }
+}

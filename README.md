@@ -1,16 +1,24 @@
-# VerseMFD
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/starpanel-logo-dark.svg">
+    <img src="assets/brand/starpanel-logo-light.svg" alt="StarPanel" width="560">
+  </picture>
+</p>
+<p align="center"><em>Physical Cockpit Displays For Star Citizen</em></p>
+
+# StarPanel
 
 Multifunction displays for Star Citizen on cheap ESP32 touchscreens, driven by the game's
 official Telemetry SDK. Each panel shows live ship data and sends the game actions you touch.
 Panels pick their visual theme from the manufacturer of the ship you sit in, or from a list of
 generic themes.
 
-> **Unofficial and independent.** VerseMFD is a fan project. It is not endorsed, supported or
+> **Unofficial and independent.** StarPanel is a fan project. It is not endorsed, supported or
 > affiliated with Cloud Imperium Games or Roberts Space Industries. Star Citizen is a trademark
 > of Cloud Imperium Games. Telemetry stays on your PC and the panels plugged into it.
 
 ```
- Star Citizen ──gRPC (localhost)──> versemfd-bridge.exe ──USB serial──> panels
+ Star Citizen ──gRPC (localhost)──> starpanel-bridge.exe ──USB serial──> panels
   (your PC)        Telemetry SDK          (your PC)          COBS + CRC   Waveshare 7", CYD 4.0", CrowPanel 3.5"
 ```
 
@@ -41,9 +49,9 @@ generic themes.
    with esptool (or any esptool-based web flasher). See `FLASHING.md` in that package:
 
    ```
-   esptool --chip esp32s3 --port COM5 write_flash 0x0 VerseMFD-waveshare7.bin
-   esptool --chip esp32s3 --port COM6 write_flash 0x0 VerseMFD-crow35.bin
-   esptool --chip esp32   --port COM7 write_flash 0x0 VerseMFD-cyd40.bin
+   esptool --chip esp32s3 --port COM5 write_flash 0x0 StarPanel-waveshare7.bin
+   esptool --chip esp32s3 --port COM6 write_flash 0x0 StarPanel-crow35.bin
+   esptool --chip esp32   --port COM7 write_flash 0x0 StarPanel-cyd40.bin
    ```
 
    To build them yourself instead: VS Code with the PlatformIO extension, open `firmware`, pick
@@ -52,7 +60,7 @@ generic themes.
    The resistive CYD asks you to tap four corner arrows on first boot. Hold the screen while
    powering on to calibrate again.
 
-3. **Get the bridge.** `versemfd-bridge.exe` is in the ready-to-flash package. To build it
+3. **Get the bridge.** `starpanel-bridge.exe` is in the ready-to-flash package. To build it
    yourself:
 
    ```
@@ -62,12 +70,12 @@ generic themes.
    cargo build --release
    ```
 
-4. **Run it.** Start the game, then `versemfd-bridge.exe`. It reads the telemetry passphrase
+4. **Run it.** Start the game, then `starpanel-bridge.exe`. It reads the telemetry passphrase
    from your game profile, finds the panels on their COM ports, and keeps reconnecting if the
    game or a panel goes away. Panels show **WAITING FOR BRIDGE**, **NO GAME** or **CONNECTING**
    until data flows.
 
-Try everything without the game: `versemfd-bridge.exe --demo` flies a scripted 100-second lap
+Try everything without the game: `starpanel-bridge.exe --demo` flies a scripted 100-second lap
 (board, power up, take off, quantum jump, combat, mining, land) in a different maker's ship
 each lap, through the SDK's own mock game server.
 
@@ -85,17 +93,20 @@ each lap, through the SDK's own mock game server.
 | `--record-wire FILE` | Record what a panel receives, for the simulator |
 | `--ship-models` | Draw your actual ship (and a target) on the hologram, from FleetYards.net models in the cache (see below). Off by default |
 | `--fetch-models SHIPS` | Download models into the cache and exit: `all`, or names, e.g. `"Cutlass Black,Gladius"` |
-| `--model-cache DIR` | Where the models are kept (default `%LOCALAPPDATA%\VerseMFD\models`) |
+| `--model-cache DIR` | Where the models are kept (default `%LOCALAPPDATA%\StarPanel\models`) |
 | `--role COM5=FLT,NAV` | Give a panel its pages (repeatable). See **Several panels** |
 | `--mirror COM5,COM7` | These panels follow each other's page (repeatable) |
 | `--no-swap` | Let two panels show the same page |
-| `--no-record` / `--flights DIR` | Don't record flights / where to keep them (default `%LOCALAPPDATA%\VerseMFD\flights`) |
+| `--no-record` / `--flights DIR` | Don't record flights / where to keep them (default `%LOCALAPPDATA%\StarPanel\flights`) |
 | `--trade` | Trade prices from UEX for the TRADE page. See **Trade** |
 | `--game-log` | Read kills, deaths and destroyed ships from the game's Game.log for the combat log. See **Combat** |
 | `--voice` / `--speech` | Voice commands and spoken warnings / spoken warnings only. See **Voice** |
 | `--wake WORD` / `--tts-voice NAME` | The wake word (default `computer`) / which Windows voice speaks |
 | `--wing HOST:PORT --wing-key PHRASE --wing-handle NAME` | Join a wing through a relay. See **Wing** |
 | `--wing-relay 0.0.0.0:7741` | Run the wing relay on this PC |
+| `--starglance` | Show your Starglance wing (ship, place, hull, shields) on the WING page. See **Wing** |
+| `--versemfd` | (Development builds) Take VerseGuide's values from VerseMFD's StarPanel module. See **VerseMFD and VerseGuide** |
+| `--update` / `--no-update-check` | Update the bridge from GitHub now / don't check at start. See **Updates** |
 
 **Other serial devices.** The bridge only listens when it probes a port: it opens it, waits
 2.5 s for a panel's HELLO, and closes it again. A port that didn't answer is left alone for 30 s.
@@ -106,7 +117,7 @@ the panels' ports and the bridge won't touch anything else.
 outline over it, the way the cockpit's SELF STATUS screen does. Without `--ship-models` it's a
 generic ship of ours. For your real ships, download their models from
 [FleetYards.net](https://fleetyards.net), the community ship database, once:
-`versemfd-bridge --fetch-models "Cutlass Black,Gladius,Prospector"` (or `all`, a few hundred MB).
+`starpanel-bridge --fetch-models "Cutlass Black,Gladius,Prospector"` (or `all`, a few hundred MB).
 Then run with `--ship-models`: the bridge works out the outline and a simplified solid version on
 your PC and sends the panels only those. It never contacts FleetYards while you play, so which
 ship you fly stays on your PC.
@@ -126,12 +137,12 @@ ship you fly stays on your PC.
 | VIT | Vitals with a heart monitor trace, and environment | Helmet, torch, visor, mobiGlas, star map |
 | NAV | Location, jurisdiction, CrimeStat, UEC, tracked contract with countdown | Star map, mobiGlas, hail |
 | MAP | Star map in the mobiGlas's style: the system's star, planet orbits in order, belts and gateways, you on your planet or moon, the quantum destination, and your mission's waypoint. Tap MY LOCATION for your planet and its moons. Charted: Stanton, Pyro, Nyx | QT, lights, gear |
-| MSN | The tracked contract: title, giver, objectives done, time left, how long you've had it, the current objective, the place it names (with a jump to the map), and the objectives already done | mobiGlas, star map |
+| MSN | The tracked contract: title, giver, objectives done, time left, how long you've had it, the current objective, the place it names (with a jump to the map), and the objectives already done; a VerseGuide card in development builds | mobiGlas, star map |
 | TRADE | What the terminal where you are buys and sells (price, stock), and the best runs from it for your ship's hold | Refresh |
-| WING | Who in your wing is online, ping one or all | |
+| WING | Your Starglance wing (ship, place, hull and shield bars, status, warning lights), or who is online through the relay, with pings | |
 | LOG | Flight recorder: every flight recorded; play one back on the panels with pause, seek (drag the bar) and marks for quantum jumps, combat, landings and deaths; and its debrief | Play, pause, live, record |
 | PERF | FPS, frame/GPU/thread times, VRAM, ping, loss, server FPS, shard | |
-| SET | Theme picker, unknown-ship theme, night auto, follow seat mode, screen effects, brightness, volume, what the spare pin drives | |
+| SET | Theme picker, unknown-ship theme, night auto, follow seat mode, screen effects, brightness, volume, what the spare pin drives, updates (check, update bridge, update this panel) | |
 
 With **Follow seat mode** on, the MFD changes page when your situation changes: VIT on foot,
 QT while the drive aligns or travels, CMBT in combat (for 20 s after the last hit, missile or
@@ -290,25 +301,76 @@ targets, no hit directions and no damage per part. So:
 
 ## Wing
 
-See who in your wing is online and ping them: a sonar ping and a message on their panels. One of
-you runs a relay on a PC the others can reach (`--wing-relay 0.0.0.0:7741`, with that port
-forwarded if it's on a home network); everyone joins with
-`--wing HOST:7741 --wing-key "a phrase you share" --wing-handle YourName`.
+Two ways to fill the WING page, and you can use both:
 
-Your wing sees only what you typed: your handle and your pings. **No game data is shared**: not
-your ship, hull, shields or location. The Star Citizen Developer Terms keep telemetry on each
-player's own devices and forbid pooling it across players, and the SDK's documentation permits no
-such transfer. Everything is encrypted end to end (ChaCha20-Poly1305, key from the phrase with
-PBKDF2); the relay can't read or forge messages.
+**Your Starglance wing** (`--starglance`). If you fly with a [Starglance](https://github.com/bradqui/starglance)
+fleet, the bridge reads the fleet view that the Starglance app on your PC already receives, and the
+WING page shows each wingmate's ship, where they are, hull and shields, what they're doing (SCM,
+NAV, QT, landed, on foot, down) and their warning lights. `--starglance-show fleet` shows everyone
+online instead of only your wing; `--starglance-hub` picks one of several fleets.
+
+How it connects: only to Starglance on this PC (`127.0.0.1:8740`), the way Starglance documents for
+"a tool of your own". Starglance first proves it holds this PC's key (`%LOCALAPPDATA%\Starglance\local-secret`,
+readable by your Windows account only), then the bridge opens the fleet view with a one-time proof
+made from that key; the key itself is never sent. The bridge only listens: it sends nothing to
+Starglance or its hub, and it never sends your telemetry anywhere. What each wingmate shares is
+their choice, in their own Starglance.
+
+**Pings through a relay** (`--wing`). See who's online and ping them: a sonar ping and a message on
+their panels. One of you runs a relay on a PC the others can reach (`--wing-relay 0.0.0.0:7741`,
+with that port forwarded if it's on a home network); everyone joins with
+`--wing HOST:7741 --wing-key "a phrase you share" --wing-handle YourName`. The relay carries only
+what you typed, your handle and your pings, never game data: the Star Citizen Developer Terms keep
+telemetry on each player's own devices and forbid pooling it across players. Everything is
+encrypted end to end (ChaCha20-Poly1305, key from the phrase with PBKDF2); the relay can't read or
+forge messages.
+
+## Updates
+
+The bridge checks GitHub for a new release when it starts and every six hours, and every panel asks
+it once when it boots. When there's one, the panel says so, and **Settings → Updates** shows the
+versions with buttons:
+
+- **Check for updates** asks GitHub now.
+- **Update bridge to x.y.z** downloads `starpanel-bridge.exe` from the release, checks it against the
+  release's `SHA256SUMS`, swaps it in and restarts the bridge with the same options.
+- **Update this panel to x.y.z** closes the panel's connection, downloads its
+  `StarPanel-<board>-app.bin`, checks it, and flashes it over the USB cable (the same way esptool
+  does, at 0x10000). Only the app is written, so the panel keeps its settings. Keep the cable in;
+  the panel restarts when it's done.
+
+Both buttons ask for a second tap. Nothing is installed without one. On the command line:
+`--update` updates the bridge now, `--no-update-check` turns the automatic check off, and
+`--update-repo OWNER/REPO` points at a fork. Releases are built by GitHub Actions from a `v*` tag
+(see `.github/workflows/build.yml`).
+
+## VerseMFD and VerseGuide
+
+[VerseMFD](https://mfd.verseguide.com) users can feed StarPanel's touchscreens through the module in
+`integrations/versemfd-module/`: it forwards VerseMFD's VerseGuide values (location card, directions,
+heading guide, sun) to the bridge, started with `--versemfd`, and the MSN page shows a VerseGuide
+card. Everything stays on your PC. Until VerseGuide gives permission for its data, `--versemfd` is in
+development builds only (`--features verseguide-dev`) and the module isn't on VerseMFD's Marketplace.
+
+## VerseGuide (development builds only)
+
+[VerseGuide Desktop](https://gitlab.com/verseguide/VerseGuide-Desktop) has a Local API that serves
+its location card, directions, heading guide and sunrise/sunset. Its releases serve it only to
+VerseGuide's own MFD app, and VerseGuide's data stays under its terms (no reuse without written
+permission). So StarPanel's releases don't include it. For development and testing, build the
+bridge with `cargo build --release --features verseguide-dev` and run it with `--verseguide`, next to a
+VerseGuide Desktop **developer build** (`cargo build --release --features dev-clients`, as its
+`docs/local-api.md` describes) with Settings → Local API on, then press Allow when it asks. The MSN
+page then shows a VerseGuide card. A development bridge doesn't update itself.
 
 ## Data and privacy
 
 - Telemetry goes from the game to the bridge on your PC and to the panels on its USB ports, and
-  nowhere else. Flights are recorded in `%LOCALAPPDATA%\VerseMFD\flights` on your PC.
+  nowhere else. Flights are recorded in `%LOCALAPPDATA%\StarPanel\flights` on your PC.
 - Nothing from the game leaves your PC. The network is used only when you ask: `--fetch-models`
   (FleetYards, ships you name, before you play), `--trade` (UEX, the whole market, on a timer),
   `--wing` (your handle and pings, encrypted). Voice uses Windows' own speech engine, on your PC.
-- If you share builds of VerseMFD with others, add your own support and privacy contact here, as
+- If you share builds of StarPanel with others, add your own support and privacy contact here, as
   the Developer Terms ask.
 
 ## Repository
@@ -326,7 +388,7 @@ PBKDF2); the relay can't read or forge messages.
 ```
 git clone -b release/v9.2 https://github.com/lvgl/lvgl.git ../lvgl
 cmake -S sim -B build -DLVGL_DIR=../lvgl && cmake --build build -j
-versemfd-bridge --demo --demo-ship DRAK --no-scan --record-wire drak.wire --seconds 105
+starpanel-bridge --demo --demo-ship DRAK --no-scan --record-wire drak.wire --seconds 105
 ./build/vmfd_sim --wire drak.wire --t 68 --theme all --page all --out shots
 ./build/vmfd_sim --wire drak.wire --t 68 --layout panel --w 320 --h 480 --theme DRAK
 ./build/vmfd_sim --check     # contrast check only
@@ -398,7 +460,7 @@ On the SHIP page, drag the hologram to turn it (left and right) and tilt it (up 
   written agreement (section 2 of the Developer Terms).
 - No Star Citizen artwork, icons or fonts are used or may be added (section 3).
 - A display may update itself from telemetry, but it must never send an action on its own. Every
-  action in VerseMFD comes from the player: a touch on a panel, or a voice command (an accessible
+  action in StarPanel comes from the player: a touch on a panel, or a voice command (an accessible
   input). Page changes between panels, spoken warnings and effects never send actions.
 - Telemetry stays on the player's devices (section 5): see **Data and privacy**. That's why wing
   mode shares no game data, trade prices are downloaded whole, and ship models are fetched

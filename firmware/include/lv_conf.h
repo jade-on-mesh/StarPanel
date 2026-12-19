@@ -1,4 +1,4 @@
-// LVGL 9.2 configuration shared by every VerseMFD board and the desktop simulator.
+// LVGL 9.2 configuration shared by every StarPanel board and the desktop simulator.
 #ifndef LV_CONF_H
 #define LV_CONF_H
 

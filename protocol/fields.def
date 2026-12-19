@@ -1,4 +1,4 @@
-# VerseMFD field table: the single source of truth for every value the bridge sends to a panel.
+# StarPanel field table: the single source of truth for every value the bridge sends to a panel.
 #
 #   id      name                 type    description
 #
@@ -275,7 +275,7 @@
 0x1111  dbf7                 str     Debrief line
 0x1112  rec_marks            str     Event marks on the timeline: "pos:kind,pos:kind" (pos 0..999; kinds Q quantum, C combat, L landing, D death)
 
-# --- wing: who in your wing is online, and pings (no game data is shared) ------------------------
+# --- wing: who in your wing is online and pings (relay: no game data), or Starglance's fleet view ----
 0x1200  wing_state           u8      0 off, 1 connecting, 2 online, 3 error
 0x1201  wing_name            str     Wing name
 0x1202  wing_n               i32     Wingmates online (not counting you)
@@ -287,8 +287,47 @@
 0x1208  wing5                str     Wingmate
 0x1209  ping_seq             i32     Changes on every ping received
 0x120A  ping_from            str     Who pinged (their handle)
+0x120B  wing_src             u8      Where the wing comes from: 0 none, 1 StarPanel relay, 2 Starglance
+0x120C  wingb0               str     Wingmate details from Starglance: "ship|place|hull 0-1|shield 0-1|status|alarm|body"
+0x120D  wingb1               str     Wingmate details
+0x120E  wingb2               str     Wingmate details
+0x120F  wingb3               str     Wingmate details
+0x1210  wingb4               str     Wingmate details
+0x1211  wingb5               str     Wingmate details
 
 # --- voice (on the PC) ----------------------------------------------------------------------------
 0x1300  voice_state          u8      0 off, 1 waiting for the wake word, 2 listening, 3 heard
 0x1301  voice_text           str     Last command heard
 0x1302  voice_seq            i32     Changes on every command heard
+
+# --- updates: new releases on GitHub for the bridge and panel firmware -------------------------
+0x1400  upd_state            u8      0 not checked, 1 checking, 2 up to date, 3 update available, 4 downloading, 5 installing, 6 failed
+0x1401  upd_latest           str     Newest release, e.g. 0.2.1
+0x1402  upd_bridge           str     This bridge's version
+0x1403  upd_boards           str     Boards with firmware in the newest release, e.g. "waveshare7,crow35,cyd40"
+0x1404  upd_msg              str     What the updater is doing, or why it failed
+0x1405  upd_pct              f32     Download or install progress, 0-100
+0x1406  upd_title            str     The newest release's title
+
+# --- VerseGuide (development builds only): from VerseGuide Desktop's Local API on this PC ----------
+0x1500  vg_state             u8      0 off, 1 connecting, 2 waiting for you to allow it in VerseGuide, 3 online, 4 refused
+0x1501  vg_msg               str     What's wrong, or VerseGuide's note
+0x1502  vg_body              str     Location card: planet or moon
+0x1503  vg_lat               f32     Latitude, deg (north positive)
+0x1504  vg_lon               f32     Longitude, deg
+0x1505  vg_alt               f32     Altitude, m
+0x1506  vg_spot_src          u8      0 none, 1 from /showlocation, 2 estimated
+0x1507  vg_route_to          str     Directions: destination
+0x1508  vg_route_dist        str     Directions: distance (VerseGuide's text)
+0x1509  vg_route_hdg         f32     Directions: heading to fly, deg
+0x150A  vg_guide_state       u8      Heading guide: 0 off, 1 note, 2 steer
+0x150B  vg_guide_instr       str     Heading guide: instruction, e.g. 12° RIGHT
+0x150C  vg_guide_turn        f32     Heading guide: turn, deg (negative left)
+0x150D  vg_guide_dist        str     Heading guide: distance (text)
+0x150E  vg_guide_eta         str     Heading guide: time to arrival (text)
+0x150F  vg_guide_warn        u8      Ground warning: 0 none, 1 too low, 2 sink rate, 3 pull up
+0x1510  vg_sun_day           bool    Daytime at the location
+0x1511  vg_sun_line          str     Day / night line (VerseGuide's text)
+0x1512  vg_sun_rise_s        i32     Sunrise in, s
+0x1513  vg_sun_set_s         i32     Sunset in, s
+0x1514  vg_arrived           bool    Arrived at the destination

@@ -1,4 +1,4 @@
-// VerseMFD themes. Each theme is colours plus a few shape choices; the UI builds every screen
+// StarPanel themes. Each theme is colours plus a few shape choices; the UI builds every screen
 // from them. vmfd_theme_check() enforces readable text (WCAG contrast) in every theme, light or dark.
 #pragma once
 #include <stddef.h>

@@ -1,4 +1,4 @@
-//! Turns one telemetry frame (plus the latched contract) into VerseMFD field values.
+//! Turns one telemetry frame (plus the latched contract) into StarPanel field values.
 
 use std::collections::HashMap;
 

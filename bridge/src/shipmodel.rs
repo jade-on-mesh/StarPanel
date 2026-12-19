@@ -513,17 +513,17 @@ impl FleetYards {
         std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
         let agent = ureq::AgentBuilder::new()
             .timeout(Duration::from_secs(30))
-            .user_agent(concat!("versemfd-bridge/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("starpanel-bridge/", env!("CARGO_PKG_VERSION")))
             .build();
         Ok(Self { dir, agent })
     }
 
-    /// Where the cache lives by default: %LOCALAPPDATA%\VerseMFD\models.
+    /// Where the cache lives by default: %LOCALAPPDATA%\StarPanel\models.
     pub fn default_dir() -> PathBuf {
         std::env::var_os("LOCALAPPDATA")
             .map(PathBuf::from)
             .unwrap_or_else(|| std::env::temp_dir())
-            .join("VerseMFD")
+            .join("StarPanel")
             .join("models")
     }
 

@@ -1,4 +1,4 @@
-//! VerseMFD wire protocol v1: COBS framing, CRC-16/CCITT-FALSE, and message encoding.
+//! StarPanel wire protocol v1: COBS framing, CRC-16/CCITT-FALSE, and message encoding.
 //! See protocol/PROTOCOL.md.
 
 pub const PROTO_VERSION: u8 = 1;
@@ -341,7 +341,8 @@ pub fn ping() -> Vec<u8> {
 /// A parsed message from a panel.
 #[derive(Debug, PartialEq)]
 pub enum FromPanel {
-    Hello { kind: u8, name: String, ids: Option<Vec<u16>> },
+    /// `fw` and `board`: the firmware's version and board id (empty from firmware before 0.2).
+    Hello { kind: u8, name: String, ids: Option<Vec<u16>>, fw: String, board: String },
     Action { req: u8, hold_ms: u16, action: String },
     Ping,
     Log(String),
@@ -360,6 +361,9 @@ pub enum PanelCmd {
     WingPing(String),
     /// Fetch trade prices again.
     TradeRefresh,
+    /// Updates: 1 check now, 2 update the bridge, 3 update this panel's firmware, 4 check unless
+    /// checked lately (a panel sends this when it starts).
+    Update(u8),
 }
 
 pub mod cmd {
@@ -367,6 +371,7 @@ pub mod cmd {
     pub const RECORDER: u8 = 2;
     pub const WING_PING: u8 = 3;
     pub const TRADE_REFRESH: u8 = 4;
+    pub const UPDATE: u8 = 5;
 }
 
 pub fn page(name: &str) -> Vec<u8> {
@@ -388,7 +393,9 @@ pub fn parse_from_panel(payload: &[u8]) -> Option<FromPanel> {
             } else {
                 Some((0..count).map(|_| r.u16()).collect::<Option<Vec<_>>>()?)
             };
-            Some(FromPanel::Hello { kind, name, ids })
+            let fw = r.str().unwrap_or_default();
+            let board = r.str().unwrap_or_default();
+            Some(FromPanel::Hello { kind, name, ids, fw, board })
         }
         msg::ACTION => {
             let req = r.u8()?;
@@ -409,6 +416,7 @@ pub fn parse_from_panel(payload: &[u8]) -> Option<FromPanel> {
                 }
                 cmd::WING_PING => PanelCmd::WingPing(r.str().unwrap_or_default()),
                 cmd::TRADE_REFRESH => PanelCmd::TradeRefresh,
+                cmd::UPDATE => PanelCmd::Update(r.u8()?),
                 _ => return None,
             };
             Some(FromPanel::Cmd(c))
@@ -466,7 +474,13 @@ mod tests {
         p.extend_from_slice(&0x0500u16.to_le_bytes());
         assert_eq!(
             parse_from_panel(&p),
-            Some(FromPanel::Hello { kind: 2, name: "CYD".into(), ids: Some(vec![0x0200, 0x0500]) })
+            Some(FromPanel::Hello { kind: 2, name: "CYD".into(), ids: Some(vec![0x0200, 0x0500]), fw: String::new(), board: String::new() })
+        );
+        put_str(&mut p, "0.2.0", 15);
+        put_str(&mut p, "cyd40", 15);
+        assert_eq!(
+            parse_from_panel(&p),
+            Some(FromPanel::Hello { kind: 2, name: "CYD".into(), ids: Some(vec![0x0200, 0x0500]), fw: "0.2.0".into(), board: "cyd40".into() })
         );
     }
 

@@ -250,9 +250,44 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_WING5                  0x1208  /* str: Wingmate */
 #define VF_PING_SEQ               0x1209  /* i32: Changes on every ping received */
 #define VF_PING_FROM              0x120A  /* str: Who pinged (their handle) */
+#define VF_WING_SRC               0x120B  /* u8: Where the wing comes from: 0 none, 1 StarPanel relay, 2 Starglance */
+#define VF_WINGB0                 0x120C  /* str: Wingmate details from Starglance: "ship|place|hull 0-1|shield 0-1|status|alarm|body" */
+#define VF_WINGB1                 0x120D  /* str: Wingmate details */
+#define VF_WINGB2                 0x120E  /* str: Wingmate details */
+#define VF_WINGB3                 0x120F  /* str: Wingmate details */
+#define VF_WINGB4                 0x1210  /* str: Wingmate details */
+#define VF_WINGB5                 0x1211  /* str: Wingmate details */
 #define VF_VOICE_STATE            0x1300  /* u8: 0 off, 1 waiting for the wake word, 2 listening, 3 heard */
 #define VF_VOICE_TEXT             0x1301  /* str: Last command heard */
 #define VF_VOICE_SEQ              0x1302  /* i32: Changes on every command heard */
+#define VF_UPD_STATE              0x1400  /* u8: 0 not checked, 1 checking, 2 up to date, 3 update available, 4 downloading, 5 installing, 6 failed */
+#define VF_UPD_LATEST             0x1401  /* str: Newest release, e.g. 0.2.1 */
+#define VF_UPD_BRIDGE             0x1402  /* str: This bridge's version */
+#define VF_UPD_BOARDS             0x1403  /* str: Boards with firmware in the newest release, e.g. "waveshare7,crow35,cyd40" */
+#define VF_UPD_MSG                0x1404  /* str: What the updater is doing, or why it failed */
+#define VF_UPD_PCT                0x1405  /* f32: Download or install progress, 0-100 */
+#define VF_UPD_TITLE              0x1406  /* str: The newest release's title */
+#define VF_VG_STATE               0x1500  /* u8: 0 off, 1 connecting, 2 waiting for you to allow it in VerseGuide, 3 online, 4 refused */
+#define VF_VG_MSG                 0x1501  /* str: What's wrong, or VerseGuide's note */
+#define VF_VG_BODY                0x1502  /* str: Location card: planet or moon */
+#define VF_VG_LAT                 0x1503  /* f32: Latitude, deg (north positive) */
+#define VF_VG_LON                 0x1504  /* f32: Longitude, deg */
+#define VF_VG_ALT                 0x1505  /* f32: Altitude, m */
+#define VF_VG_SPOT_SRC            0x1506  /* u8: 0 none, 1 from /showlocation, 2 estimated */
+#define VF_VG_ROUTE_TO            0x1507  /* str: Directions: destination */
+#define VF_VG_ROUTE_DIST          0x1508  /* str: Directions: distance (VerseGuide's text) */
+#define VF_VG_ROUTE_HDG           0x1509  /* f32: Directions: heading to fly, deg */
+#define VF_VG_GUIDE_STATE         0x150A  /* u8: Heading guide: 0 off, 1 note, 2 steer */
+#define VF_VG_GUIDE_INSTR         0x150B  /* str: Heading guide: instruction, e.g. 12° RIGHT */
+#define VF_VG_GUIDE_TURN          0x150C  /* f32: Heading guide: turn, deg (negative left) */
+#define VF_VG_GUIDE_DIST          0x150D  /* str: Heading guide: distance (text) */
+#define VF_VG_GUIDE_ETA           0x150E  /* str: Heading guide: time to arrival (text) */
+#define VF_VG_GUIDE_WARN          0x150F  /* u8: Ground warning: 0 none, 1 too low, 2 sink rate, 3 pull up */
+#define VF_VG_SUN_DAY             0x1510  /* bool: Daytime at the location */
+#define VF_VG_SUN_LINE            0x1511  /* str: Day / night line (VerseGuide's text) */
+#define VF_VG_SUN_RISE_S          0x1512  /* i32: Sunrise in, s */
+#define VF_VG_SUN_SET_S           0x1513  /* i32: Sunset in, s */
+#define VF_VG_ARRIVED             0x1514  /* bool: Arrived at the destination */
 
-#define VMFD_FIELD_COUNT 247
+#define VMFD_FIELD_COUNT 282
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

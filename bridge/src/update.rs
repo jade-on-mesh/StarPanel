@@ -1,0 +1,457 @@
+//! Updates from GitHub: the bridge checks the project's newest release when it starts (and every
+//! six hours), panels show what it found in Settings, and a person can update the bridge or a
+//! panel from there.
+//!
+//! - **The bridge** downloads `starpanel-bridge.exe` from the release, checks it against the
+//!   release's `SHA256SUMS`, puts it in place of the running copy (Windows lets a running exe be
+//!   renamed, not overwritten) and starts it again with the same options.
+//! - **A panel** is flashed over its USB cable: the bridge closes the panel's session, downloads
+//!   `StarPanel-<board>-app.bin`, checks it, and writes it at 0x10000 with espflash (the same way
+//!   esptool does). Only the app is written, so the panel keeps its settings.
+//!
+//! Nothing is ever installed without a person pressing the button on a panel (or passing
+//! `--update` on the command line). Turn the automatic check off with `--no-update-check`.
+
+use std::collections::HashMap;
+use std::io::Read;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use anyhow::{anyhow, bail, Context, Result};
+
+use crate::fields_gen::id;
+use crate::snapshot::Snapshot;
+use crate::wire::Value;
+
+pub const DEFAULT_REPO: &str = "jade-on-mesh/StarPanel";
+const EVERY: Duration = Duration::from_secs(6 * 3600);
+const STALE: Duration = Duration::from_secs(3600);
+const MIN_GAP: Duration = Duration::from_secs(20);
+const BRIDGE_ASSET: &str = "starpanel-bridge.exe";
+const SUMS_ASSET: &str = "SHA256SUMS";
+/// Where every supported board keeps its app (default_8MB.csv and huge_app.csv alike).
+pub const APP_OFFSET: u32 = 0x10000;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum State {
+    NotChecked = 0,
+    Checking = 1,
+    Current = 2,
+    Available = 3,
+    Downloading = 4,
+    Installing = 5,
+    Failed = 6,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Release {
+    pub version: String,
+    pub title: String,
+    /// Asset name -> download URL.
+    pub assets: HashMap<String, String>,
+}
+
+impl Release {
+    pub fn boards(&self) -> Vec<String> {
+        let mut b: Vec<String> = self
+            .assets
+            .keys()
+            .filter_map(|n| n.strip_prefix("StarPanel-")?.strip_suffix("-app.bin").map(str::to_owned))
+            .collect();
+        b.sort();
+        b
+    }
+}
+
+struct Inner {
+    state: State,
+    msg: String,
+    pct: f32,
+    latest: Option<Release>,
+    checked: Option<Instant>,
+}
+
+#[derive(Clone)]
+pub struct Updater {
+    inner: Arc<Mutex<Inner>>,
+    pub repo: String,
+    pub current: String,
+    /// Only one download or install at a time.
+    busy: Arc<Mutex<()>>,
+}
+
+/// Parses "v1.2.3", "1.2", "1.2.3-beta" into comparable numbers (a pre-release sorts before the
+/// release it leads to).
+pub fn parse_version(v: &str) -> Option<(u32, u32, u32, u32)> {
+    let v = v.trim().trim_start_matches(['v', 'V']);
+    let (core, pre) = match v.split_once('-') {
+        Some((c, _)) => (c, 0),
+        None => (v, 1),
+    };
+    let mut it = core.split('.').map(|p| p.parse::<u32>());
+    let a = it.next()?.ok()?;
+    let b = it.next().unwrap_or(Ok(0)).ok()?;
+    let c = it.next().unwrap_or(Ok(0)).ok()?;
+    Some((a, b, c, pre))
+}
+
+/// Whether `latest` is newer than `have`. An unreadable version is never "newer".
+pub fn is_newer(latest: &str, have: &str) -> bool {
+    match (parse_version(latest), parse_version(have)) {
+        (Some(l), Some(h)) => l > h,
+        (Some(_), None) => true, // a panel from before versions: anything is newer
+        _ => false,
+    }
+}
+
+pub fn parse_release(json: &serde_json::Value) -> Result<Release> {
+    let tag = json["tag_name"].as_str().ok_or_else(|| anyhow!("the release has no tag"))?;
+    let version = tag.trim_start_matches(['v', 'V']).to_owned();
+    let title = json["name"].as_str().filter(|s| !s.is_empty()).unwrap_or(tag).to_owned();
+    let mut assets = HashMap::new();
+    for a in json["assets"].as_array().into_iter().flatten() {
+        if let (Some(n), Some(u)) = (a["name"].as_str(), a["browser_download_url"].as_str()) {
+            if u.starts_with("https://github.com/") || u.starts_with("https://objects.githubusercontent.com/") {
+                assets.insert(n.to_owned(), u.to_owned());
+            }
+        }
+    }
+    Ok(Release { version, title, assets })
+}
+
+/// `SHA256SUMS` in the usual `<hex>  <name>` form.
+pub fn parse_sums(text: &str) -> HashMap<String, String> {
+    text.lines()
+        .filter_map(|l| {
+            let mut it = l.split_whitespace();
+            let hash = it.next()?.to_ascii_lowercase();
+            let name = it.next()?.trim_start_matches('*').to_owned();
+            (hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit())).then_some((name, hash))
+        })
+        .collect()
+}
+
+fn sha256_hex(data: &[u8]) -> String {
+    ring::digest::digest(&ring::digest::SHA256, data).as_ref().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn agent() -> ureq::Agent {
+    ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(10)).timeout_read(Duration::from_secs(60)).redirects(5).build()
+}
+
+impl Updater {
+    pub fn new(repo: &str, current: &str) -> Self {
+        Self {
+            inner: Arc::new(Mutex::new(Inner { state: State::NotChecked, msg: String::new(), pct: 0.0, latest: None, checked: None })),
+            repo: repo.to_owned(),
+            current: current.to_owned(),
+            busy: Arc::new(Mutex::new(())),
+        }
+    }
+
+    fn set(&self, state: State, msg: impl Into<String>, pct: f32) {
+        let mut i = self.inner.lock().expect("update");
+        i.state = state;
+        i.msg = msg.into();
+        i.pct = pct;
+    }
+
+    pub fn latest(&self) -> Option<Release> {
+        self.inner.lock().expect("update").latest.clone()
+    }
+
+    /// Asks GitHub for the newest release. `force`: even if asked a moment ago.
+    pub fn check(&self, force: bool) -> Result<()> {
+        {
+            let i = self.inner.lock().expect("update");
+            if matches!(i.state, State::Downloading | State::Installing) {
+                return Ok(());
+            }
+            let gap = if force { MIN_GAP } else { STALE };
+            if i.checked.is_some_and(|t| t.elapsed() < gap) {
+                return Ok(());
+            }
+        }
+        self.set(State::Checking, "Checking GitHub for updates", 0.0);
+        let url = format!("https://api.github.com/repos/{}/releases/latest", self.repo);
+        let result = agent()
+            .get(&url)
+            .set("User-Agent", &format!("starpanel-bridge/{}", self.current))
+            .set("Accept", "application/vnd.github+json")
+            .call();
+        let mut i = self.inner.lock().expect("update");
+        i.checked = Some(Instant::now());
+        match result {
+            Ok(resp) => {
+                let json: serde_json::Value = resp.into_json().context("reading GitHub's answer")?;
+                let rel = parse_release(&json)?;
+                let newer = is_newer(&rel.version, &self.current);
+                i.state = if newer { State::Available } else { State::Current };
+                i.msg = if newer {
+                    format!("Version {} is out (this bridge: {})", rel.version, self.current)
+                } else {
+                    format!("Up to date ({})", rel.version)
+                };
+                tracing::info!("updates: newest release {} ({}), bridge {}", rel.version, rel.title, self.current);
+                i.latest = Some(rel);
+                Ok(())
+            }
+            Err(ureq::Error::Status(404, _)) => {
+                i.state = State::Current;
+                i.msg = "No releases on GitHub yet".into();
+                Ok(())
+            }
+            Err(e) => {
+                i.state = State::Failed;
+                i.msg = "Couldn't reach GitHub".into();
+                Err(anyhow!("checking for updates: {e}"))
+            }
+        }
+    }
+
+    /// Downloads one asset of the newest release and checks it against SHA256SUMS.
+    pub fn download(&self, name: &str) -> Result<Vec<u8>> {
+        let rel = self.latest().ok_or_else(|| anyhow!("check for updates first"))?;
+        let url = rel.assets.get(name).ok_or_else(|| anyhow!("release {} has no {name}", rel.version))?;
+        let sums_url = rel.assets.get(SUMS_ASSET).ok_or_else(|| anyhow!("release {} has no {SUMS_ASSET}", rel.version))?;
+        let ua = format!("starpanel-bridge/{}", self.current);
+        let sums = agent().get(sums_url).set("User-Agent", &ua).call().map_err(|e| anyhow!("downloading {SUMS_ASSET}: {e}"))?.into_string()?;
+        let want = parse_sums(&sums).remove(name).ok_or_else(|| anyhow!("{SUMS_ASSET} doesn't list {name}"))?;
+        let resp = agent().get(url).set("User-Agent", &ua).call().map_err(|e| anyhow!("downloading {name}: {e}"))?;
+        let total: usize = resp.header("Content-Length").and_then(|v| v.parse().ok()).unwrap_or(0);
+        if total > 64 << 20 {
+            bail!("{name} is too large");
+        }
+        let mut data = Vec::with_capacity(total);
+        let mut reader = resp.into_reader().take(64 << 20);
+        let mut buf = [0u8; 32 * 1024];
+        loop {
+            let n = reader.read(&mut buf)?;
+            if n == 0 {
+                break;
+            }
+            data.extend_from_slice(&buf[..n]);
+            if total > 0 {
+                self.set(State::Downloading, format!("Downloading {name}"), 100.0 * data.len() as f32 / total as f32);
+            }
+        }
+        let got = sha256_hex(&data);
+        if got != want {
+            bail!("{name} doesn't match its checksum (got {got})");
+        }
+        Ok(data)
+    }
+
+    /// Replaces this bridge with the newest release and starts it again. Returns only on failure.
+    pub fn update_bridge(&self) -> Result<()> {
+        let _busy = self.busy.try_lock().map_err(|_| anyhow!("an update is already running"))?;
+        let r = self.update_bridge_inner();
+        if let Err(e) = &r {
+            self.set(State::Failed, format!("Bridge update failed: {e}"), 0.0);
+        }
+        r
+    }
+
+    fn update_bridge_inner(&self) -> Result<()> {
+        if !cfg!(windows) {
+            bail!("the bridge updates itself on Windows only");
+        }
+        if cfg!(feature = "verseguide-dev") {
+            bail!("this is a VerseGuide development build: get the next one by hand");
+        }
+        let rel = self.latest().ok_or_else(|| anyhow!("check for updates first"))?;
+        if !is_newer(&rel.version, &self.current) {
+            bail!("this bridge is already {}", self.current);
+        }
+        self.set(State::Downloading, "Downloading the bridge", 0.0);
+        let data = self.download(BRIDGE_ASSET)?;
+        self.set(State::Installing, "Installing the bridge", 100.0);
+        let exe = std::env::current_exe().context("finding this exe")?;
+        let dir = exe.parent().ok_or_else(|| anyhow!("no folder for this exe"))?;
+        let new = dir.join("starpanel-bridge.new.exe");
+        let old = dir.join("starpanel-bridge.old.exe");
+        std::fs::write(&new, &data).with_context(|| format!("writing {}", new.display()))?;
+        let _ = std::fs::remove_file(&old);
+        std::fs::rename(&exe, &old).context("moving the running bridge aside")?;
+        if let Err(e) = std::fs::rename(&new, &exe) {
+            let _ = std::fs::rename(&old, &exe);
+            return Err(e).context("putting the new bridge in place");
+        }
+        let args: Vec<String> = std::env::args().skip(1).filter(|a| a != "--update").collect();
+        tracing::info!("updated the bridge to {}; starting it again", rel.version);
+        std::process::Command::new(&exe).args(&args).spawn().context("starting the new bridge")?;
+        std::process::exit(0);
+    }
+
+    /// Flashes the newest firmware for `board` to the panel on `port`. The panel's session must
+    /// already be closed. Blocks until done (a minute or so).
+    pub fn flash_panel(&self, port: &str, board: &str) -> Result<()> {
+        let _busy = self.busy.lock().expect("busy");
+        let r = self.flash_panel_inner(port, board);
+        match &r {
+            Ok(()) => self.set(State::Current, format!("Panel on {port} updated"), 100.0),
+            Err(e) => self.set(State::Failed, format!("Panel update failed: {e}"), 0.0),
+        }
+        r
+    }
+
+    fn flash_panel_inner(&self, port: &str, board: &str) -> Result<()> {
+        if board.is_empty() {
+            bail!("this panel's firmware is too old to say which board it is: flash it once with esptool");
+        }
+        let name = format!("StarPanel-{board}-app.bin");
+        self.set(State::Downloading, format!("Downloading {name}"), 0.0);
+        let data = self.download(&name)?;
+        if data.first() != Some(&0xE9) {
+            bail!("{name} isn't an ESP32 app image");
+        }
+        self.set(State::Installing, format!("Flashing the panel on {port}"), 0.0);
+        tracing::info!(port, board, bytes = data.len(), "flashing panel firmware");
+        flash::write_app(port, &data, |done, total| {
+            self.set(State::Installing, format!("Flashing the panel on {port}"), 100.0 * done as f32 / total.max(1) as f32);
+        })
+    }
+
+    pub fn publish(&self, snap: &mut Snapshot) {
+        let i = self.inner.lock().expect("update");
+        snap.put(id::UPD_STATE, Value::U8(i.state as u8));
+        snap.put(id::UPD_BRIDGE, Value::Str(self.current.clone()));
+        snap.put(id::UPD_MSG, Value::Str(i.msg.chars().take(63).collect()));
+        snap.put(id::UPD_PCT, Value::F32(i.pct));
+        if let Some(r) = &i.latest {
+            snap.put(id::UPD_LATEST, Value::Str(r.version.clone()));
+            snap.put(id::UPD_TITLE, Value::Str(r.title.chars().take(63).collect()));
+            snap.put(id::UPD_BOARDS, Value::Str(r.boards().join(",").chars().take(63).collect()));
+        }
+    }
+}
+
+/// Checks now and every six hours, and does what panels ask. Runs on its own thread.
+pub fn worker(up: Updater, auto: bool, requests: std::sync::mpsc::Receiver<u8>) {
+    if auto {
+        if let Err(e) = up.check(true) {
+            tracing::warn!("{e:#}");
+        }
+    }
+    let mut last = Instant::now();
+    loop {
+        match requests.recv_timeout(Duration::from_secs(60)) {
+            Ok(1) => {
+                if let Err(e) = up.check(true) {
+                    tracing::warn!("{e:#}");
+                }
+            }
+            Ok(4) => {
+                if let Err(e) = up.check(false) {
+                    tracing::warn!("{e:#}");
+                }
+            }
+            Ok(2) => {
+                if up.latest().is_none() {
+                    let _ = up.check(true);
+                }
+                if let Err(e) = up.update_bridge() {
+                    tracing::warn!("bridge update: {e:#}");
+                }
+            }
+            Ok(_) => {}
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                if auto && last.elapsed() >= EVERY {
+                    last = Instant::now();
+                    if let Err(e) = up.check(false) {
+                        tracing::warn!("{e:#}");
+                    }
+                }
+            }
+            Err(_) => return,
+        }
+    }
+}
+
+mod flash {
+    use anyhow::{anyhow, Result};
+    use espflash::connection::{Connection, ResetAfterOperation, ResetBeforeOperation};
+    use espflash::flasher::Flasher;
+    use espflash::target::ProgressCallbacks;
+    use serialport::{SerialPortType, UsbPortInfo};
+
+    struct Progress<F: FnMut(usize, usize)> {
+        total: usize,
+        f: F,
+    }
+
+    impl<F: FnMut(usize, usize)> ProgressCallbacks for Progress<F> {
+        fn init(&mut self, _addr: u32, total: usize) {
+            self.total = total;
+            (self.f)(0, total);
+        }
+        fn update(&mut self, current: usize) {
+            (self.f)(current, self.total);
+        }
+        fn verifying(&mut self) {}
+        fn finish(&mut self, _skipped: bool) {
+            (self.f)(self.total, self.total);
+        }
+    }
+
+    pub fn write_app(port: &str, data: &[u8], progress: impl FnMut(usize, usize)) -> Result<()> {
+        let info = serialport::available_ports()
+            .ok()
+            .and_then(|ps| ps.into_iter().find(|p| p.port_name == port))
+            .and_then(|p| match p.port_type {
+                SerialPortType::UsbPort(u) => Some(u),
+                _ => None,
+            })
+            .unwrap_or(UsbPortInfo { vid: 0, pid: 0, serial_number: None, manufacturer: None, product: None });
+        let serial = serialport::new(port, 115_200)
+            .flow_control(serialport::FlowControl::None)
+            .open_native()
+            .map_err(|e| anyhow!("opening {port}: {e}"))?;
+        let conn = Connection::new(serial, info, ResetAfterOperation::HardReset, ResetBeforeOperation::DefaultReset, 115_200);
+        let mut flasher = Flasher::connect(conn, true, true, false, None, Some(460_800)).map_err(|e| anyhow!("talking to the panel's bootloader: {e}"))?;
+        let chip = flasher.chip();
+        let mut p = Progress { total: data.len(), f: progress };
+        flasher.write_bin_to_flash(super::APP_OFFSET, data, &mut p).map_err(|e| anyhow!("writing the firmware: {e}"))?;
+        flasher.connection().reset_after(true, chip).map_err(|e| anyhow!("restarting the panel: {e}"))?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn versions_compare() {
+        assert!(is_newer("0.2.1", "0.2.0"));
+        assert!(is_newer("v1.0.0", "0.9.9"));
+        assert!(!is_newer("0.2.0", "0.2.0"));
+        assert!(!is_newer("0.2.0-beta", "0.2.0"));
+        assert!(is_newer("0.2.0", "0.2.0-beta"));
+        assert!(is_newer("0.2.0", ""));
+        assert!(!is_newer("junk", "0.1.0"));
+    }
+
+    #[test]
+    fn release_and_sums_parse() {
+        let json = serde_json::json!({
+            "tag_name": "v0.3.0", "name": "Wings",
+            "assets": [
+                {"name": "starpanel-bridge.exe", "browser_download_url": "https://github.com/jade-on-mesh/StarPanel/releases/download/v0.3.0/starpanel-bridge.exe"},
+                {"name": "StarPanel-cyd40-app.bin", "browser_download_url": "https://github.com/jade-on-mesh/StarPanel/releases/download/v0.3.0/StarPanel-cyd40-app.bin"},
+                {"name": "StarPanel-waveshare7-app.bin", "browser_download_url": "https://github.com/jade-on-mesh/StarPanel/releases/download/v0.3.0/StarPanel-waveshare7-app.bin"},
+                {"name": "evil.bin", "browser_download_url": "https://example.com/evil.bin"}
+            ]
+        });
+        let r = parse_release(&json).unwrap();
+        assert_eq!(r.version, "0.3.0");
+        assert_eq!(r.title, "Wings");
+        assert_eq!(r.boards(), vec!["cyd40".to_owned(), "waveshare7".to_owned()]);
+        assert!(!r.assets.contains_key("evil.bin"));
+        let h = sha256_hex(b"abc");
+        assert_eq!(h, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        let sums = parse_sums(&format!("{h}  StarPanel-cyd40-app.bin\n{h} *starpanel-bridge.exe\nnot a line\n"));
+        assert_eq!(sums.get("starpanel-bridge.exe"), Some(&h));
+        assert_eq!(sums.len(), 2);
+    }
+}

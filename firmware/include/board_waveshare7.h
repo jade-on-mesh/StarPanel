@@ -8,6 +8,7 @@
 
 #define VMFD_LAYOUT VMFD_LAYOUT_MFD
 #define VMFD_PANEL_NAME "Waveshare 7in MFD"
+#define VMFD_BOARD_ID "waveshare7"
 // No speaker. The Sensor header's GPIO6 is free: settings can make it drive a passive buzzer or a
 // vibration motor (through a transistor; the pin gives 3.3 V and a few mA).
 #define BOARD_AUX_PIN 6

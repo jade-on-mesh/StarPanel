@@ -1,4 +1,4 @@
-# VerseMFD wire protocol, version 1
+# StarPanel wire protocol, version 1
 
 The bridge and each panel talk over one serial link (USB CDC or a USB-serial chip). The same
 bytes work over any byte stream, so a future Wi-Fi or ESP-NOW link can carry them unchanged.

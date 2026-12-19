@@ -6,6 +6,7 @@
 
 #define VMFD_LAYOUT VMFD_LAYOUT_MFD
 #define VMFD_PANEL_NAME "CrowPanel 3.5 MFD"
+#define VMFD_BOARD_ID "crow35"
 // Speaker: the onboard I2S amplifier (V1.2 and later), enabled by pulling GPIO21 low. Pins from
 // Elecrow's lesson "Microphone Record Playback".
 #define BOARD_AUDIO_I2S 1

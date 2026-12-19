@@ -1,4 +1,4 @@
-//! Panel links: finds VerseMFD panels on COM ports and runs one session per panel.
+//! Panel links: finds StarPanel panels on COM ports and runs one session per panel.
 //!
 //! Discovery is listen-only: the bridge opens a candidate port, waits for a HELLO, and closes the
 //! port again if none comes. It never writes to a port that hasn't identified itself as a panel,
@@ -42,6 +42,15 @@ impl Published {
 pub struct Shared {
     pub coord: Arc<Mutex<crate::coord::Coord>>,
     pub cmds: mpsc::UnboundedSender<wire::PanelCmd>,
+    pub updater: crate::update::Updater,
+}
+
+/// Why a session ended.
+pub enum SessionEnd {
+    /// The link closed or went quiet.
+    Closed,
+    /// The person asked to update this panel: flash `board`'s firmware on this port.
+    Flash { board: String },
 }
 
 /// A request from a panel to trigger a game action.
@@ -144,15 +153,28 @@ pub fn run_session(
     shared: Shared,
     version: &str,
     first_bytes: Vec<u8>,
-) {
+) -> SessionEnd {
     let mut coord_id: Option<u64> = None;
     let leave = |id: Option<u64>| {
         if let Some(id) = id {
             shared.coord.lock().expect("coord").leave(id);
         }
     };
-    run_session_inner(&mut link, &mut published, &actions, &shared, version, first_bytes, &mut coord_id);
+    let end = run_session_inner(&mut link, &mut published, &actions, &shared, version, first_bytes, &mut coord_id);
     leave(coord_id);
+    end
+}
+
+/// Ends a session that asked for a firmware update: the port is closed (the link is dropped),
+/// then the firmware is written. Returns when the panel has restarted (or the update failed).
+pub fn finish(end: SessionEnd, port: &str, shared: &Shared) {
+    if let SessionEnd::Flash { board } = end {
+        thread::sleep(Duration::from_millis(300));
+        if let Err(e) = shared.updater.flash_panel(port, &board) {
+            tracing::warn!(port, "panel update: {e:#}");
+        }
+        thread::sleep(Duration::from_secs(2));
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -164,8 +186,9 @@ fn run_session_inner(
     version: &str,
     first_bytes: Vec<u8>,
     coord_id: &mut Option<u64>,
-) {
+) -> SessionEnd {
     let port = link.name();
+    let mut board = String::new();
     let mut decoder = wire::Decoder::default();
     let mut subs: Option<Vec<usize>> = None; // None until HELLO
     let mut panel_name = String::from("?");
@@ -191,7 +214,7 @@ fn run_session_inner(
                 Ok(n) => n,
                 Err(e) => {
                     tracing::info!(port, panel = panel_name, "panel link closed: {e}");
-                    return;
+                    return SessionEnd::Closed;
                 }
             }
         } else {
@@ -203,12 +226,13 @@ fn run_session_inner(
         for payload in decoder.push(&buf[..n]) {
             last_rx = Instant::now();
             match wire::parse_from_panel(&payload) {
-                Some(FromPanel::Hello { kind, name, ids }) => {
+                Some(FromPanel::Hello { kind, name, ids, fw, board: b }) => {
                     let indices: Vec<usize> = match ids {
                         None => (0..FIELDS.len()).collect(),
                         Some(ids) => ids.iter().filter_map(|id| index_of(*id)).collect(),
                     };
-                    tracing::info!(port, panel = name, kind, fields = indices.len(), "panel connected");
+                    tracing::info!(port, panel = name, kind, fw, board = b, fields = indices.len(), "panel connected");
+                    board = b;
                     wants_models = kind == 1;
                     if kind == 1 && name != "recorder" && coord_id.is_none() {
                         *coord_id = Some(shared.coord.lock().expect("coord").join(&port));
@@ -222,7 +246,7 @@ fn run_session_inner(
                     last_link = None;
                     last_full = Instant::now() - FULL_RESEND;
                     if link.write_all(&wire::frame(&wire::welcome(version))).is_err() {
-                        return;
+                        return SessionEnd::Closed;
                     }
                 }
                 Some(FromPanel::Action { req, hold_ms, action }) => {
@@ -237,7 +261,7 @@ fn run_session_inner(
                         }),
                     };
                     if actions.blocking_send(request).is_err() {
-                        return;
+                        return SessionEnd::Closed;
                     }
                 }
                 Some(FromPanel::Ping) => {}
@@ -245,6 +269,10 @@ fn run_session_inner(
                     if let Some(id) = *coord_id {
                         shared.coord.lock().expect("coord").shown(id, &page);
                     }
+                }
+                Some(FromPanel::Cmd(wire::PanelCmd::Update(3))) => {
+                    tracing::info!(port, panel = panel_name, board, "panel asked for a firmware update");
+                    return SessionEnd::Flash { board };
                 }
                 Some(FromPanel::Cmd(c)) => {
                     tracing::info!(port, panel = panel_name, "panel command {c:?}");
@@ -260,7 +288,7 @@ fn run_session_inner(
         };
         if last_rx.elapsed() > PANEL_SILENT {
             tracing::warn!(port, panel = panel_name, "panel went silent; closing");
-            return;
+            return SessionEnd::Closed;
         }
 
         let mut out: Vec<u8> = Vec::new();
@@ -337,7 +365,7 @@ fn run_session_inner(
         }
         if !out.is_empty() && link.write_all(&out).is_err() {
             tracing::info!(port, panel = panel_name, "panel write failed; closing");
-            return;
+            return SessionEnd::Closed;
         }
     }
 }
@@ -432,7 +460,8 @@ pub fn discover_forever(
                     active.lock().expect("active").insert(name.clone());
                     let (published, actions, active, shared) = (published.clone(), actions.clone(), Arc::clone(&active), shared.clone());
                     thread::spawn(move || {
-                        run_session(Box::new(link), published, actions, shared, version, first);
+                        let end = run_session(Box::new(link), published, actions, shared.clone(), version, first);
+                        finish(end, &name, &shared);
                         active.lock().expect("active").remove(&name);
                     });
                 }

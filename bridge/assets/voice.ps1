@@ -1,4 +1,4 @@
-# VerseMFD voice helper: Windows' built-in speech recognition and text-to-speech (System.Speech).
+# StarPanel voice helper: Windows' built-in speech recognition and text-to-speech (System.Speech).
 # Started by the bridge with --voice or --speech. Reads lines from the bridge on stdin:
 #   PHRASES <wake>|<phrase 1>|<phrase 2>|...   (recognise "<wake> <phrase>")
 #   SAY <text>                                  (speak)

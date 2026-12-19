@@ -2,6 +2,8 @@ name: build
 
 on:
   push:
+    branches: ["**"]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -22,8 +24,8 @@ jobs:
         run: cargo build --release
       - uses: actions/upload-artifact@v4
         with:
-          name: versemfd-bridge-windows
-          path: bridge/target/release/versemfd-bridge.exe
+          name: starpanel-bridge-windows
+          path: bridge/target/release/starpanel-bridge.exe
 
   firmware:
     runs-on: ubuntu-latest
@@ -43,16 +45,18 @@ jobs:
         working-directory: firmware
         run: |
           B=.pio/build/${{ matrix.env }}
-          CHIP=esp32s3; BOOT=0x0
-          if [ "${{ matrix.env }}" = "cyd40" ]; then CHIP=esp32; BOOT=0x1000; fi
-          python -m esptool --chip $CHIP merge_bin -o $B/versemfd-${{ matrix.env }}-full.bin \
-            $BOOT $B/bootloader.bin 0x8000 $B/partitions.bin 0x10000 $B/firmware.bin
+          CHIP=esp32s3; BOOT=0x0; FS=8MB
+          if [ "${{ matrix.env }}" = "cyd40" ]; then CHIP=esp32; BOOT=0x1000; FS=4MB; fi
+          BOOTAPP=$(find ~/.platformio/packages/framework-arduinoespressif32 -name boot_app0.bin | head -1)
+          python -m esptool --chip $CHIP merge_bin --flash_mode dio --flash_freq 80m --flash_size $FS -o $B/StarPanel-${{ matrix.env }}.bin \
+            $BOOT $B/bootloader.bin 0x8000 $B/partitions.bin 0xe000 $BOOTAPP 0x10000 $B/firmware.bin
+          cp $B/firmware.bin $B/StarPanel-${{ matrix.env }}-app.bin
       - uses: actions/upload-artifact@v4
         with:
-          name: versemfd-firmware-${{ matrix.env }}
+          name: starpanel-firmware-${{ matrix.env }}
           path: |
-            firmware/.pio/build/${{ matrix.env }}/firmware.bin
-            firmware/.pio/build/${{ matrix.env }}/versemfd-${{ matrix.env }}-full.bin
+            firmware/.pio/build/${{ matrix.env }}/StarPanel-${{ matrix.env }}.bin
+            firmware/.pio/build/${{ matrix.env }}/StarPanel-${{ matrix.env }}-app.bin
 
   simulator:
     runs-on: ubuntu-latest
@@ -64,3 +68,37 @@ jobs:
           cmake -S sim -B build -DLVGL_DIR=$PWD/../lvgl
           cmake --build build -j
           ./build/vmfd_sim --check
+
+  # A tag like v0.2.1 publishes a release. The panels and the bridge find it through the GitHub API
+  # and offer the update in Settings. The tag must match VMFD_FW_VERSION and bridge/Cargo.toml.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [bridge-windows, firmware]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the versions match the tag
+        run: |
+          TAG=${GITHUB_REF_NAME#v}
+          grep -q "^version = \"$TAG\"" bridge/Cargo.toml || { echo "bridge/Cargo.toml isn't $TAG"; exit 1; }
+          grep -q "VMFD_FW_VERSION \"$TAG\"" firmware/lib/vmfd_core/src/vmfd_core.h || { echo "VMFD_FW_VERSION isn't $TAG"; exit 1; }
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        working-directory: dist
+        run: |
+          ls -la
+          sha256sum StarPanel-*.bin starpanel-bridge.exe > SHA256SUMS
+          cat SHA256SUMS
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          PRE=""
+          case "$GITHUB_REF_NAME" in *-*) PRE="--prerelease";; esac
+          gh release create "$GITHUB_REF_NAME" $PRE --title "StarPanel $GITHUB_REF_NAME" --generate-notes \
+            dist/StarPanel-*.bin dist/starpanel-bridge.exe dist/SHA256SUMS

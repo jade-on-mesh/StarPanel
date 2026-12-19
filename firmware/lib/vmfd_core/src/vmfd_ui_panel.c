@@ -1,4 +1,4 @@
-// VerseMFD side panel (portrait 320x480): master caution, the ten caution lamps and switches.
+// StarPanel side panel (portrait 320x480): master caution, the ten caution lamps and switches.
 #include <stdio.h>
 #include <string.h>
 

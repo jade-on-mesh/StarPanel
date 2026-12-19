@@ -1,4 +1,4 @@
-// VerseMFD UI infrastructure: theme selection, fonts, chrome, overlays, widgets and state helpers.
+// StarPanel UI infrastructure: theme selection, fonts, chrome, overlays, widgets and state helpers.
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -4440,7 +4440,7 @@ static void update_chrome(void) {
     // Overlay card.
     const char *title = NULL, *text = NULL;
     switch (link) {
-        case VMFD_LINK_NO_BRIDGE: title = "WAITING FOR BRIDGE"; text = "Run versemfd-bridge on your PC and connect this panel by USB."; break;
+        case VMFD_LINK_NO_BRIDGE: title = "WAITING FOR BRIDGE"; text = "Run starpanel-bridge on your PC and connect this panel by USB."; break;
         case VMFD_LINK_NO_GAME: title = "NO GAME"; text = "Start Star Citizen and turn on Game Telemetry in Options > Comms, FOIP, VR & Head Tracking."; break;
         case VMFD_LINK_CONNECTING: title = "CONNECTING"; text = "Talking to the game..."; break;
         case VMFD_LINK_REJECTED: title = "PASSPHRASE REJECTED"; text = "Copy the Game Telemetry Passphrase again in the game options, then restart the bridge."; break;
@@ -4509,6 +4509,7 @@ void vmfd_ui_tick(void) {
     if (now - s_last_update < 50) return;
     s_last_update = now;
     more_tick();
+    ui_updates_tick();
     auto_page();
     update_chrome();
     if (g_layout == VMFD_LAYOUT_MFD) {

@@ -1,4 +1,4 @@
-// VerseMFD desktop simulator: runs the real panel core under LVGL, fed by a byte stream the bridge
+// StarPanel desktop simulator: runs the real panel core under LVGL, fed by a byte stream the bridge
 // recorded (--record-wire), and writes screenshots. Also runs the theme contrast check.
 //
 //   vmfd_sim --wire drak.wire --t 50 --layout mfd --w 800 --h 480 --theme all --page all --out shots/
@@ -27,6 +27,7 @@ void vmfd_board_save_settings(const vmfd_settings_t *s) { s_settings = *s; s_hav
 void vmfd_board_set_brightness(uint8_t pct) { (void)pct; }
 bool vmfd_board_has_speaker(void) { return true; }
 const char *vmfd_board_aux_pin_name(void) { return "Sensor pin (GPIO6)"; }
+const char *vmfd_board_id(void) { return "sim"; }
 
 // Renders every sound to a WAV file: each maker's click, page and power-up, and the shared alerts.
 static void write_wav(const char *path, const int16_t *s, int n) {

@@ -1,13 +1,13 @@
 [package]
-name = "versemfd-bridge"
-version = "0.1.0"
+name = "starpanel-bridge"
+version = "0.2.0"
 edition = "2021"
 rust-version = "1.88"
-description = "Unofficial bridge from the Star Citizen telemetry service to VerseMFD ESP32 touchscreen panels"
+description = "Unofficial bridge from the Star Citizen telemetry service to StarPanel ESP32 touchscreen panels"
 publish = false
 
 [[bin]]
-name = "versemfd-bridge"
+name = "starpanel-bridge"
 path = "src/main.rs"
 
 [dependencies]
@@ -27,6 +27,12 @@ ureq = { version = "2", default-features = false, features = ["tls", "json"] }
 serde_json = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 ring = "0.17"
+espflash = { version = "4", default-features = false, features = ["serialport"] }
+tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }
+
+[features]
+# Development only: read VerseGuide Desktop's Local API (needs a VerseGuide Desktop developer build).
+verseguide-dev = []
 
 [profile.release]
 opt-level = 3

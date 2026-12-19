@@ -1,6 +1,7 @@
-// VerseMFD multifunction display pages.
+// StarPanel multifunction display pages.
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "vmfd_audio.h"
@@ -1658,6 +1659,159 @@ static lv_obj_t *theme_btn(lv_obj_t *parent, int value, const char *name, const 
     return b;
 }
 
+static void show_obj(lv_obj_t *o, bool on) {
+    if (!o) return;
+    if (on) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
+}
+
+// ---- Updates (in Settings) -----------------------------------------------------------------------------
+
+// "0.2.10" > "0.2.9"; a pre-release ("0.3.0-beta") sorts before its release.
+static bool ver_newer(const char *a, const char *b) {
+    if (!a || !*a) return false;
+    if (!b || !*b) return true;
+    int x[4] = {0, 0, 0, 1}, y[4] = {0, 0, 0, 1};
+    const char *v[2] = {a, b};
+    int *o[2] = {x, y};
+    for (int k = 0; k < 2; k++) {
+        const char *q = v[k];
+        if (*q == 'v' || *q == 'V') q++;
+        for (int i = 0; i < 3 && *q; i++) {
+            o[k][i] = atoi(q);
+            while (*q && *q != '.' && *q != '-') q++;
+            if (*q == '.') q++;
+            else break;
+        }
+        if (strchr(v[k], '-')) o[k][3] = 0;
+    }
+    for (int i = 0; i < 4; i++)
+        if (x[i] != y[i]) return x[i] > y[i];
+    return false;
+}
+
+static bool board_in_release(void) {
+    const char *boards = vmfd_get_s(VF_UPD_BOARDS);
+    const char *me = vmfd_board_id();
+    if (!boards || !me || !*me) return false;
+    size_t n = strlen(me);
+    for (const char *p = boards; (p = strstr(p, me)) != NULL; p += n)
+        if ((p == boards || p[-1] == ',') && (p[n] == 0 || p[n] == ',')) return true;
+    return false;
+}
+
+static struct {
+    lv_obj_t *ver, *msg, *bar, *b_bridge, *b_panel, *l_bridge, *l_panel;
+    int armed;          // 2 bridge, 3 panel: the next tap confirms
+    uint32_t armed_ms;
+} U;
+
+static void upd_overlay(void) {
+    lv_obj_t *o = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(o);
+    lv_obj_set_size(o, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_style_bg_color(o, C(T->bg), 0);
+    lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+    lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_t *l = ui_label(o, F.value, T->text, "Updating firmware");
+    lv_obj_align(l, LV_ALIGN_CENTER, 0, -16);
+    lv_obj_t *m = ui_label(o, F.body, T->dim, "Keep the USB cable plugged in.\nThe panel restarts when it's done.");
+    lv_obj_set_style_text_align(m, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(m, LV_ALIGN_CENTER, 0, 24);
+}
+
+static void upd_cb(lv_event_t *e) {
+    int op = (int)(intptr_t)lv_event_get_user_data(e);
+    uint32_t now = lv_tick_get();
+    if (op == 1) {
+        vmfd_send_update(1);
+        ui_toast("Checking for updates", SEV_NONE);
+        return;
+    }
+    if (U.armed != op || now - U.armed_ms > 5000) {
+        U.armed = op;
+        U.armed_ms = now;
+        ui_toast("Tap again to confirm", SEV_CAUTION);
+        return;
+    }
+    U.armed = 0;
+    if (op == 2) {
+        vmfd_send_update(2);
+        ui_toast("Updating the bridge", SEV_NONE);
+    } else {
+        upd_overlay();
+        vmfd_send_update(3);
+    }
+}
+
+static void updates_build(lv_obj_t *parent) {
+    memset(&U, 0, sizeof U);
+    lv_obj_t *h = ui_label(parent, F.body, T->text, ui_up("Updates"));
+    lv_obj_set_width(h, LV_PCT(100));
+    lv_obj_set_style_pad_top(h, 6, 0);
+    U.ver = ui_label(parent, F.small, T->dim, "");
+    lv_obj_set_width(U.ver, LV_PCT(100));
+    U.msg = ui_label(parent, F.small, T->dim, "");
+    lv_obj_set_width(U.msg, LV_PCT(100));
+    lv_label_set_long_mode(U.msg, LV_LABEL_LONG_WRAP);
+    U.bar = lv_bar_create(parent);
+    lv_obj_set_size(U.bar, LV_PCT(100), 6);
+    lv_bar_set_range(U.bar, 0, 100);
+    lv_obj_set_style_bg_color(U.bar, C(T->panel2), 0);
+    lv_obj_set_style_bg_color(U.bar, C(T->accent), LV_PART_INDICATOR);
+    lv_obj_t *row = ui_row(parent, 6);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_style_pad_row(row, 6, 0);
+    ui_nav_btn(row, "Check for updates", upd_cb, (void *)(intptr_t)1, false);
+    U.b_bridge = ui_nav_btn(row, "Update bridge", upd_cb, (void *)(intptr_t)2, false);
+    U.l_bridge = lv_obj_get_child(U.b_bridge, 0);
+    U.b_panel = ui_nav_btn(row, "Update this panel", upd_cb, (void *)(intptr_t)3, false);
+    U.l_panel = lv_obj_get_child(U.b_panel, 0);
+}
+
+static void settings_update(void) {
+    if (!U.ver || !lv_obj_is_valid(U.ver)) return;
+    const char *latest = vmfd_get_s(VF_UPD_LATEST);
+    const char *bridge = vmfd_get_s(VF_UPD_BRIDGE);
+    int st = vmfd_i(VF_UPD_STATE, 0);
+    bool linked = vmfd_link() != VMFD_LINK_NO_BRIDGE;
+    char b[160];
+    snprintf(b, sizeof b, "Panel %s  ·  Bridge %s  ·  Newest %s", VMFD_FW_VERSION, bridge && *bridge ? bridge : "?",
+             latest && *latest ? latest : "?");
+    ui_set_text(U.ver, b);
+    const char *msg = vmfd_get_s(VF_UPD_MSG);
+    if (!linked) msg = "Connect the bridge to check for updates.";
+    else if (!msg || !*msg) msg = st == 0 ? "Not checked yet." : "";
+    ui_set_text(U.msg, msg);
+    ui_set_color(U.msg, st == 6 ? T->caution : st == 3 ? T->ok : T->dim);
+    bool busy = st == 4 || st == 5;
+    show_obj(U.bar, busy);
+    if (busy) lv_bar_set_value(U.bar, (int)vmfd_f(VF_UPD_PCT, 0), LV_ANIM_OFF);
+    bool bridge_new = linked && !busy && ver_newer(latest, bridge);
+    bool panel_new = linked && !busy && ver_newer(latest, VMFD_FW_VERSION) && board_in_release();
+    show_obj(U.b_bridge, bridge_new);
+    show_obj(U.b_panel, panel_new);
+    if (U.armed && lv_tick_get() - U.armed_ms > 5000) U.armed = 0;
+    snprintf(b, sizeof b, U.armed == 2 ? "Tap again: bridge %s" : "Update bridge to %s", latest ? latest : "");
+    if (U.l_bridge) ui_set_text(U.l_bridge, b);
+    snprintf(b, sizeof b, U.armed == 3 ? "Tap again: panel %s" : "Update this panel to %s", latest ? latest : "");
+    if (U.l_panel) ui_set_text(U.l_panel, b);
+}
+
+// Once per boot: say so when there's a newer release (from any page).
+void ui_updates_tick(void) {
+    static bool told;
+    if (told || vmfd_i(VF_UPD_STATE, 0) != 3) return;
+    const char *latest = vmfd_get_s(VF_UPD_LATEST);
+    const char *bridge = vmfd_get_s(VF_UPD_BRIDGE);
+    if (ver_newer(latest, VMFD_FW_VERSION) || ver_newer(latest, bridge)) {
+        char b[64];
+        snprintf(b, sizeof b, "Update %s available: Settings", latest);
+        ui_toast(b, SEV_NONE);
+    }
+    told = true;
+}
+
 void settings_build(lv_obj_t *content) {
     s_content = content;
     lv_obj_t *p = ui_panel(content, "theme");
@@ -1776,7 +1930,8 @@ void settings_build(lv_obj_t *content) {
         lv_obj_t *abb = ui_nav_btn(opts, ab, aux_cb, NULL, false);
         lv_obj_set_width(abb, LV_PCT(100));
     }
-    lv_obj_t *note = ui_label(opts, F.small, T->dim, "VerseMFD - unofficial, not endorsed by Cloud Imperium Games.");
+    updates_build(opts);
+    lv_obj_t *note = ui_label(opts, F.small, T->dim, "StarPanel - unofficial, not endorsed by Cloud Imperium Games.");
     lv_obj_set_width(note, LV_PCT(100));
 }
 
@@ -2142,6 +2297,6 @@ void pages_update(int page) {
         case PG_NAV: update_nav(); break;
         case PG_PERF: update_perf(); break;
         case PG_CMBT: case PG_MSN: case PG_TRADE: case PG_WING: case PG_LOG: more_update(page); break;
-        default: break;
+        case PG_SET: settings_update(); break;
     }
 }

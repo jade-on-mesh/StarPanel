@@ -1,7 +1,7 @@
 /*******************************************************************************
  * Size: 32 px
  * Bpp: 4
- * Opts: --font node_modules/@fontsource/antonio/files/antonio-latin-600-normal.woff -r 0x20-0x7E,0xB0,0xB7 --size 32 --bpp 4 --format lvgl --no-compress --lv-include lvgl.h --lv-font-name vmfd_ant_32 --lv-fallback lv_font_montserrat_32 -o /home/claude/versemfd/firmware/lib/vmfd_core/src/fonts/vmfd_ant_32.c
+ * Opts: --font node_modules/@fontsource/antonio/files/antonio-latin-600-normal.woff -r 0x20-0x7E,0xB0,0xB7 --size 32 --bpp 4 --format lvgl --no-compress --lv-include lvgl.h --lv-font-name vmfd_ant_32 --lv-fallback lv_font_montserrat_32 -o /home/claude/starpanel/firmware/lib/vmfd_core/src/fonts/vmfd_ant_32.c
  ******************************************************************************/
 
 #ifdef LV_LVGL_H_INCLUDE_SIMPLE

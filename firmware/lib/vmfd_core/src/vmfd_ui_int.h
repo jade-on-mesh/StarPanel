@@ -143,6 +143,7 @@ void ui_weapon_short(char *out, size_t n, const char *name);  // "CF-337 Panther
 // Combat, mission, trade, wing and flight recorder pages (vmfd_ui_more.c).
 void more_build(int page, lv_obj_t *content, lv_obj_t *rail);
 void more_update(int page);
+void ui_updates_tick(void);  // a toast once per boot when a newer release is out
 void more_tick(void);   // keeps histories (threat timeline) whatever page is shown
 
 // Effects and sounds (vmfd_ui_fx.c).

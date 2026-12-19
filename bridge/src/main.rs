@@ -1,4 +1,4 @@
-//! VerseMFD bridge: connects to the Star Citizen telemetry service on this PC and feeds
+//! StarPanel bridge: connects to the Star Citizen telemetry service on this PC and feeds
 //! ESP32 touchscreen panels over USB serial.
 //!
 //! Unofficial and independent. Not endorsed or supported by Cloud Imperium Games or Roberts
@@ -17,6 +17,11 @@ mod snapshot;
 mod trade;
 mod voice;
 mod wing;
+mod update;
+mod starglance;
+mod verseguide;
+#[cfg(feature = "verseguide-dev")]
+mod versemfd_link;
 mod wire;
 
 use std::path::PathBuf;
@@ -33,10 +38,13 @@ use tokio::time::Instant;
 use panels::{ActionRequest, Published};
 use wire::{status, LinkState};
 
-const VERSION: &str = concat!("versemfd-bridge ", env!("CARGO_PKG_VERSION"));
+#[cfg(not(feature = "verseguide-dev"))]
+const VERSION: &str = concat!("starpanel-bridge ", env!("CARGO_PKG_VERSION"));
+#[cfg(feature = "verseguide-dev")]
+const VERSION: &str = concat!("starpanel-bridge ", env!("CARGO_PKG_VERSION"), " (VerseGuide development build)");
 
 #[derive(Parser, Debug)]
-#[command(name = "versemfd-bridge", version, about = "Feeds VerseMFD touchscreen panels from the Star Citizen telemetry service on this PC.")]
+#[command(name = "starpanel-bridge", version, about = "Feeds StarPanel touchscreen panels from the Star Citizen telemetry service on this PC.")]
 struct Args {
     /// Run a scripted demo flight instead of connecting to the game.
     #[arg(long)]
@@ -74,7 +82,7 @@ struct Args {
     /// hundred MB) or names separated by commas, e.g. --fetch-models "Cutlass Black,Gladius".
     #[arg(long, value_name = "SHIPS")]
     fetch_models: Option<String>,
-    /// Where --ship-models keeps its files. Default: %LOCALAPPDATA%\VerseMFD\models.
+    /// Where --ship-models keeps its files. Default: %LOCALAPPDATA%\StarPanel\models.
     #[arg(long, value_name = "DIR")]
     model_cache: Option<PathBuf>,
     /// Don't look for panels at all (useful with --record-wire).
@@ -106,7 +114,7 @@ struct Args {
     /// Don't record flights.
     #[arg(long)]
     no_record: bool,
-    /// Where flights are recorded. Default: %LOCALAPPDATA%\VerseMFD\flights.
+    /// Where flights are recorded. Default: %LOCALAPPDATA%\StarPanel\flights.
     #[arg(long, value_name = "DIR")]
     flights: Option<PathBuf>,
     /// Read kills, deaths and destroyed ships from the game's own Game.log for the combat log.
@@ -148,6 +156,51 @@ struct Args {
     /// Part of the name of the Windows voice to speak with, e.g. "Zira".
     #[arg(long, value_name = "NAME")]
     tts_voice: Option<String>,
+
+    /// Don't check GitHub for a new release when the bridge starts (and every six hours).
+    #[arg(long)]
+    no_update_check: bool,
+    /// Update this bridge to the newest release on GitHub now, then carry on with it.
+    #[arg(long)]
+    update: bool,
+    /// The GitHub repository releases come from.
+    #[arg(long, value_name = "OWNER/REPO", default_value = update::DEFAULT_REPO)]
+    update_repo: String,
+
+    /// Show your Starglance fleet's wingmates (ship, place, hull, shields) on the WING page and the
+    /// map, read from the Starglance app running on this PC.
+    #[arg(long)]
+    starglance: bool,
+    /// The port Starglance's cockpit listens on.
+    #[arg(long, value_name = "PORT", default_value_t = 8740)]
+    starglance_port: u16,
+    /// Which of your Starglance fleets, by its hub address (default: the first one this PC sends to).
+    #[arg(long, value_name = "HUB")]
+    starglance_hub: Option<String>,
+    /// Whom to show: your own wing (default) or everyone online in the fleet.
+    #[arg(long, value_name = "WHO", default_value = "wing", value_parser = ["wing", "fleet"])]
+    starglance_show: String,
+
+    /// Take VerseGuide's location card, directions, heading guide and sun from VerseMFD, through
+    /// its "StarPanel touchscreens" module (integrations/versemfd-module), for the MSN page.
+    /// Development builds only until VerseGuide gives permission for its data.
+    #[cfg(feature = "verseguide-dev")]
+    #[arg(long)]
+    versemfd: bool,
+    /// The port the VerseMFD module connects to (127.0.0.1 only).
+    #[cfg(feature = "verseguide-dev")]
+    #[arg(long, value_name = "PORT", default_value_t = 2955)]
+    versemfd_port: u16,
+
+    /// Development build: show VerseGuide Desktop's location card, directions, heading guide and
+    /// sun on the panels (needs a VerseGuide Desktop developer build with its Local API on).
+    #[cfg(feature = "verseguide-dev")]
+    #[arg(long)]
+    verseguide: bool,
+    /// The port of VerseGuide Desktop's Local API.
+    #[cfg(feature = "verseguide-dev")]
+    #[arg(long, value_name = "PORT", default_value_t = 2950)]
+    verseguide_port: u16,
 }
 
 enum Source {
@@ -166,6 +219,18 @@ async fn main() -> Result<()> {
         .init();
 
     let args = Args::parse();
+    let updater = update::Updater::new(&args.update_repo, env!("CARGO_PKG_VERSION"));
+    if args.update {
+        updater.check(true)?;
+        match updater.latest() {
+            Some(r) if update::is_newer(&r.version, &updater.current) => {
+                println!("Updating the bridge from {} to {}…", updater.current, r.version);
+                updater.update_bridge()?;
+            }
+            Some(r) => println!("This bridge is up to date ({}).", r.version),
+            None => println!("No releases on GitHub yet."),
+        }
+    }
     if args.list_ports {
         panels::list_ports();
         return Ok(());
@@ -180,7 +245,7 @@ async fn main() -> Result<()> {
         return Ok(());
     }
 
-    println!("{VERSION}: unofficial VerseMFD bridge for Star Citizen telemetry.");
+    println!("{VERSION}: unofficial StarPanel bridge for Star Citizen telemetry.");
     println!("Not endorsed or supported by Cloud Imperium Games. Telemetry stays on this PC and your panels.");
 
     // Pick the source.
@@ -252,7 +317,13 @@ async fn main() -> Result<()> {
     let roles = args.roles.iter().filter_map(|r| coord::parse_role(r)).collect();
     let mirrors = args.mirrors.iter().map(|m| m.split(',').map(|p| p.trim().to_owned()).filter(|p| !p.is_empty()).collect()).collect();
     let coord = Arc::new(std::sync::Mutex::new(coord::Coord::new(roles, mirrors, !args.no_swap)));
-    let shared = panels::Shared { coord: Arc::clone(&coord), cmds: cmd_tx.clone() };
+    let shared = panels::Shared { coord: Arc::clone(&coord), cmds: cmd_tx.clone(), updater: updater.clone() };
+    let (upd_tx, upd_rx) = std::sync::mpsc::channel::<u8>();
+    {
+        let up = updater.clone();
+        let auto = !args.no_update_check;
+        std::thread::spawn(move || update::worker(up, auto, upd_rx));
+    }
     if !args.no_scan {
         let cfg = panels::DiscoveryConfig { explicit_ports: args.ports.clone(), scan_all: args.scan_all, baud: args.baud };
         let (p, a, sh) = (pub_rx.clone(), act_tx.clone(), shared.clone());
@@ -261,7 +332,9 @@ async fn main() -> Result<()> {
     if let Some(path) = &args.record_wire {
         let link = panels::RecordLink::create(path).with_context(|| format!("can't create {}", path.display()))?;
         let (p, a, sh) = (pub_rx.clone(), act_tx.clone(), shared.clone());
-        std::thread::spawn(move || panels::run_session(Box::new(link), p, a, sh, VERSION, Vec::new()));
+        std::thread::spawn(move || {
+            let _ = panels::run_session(Box::new(link), p, a, sh, VERSION, Vec::new());
+        });
         tracing::info!("recording the panel byte stream to {}", path.display());
     }
 
@@ -363,7 +436,7 @@ async fn main() -> Result<()> {
     let flights_dir = if args.no_record {
         None
     } else if is_demo && args.flights.is_none() {
-        let d = std::env::temp_dir().join("versemfd-demo-flights");
+        let d = std::env::temp_dir().join("starpanel-demo-flights");
         let _ = std::fs::remove_dir_all(&d);
         Some(d)
     } else {
@@ -381,6 +454,11 @@ async fn main() -> Result<()> {
             }
         });
     }
+    #[cfg(feature = "verseguide-dev")]
+    let vmfd_link = if args.versemfd { Some(versemfd_link::VerseMfdLink::start(args.versemfd_port, VERSION)?) } else { None };
+    #[cfg(feature = "verseguide-dev")]
+    let vg = args.verseguide.then(|| verseguide::VerseGuide::start(args.verseguide_port));
+    let sg = (args.starglance && !is_demo).then(|| starglance::Starglance::start(args.starglance_port, args.starglance_hub.clone(), args.starglance_show == "fleet"));
     let mut wing = match (&args.wing, &args.wing_key) {
         (Some(addr), Some(key)) if !is_demo && !args.wing_handle.is_empty() => Some(wing::Wing::start(addr.clone(), key, args.wing_name.clone())),
         (Some(_), None) => bail!("--wing needs --wing-key (the phrase your wing shares)"),
@@ -480,6 +558,9 @@ async fn main() -> Result<()> {
                     }
                 }
                 wire::PanelCmd::TradeRefresh => trade_force = true,
+                wire::PanelCmd::Update(op) => {
+                    let _ = upd_tx.send(op);
+                }
                 wire::PanelCmd::PageShown(_) => {}
             }
         }
@@ -591,6 +672,7 @@ async fn main() -> Result<()> {
             None => (*live).clone(),
         };
         rec.publish(&mut snap);
+        updater.publish(&mut snap);
         if is_demo {
             let game_ms = match live.get(fields_gen::id::GAME_TIME_MS) {
                 wire::Value::I64(v) => *v,
@@ -602,7 +684,10 @@ async fn main() -> Result<()> {
                 _ => String::new(),
             };
             trade::demo_info(&place).publish(&mut snap, Some(46));
-            wing::publish_state(&wing::demo_state(t), "Demo wing", &mut snap, "");
+            starglance::publish_view(&starglance::demo_view(t), &mut snap);
+            let w = wing::demo_state(t);
+            snap.put(fields_gen::id::PING_SEQ, wire::Value::I32(w.ping_seq));
+            snap.put(fields_gen::id::PING_FROM, wire::Value::Str(w.ping_from.clone()));
         }
         let class = match snap.get(fields_gen::id::VEH_CLASS) {
             wire::Value::Str(c) if !c.is_empty() => Some(c.clone()),
@@ -615,7 +700,20 @@ async fn main() -> Result<()> {
         }
         if let Some(w) = &mut wing {
             w.feed(&args.wing_handle, now);
-            w.publish(&mut snap, &args.wing_handle);
+            if sg.is_none() {
+                w.publish(&mut snap, &args.wing_handle);
+            }
+        }
+        if let Some(g) = &sg {
+            g.publish(&mut snap);
+        }
+        #[cfg(feature = "verseguide-dev")]
+        if let Some(l) = &vmfd_link {
+            l.publish(&mut snap);
+        }
+        #[cfg(feature = "verseguide-dev")]
+        if let Some(v) = &vg {
+            v.publish(&mut snap);
         }
         if voice.is_some() {
             snap.put(fields_gen::id::VOICE_STATE, wire::Value::U8(voice_state.min(3)));

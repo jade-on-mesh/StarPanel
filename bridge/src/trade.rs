@@ -131,7 +131,7 @@ pub fn rows_from_routes(routes: &[serde_json::Value], scu: Option<i32>) -> Vec<S
 }
 
 fn get(url: &str) -> anyhow::Result<Vec<serde_json::Value>> {
-    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(60)).user_agent("VerseMFD-bridge").build();
+    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(60)).user_agent("StarPanel-bridge").build();
     let v: serde_json::Value = agent.get(url).call()?.into_json()?;
     Ok(v.get("data").and_then(|d| d.as_array()).cloned().unwrap_or_default())
 }

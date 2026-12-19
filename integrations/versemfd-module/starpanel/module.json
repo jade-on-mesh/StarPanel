@@ -1,0 +1,28 @@
+{
+  "id": "starpanel",
+  "name": "StarPanel touchscreens",
+  "version": "0.1.0",
+  "author": "Jade (CascadiaMesh)",
+  "author_url": "https://github.com/jade-on-mesh",
+  "license": "MIT",
+  "description": "Shows VerseGuide Desktop's location card, directions, heading guide and sunrise/sunset on StarPanel's physical ESP32 touchscreens, through the StarPanel bridge on this PC. Reads only the VerseGuide module's values and sends them to the bridge on 127.0.0.1; nothing leaves this PC. Not made or endorsed by VerseGuide or Cloud Imperium Games.",
+  "icon": "icon.svg",
+  "website": "https://github.com/jade-on-mesh/StarPanel",
+  "contact": "https://github.com/jade-on-mesh/StarPanel/issues",
+  "credits": [
+    { "name": "StarPanel", "by": "Jade", "url": "https://github.com/jade-on-mesh/StarPanel", "license": "MIT", "what": "The bridge and the touchscreen firmware this module talks to" }
+  ],
+  "api": 1,
+  "run": { "script": "main.js" },
+  "permissions": {
+    "telemetry": ["plugins.verseguide"],
+    "network": ["127.0.0.1:2955"],
+    "publish": true
+  },
+  "settings": [
+    { "key": "port", "type": "number", "label": "StarPanel bridge port", "hint": "2955 unless you started the bridge with another --versemfd-port", "min": 1024, "max": 65535, "default": 2955 }
+  ],
+  "values": [
+    { "path": "connected", "type": "bool", "label": "StarPanel bridge connected" }
+  ]
+}

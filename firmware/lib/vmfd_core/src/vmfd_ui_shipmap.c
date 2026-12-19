@@ -244,6 +244,41 @@ static void draw_markers(lv_layer_t *layer, const chart_t *c, body_pos_fn pos, v
     int mi = body_index(c, mp);
     int32_t x, y;
     if (mi >= 0 && vmfd_b(VF_HAS_CONTRACT) && pos(mi, &x, &y, ctx)) draw_waypoint(layer, x - 16, y - 10, g_compact ? 4 : 6, "MSN", f);
+    // Starglance wingmates at the body they're at (or heading to, hollow), with their initial.
+    if (vmfd_i(VF_WING_SRC, 0) != 2) return;
+    int stack[64] = {0};
+    for (int i = 0; i < 6; i++) {
+        const char *d = vmfd_get_s((uint16_t)(VF_WINGB0 + i));
+        const char *who = vmfd_get_s((uint16_t)(VF_WING0 + i));
+        if (!d || !who || !*who) continue;
+        const char *bar = strchr(d, '|');
+        if (!bar) continue;
+        char place[48];
+        const char *ps = bar + 1;
+        bool going = *ps == '>';
+        // The body is the 7th field; the place (2nd) is the fallback.
+        const char *bp = d;
+        for (int f = 0; f < 6 && bp; f++) { bp = strchr(bp, '|'); if (bp) bp++; }
+        if (bp && *bp) ps = bp;
+        else if (going) ps++;
+        size_t n = strcspn(ps, "|");
+        if (n >= sizeof place) n = sizeof place - 1;
+        memcpy(place, ps, n);
+        place[n] = 0;
+        int bi = body_index(c, place);
+        if (bi < 0 || !pos(bi, &x, &y, ctx)) continue;
+        int k = bi < 64 ? stack[bi]++ : 0;
+        int r = g_compact ? 5 : 7;
+        int wx = x + 14 + k * (2 * r + 3), wy = y - 12;
+        lv_draw_arc_dsc_t a;
+        lv_draw_arc_dsc_init(&a);
+        a.center.x = wx; a.center.y = wy; a.radius = r; a.start_angle = 0; a.end_angle = 360;
+        a.width = going ? 2 : r;
+        a.color = C(T->accent);
+        lv_draw_arc(layer, &a);
+        char ini[2] = {who[0], 0};
+        draw_text(layer, wx, wy, ini, f, going ? T->accent : T->on_accent, LV_OPA_COVER, true);
+    }
 }
 
 typedef struct { const chart_t *c; int cx, cy; float step; int planet; } pos_ctx_t;
@@ -440,7 +475,8 @@ static void map_zoom_cb(lv_event_t *e) {
 
 static uint32_t map_key(void) {
     uint32_t h = 2166136261u;
-    const uint16_t ids[] = {VF_LOC_SYSTEM, VF_LOC_L2, VF_LOC_L3, VF_LOC_L4, VF_LOC_L5, VF_QT_DEST, VF_MSN_PLACE};
+    const uint16_t ids[] = {VF_LOC_SYSTEM, VF_LOC_L2, VF_LOC_L3, VF_LOC_L4, VF_LOC_L5, VF_QT_DEST, VF_MSN_PLACE,
+                            VF_WINGB0, VF_WINGB1, VF_WINGB2, VF_WINGB3, VF_WINGB4, VF_WINGB5};
     for (size_t i = 0; i < sizeof ids / sizeof ids[0]; i++) {
         const char *s = vmfd_get_s(ids[i]);
         for (; s && *s; s++) h = (h ^ (uint8_t)*s) * 16777619u;

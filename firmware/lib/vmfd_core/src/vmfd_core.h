@@ -1,6 +1,9 @@
-// VerseMFD panel core: protocol, value store, themes and UI.
+// StarPanel panel core: protocol, value store, themes and UI.
 // Unofficial and independent; not endorsed by Cloud Imperium Games.
 #pragma once
+
+// This firmware's version; releases on GitHub are tagged v<this>.
+#define VMFD_FW_VERSION "0.2.0"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -37,6 +40,7 @@ void vmfd_board_save_settings(const vmfd_settings_t *s);
 void vmfd_board_set_brightness(uint8_t pct);
 bool vmfd_board_has_speaker(void);          // a speaker or buzzer the volume setting applies to
 const char *vmfd_board_aux_pin_name(void);  // the spare pin for a buzzer or vibration motor, NULL = none
+const char *vmfd_board_id(void);            // the board's id in release file names: waveshare7, crow35, cyd40
 
 // ---- Layouts --------------------------------------------------------------------------------
 typedef enum {
@@ -96,6 +100,9 @@ void vmfd_send_page_shown(const char *page);
 void vmfd_send_recorder(uint8_t op, uint8_t arg, float pos);
 void vmfd_send_wing_ping(const char *handle);
 void vmfd_send_trade_refresh(void);
+// Updates: 1 check now, 2 update the bridge, 3 update this panel (the bridge flashes it over USB),
+// 4 check unless checked lately.
+void vmfd_send_update(uint8_t op);
 
 // ---- Hooks the UI implements, called by the protocol ------------------------------------------
 void vmfd_ui_on_event(uint8_t event);

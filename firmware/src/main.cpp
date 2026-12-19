@@ -1,4 +1,4 @@
-// VerseMFD panel firmware entry point: board drivers + LVGL + the VerseMFD core.
+// StarPanel panel firmware entry point: board drivers + LVGL + the StarPanel core.
 // Unofficial and independent; not endorsed or supported by Cloud Imperium Games.
 #include <Arduino.h>
 #include <Preferences.h>
@@ -59,6 +59,8 @@ extern "C" bool vmfd_board_has_speaker(void) {
     return false;
 #endif
 }
+
+extern "C" const char *vmfd_board_id(void) { return VMFD_BOARD_ID; }
 
 extern "C" const char *vmfd_board_aux_pin_name(void) {
 #ifdef BOARD_AUX_PIN

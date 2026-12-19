@@ -205,7 +205,7 @@ pub struct Voice {
 impl Voice {
     /// Starts the helper. `listen` false: speech only (no microphone).
     pub fn start(wake: &str, listen: bool, voice_name: Option<&str>) -> anyhow::Result<Voice> {
-        let path = std::env::temp_dir().join("versemfd-voice.ps1");
+        let path = std::env::temp_dir().join("starpanel-voice.ps1");
         std::fs::write(&path, SCRIPT)?;
         let mut child = Command::new("powershell.exe")
             .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"])

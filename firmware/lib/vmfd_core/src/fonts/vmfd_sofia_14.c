@@ -1,7 +1,7 @@
 /*******************************************************************************
  * Size: 14 px
  * Bpp: 4
- * Opts: --font node_modules/@fontsource/sofia-sans-condensed/files/sofia-sans-condensed-latin-600-italic.woff -r 0x20-0x7E,0xB0,0xB7 --size 14 --bpp 4 --format lvgl --no-compress --lv-include lvgl.h --lv-font-name vmfd_sofia_14 --lv-fallback lv_font_montserrat_14 -o /home/claude/versemfd/firmware/lib/vmfd_core/src/fonts/vmfd_sofia_14.c
+ * Opts: --font node_modules/@fontsource/sofia-sans-condensed/files/sofia-sans-condensed-latin-600-italic.woff -r 0x20-0x7E,0xB0,0xB7 --size 14 --bpp 4 --format lvgl --no-compress --lv-include lvgl.h --lv-font-name vmfd_sofia_14 --lv-fallback lv_font_montserrat_14 -o /home/claude/starpanel/firmware/lib/vmfd_core/src/fonts/vmfd_sofia_14.c
  ******************************************************************************/
 
 #ifdef LV_LVGL_H_INCLUDE_SIMPLE

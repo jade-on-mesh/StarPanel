@@ -493,12 +493,82 @@ pub mod id {
     pub const PING_SEQ: u16 = 0x1209;
     /// Who pinged (their handle)
     pub const PING_FROM: u16 = 0x120A;
+    /// Where the wing comes from: 0 none, 1 StarPanel relay, 2 Starglance
+    pub const WING_SRC: u16 = 0x120B;
+    /// Wingmate details from Starglance: "ship|place|hull 0-1|shield 0-1|status|alarm|body"
+    pub const WINGB0: u16 = 0x120C;
+    /// Wingmate details
+    pub const WINGB1: u16 = 0x120D;
+    /// Wingmate details
+    pub const WINGB2: u16 = 0x120E;
+    /// Wingmate details
+    pub const WINGB3: u16 = 0x120F;
+    /// Wingmate details
+    pub const WINGB4: u16 = 0x1210;
+    /// Wingmate details
+    pub const WINGB5: u16 = 0x1211;
     /// 0 off, 1 waiting for the wake word, 2 listening, 3 heard
     pub const VOICE_STATE: u16 = 0x1300;
     /// Last command heard
     pub const VOICE_TEXT: u16 = 0x1301;
     /// Changes on every command heard
     pub const VOICE_SEQ: u16 = 0x1302;
+    /// 0 not checked, 1 checking, 2 up to date, 3 update available, 4 downloading, 5 installing, 6 failed
+    pub const UPD_STATE: u16 = 0x1400;
+    /// Newest release, e.g. 0.2.1
+    pub const UPD_LATEST: u16 = 0x1401;
+    /// This bridge's version
+    pub const UPD_BRIDGE: u16 = 0x1402;
+    /// Boards with firmware in the newest release, e.g. "waveshare7,crow35,cyd40"
+    pub const UPD_BOARDS: u16 = 0x1403;
+    /// What the updater is doing, or why it failed
+    pub const UPD_MSG: u16 = 0x1404;
+    /// Download or install progress, 0-100
+    pub const UPD_PCT: u16 = 0x1405;
+    /// The newest release's title
+    pub const UPD_TITLE: u16 = 0x1406;
+    /// 0 off, 1 connecting, 2 waiting for you to allow it in VerseGuide, 3 online, 4 refused
+    pub const VG_STATE: u16 = 0x1500;
+    /// What's wrong, or VerseGuide's note
+    pub const VG_MSG: u16 = 0x1501;
+    /// Location card: planet or moon
+    pub const VG_BODY: u16 = 0x1502;
+    /// Latitude, deg (north positive)
+    pub const VG_LAT: u16 = 0x1503;
+    /// Longitude, deg
+    pub const VG_LON: u16 = 0x1504;
+    /// Altitude, m
+    pub const VG_ALT: u16 = 0x1505;
+    /// 0 none, 1 from /showlocation, 2 estimated
+    pub const VG_SPOT_SRC: u16 = 0x1506;
+    /// Directions: destination
+    pub const VG_ROUTE_TO: u16 = 0x1507;
+    /// Directions: distance (VerseGuide's text)
+    pub const VG_ROUTE_DIST: u16 = 0x1508;
+    /// Directions: heading to fly, deg
+    pub const VG_ROUTE_HDG: u16 = 0x1509;
+    /// Heading guide: 0 off, 1 note, 2 steer
+    pub const VG_GUIDE_STATE: u16 = 0x150A;
+    /// Heading guide: instruction, e.g. 12° RIGHT
+    pub const VG_GUIDE_INSTR: u16 = 0x150B;
+    /// Heading guide: turn, deg (negative left)
+    pub const VG_GUIDE_TURN: u16 = 0x150C;
+    /// Heading guide: distance (text)
+    pub const VG_GUIDE_DIST: u16 = 0x150D;
+    /// Heading guide: time to arrival (text)
+    pub const VG_GUIDE_ETA: u16 = 0x150E;
+    /// Ground warning: 0 none, 1 too low, 2 sink rate, 3 pull up
+    pub const VG_GUIDE_WARN: u16 = 0x150F;
+    /// Daytime at the location
+    pub const VG_SUN_DAY: u16 = 0x1510;
+    /// Day / night line (VerseGuide's text)
+    pub const VG_SUN_LINE: u16 = 0x1511;
+    /// Sunrise in, s
+    pub const VG_SUN_RISE_S: u16 = 0x1512;
+    /// Sunset in, s
+    pub const VG_SUN_SET_S: u16 = 0x1513;
+    /// Arrived at the destination
+    pub const VG_ARRIVED: u16 = 0x1514;
 }
 
 pub const FIELDS: &[(u16, &str, Ty)] = &[
@@ -746,7 +816,42 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1208, "wing5", Ty::Str),
     (0x1209, "ping_seq", Ty::I32),
     (0x120A, "ping_from", Ty::Str),
+    (0x120B, "wing_src", Ty::U8),
+    (0x120C, "wingb0", Ty::Str),
+    (0x120D, "wingb1", Ty::Str),
+    (0x120E, "wingb2", Ty::Str),
+    (0x120F, "wingb3", Ty::Str),
+    (0x1210, "wingb4", Ty::Str),
+    (0x1211, "wingb5", Ty::Str),
     (0x1300, "voice_state", Ty::U8),
     (0x1301, "voice_text", Ty::Str),
     (0x1302, "voice_seq", Ty::I32),
+    (0x1400, "upd_state", Ty::U8),
+    (0x1401, "upd_latest", Ty::Str),
+    (0x1402, "upd_bridge", Ty::Str),
+    (0x1403, "upd_boards", Ty::Str),
+    (0x1404, "upd_msg", Ty::Str),
+    (0x1405, "upd_pct", Ty::F32),
+    (0x1406, "upd_title", Ty::Str),
+    (0x1500, "vg_state", Ty::U8),
+    (0x1501, "vg_msg", Ty::Str),
+    (0x1502, "vg_body", Ty::Str),
+    (0x1503, "vg_lat", Ty::F32),
+    (0x1504, "vg_lon", Ty::F32),
+    (0x1505, "vg_alt", Ty::F32),
+    (0x1506, "vg_spot_src", Ty::U8),
+    (0x1507, "vg_route_to", Ty::Str),
+    (0x1508, "vg_route_dist", Ty::Str),
+    (0x1509, "vg_route_hdg", Ty::F32),
+    (0x150A, "vg_guide_state", Ty::U8),
+    (0x150B, "vg_guide_instr", Ty::Str),
+    (0x150C, "vg_guide_turn", Ty::F32),
+    (0x150D, "vg_guide_dist", Ty::Str),
+    (0x150E, "vg_guide_eta", Ty::Str),
+    (0x150F, "vg_guide_warn", Ty::U8),
+    (0x1510, "vg_sun_day", Ty::Bool),
+    (0x1511, "vg_sun_line", Ty::Str),
+    (0x1512, "vg_sun_rise_s", Ty::I32),
+    (0x1513, "vg_sun_set_s", Ty::I32),
+    (0x1514, "vg_arrived", Ty::Bool),
 ];

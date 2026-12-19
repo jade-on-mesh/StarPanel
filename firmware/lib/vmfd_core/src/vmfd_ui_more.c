@@ -272,10 +272,12 @@ static struct {
     uint32_t tl_gen;
     // mission
     lv_obj_t *m_none, *m_body, *m_title, *m_giver, *m_prog, *m_due, *m_age, *m_obj, *m_place, *m_place_row, *m_prev[4];
+    lv_obj_t *vg_panel, *vg_msg, *vg_spot, *vg_to, *vg_instr, *vg_dist, *vg_sun;
     // trade
     lv_obj_t *tr_msg, *tr_where, *tr_age, *tr_cargo, *tr_rows[8][4], *tr_routes[6][3], *tr_body;
     // wing
-    lv_obj_t *w_msg, *w_state, *w_cards[6], *w_handle[6], *w_seen[6];
+    lv_obj_t *w_msg, *w_state, *w_cards[6], *w_handle[6], *w_seen[6], *w_ship[6], *w_place[6], *w_bars[6], *w_hull[6], *w_shd[6],
+        *w_bell[6], *w_pingall, *w_note;
     char w_names[6][FLEN];
     // recorder
     lv_obj_t *r_state, *r_name, *r_time, *r_bar, *r_play, *r_flights[6], *r_dbf[8][2], *r_rec;
@@ -521,11 +523,70 @@ static void build_msn(void) {
         M.m_prev[i] = line_label(op, F.small, T->dim, "");
         lv_obj_set_style_text_decor(M.m_prev[i], LV_TEXT_DECOR_STRIKETHROUGH, 0);
     }
+    // VerseGuide (development builds of the bridge): its location card, directions and guide.
+    lv_obj_t *vp = panel(cols, "VerseGuide", 1, false);
+    M.vg_panel = lv_obj_get_parent(vp);
+    M.vg_msg = wrap_label(vp, F.small, T->dim, "");
+    M.vg_spot = wrap_label(vp, F.body, T->text, "");
+    M.vg_to = line_label(vp, F.body, T->dim, "");
+    M.vg_instr = line_label(vp, g_compact ? F.body : F.value, T->accent, "");
+    M.vg_dist = line_label(vp, F.body, T->text, "");
+    M.vg_sun = line_label(vp, F.small, T->dim, "");
     ui_action_btn(s_rail, "mobiGlas", "mobiglas", NULL, BTN_TAP);
     ui_action_btn(s_rail, "Star map", "v_starmap", NULL, BTN_TAP);
 }
 
+static void update_vg(void) {
+    int st = vmfd_i(VF_VG_STATE, 0);
+    show(M.vg_panel, st > 0);
+    if (st == 0) return;
+    char b[128];
+    const char *msg = vmfd_get_s(VF_VG_MSG);
+    static const char *states[5] = {"", "Connecting to VerseGuide Desktop", "Press Allow in VerseGuide Desktop", "", "VerseGuide refused StarPanel"};
+    ui_set_text(M.vg_msg, msg && *msg ? msg : states[st % 5]);
+    show(M.vg_msg, st != 3 || (msg && *msg));
+    bool on = st == 3;
+    const char *body = vmfd_get_s(VF_VG_BODY);
+    float lat = vmfd_f(VF_VG_LAT, NAN), lon = vmfd_f(VF_VG_LON, NAN), alt = vmfd_f(VF_VG_ALT, NAN);
+    bool spot = on && body && *body && !isnan(lat) && !isnan(lon);
+    show(M.vg_spot, spot);
+    if (spot) {
+        int src = vmfd_i(VF_VG_SPOT_SRC, 0);
+        snprintf(b, sizeof b, "%s%s  %.2f%c %.2f%c", src == 2 ? "~" : "", body, fabsf(lat), lat >= 0 ? 'N' : 'S', fabsf(lon), lon >= 0 ? 'E' : 'W');
+        if (!isnan(alt)) snprintf(b + strlen(b), sizeof b - strlen(b), "  %.0f m", alt);
+        ui_set_text(M.vg_spot, b);
+    }
+    const char *to = vmfd_get_s(VF_VG_ROUTE_TO);
+    bool route = on && to && *to;
+    show(M.vg_to, route);
+    if (route) {
+        snprintf(b, sizeof b, "%s %s", LV_SYMBOL_RIGHT, to);
+        ui_set_text(M.vg_to, b);
+    }
+    int gs = vmfd_i(VF_VG_GUIDE_STATE, 0), warn = vmfd_i(VF_VG_GUIDE_WARN, 0);
+    const char *instr = vmfd_get_s(VF_VG_GUIDE_INSTR);
+    bool arrived = vmfd_b(VF_VG_ARRIVED);
+    static const char *warns[4] = {"", "TOO LOW", "SINK RATE", "PULL UP"};
+    const char *it = warn ? warns[warn & 3] : arrived ? "YOU HAVE ARRIVED" : (instr && *instr ? instr : "");
+    show(M.vg_instr, on && *it);
+    ui_set_text(M.vg_instr, it);
+    ui_set_color(M.vg_instr, warn == 3 ? T->warning : warn ? T->caution : gs == 2 ? T->accent : T->dim);
+    const char *d = vmfd_get_s(VF_VG_GUIDE_DIST);
+    const char *eta = vmfd_get_s(VF_VG_GUIDE_ETA);
+    if (!(d && *d)) d = vmfd_get_s(VF_VG_ROUTE_DIST);
+    bool dist = on && d && *d;
+    show(M.vg_dist, dist);
+    if (dist) {
+        snprintf(b, sizeof b, "%s%s%s", d, eta && *eta ? "  " : "", eta && *eta ? eta : "");
+        ui_set_text(M.vg_dist, b);
+    }
+    const char *sun = vmfd_get_s(VF_VG_SUN_LINE);
+    show(M.vg_sun, on && sun && *sun);
+    if (sun) ui_set_text(M.vg_sun, sun);
+}
+
 static void update_msn(void) {
+    update_vg();
     bool has = vmfd_b(VF_HAS_CONTRACT);
     show(M.m_none, !has);
     show(M.m_body, has);
@@ -696,6 +757,20 @@ static void ping_cb(lv_event_t *e) {
     ui_toast(i < 0 ? "Pinged the wing" : "Ping sent", SEV_NONE);
 }
 
+static lv_obj_t *mini_bar(lv_obj_t *parent, uint32_t col) {
+    lv_obj_t *b = lv_bar_create(parent);
+    lv_obj_set_height(b, g_compact ? 4 : 6);
+    lv_obj_set_flex_grow(b, 1);
+    lv_obj_set_width(b, 1);
+    lv_bar_set_range(b, 0, 100);
+    lv_obj_set_style_radius(b, 0, 0);
+    lv_obj_set_style_radius(b, 0, LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(b, C(T->panel2), 0);
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(b, C(col), LV_PART_INDICATOR);
+    return b;
+}
+
 static void build_wing(void) {
     int gap = UI_PAD;
     lv_obj_t *col = ui_box(s_content);
@@ -711,7 +786,7 @@ static void build_wing(void) {
     lv_obj_set_flex_grow(M.w_state, 1);
     lv_obj_set_width(M.w_state, 1);
     one_line(M.w_state);
-    cmd_btn(head, "Ping all", ping_cb, (void *)(intptr_t)-1, g_compact ? 84 : 110, g_compact ? 26 : 34);
+    M.w_pingall = cmd_btn(head, "Ping all", ping_cb, (void *)(intptr_t)-1, g_compact ? 84 : 110, g_compact ? 26 : 34);
     M.w_msg = wrap_label(col, F.body, T->dim, "");
 
     lv_obj_t *grid = ui_box(col);
@@ -738,26 +813,54 @@ static void build_wing(void) {
         lv_obj_set_flex_grow(names, 1);
         lv_obj_set_width(names, 1);
         lv_obj_set_flex_flow(names, LV_FLEX_FLOW_COLUMN);
-        M.w_handle[i] = line_label(names, F.body, T->text, "");
-        M.w_seen[i] = line_label(names, F.small, T->dim, "");
-        cmd_btn(card, LV_SYMBOL_BELL, ping_cb, (void *)(intptr_t)i, g_compact ? 34 : 44, g_compact ? 26 : 32);
+        lv_obj_set_style_pad_row(names, 1, 0);
+        lv_obj_t *top = ui_box(names);
+        lv_obj_set_size(top, LV_PCT(100), LV_SIZE_CONTENT);
+        lv_obj_set_flex_flow(top, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(top, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_column(top, 4, 0);
+        M.w_handle[i] = ui_label(top, F.body, T->text, "");
+        lv_obj_set_flex_grow(M.w_handle[i], 1);
+        lv_obj_set_width(M.w_handle[i], 1);
+        one_line(M.w_handle[i]);
+        M.w_seen[i] = ui_label(top, F.small, T->dim, "");
+        lv_obj_set_width(M.w_seen[i], LV_SIZE_CONTENT);
+        M.w_ship[i] = line_label(names, F.small, T->text, "");
+        M.w_place[i] = line_label(names, F.small, T->dim, "");
+        M.w_bars[i] = ui_box(names);
+        lv_obj_set_size(M.w_bars[i], LV_PCT(100), LV_SIZE_CONTENT);
+        lv_obj_set_flex_flow(M.w_bars[i], LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(M.w_bars[i], LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_column(M.w_bars[i], 4, 0);
+        lv_obj_set_style_pad_top(M.w_bars[i], 2, 0);
+        M.w_shd[i] = mini_bar(M.w_bars[i], T->accent);
+        M.w_hull[i] = mini_bar(M.w_bars[i], T->ok);
+        M.w_bell[i] = cmd_btn(card, LV_SYMBOL_BELL, ping_cb, (void *)(intptr_t)i, g_compact ? 34 : 44, g_compact ? 26 : 32);
     }
-    lv_obj_t *note = wrap_label(col, F.small, T->dim, "Your wing sees your handle and your pings, nothing from the game.");
-    (void)note;
+    M.w_note = wrap_label(col, F.small, T->dim, "");
 }
 
 static void update_wing(void) {
     int st = vmfd_i(VF_WING_STATE, 0);
+    int src = vmfd_i(VF_WING_SRC, 0);
+    bool sg = src == 2;
     const char *name = vmfd_get_s(VF_WING_NAME);
     int n = vmfd_i(VF_WING_N, 0);
     char b[176];
-    static const char *states[4] = {"off", "connecting", "online", "relay unreachable"};
-    snprintf(b, sizeof b, "%s  %s  %d", name && *name ? ui_up(name) : ui_up("Wing"), states[st & 3], n);
+    static const char *relay_states[4] = {"off", "connecting", "online", "relay unreachable"};
+    static const char *sg_states[4] = {"off", "connecting", "online", "Starglance"};
+    if (sg && st == 3) snprintf(b, sizeof b, "%s", ui_up("Starglance"));
+    else snprintf(b, sizeof b, "%s  %s  %d", name && *name ? ui_up(name) : ui_up("Wing"), (sg ? sg_states : relay_states)[st & 3], n);
     ui_set_text(M.w_state, b);
-    const char *msg = st == 0 ? "Wing is off. Start the bridge with --wing HOST:7741 --wing-key \"your phrase\" --wing-handle NAME; one of you also runs --wing-relay."
-                    : (n == 0 ? "No wingmates online." : NULL);
+    const char *msg = NULL;
+    if (st == 0) msg = "Wing is off. Start the bridge with --starglance to show your Starglance wing, or with --wing HOST:7741 --wing-key \"your phrase\" --wing-handle NAME for pings.";
+    else if (sg && st == 3) msg = name && *name ? name : "Starglance isn't answering.";
+    else if (n == 0) msg = sg ? "No one in your wing is online." : "No wingmates online.";
     ui_set_text(M.w_msg, msg ? msg : "");
     show(M.w_msg, msg != NULL);
+    show(M.w_pingall, !sg);
+    ui_set_text(M.w_note, sg ? "From Starglance on this PC: what your wingmates share with your fleet."
+                             : "Your wing sees your handle and your pings, nothing from the game.");
     for (int i = 0; i < 6; i++) {
         char f[FMAX][FLEN];
         int k = split(vmfd_get_s((uint16_t)(VF_WING0 + i)), f);
@@ -766,10 +869,48 @@ static void update_wing(void) {
         snprintf(M.w_names[i], FLEN, "%s", f[0]);
         ui_set_text(M.w_handle[i], f[0]);
         int age = atoi(f[1]);
-        if (age < 10) snprintf(b, sizeof b, "%s", "online");
-        else snprintf(b, sizeof b, "heard %ds ago", age);
+        char d[FMAX][FLEN];
+        int dk = sg ? split(vmfd_get_s((uint16_t)(VF_WINGB0 + i)), d) : 0;
+        show(M.w_bell[i], !sg);
+        show(M.w_ship[i], dk >= 1 && d[0][0]);
+        show(M.w_place[i], dk >= 2 && d[1][0]);
+        if (dk >= 1) ui_set_text(M.w_ship[i], d[0]);
+        if (dk >= 2) {
+            if (d[1][0] == '>') snprintf(b, sizeof b, LV_SYMBOL_RIGHT " %s", d[1] + 1);
+            else snprintf(b, sizeof b, "%s", d[1]);
+            ui_set_text(M.w_place[i], b);
+        }
+        bool has_hull = dk >= 3 && d[2][0], has_shd = dk >= 4 && d[3][0];
+        show(M.w_bars[i], has_hull || has_shd);
+        if (has_hull) {
+            float h = fclamp((float)atof(d[2]), 0, 1);
+            lv_bar_set_value(M.w_hull[i], (int)(h * 100), LV_ANIM_OFF);
+            lv_obj_set_style_bg_color(M.w_hull[i], C(h < 0.35f ? T->warning : h < 0.7f ? T->caution : T->ok), LV_PART_INDICATOR);
+        }
+        show(M.w_hull[i], has_hull);
+        if (has_shd) lv_bar_set_value(M.w_shd[i], (int)(fclamp((float)atof(d[3]), 0, 1) * 100), LV_ANIM_OFF);
+        show(M.w_shd[i], has_shd);
+        const char *status = dk >= 5 ? d[4] : "";
+        const char *alarm = dk >= 6 ? d[5] : "";
+        uint32_t scol = T->ok;
+        if (sg && status[0]) {
+            snprintf(b, sizeof b, "%s", status);
+            if (!strcmp(status, "STALE") || !strcmp(status, "OFF")) scol = T->dim;
+            else if (!strcmp(status, "DOWN")) scol = T->warning;
+            else if (!strcmp(status, "QT")) scol = T->accent;
+        } else if (age < 10) {
+            snprintf(b, sizeof b, "%s", sg ? "" : "online");
+        } else {
+            snprintf(b, sizeof b, "%ds", age);
+            scol = T->dim;
+        }
+        if (sg && age >= 10 && status[0]) snprintf(b + strlen(b), sizeof b - strlen(b), " %ds", age > 999 ? 999 : age);
         ui_set_text(M.w_seen[i], b);
-        ui_set_color(M.w_seen[i], age < 10 ? T->ok : T->dim);
+        ui_set_color(M.w_seen[i], scol);
+        lv_obj_t *card = lv_obj_get_child(M.w_cards[i], 0);
+        uint32_t border = !strcmp(alarm, "major") ? T->warning : !strcmp(alarm, "minor") ? T->caution : T->line;
+        if (card) lv_obj_set_style_border_color(card, C(border), 0);
+        lv_obj_set_style_border_color(M.w_cards[i], C(border), 0);
     }
 }
 

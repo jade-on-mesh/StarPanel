@@ -1,4 +1,4 @@
-// VerseMFD theme table. Manufacturer themes are original designs inspired by each maker's general
+// StarPanel theme table. Manufacturer themes are original designs inspired by each maker's general
 // feel; they use no game artwork, logos or fonts.
 #include "vmfd_theme.h"
 

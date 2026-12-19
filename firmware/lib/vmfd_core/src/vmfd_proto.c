@@ -1,4 +1,4 @@
-// VerseMFD wire protocol v1 (see protocol/PROTOCOL.md) and the field value store.
+// StarPanel wire protocol v1 (see protocol/PROTOCOL.md) and the field value store.
 #include <stdlib.h>
 #include <string.h>
 
@@ -195,7 +195,7 @@ vmfd_link_t vmfd_link(void) {
 }
 
 static void send_hello(void) {
-    uint8_t p[8 + 32 + 2 * 200];
+    uint8_t p[8 + 64 + 2 * 200 + 34];
     size_t o = 0;
     p[o++] = 0x01;
     p[o++] = VMFD_PROTO_VERSION;
@@ -216,7 +216,21 @@ static void send_hello(void) {
             p[o++] = (uint8_t)(s_subs[i] >> 8);
         }
     }
+    // Since 0.2: the firmware version and the board id, so the bridge can offer updates.
+    const char *extra[2] = {VMFD_FW_VERSION, vmfd_board_id()};
+    for (int i = 0; i < 2; i++) {
+        size_t n = extra[i] ? strlen(extra[i]) : 0;
+        if (n > 15) n = 15;
+        p[o++] = (uint8_t)n;
+        if (n) memcpy(p + o, extra[i], n);
+        o += n;
+    }
     send_payload(p, o);
+}
+
+void vmfd_send_update(uint8_t op) {
+    uint8_t p[3] = {0x0B, 5, op};
+    send_payload(p, sizeof p);
 }
 
 void vmfd_send_action(const char *action, uint16_t hold_ms) {
@@ -446,6 +460,14 @@ static void handle_payload(const uint8_t *p, size_t len) {
                 s_generation++;
             }
             s_welcomed = true;
+            {
+                // Once per boot: ask the bridge to check GitHub unless it did lately.
+                static bool asked;
+                if (!asked) {
+                    asked = true;
+                    vmfd_send_update(4);
+                }
+            }
             break;
         case 0x03:
             if (s_welcomed) apply_state(p, len);

@@ -43,7 +43,7 @@ pub fn derive(phrase: &str) -> Keys {
     ring::pbkdf2::derive(
         ring::pbkdf2::PBKDF2_HMAC_SHA256,
         std::num::NonZeroU32::new(100_000).expect("rounds"),
-        b"versemfd-wing-v1",
+        b"starpanel-wing-v1",
         phrase.as_bytes(),
         &mut key,
     );
@@ -279,6 +279,7 @@ fn absorb(sh: &Mutex<WingState>, v: &serde_json::Value) {
 }
 
 pub fn publish_state(w: &WingState, name: &str, snap: &mut Snapshot, my_handle: &str) {
+    snap.put(id::WING_SRC, Value::U8(1));
     snap.put(id::WING_STATE, Value::U8(w.state));
     snap.put(id::WING_NAME, Value::Str(name.to_owned()));
     let mut mates: Vec<&Mate> =

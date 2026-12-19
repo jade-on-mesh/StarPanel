@@ -6,6 +6,7 @@
 
 #define VMFD_LAYOUT VMFD_LAYOUT_PANEL
 #define VMFD_PANEL_NAME "CYD 4.0 side panel"
+#define VMFD_BOARD_ID "cyd40"
 // Speaker: the ESP32's DAC on GPIO26 into the onboard amplifier, which GPIO4 enables when low
 // (lcdwiki.com/4.0inch_ESP32-32E_Display).
 #define BOARD_AUDIO_DAC 1
