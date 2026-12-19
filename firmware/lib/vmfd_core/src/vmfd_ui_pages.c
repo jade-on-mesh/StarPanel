@@ -1773,6 +1773,15 @@ static void build_cfg_std(void) {
             lv_obj_set_style_bg_opa(t, LV_OPA_COVER, 0);
             ui_set_color(lv_obj_get_child(t, 0), on ? 0xFFFFFF : 0xCFC2F4);
         }
+        if (T->variant == VT_VAR_ESPR) {
+            // Stinger tabs: periwinkle blocks, the chosen one brighter with a pale edge.
+            lv_obj_set_style_radius(t, 3, 0);
+            lv_obj_set_style_bg_color(t, C(on ? 0x5A64D8 : 0x323A80), 0);
+            lv_obj_set_style_bg_opa(t, LV_OPA_COVER, 0);
+            lv_obj_set_style_border_width(t, 1, 0);
+            lv_obj_set_style_border_color(t, C(on ? 0xE0E4FF : 0x4A52A0), 0);
+            ui_set_color(lv_obj_get_child(t, 0), on ? 0xFFFFFF : 0xD8DCFF);
+        }
         if (T->variant == VT_VAR_CRUS) {
             // Intrepid tabs: dark grey blocks, the chosen one lighter with a blue edge.
             lv_obj_set_style_radius(t, 2, 0);
@@ -1872,6 +1881,14 @@ static void update_cfg_std(void) {
                 lv_obj_set_style_border_color(sw, C(T->warning), 0);
                 lv_obj_set_style_bg_color(knob, C(T->warning), 0);
             }
+        }
+        if (T->variant == VT_VAR_ESPR) {
+            // The Stinger's switch: a violet pill with a white knob when on, dark with grey when off.
+            bool on = st == 1;
+            lv_obj_set_style_border_color(sw, C(on ? 0xC9B4FF : 0x4A4E66), 0);
+            lv_obj_set_style_bg_color(sw, C(on ? 0x8A6CF0 : 0x22263A), 0);
+            lv_obj_set_style_bg_opa(sw, LV_OPA_COVER, 0);
+            lv_obj_set_style_bg_color(knob, C(on ? 0xFFFFFF : 0x8A8EA8), 0);
         }
         if (T->variant == VT_VAR_CRUS) {
             // The Intrepid's switch: a pale blue-grey pill with a white knob when on, a dark pill

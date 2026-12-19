@@ -157,13 +157,24 @@ const vmfd_theme_t VMFD_THEMES[] = {
 
     // Vanduul (and Esperia's Vanduul replicas): smoky glass panes with no bezel, violet neon
     // slanted keys and white italic type, red for warnings, matched to the Scythe.
-    { .code = "VNCL", .name = "Vanduul / Esperia", .makers = "VNCL ESPR",
+    { .code = "VNCL", .name = "Vanduul", .makers = "VNCL",
       .bg = 0x0C0E16, .panel = 0x1E2232, .panel2 = 0x2A3048, .line = 0x4A4E7A,
       .text = 0xF0EEFF, .dim = 0xB4B4D4, .accent = 0xA88EFF, .on_accent = 0x120A30, .accent2 = 0xFF5A66,
       .ok = 0xA88EFF, .caution = 0xF2C820, .on_caution = 0x1C1604, .warning = 0xFF5A66, .on_warning = 0x1E0406,
       .lamp_off = 0x1E2232, .lamp_off_text = 0xC0C0D8,
       .frame = VT_FRAME_GLASS, .gauge = VT_GAUGE_ARC, .radius = 3, .border = 1, .flags = VT_FLAG_UPPER,
       .font = VT_FONT_EXOI, .chrome = VT_CHROME_STD, .shape = VT_SHAPE_RECT, .bg2 = 0x141826, .variant = VT_VAR_VANDUUL },
+
+    // Esperia: pale lavender wide type on dusky glass framed by glowing violet veins, round lamps,
+    // outlined pill tags, periwinkle tabs and violet switches. Matched to in-game reference
+    // screenshots (Stinger cockpit).
+    { .code = "ESPR", .name = "Esperia", .makers = "ESPR",
+      .bg = 0x0E1018, .panel = 0x1A1E2C, .panel2 = 0x262B40, .line = 0x6A5AB8,
+      .text = 0xF0EEFA, .dim = 0xB0B4CC, .accent = 0xB28CFF, .on_accent = 0x1A0E30, .accent2 = 0x7A8CF2,
+      .ok = 0xB28CFF, .caution = 0xF2D23A, .on_caution = 0x221C04, .warning = 0xFF5A5A, .on_warning = 0x200606,
+      .lamp_off = 0x1C1E2A, .lamp_off_text = 0xD8D2F0,
+      .frame = VT_FRAME_GLASS, .gauge = VT_GAUGE_ARC, .radius = 3, .border = 1, .flags = VT_FLAG_UPPER,
+      .font = VT_FONT_AW, .chrome = VT_CHROME_STD, .shape = VT_SHAPE_RECT, .bg2 = 0x161A28, .variant = VT_VAR_ESPR },
 
     // Tumbril: charcoal screens with cut top corners in a chunky mustard housing, white italic
     // headings, red-orange and cyan for state, matched to the Cyclone.

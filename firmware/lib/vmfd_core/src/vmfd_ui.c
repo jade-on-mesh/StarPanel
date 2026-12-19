@@ -57,6 +57,15 @@ LV_FONT_DECLARE(vmfd_cp_28)
 LV_FONT_DECLARE(vmfd_cp_32)
 LV_FONT_DECLARE(vmfd_cp_40)
 LV_FONT_DECLARE(vmfd_cp_48)
+LV_FONT_DECLARE(vmfd_aw_12)
+LV_FONT_DECLARE(vmfd_aw_14)
+LV_FONT_DECLARE(vmfd_aw_16)
+LV_FONT_DECLARE(vmfd_aw_20)
+LV_FONT_DECLARE(vmfd_aw_24)
+LV_FONT_DECLARE(vmfd_aw_28)
+LV_FONT_DECLARE(vmfd_aw_32)
+LV_FONT_DECLARE(vmfd_aw_40)
+LV_FONT_DECLARE(vmfd_aw_48)
 LV_FONT_DECLARE(vmfd_sofia_12)
 LV_FONT_DECLARE(vmfd_sofia_14)
 LV_FONT_DECLARE(vmfd_sofia_16)
@@ -208,7 +217,15 @@ static const lv_font_t *font_size(int px) {
             case 32: return &vmfd_wide_32; case 40: return &vmfd_wide_40; default: return &vmfd_wide_48;
         }
     }
-    if (T && (T->font == VT_FONT_SQ || T->font == VT_FONT_WIDE || T->font == VT_FONT_ORB)) {
+    // Audiowide is wide too, and steps down the same way.
+    if (T && T->font == VT_FONT_AW && !(g_compact && px < 20)) {
+        switch (px) {
+            case 12: return &vmfd_aw_12; case 14: return &vmfd_aw_14; case 16: return &vmfd_aw_16;
+            case 20: return &vmfd_aw_20; case 24: return &vmfd_aw_24; case 28: return &vmfd_aw_28;
+            case 32: return &vmfd_aw_32; case 40: return &vmfd_aw_40; default: return &vmfd_aw_48;
+        }
+    }
+    if (T && (T->font == VT_FONT_SQ || T->font == VT_FONT_WIDE || T->font == VT_FONT_ORB || T->font == VT_FONT_AW)) {
         switch (px) {
             case 12: return &vmfd_sq_12;
             case 14: return &vmfd_sq_14;
@@ -250,7 +267,7 @@ static void pick_fonts(void) {
     int sm = 14, lb = 14, bd = 16, vl = 24, bg = 40, hg = 48;
     if (g_compact) { sm = 12; lb = 12; bd = 14; vl = 20; bg = 28; hg = 32; }
     if (T->font == VT_FONT_BARLOW_CI || T->font == VT_FONT_BARLOW_C) { sm = step_up(sm); lb = step_up(lb); bd = step_up(bd); vl = step_up(vl); }
-    if ((T->font == VT_FONT_WIDE || T->font == VT_FONT_ORB) && !g_compact) { sm = step_down(sm); lb = step_down(lb); bd = step_down(step_down(bd)); vl = step_down(vl); bg = step_down(bg); hg = step_down(hg); }
+    if ((T->font == VT_FONT_WIDE || T->font == VT_FONT_ORB || T->font == VT_FONT_AW) && !g_compact) { sm = step_down(sm); lb = step_down(lb); bd = step_down(step_down(bd)); vl = step_down(vl); bg = step_down(bg); hg = step_down(hg); }
     if (T->flags & VT_FLAG_BIG) { sm = step_up(sm); lb = step_up(lb); bd = step_up(bd); vl = step_up(vl); bg = step_up(bg); hg = step_up(hg); }
     F.small = font_size(sm);
     F.label = font_size(lb);
@@ -1343,6 +1360,12 @@ void ui_lamp_update(lv_obj_t *l) {
             if (s == 1) { bg = 0x3A2478; border = 0xB48CFF; fg = 0xE6DAFF; opa = LV_OPA_50; }
             else if (level > 0) { bg = 0x2A2410; border = col; fg = col; opa = LV_OPA_COVER; }
             else { fg = 0xE0D6FA; }
+        } else if (T->variant == VT_VAR_ESPR) {
+            // Stinger lamps: round, a violet disc with a pale ring when lit, a yellow ring when they
+            // want attention, a red one for a warning, a faint disc when off.
+            if (s == 1) { bg = 0x3A2C6E; border = 0xC9A8FF; fg = 0xF4ECFF; opa = LV_OPA_COVER; }
+            else if (level > 0) { bg = lv == 2 ? 0x3A1014 : 0x2A2408; border = col; fg = lv == 2 ? 0xFF8080 : col; opa = LV_OPA_COVER; }
+            else { bg = 0x2A2440; fg = 0xD8D2F0; opa = LV_OPA_60; }
         } else if (T->variant == VT_VAR_CRUS) {
             // Intrepid pillar keys: blue-ringed with blue names when lit, solid yellow or red when
             // they want attention, bare grey names when off.
@@ -2180,7 +2203,7 @@ static lv_obj_t *std_tabs(lv_obj_t *parent, int first, int w, int h) {
     int tw = (w - 4 * (g_compact ? 2 : 4)) / 5;
     for (int i = 0; i < 5; i++) {
         lv_obj_t *l = ui_lamp(row, names[first + i], (uint16_t)(VF_ANN_PWR + first + i), tw, h);
-        lv_obj_set_style_radius(l, T->variant == VT_VAR_KRUGER ? LV_RADIUS_CIRCLE : (T->variant == VT_VAR_RSI || T->variant == VT_VAR_RSIZ) ? (g_compact ? 4 : 7) : T->radius, 0);
+        lv_obj_set_style_radius(l, (T->variant == VT_VAR_KRUGER || T->variant == VT_VAR_ESPR) ? LV_RADIUS_CIRCLE : (T->variant == VT_VAR_RSI || T->variant == VT_VAR_RSIZ) ? (g_compact ? 4 : 7) : T->radius, 0);
         if (T->variant == VT_VAR_RSI || T->variant == VT_VAR_RSIZ) lv_obj_set_style_border_width(l, 2, 0);
         if (T->variant == VT_VAR_MIRAI || T->variant == VT_VAR_VANDUUL) {
             lv_obj_add_event_cb(l, mirai_tab_cb, LV_EVENT_DRAW_MAIN, NULL);
@@ -2271,6 +2294,9 @@ static lv_obj_t *std_toggle(lv_obj_t *parent, const char *text, const char *acti
         lv_obj_align(bar, LV_ALIGN_RIGHT_MID, -(g_compact ? 3 : 6), 0);
         lv_obj_set_style_radius(bar, 1, 0);
         lv_obj_set_style_pad_right(b, g_compact ? 8 : 14, 0);
+    } else if (T->variant == VT_VAR_ESPR) {
+        // Esperia: a thin outlined pill, like the CPLD / ESP / GSAF tags on the Stinger's yoke.
+        lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, 0);
     } else if (T->variant == VT_VAR_CRUS) {
         // Crusader: a bare name with a small cyan bar beside it, as on the Intrepid's centre holo.
         lv_obj_t *bar = ui_box(b);
@@ -2419,6 +2445,16 @@ static void std_toggle_style(lv_obj_t *b) {
         lv_obj_set_style_bg_color(bar, C(s == 1 ? T->ok : s == 2 ? T->warning : 0x34304A), 0);
         lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
         ui_set_color(lab, s == 1 ? T->ok : 0xB9B2DA);
+    } else if (T->variant == VT_VAR_ESPR) {
+        bool on = s == 1;
+        lv_obj_set_style_bg_color(b, C(on ? 0x3A2C70 : s == 2 ? 0x3A1014 : 0x161A26), 0);
+        lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(b, 1, 0);
+        lv_obj_set_style_border_color(b, C(on ? 0xD8CCFF : s == 2 ? T->warning : 0x5A5E78), 0);
+        lv_obj_set_style_shadow_color(b, C(0xA070FF), 0);
+        lv_obj_set_style_shadow_width(b, on ? 10 : 0, 0);
+        lv_obj_set_style_shadow_opa(b, LV_OPA_50, 0);
+        ui_set_color(lab, on ? 0xFFFFFF : s == 2 ? T->warning : 0xB0B4CC);
     } else if (T->variant == VT_VAR_CRUS) {
         lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
         lv_obj_set_style_border_width(b, 0, 0);
@@ -2618,6 +2654,66 @@ static void tmbl_frame_cb(lv_event_t *e) {
     }
 }
 
+static void espr_vein(lv_layer_t *layer, lv_draw_line_dsc_t *l, int x1, int y1, int x2, int y2, uint32_t *seed, int amp) {
+    // One jagged vein from (x1, y1) to (x2, y2): steps along the line, each point pushed off it
+    // by a small fixed pseudo-random amount, with an occasional short branch.
+    int dx = x2 - x1, dy = y2 - y1;
+    int len = (int)sqrtf((float)(dx * dx + dy * dy));
+    int step = g_compact ? 9 : 14, n = len / step;
+    if (n < 2) n = 2;
+    float nx = -(float)dy / (float)len, ny = (float)dx / (float)len;
+    lv_point_precise_t prev = {x1, y1};
+    for (int i = 1; i <= n; i++) {
+        *seed = *seed * 1103515245u + 12345u;
+        int off = i == n ? 0 : (int)((*seed >> 16) % (unsigned)(2 * amp + 1)) - amp;
+        lv_point_precise_t p = {x1 + dx * i / n + (int)(nx * off), y1 + dy * i / n + (int)(ny * off)};
+        l->p1 = prev;
+        l->p2 = p;
+        lv_draw_line(layer, l);
+        if (((*seed >> 8) & 7) == 0 && i < n) {
+            // A short branch, folding back into a small cell.
+            lv_point_precise_t b = {p.x + (int)(nx * amp * 2) + (int)(dx / n / 2), p.y + (int)(ny * amp * 2) + (int)(dy / n / 2)};
+            l->p1 = p;
+            l->p2 = b;
+            lv_draw_line(layer, l);
+        }
+        prev = p;
+    }
+}
+
+static void espr_frame_cb(lv_event_t *e) {
+    // The Stinger's screens hang in a frame of glowing violet veins: a soft wide glow under a
+    // thin bright line, along each edge and curling round the corners.
+    lv_obj_t *o = lv_event_get_target(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_coords(o, &a);
+    int k = g_compact ? 10 : 18, amp = g_compact ? 2 : 4;
+    lv_draw_line_dsc_t l;
+    lv_draw_line_dsc_init(&l);
+    l.round_start = l.round_end = 1;
+    // Solid strokes, widest and darkest first, so overlapping segments leave no beads.
+    static const uint32_t col[3] = {0x34265E, 0x7A4ED8, 0xE6D2FF};
+    for (int pass = 0; pass < 3; pass++) {
+        uint32_t seed = 0x5EED1234u;
+        l.color = C(col[pass]);
+        l.width = pass == 0 ? (g_compact ? 5 : 9) : pass == 1 ? (g_compact ? 2 : 4) : (g_compact ? 1 : 2);
+        l.opa = LV_OPA_COVER;
+        int x1 = a.x1 + 1, y1 = a.y1 + 1, x2 = a.x2 - 1, y2 = a.y2 - 1;
+        espr_vein(layer, &l, x1 + k, y1, x2 - k, y1, &seed, amp);
+        espr_vein(layer, &l, x2, y1 + k, x2, y2 - k, &seed, amp);
+        espr_vein(layer, &l, x2 - k, y2, x1 + k, y2, &seed, amp);
+        espr_vein(layer, &l, x1, y2 - k, x1, y1 + k, &seed, amp);
+        // Corners: a short diagonal and a small loop.
+        int cx[4] = {x1, x2, x2, x1}, cy[4] = {y1, y1, y2, y2}, sx[4] = {1, -1, -1, 1}, sy[4] = {1, 1, -1, -1};
+        for (int c = 0; c < 4; c++) {
+            espr_vein(layer, &l, cx[c] + sx[c] * k, cy[c], cx[c], cy[c] + sy[c] * k, &seed, amp / 2);
+            espr_vein(layer, &l, cx[c] + sx[c] * k, cy[c], cx[c] + sx[c] * k * 2, cy[c] + sy[c] * k, &seed, amp / 2);
+            espr_vein(layer, &l, cx[c], cy[c] + sy[c] * k, cx[c] + sx[c] * k, cy[c] + sy[c] * k * 2, &seed, amp / 2);
+        }
+    }
+}
+
 static void crus_frame_cb(lv_event_t *e) {
     // The Intrepid's screen: a thin blue line round the glass inside the bezel, and two small
     // cyan lights in the bezel above its right corner.
@@ -2702,7 +2798,7 @@ static void build_mfd_std(lv_obj_t *scr) {
          kruger = T->variant == VT_VAR_KRUGER, misc = T->variant == VT_VAR_MISC,
          mirai = T->variant == VT_VAR_MIRAI, rsi = T->variant == VT_VAR_RSI,
          rsiz = T->variant == VT_VAR_RSIZ, tmbl = T->variant == VT_VAR_TUMBRIL,
-         vncl = T->variant == VT_VAR_VANDUUL, greys = T->variant == VT_VAR_GREYS, crus = T->variant == VT_VAR_CRUS;
+         vncl = T->variant == VT_VAR_VANDUUL, greys = T->variant == VT_VAR_GREYS, crus = T->variant == VT_VAR_CRUS, espr = T->variant == VT_VAR_ESPR;
     int pad = g_compact ? 5 : 8;
     s_top_h = g_compact ? 28 : 40;
     int foot_h = g_compact ? 28 : 40;
@@ -2894,6 +2990,15 @@ static void build_mfd_std(lv_obj_t *scr) {
         lv_obj_set_style_bg_color(frame, C(0x140F26), 0);
         lv_obj_set_style_bg_opa(frame, LV_OPA_70, 0);
         lv_obj_add_event_cb(frame, std_gatac_frame_cb, LV_EVENT_DRAW_MAIN, NULL);
+    } else if (espr) {
+        // Dusky glass with no bezel, framed by glowing violet veins.
+        lv_obj_set_style_border_width(frame, 0, 0);
+        lv_obj_set_style_radius(frame, g_compact ? 10 : 18, 0);
+        lv_obj_set_style_bg_color(frame, C(0x1C2030), 0);
+        lv_obj_set_style_bg_grad_color(frame, C(0x121520), 0);
+        lv_obj_set_style_bg_grad_dir(frame, LV_GRAD_DIR_VER, 0);
+        lv_obj_set_style_bg_opa(frame, LV_OPA_COVER, 0);
+        lv_obj_add_event_cb(frame, espr_frame_cb, LV_EVENT_DRAW_MAIN_END, NULL);
     } else if (crus) {
         // Charcoal glass in a dark bezel, a thin blue line round the glass, two cyan lights above.
         lv_obj_set_style_border_width(frame, g_compact ? 6 : 10, 0);
@@ -3218,6 +3323,31 @@ static void build_mfd_std(lv_obj_t *scr) {
             lv_obj_t *ch = lv_obj_get_child(ends[i], 0);
             if (ch) ui_set_color(ch, 0xEFE8FF);
         }
+    } else if (espr) {
+        // A dusky slate band outlined in pale lavender, between two small outlined arrow boxes.
+        lv_obj_set_style_bg_color(s_std_band, C(0x2A3048), 0);
+        lv_obj_set_style_bg_grad_color(s_std_band, C(0x20243A), 0);
+        lv_obj_set_style_bg_grad_dir(s_std_band, LV_GRAD_DIR_VER, 0);
+        lv_obj_set_style_bg_opa(s_std_band, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(s_std_band, 1, 0);
+        lv_obj_set_style_border_color(s_std_band, C(0x9AA0D8), 0);
+        lv_obj_set_style_radius(s_std_band, 3, 0);
+        int bh2 = fh * 3 / 5;
+        lv_obj_set_height(s_std_band, bh2);
+        lv_obj_set_y(s_std_band, fy + (fh - bh2) / 2);
+        lv_obj_t *ends[2] = {prev, next};
+        for (int i = 0; i < 2; i++) {
+            lv_obj_set_size(ends[i], chev_w * 3 / 4, bh2);
+            lv_obj_set_y(ends[i], fy + (fh - bh2) / 2);
+            lv_obj_set_style_bg_color(ends[i], C(0x1A1E2C), 0);
+            lv_obj_set_style_bg_opa(ends[i], LV_OPA_COVER, 0);
+            lv_obj_set_style_radius(ends[i], 3, 0);
+            lv_obj_set_style_border_width(ends[i], 1, 0);
+            lv_obj_set_style_border_color(ends[i], C(0xB8BCF0), 0);
+            lv_obj_t *ch = lv_obj_get_child(ends[i], 0);
+            if (ch) ui_set_color(ch, 0xF0EEFA);
+        }
+        lv_obj_set_x(next, pad * 2 + body_w - pad * 2 - chev_w * 3 / 4);
     } else if (crus) {
         // A dark grey band with the title in pale italics, between two small blue-outlined boxes.
         lv_obj_set_style_bg_color(s_std_band, C(0x30333A), 0);
@@ -3315,6 +3445,7 @@ static void build_mfd_std(lv_obj_t *scr) {
     if (drake) ui_set_color(s_origin_title, 0x2A1A0A);
     if (greys) ui_set_color(s_origin_title, 0x0A1606);
     if (crus) ui_set_color(s_origin_title, 0xD6DAE2);
+    if (espr) ui_set_color(s_origin_title, 0xF0EEFA);
     if (gatac) ui_set_color(s_origin_title, 0xFFFFFF);
     if (kruger) ui_set_color(s_origin_title, 0x7FF0B8);
     if (misc) ui_set_color(s_origin_title, 0xF2DCA0);
@@ -3514,6 +3645,15 @@ static void origin_after_page(void) {
     for (uint32_t i = 0; i < lv_obj_get_child_count(s_actions); i++) {
         lv_obj_t *b = lv_obj_get_child(s_actions, (int32_t)i);
         lv_obj_set_size(b, bw, bh);
+    }
+    if (T->variant == VT_VAR_ESPR) {
+        // Stinger buttons: dusky, outlined in periwinkle, like HAIL.
+        for (uint32_t i = 0; i < lv_obj_get_child_count(s_actions); i++) {
+            lv_obj_t *b = lv_obj_get_child(s_actions, (int32_t)i);
+            lv_obj_set_style_radius(b, 3, 0);
+            lv_obj_set_style_border_width(b, 1, 0);
+            lv_obj_set_style_border_color(b, C(0x7A9AF0), 0);
+        }
     }
     if (T->variant == VT_VAR_CRUS) {
         // Intrepid buttons: dark with a thin steel-blue outline, like HAIL.
