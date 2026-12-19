@@ -2128,7 +2128,7 @@ static void mirai_tab_cb(lv_event_t *e) {
     lv_layer_t *layer = lv_event_get_layer(e);
     lv_area_t a;
     lv_obj_get_coords(o, &a);
-    int k = lv_area_get_height(&a) / 2;
+    int k = g_compact ? 3 : lv_area_get_height(&a) / 3;
     lv_draw_triangle_dsc_t t;
     lv_draw_triangle_dsc_init(&t);
     t.bg_color = lv_obj_get_style_outline_color(o, 0);
@@ -2208,6 +2208,9 @@ static lv_obj_t *std_tabs(lv_obj_t *parent, int first, int w, int h) {
         if (T->variant == VT_VAR_MIRAI || T->variant == VT_VAR_VANDUUL) {
             lv_obj_add_event_cb(l, mirai_tab_cb, LV_EVENT_DRAW_MAIN, NULL);
             lv_obj_add_flag(l, LV_OBJ_FLAG_USER_1);
+            // Smaller names so they stay inside the slanted ends.
+            lv_obj_t *ll = lv_obj_get_child(l, 0);
+            if (ll) { lv_obj_set_style_text_font(ll, F.small, 0); lv_obj_set_style_text_letter_space(ll, 0, 0); }
             ui_lamp_update(l);
         }
         lv_obj_set_style_border_width(l, (T->variant == VT_VAR_ANVIL || T->variant == VT_VAR_KRUGER) ? 2 : 1, 0);
@@ -2234,10 +2237,11 @@ static lv_obj_t *std_toggle(lv_obj_t *parent, const char *text, const char *acti
     } else if (T->variant == VT_VAR_ARGO) {
         // Argo: a white light over a small red caption, as on the M.O.L.E's side pods.
         lv_obj_t *lt = ui_box(b);
-        lv_obj_set_size(lt, w / 2, g_compact ? 7 : h * 2 / 5);
+        lv_obj_set_size(lt, w / 2, g_compact ? 6 : h / 3);
         lv_obj_add_flag(lt, LV_OBJ_FLAG_IGNORE_LAYOUT);
-        lv_obj_align(lt, LV_ALIGN_TOP_MID, 0, 1);
+        lv_obj_align(lt, LV_ALIGN_TOP_MID, 0, 0);
         lv_obj_set_style_radius(lt, 2, 0);
+        lv_obj_set_style_pad_ver(b, 0, 0);
         lv_obj_t *lab = lv_obj_get_child(b, 0);
         lv_obj_align(lab, LV_ALIGN_BOTTOM_MID, 0, 0);
     } else if (T->variant == VT_VAR_RSI || T->variant == VT_VAR_RSIZ) {
@@ -2355,8 +2359,8 @@ static void std_toggle_style(lv_obj_t *b) {
         lv_obj_set_style_bg_color(lt, C(on ? 0xF6F2EA : (s == 2 ? T->caution : 0x2A2A2E)), 0);
         lv_obj_set_style_bg_opa(lt, LV_OPA_COVER, 0);
         lv_obj_set_style_shadow_color(lt, C(0xFFF6E8), 0);
-        lv_obj_set_style_shadow_width(lt, on ? 12 : 0, 0);
-        lv_obj_set_style_shadow_opa(lt, LV_OPA_50, 0);
+        lv_obj_set_style_shadow_width(lt, on ? 8 : 0, 0);
+        lv_obj_set_style_shadow_opa(lt, LV_OPA_40, 0);
         ui_set_color(lab, T->warning);
         lv_obj_align(lab, LV_ALIGN_BOTTOM_MID, 0, 0);
     } else if (T->variant == VT_VAR_RSIZ) {
@@ -2491,7 +2495,7 @@ static void std_toggle_style(lv_obj_t *b) {
         lv_obj_set_style_shadow_color(b, C(0xFF9A50), 0);
         lv_obj_set_style_shadow_width(b, on ? 14 : 0, 0);
         lv_obj_set_style_shadow_opa(b, LV_OPA_60, 0);
-        ui_set_color(lab, on ? 0xFFF1DC : 0xF2DDB8);
+        ui_set_color(lab, on ? 0x2A1406 : 0xF2DDB8);  // dark on the lit orange key, readable
         lv_obj_set_style_text_letter_space(lab, 0, 0);
         lv_label_set_long_mode(lab, LV_LABEL_LONG_CLIP);
         lv_obj_set_style_pad_hor(b, 0, 0);
@@ -2515,6 +2519,11 @@ static void std_toggle_style(lv_obj_t *b) {
         lv_obj_set_style_bg_color(bar, C(s == 1 ? T->ok : s == 2 ? T->caution : T->line), 0);
         lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
         ui_set_color(lab, s == 1 ? T->ok : T->accent);
+        // Keep the wide name clear of the bar.
+        lv_obj_set_style_pad_hor(b, 0, 0);
+        lv_label_set_long_mode(lab, LV_LABEL_LONG_CLIP);
+        lv_obj_set_width(lab, lv_obj_get_width(b) - (g_compact ? 14 : 22));
+        lv_obj_align(lab, LV_ALIGN_LEFT_MID, g_compact ? 12 : 20, 0);
     }
 }
 
@@ -2858,6 +2867,17 @@ static void build_mfd_std(lv_obj_t *scr) {
         lv_obj_t *mid = ui_row(scr, g_compact ? 8 : 14);
         lv_obj_set_size(mid, center_w, s_top_h);
         lv_obj_set_pos(mid, pad + (bw0 - center_w) / 2, 0);
+        lv_obj_set_flex_align(mid, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        s_origin_hdg = ui_label(mid, F.label, T->accent, "---\xC2\xB0");
+        s_origin_spd = ui_label(mid, F.label, T->accent, "");
+    } else if (rsi || rsiz) {
+        // RSI: the lamps stand in the strip beside the screen (added with the toggles below), as
+        // on the Skylark and the Zeus; heading and speed sit on a slim strip above the screen.
+        s_top_h = g_compact ? 26 : 34;
+        int bw0 = g_w - col_w - pad * 3;
+        lv_obj_t *mid = ui_row(scr, g_compact ? 8 : 14);
+        lv_obj_set_size(mid, bw0, s_top_h);
+        lv_obj_set_pos(mid, pad, 0);
         lv_obj_set_flex_align(mid, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
         s_origin_hdg = ui_label(mid, F.label, T->accent, "---\xC2\xB0");
         s_origin_spd = ui_label(mid, F.label, T->accent, "");
@@ -3617,6 +3637,35 @@ static void build_mfd_std(lv_obj_t *scr) {
         return;
     }
     int tw = col_w - (g_compact ? 8 : 14), th = anvil ? (g_compact ? 16 : 26) : argo ? (g_compact ? 25 : 40) : (g_compact ? 24 : 32);
+    bool tight = anvil || argo;
+    if (rsi || rsiz) {
+        // The lamp keys in two columns at the top of the strip, the switch names below them.
+        int bwid = g_compact ? 3 : 5;
+        lv_obj_t *lp = ui_box(s_caps);
+        lv_obj_set_size(lp, col_w - 2 * bwid - (g_compact ? 4 : 8), LV_SIZE_CONTENT);
+        lv_obj_set_flex_flow(lp, LV_FLEX_FLOW_ROW_WRAP);
+        lv_obj_set_flex_align(lp, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+        lv_obj_set_style_pad_row(lp, g_compact ? 2 : 4, 0);
+        int lw = (col_w - 2 * bwid - (g_compact ? 4 : 8) - (g_compact ? 3 : 6)) / 2, lh = g_compact ? 15 : 24;
+        static const char *names[10] = {"PWR", "WPN", "THR", "SHLD", "COOL", "QTM", "RADR", "PROX", "HIT", "MISL"};
+        for (int r = 0; r < 5; r++)
+            for (int c = 0; c < 2; c++) {
+                int i = c * 5 + r;
+                lv_obj_t *l = ui_lamp(lp, names[i], (uint16_t)(VF_ANN_PWR + i), lw, lh);
+                lv_obj_set_style_radius(l, g_compact ? 4 : 7, 0);
+                lv_obj_set_style_border_width(l, g_compact ? 1 : 2, 0);
+                lv_obj_t *ll = lv_obj_get_child(l, 0);
+                if (ll) lv_obj_set_style_text_font(ll, F.small, 0);
+                s_strip_lamps[i] = l;
+                ui_lamp_update(l);
+            }
+        lv_obj_t *g0 = ui_box(s_caps);
+        lv_obj_set_size(g0, 1, g_compact ? 3 : 8);
+        th = g_compact ? 16 : 26;
+        tight = true;
+        lv_obj_set_style_pad_row(s_caps, g_compact ? 2 : 3, 0);
+        lv_obj_set_style_pad_ver(s_caps, g_compact ? 3 : 8, 0);
+    }
     if (argo) {
         // Red corner brackets around the toggle pod, as on the M.O.L.E.
         lv_obj_add_event_cb(s_caps, std_corners_cb, LV_EVENT_DRAW_MAIN, NULL);
@@ -3626,12 +3675,12 @@ static void build_mfd_std(lv_obj_t *scr) {
     std_toggle(s_caps, "GEAR", "v_toggle_landing_system", st_gear, tw, th);
     std_toggle(s_caps, "GSAF", "v_ifcs_toggle_gforce_safety", st_gsafe, tw, th);
     lv_obj_t *gap = ui_box(s_caps);
-    lv_obj_set_size(gap, 1, (anvil || argo) ? (g_compact ? 3 : 6) : (g_compact ? 6 : 14));
+    lv_obj_set_size(gap, 1, tight ? (g_compact ? 3 : 6) : (g_compact ? 6 : 14));
     std_toggle(s_caps, "CPLD", "v_ifcs_vector_decoupling_toggle", st_coupled, tw, th);
     std_toggle(s_caps, "ESP", "v_ifcs_toggle_esp", st_esp, tw, th);
     std_toggle(s_caps, "LOCK", "v_weapon_gimbals_state_toggle", st_gimbal, tw, th);
     lv_obj_t *gap2 = ui_box(s_caps);
-    lv_obj_set_size(gap2, 1, (anvil || argo) ? (g_compact ? 3 : 6) : (g_compact ? 6 : 14));
+    lv_obj_set_size(gap2, 1, tight ? (g_compact ? 3 : 6) : (g_compact ? 6 : 14));
     std_toggle(s_caps, "LIGHT", "v_lights", st_lights, tw, th);
     std_toggle(s_caps, "MODE", "v_master_mode_cycle", st_scm, tw, th);
 
