@@ -74,10 +74,19 @@ pub fn image_for(id: &str, updater: &crate::update::Updater, say: impl Fn(&str))
             std::fs::read(&local).with_context(|| format!("can't read {}", local.display()))?
         }
     };
-    if data.first() != Some(&0xE9) {
+    if !is_full_image(&data) {
         bail!("the image for {id} isn't a flashable ESP32 image");
     }
     Ok(data)
+}
+
+/// A whole flash image (written at 0x0): the bootloader where the chip looks for it (0x0 on the
+/// ESP32-S3, 0x1000 on the original ESP32, 0x2000 on the ESP32-P4; padding before it) and the
+/// partition table at 0x8000. An app on its own (from 0x10000) passes too, for files picked by hand.
+pub fn is_full_image(data: &[u8]) -> bool {
+    let at = |i: usize| data.get(i).copied();
+    let boot = [0x0, 0x1000, 0x2000].iter().any(|&o| at(o) == Some(0xE9));
+    (boot && at(0x8000) == Some(0xAA)) || at(0) == Some(0xE9)
 }
 
 /// What a USB serial port probably is, from its USB ids.
@@ -256,7 +265,7 @@ pub fn run(file: Option<PathBuf>, port: Option<&str>, board: Option<&str>, yes: 
         }
     };
     let data = std::fs::read(&image).with_context(|| format!("can't read {}", image.display()))?;
-    if data.first() != Some(&0xE9) {
+    if !is_full_image(&data) {
         bail!("{} isn't a flashable ESP32 image", image.display());
     }
     println!("\nImage: {} ({} KB)", image.display(), data.len() / 1024);
@@ -297,5 +306,27 @@ mod tests {
         v.sort_by_key(|n| port_sort_key(n));
         assert_eq!(v, ["/dev/ttyACM0", "/dev/ttyACM1", "/dev/ttyUSB0", "COM3", "COM10"]);
         assert_eq!(normalize("/dev/ttyACM0"), "/dev/ttyACM0");
+    }
+}
+
+#[cfg(test)]
+mod image_tests {
+    use super::is_full_image;
+
+    fn image(boot: usize) -> Vec<u8> {
+        let mut d = vec![0xFF; 0x11000];
+        d[boot] = 0xE9;
+        d[0x8000] = 0xAA;
+        d[0x10000] = 0xE9;
+        d
+    }
+
+    #[test]
+    fn bootloaders_where_each_chip_keeps_them() {
+        assert!(is_full_image(&image(0x0)));     // ESP32-S3
+        assert!(is_full_image(&image(0x1000)));  // ESP32 (the CYDs)
+        assert!(is_full_image(&image(0x2000)));  // ESP32-P4
+        assert!(!is_full_image(&vec![0xFF; 0x11000]));
+        assert!(!is_full_image(b"<html>not firmware</html>"));
     }
 }
