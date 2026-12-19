@@ -146,7 +146,7 @@ you allow it.
 | Vanduul / Esperia | VNCL, ESPR | Red, jagged |
 | Tumbril | TMBL | Desert utility, brackets |
 | Greycat | GRIN | Matched to the UTV: cream and orange on black glass in a chunky grey housing with orange trim, rounded-square type (Orbitron), solid orange lamp tiles, tan utility buttons, tan-ruled title band between orange arrow tiles, red lights for settings that are off |
-| Mirai | MRAI | Racing violet and cyan |
+| Mirai | MRAI | Matched to the Guardian MX: deep navy hexagonal screens with glowing magenta side edges, slanted light-blue lamp tabs, light-blue HUD tags with magenta bars, navy title band between double-chevron boxes, pink for settings that are off |
 | Kruger | KRIG | Matched to the L-22 Alpha Wolf: mint on black in deeply rounded screens, rounded geometric type (Exo 2), round lamp buttons, side pods with right-set switch names and small bars, mint-tinted title band, olive idle tabs |
 | Elbow (TNG-inspired) | | Elbow bars, pill buttons, pastel blocks |
 | Glass cockpit | default fallback | Airliner black with green, magenta, amber |

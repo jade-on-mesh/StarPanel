@@ -140,12 +140,15 @@ const vmfd_theme_t VMFD_THEMES[] = {
       .lamp_off = 0x2B2720, .lamp_off_text = 0xAB9F87,
       .frame = VT_FRAME_BRACKET, .gauge = VT_GAUGE_BAR, .radius = 3, .border = 2, .flags = VT_FLAG_UPPER },
 
+    // Mirai: deep navy hexagonal screens edged in magenta, slanted light-blue lamp tabs, matched
+    // to the Guardian MX.
     { .code = "RACE", .name = "Mirai", .makers = "MRAI",
-      .bg = 0x08080C, .panel = 0x121219, .panel2 = 0x1B1B26, .line = 0x3A3A55,
-      .text = 0xF4F4FF, .dim = 0xA9A9C9, .accent = 0xB388FF, .on_accent = 0x0E0020, .accent2 = 0x00E5FF,
-      .ok = 0x69F0AE, .caution = 0xFFD740, .on_caution = 0x171000, .warning = 0xFF5252, .on_warning = 0x170000,
-      .lamp_off = 0x1D1D29, .lamp_off_text = 0x9696B6,
-      .frame = VT_FRAME_CHAMFER, .gauge = VT_GAUGE_ARC, .radius = 6, .border = 1, .flags = 0 },
+      .bg = 0x05081C, .panel = 0x0C1446, .panel2 = 0x16205E, .line = 0x2A3A8A,
+      .text = 0xD6EAFF, .dim = 0x97AEE4, .accent = 0x5CC8FF, .on_accent = 0x041030, .accent2 = 0xFF4FB8,
+      .ok = 0x5CC8FF, .caution = 0xF2D24A, .on_caution = 0x1A1604, .warning = 0xFF4646, .on_warning = 0x1E0404,
+      .lamp_off = 0x0C1446, .lamp_off_text = 0xA8C8F0,
+      .frame = VT_FRAME_GLASS, .gauge = VT_GAUGE_ARC, .radius = 2, .border = 1, .flags = VT_FLAG_UPPER,
+      .font = VT_FONT_MONTSERRAT, .chrome = VT_CHROME_STD, .shape = VT_SHAPE_RECT, .bg2 = 0x0A1036, .variant = VT_VAR_MIRAI },
 
     // ---- generic themes ---------------------------------------------------------------------
     { .code = "ELBOW", .name = "Elbow (TNG-inspired)", .makers = "",

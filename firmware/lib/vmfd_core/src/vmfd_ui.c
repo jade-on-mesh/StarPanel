@@ -1251,6 +1251,14 @@ void ui_lamp_update(lv_obj_t *l) {
             // Argo's pod: amber outlines when nominal; a caution fills amber, a warning red.
             if (s == 1) { border = T->caution; fg = T->caution; opa = LV_OPA_TRANSP; }
             else if (level > 0) { bg = col; fg = lv == 2 ? T->on_warning : T->on_caution; opa = LV_OPA_COVER; }
+        } else if (T->variant == VT_VAR_MIRAI) {
+            // Guardian lamps: slanted light-blue tabs when lit, yellow or red when they want
+            // attention, bare text when off. The slanted shape is drawn by mirai_tab_cb, which
+            // takes its fill from the outline colour set below.
+            if (s == 1) { bg = 0x6CCBFF; fg = 0x06143A; opa = LV_OPA_COVER; }
+            else if (level > 0) { bg = col; fg = lv == 2 ? T->on_warning : T->on_caution; opa = LV_OPA_COVER; }
+            else { bg = 0x0C1446; fg = 0xA8C8F0; opa = LV_OPA_TRANSP; }
+            border = bg;
         } else if (T->variant == VT_VAR_MISC) {
             // Starlight lamps: gold-outlined keys when lit, a bright yellow face when they want
             // attention, bare text when off.
@@ -1296,6 +1304,14 @@ void ui_lamp_update(lv_obj_t *l) {
         lv_obj_set_style_bg_opa(l, opa, 0);
         lv_obj_set_style_border_color(l, C(border), 0);
         lv_obj_set_style_border_opa(l, (s == 1 || level != 0) ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+        if (T->variant == VT_VAR_MIRAI && lv_obj_has_flag(l, LV_OBJ_FLAG_USER_1)) {
+            // The slanted tab is drawn by mirai_tab_cb from the outline colour and opacity.
+            lv_obj_set_style_outline_color(l, C(bg), 0);
+            lv_obj_set_style_outline_opa(l, opa, 0);
+            lv_obj_set_style_outline_width(l, 0, 0);
+            lv_obj_set_style_bg_opa(l, LV_OPA_TRANSP, 0);
+            lv_obj_set_style_border_opa(l, LV_OPA_TRANSP, 0);
+        }
         lv_obj_t *lab0 = lv_obj_get_child(l, 0);
         ui_set_text(lab0, d->text);
         ui_set_color(lab0, fg);
@@ -2009,6 +2025,80 @@ static void std_corners_cb(lv_event_t *e) {
     }
 }
 
+// Mirai: a slanted tab (a parallelogram leaning right), filled from the object's outline colour.
+static void mirai_tab_cb(lv_event_t *e) {
+    lv_obj_t *o = lv_event_get_target(e);
+    lv_opa_t opa = lv_obj_get_style_outline_opa(o, 0);
+    if (opa == LV_OPA_TRANSP) return;
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_coords(o, &a);
+    int k = lv_area_get_height(&a) / 2;
+    lv_draw_triangle_dsc_t t;
+    lv_draw_triangle_dsc_init(&t);
+    t.bg_color = lv_obj_get_style_outline_color(o, 0);
+    t.bg_opa = opa;
+    // A solid middle, with a triangle at each end that overlaps it so no seam shows.
+    lv_draw_rect_dsc_t r;
+    lv_draw_rect_dsc_init(&r);
+    r.bg_color = t.bg_color;
+    r.bg_opa = opa;
+    lv_area_t m = {a.x1 + k, a.y1, a.x2 - k, a.y2};
+    lv_draw_rect(layer, &r, &m);
+    t.p[0] = (lv_point_precise_t){a.x1 + k + 1, a.y1};
+    t.p[1] = (lv_point_precise_t){a.x1 + k + 1, a.y2 + 1};
+    t.p[2] = (lv_point_precise_t){a.x1, a.y2 + 1};
+    lv_draw_triangle(layer, &t);
+    t.p[0] = (lv_point_precise_t){a.x2 - k - 1, a.y1};
+    t.p[1] = (lv_point_precise_t){a.x2 + 1, a.y1};
+    t.p[2] = (lv_point_precise_t){a.x2 - k - 1, a.y2 + 1};
+    lv_draw_triangle(layer, &t);
+}
+
+// Mirai: the screen as a wide hexagon pointed at the sides, deep navy inside, its slanted side
+// edges glowing magenta and its top and bottom ruled in dim blue.
+static void mirai_frame_cb(lv_event_t *e) {
+    lv_obj_t *o = lv_event_get_target(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_coords(o, &a);
+    int h = lv_area_get_height(&a), k = g_compact ? 10 : 18, ym = a.y1 + h / 2;
+    lv_point_precise_t p[6] = {{a.x1 + k, a.y1}, {a.x2 - k, a.y1}, {a.x2, ym}, {a.x2 - k, a.y2}, {a.x1 + k, a.y2}, {a.x1, ym}};
+    // Fill: a solid middle and a triangle at each pointed side, overlapping so no seam shows.
+    lv_draw_rect_dsc_t r;
+    lv_draw_rect_dsc_init(&r);
+    r.bg_color = C(0x0A1250);
+    r.bg_opa = LV_OPA_COVER;
+    lv_area_t m = {a.x1 + k, a.y1, a.x2 - k, a.y2};
+    lv_draw_rect(layer, &r, &m);
+    lv_draw_triangle_dsc_t t;
+    lv_draw_triangle_dsc_init(&t);
+    t.bg_color = r.bg_color;
+    t.bg_opa = LV_OPA_COVER;
+    t.p[0] = (lv_point_precise_t){a.x1 + k + 1, a.y1};
+    t.p[1] = (lv_point_precise_t){a.x1, ym};
+    t.p[2] = (lv_point_precise_t){a.x1 + k + 1, a.y2};
+    lv_draw_triangle(layer, &t);
+    t.p[0] = (lv_point_precise_t){a.x2 - k - 1, a.y1};
+    t.p[1] = (lv_point_precise_t){a.x2, ym};
+    t.p[2] = (lv_point_precise_t){a.x2 - k - 1, a.y2};
+    lv_draw_triangle(layer, &t);
+    lv_draw_line_dsc_t l;
+    lv_draw_line_dsc_init(&l);
+    l.round_start = l.round_end = 1;
+    for (int i = 0; i < 6; i++) {
+        bool side = i == 1 || i == 2 || i == 4 || i == 5;
+        for (int pass = 0; pass < (side ? 2 : 1); pass++) {
+            l.color = C(side ? (pass ? 0xFF7AD0 : 0xFF2FA8) : 0x2A3A8A);
+            l.width = side ? (pass ? 2 : (g_compact ? 6 : 9)) : 2;
+            l.opa = side && !pass ? LV_OPA_30 : LV_OPA_COVER;
+            l.p1 = p[i];
+            l.p2 = p[(i + 1) % 6];
+            lv_draw_line(layer, &l);
+        }
+    }
+}
+
 static lv_obj_t *std_tabs(lv_obj_t *parent, int first, int w, int h) {
     static const char *names[10] = {"PWR", "WPN", "THR", "SHLD", "COOL", "QTM", "RADR", "PROX", "HIT", "MISL"};
     lv_obj_t *row = ui_box(parent);
@@ -2019,6 +2109,11 @@ static lv_obj_t *std_tabs(lv_obj_t *parent, int first, int w, int h) {
     for (int i = 0; i < 5; i++) {
         lv_obj_t *l = ui_lamp(row, names[first + i], (uint16_t)(VF_ANN_PWR + first + i), tw, h);
         lv_obj_set_style_radius(l, T->variant == VT_VAR_KRUGER ? LV_RADIUS_CIRCLE : T->radius, 0);
+        if (T->variant == VT_VAR_MIRAI) {
+            lv_obj_add_event_cb(l, mirai_tab_cb, LV_EVENT_DRAW_MAIN, NULL);
+            lv_obj_add_flag(l, LV_OBJ_FLAG_USER_1);
+            ui_lamp_update(l);
+        }
         lv_obj_set_style_border_width(l, (T->variant == VT_VAR_ANVIL || T->variant == VT_VAR_KRUGER) ? 2 : 1, 0);
         s_strip_lamps[first + i] = l;
     }
@@ -2049,6 +2144,13 @@ static lv_obj_t *std_toggle(lv_obj_t *parent, const char *text, const char *acti
         lv_obj_set_style_radius(lt, 2, 0);
         lv_obj_t *lab = lv_obj_get_child(b, 0);
         lv_obj_align(lab, LV_ALIGN_BOTTOM_MID, 0, 0);
+    } else if (T->variant == VT_VAR_MIRAI) {
+        // Mirai: a light-blue tag with a small magenta bar at its right edge.
+        lv_obj_t *bar = ui_box(b);
+        lv_obj_set_size(bar, g_compact ? 2 : 3, h * 3 / 5);
+        lv_obj_add_flag(bar, LV_OBJ_FLAG_IGNORE_LAYOUT);
+        lv_obj_align(bar, LV_ALIGN_RIGHT_MID, -(g_compact ? 3 : 6), 0);
+        lv_obj_set_style_pad_right(b, g_compact ? 8 : 14, 0);
     } else if (T->variant == VT_VAR_MISC) {
         // MISC: a dark slate key with a teal bar beside the name when on, like the Starlight's
         // HUD tags.
@@ -2129,6 +2231,17 @@ static void std_toggle_style(lv_obj_t *b) {
         lv_obj_set_style_shadow_opa(lt, LV_OPA_50, 0);
         ui_set_color(lab, T->warning);
         lv_obj_align(lab, LV_ALIGN_BOTTOM_MID, 0, 0);
+    } else if (T->variant == VT_VAR_MIRAI) {
+        bool on = s == 1;
+        lv_obj_set_style_bg_color(b, C(on ? 0x2E8EE8 : 0x0A1240), 0);
+        lv_obj_set_style_bg_opa(b, on ? LV_OPA_COVER : LV_OPA_70, 0);
+        lv_obj_set_style_border_width(b, 1, 0);
+        lv_obj_set_style_border_color(b, C(on ? 0x6CCBFF : 0x3A5AA8), 0);
+        lv_obj_set_style_radius(b, 2, 0);
+        lv_obj_t *bar = lv_obj_get_child(b, 1);
+        lv_obj_set_style_bg_color(bar, C(s == 2 ? T->warning : 0xFF4FB8), 0);
+        lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
+        ui_set_color(lab, on ? 0xF2F8FF : 0x9FC2F0);
     } else if (T->variant == VT_VAR_MISC) {
         lv_obj_set_style_bg_color(b, C(0x2A2E33), 0);
         lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
@@ -2291,7 +2404,8 @@ static void build_mfd_std(lv_obj_t *scr) {
     bool anvil = T->variant == VT_VAR_ANVIL, argo = T->variant == VT_VAR_ARGO, banu = T->variant == VT_VAR_BANU,
          cnou = T->variant == VT_VAR_CNOU, drake = T->variant == VT_VAR_DRAKE,
          gatac = T->variant == VT_VAR_GATAC, greycat = T->variant == VT_VAR_GREYCAT,
-         kruger = T->variant == VT_VAR_KRUGER, misc = T->variant == VT_VAR_MISC;
+         kruger = T->variant == VT_VAR_KRUGER, misc = T->variant == VT_VAR_MISC,
+         mirai = T->variant == VT_VAR_MIRAI;
     int pad = g_compact ? 5 : 8;
     s_top_h = g_compact ? 28 : 40;
     int foot_h = g_compact ? 28 : 40;
@@ -2387,6 +2501,10 @@ static void build_mfd_std(lv_obj_t *scr) {
         lv_obj_set_style_outline_color(frame, C(0x46464B), 0);
         lv_obj_set_style_bg_color(frame, C(0x1C1C1F), 0);
         lv_obj_set_style_bg_opa(frame, LV_OPA_COVER, 0);
+    } else if (mirai) {
+        lv_obj_set_style_border_width(frame, 0, 0);
+        lv_obj_set_style_bg_opa(frame, LV_OPA_TRANSP, 0);
+        lv_obj_add_event_cb(frame, mirai_frame_cb, LV_EVENT_DRAW_MAIN, NULL);
     } else if (misc) {
         // Olive glass in a thick dark slate bezel with soft corners.
         lv_obj_set_style_border_width(frame, g_compact ? 5 : 9, 0);
@@ -2509,6 +2627,31 @@ static void build_mfd_std(lv_obj_t *scr) {
             if (ch) ui_set_color(ch, ec);
         }
         lv_obj_set_x(next, pad * 2 + body_w - pad * 2 - lv_obj_get_style_width(next, 0));
+    } else if (mirai) {
+        // A navy band with the title in light blue, between two navy double-chevron boxes.
+        lv_obj_set_style_bg_color(s_std_band, C(0x14206E), 0);
+        lv_obj_set_style_bg_opa(s_std_band, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(s_std_band, 1, 0);
+        lv_obj_set_style_border_color(s_std_band, C(0x2E4AA8), 0);
+        lv_obj_set_style_radius(s_std_band, 2, 0);
+        int bh2 = fh * 3 / 4;
+        lv_obj_set_height(s_std_band, bh2);
+        lv_obj_set_y(s_std_band, fy + (fh - bh2) / 2);
+        lv_obj_t *ends[2] = {prev, next};
+        for (int i = 0; i < 2; i++) {
+            lv_obj_set_size(ends[i], chev_w, bh2);
+            lv_obj_set_y(ends[i], fy + (fh - bh2) / 2);
+            lv_obj_set_style_bg_color(ends[i], C(0x1A2A88), 0);
+            lv_obj_set_style_bg_opa(ends[i], LV_OPA_COVER, 0);
+            lv_obj_set_style_radius(ends[i], 2, 0);
+            lv_obj_set_style_border_width(ends[i], 0, 0);
+            lv_obj_t *ch = lv_obj_get_child(ends[i], 0);
+            if (ch) {
+                ui_set_text(ch, i ? LV_SYMBOL_RIGHT LV_SYMBOL_RIGHT : LV_SYMBOL_LEFT LV_SYMBOL_LEFT);
+                lv_obj_set_style_text_letter_space(ch, -4, 0);
+                ui_set_color(ch, 0x6CCBFF);
+            }
+        }
     } else if (misc) {
         // A gold-outlined band with the title in italic cream-gold; a teal outlined back box
         // and a solid teal forward box raised a step, as on the Starlight.
@@ -2656,6 +2799,7 @@ static void build_mfd_std(lv_obj_t *scr) {
     if (gatac) ui_set_color(s_origin_title, 0xFFFFFF);
     if (kruger) ui_set_color(s_origin_title, 0x7FF0B8);
     if (misc) ui_set_color(s_origin_title, 0xF2DCA0);
+    if (mirai) ui_set_color(s_origin_title, 0x6CCBFF);
     if (argo || banu) {
         // Knock the rule out behind the title.
         lv_obj_set_style_bg_color(s_origin_title, C(argo ? 0x1C1C1F : T->bg), 0);
@@ -2768,6 +2912,15 @@ static void origin_after_page(void) {
     for (uint32_t i = 0; i < lv_obj_get_child_count(s_actions); i++) {
         lv_obj_t *b = lv_obj_get_child(s_actions, (int32_t)i);
         lv_obj_set_size(b, bw, bh);
+    }
+    if (T->variant == VT_VAR_MIRAI) {
+        // Guardian buttons: magenta outlined, like HAIL.
+        for (uint32_t i = 0; i < lv_obj_get_child_count(s_actions); i++) {
+            lv_obj_t *b = lv_obj_get_child(s_actions, (int32_t)i);
+            lv_obj_set_style_radius(b, 2, 0);
+            lv_obj_set_style_border_width(b, 1, 0);
+            lv_obj_set_style_border_color(b, C(0xFF4FB8), 0);
+        }
     }
     if (T->variant == VT_VAR_MISC) {
         // Starlight buttons: teal outlined with teal text, like HAIL.
