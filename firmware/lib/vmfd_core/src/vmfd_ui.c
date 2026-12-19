@@ -1253,6 +1253,12 @@ void ui_lamp_update(lv_obj_t *l) {
             // Argo's pod: amber outlines when nominal; a caution fills amber, a warning red.
             if (s == 1) { border = T->caution; fg = T->caution; opa = LV_OPA_TRANSP; }
             else if (level > 0) { bg = col; fg = lv == 2 ? T->on_warning : T->on_caution; opa = LV_OPA_COVER; }
+        } else if (T->variant == VT_VAR_TUMBRIL) {
+            // Cyclone keys: a glowing cyan face when lit, yellow when they want attention, red for
+            // a warning, a dark key with its name when off.
+            if (s == 1) { bg = 0x4FD8F0; border = 0xA8F0FA; fg = 0x04202A; opa = LV_OPA_COVER; }
+            else if (level > 0) { bg = col; border = col; fg = lv == 2 ? T->on_warning : T->on_caution; opa = LV_OPA_COVER; }
+            else { bg = 0x1C1F22; border = 0x3A4046; fg = 0xC8CCD0; opa = LV_OPA_COVER; }
         } else if (T->variant == VT_VAR_RSIZ) {
             // Zeus lamps: lavender-ringed keys when lit, a cream ring when they want attention,
             // red for a warning, bare text when off.
@@ -2182,6 +2188,15 @@ static lv_obj_t *std_toggle(lv_obj_t *parent, const char *text, const char *acti
         lv_obj_align(bar, LV_ALIGN_RIGHT_MID, -(g_compact ? 3 : 6), 0);
         lv_obj_set_style_radius(bar, 1, 0);
         lv_obj_set_style_pad_right(b, g_compact ? 8 : 14, 0);
+    } else if (T->variant == VT_VAR_TUMBRIL) {
+        // Tumbril: a dark key with a small square light at its left that glows cyan when on.
+        lv_obj_t *lt = ui_box(b);
+        int q = g_compact ? 6 : 9;
+        lv_obj_set_size(lt, q, q);
+        lv_obj_add_flag(lt, LV_OBJ_FLAG_IGNORE_LAYOUT);
+        lv_obj_align(lt, LV_ALIGN_LEFT_MID, g_compact ? 4 : 8, 0);
+        lv_obj_set_style_radius(lt, 1, 0);
+        lv_obj_set_style_pad_left(b, g_compact ? 10 : 18, 0);
     } else if (T->variant == VT_VAR_KRUGER) {
         // Kruger: right-set text with a small bar at its edge, as on the L-22's side pods.
         lv_obj_t *bar = ui_box(b);
@@ -2290,6 +2305,20 @@ static void std_toggle_style(lv_obj_t *b) {
         lv_obj_set_style_bg_color(bar, C(s == 1 ? 0x46D1AE : s == 2 ? T->warning : 0x4A5058), 0);
         lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
         ui_set_color(lab, s == 1 ? 0xF4F0E4 : 0xA8A89E);
+    } else if (T->variant == VT_VAR_TUMBRIL) {
+        bool on = s == 1;
+        lv_obj_set_style_bg_color(b, C(0x1A1D20), 0);
+        lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(b, g_compact ? 2 : 3, 0);
+        lv_obj_set_style_border_color(b, C(0x8A6A1E), 0);
+        lv_obj_set_style_radius(b, 3, 0);
+        lv_obj_t *lt = lv_obj_get_child(b, 1);
+        lv_obj_set_style_bg_color(lt, C(on ? 0x6AE4F6 : s == 2 ? T->caution : 0x30363C), 0);
+        lv_obj_set_style_bg_opa(lt, LV_OPA_COVER, 0);
+        lv_obj_set_style_shadow_color(lt, C(0x6AE4F6), 0);
+        lv_obj_set_style_shadow_width(lt, on ? 10 : 0, 0);
+        lv_obj_set_style_shadow_opa(lt, LV_OPA_70, 0);
+        ui_set_color(lab, on ? 0xF2F2F0 : 0xA8ACB0);
     } else if (T->variant == VT_VAR_KRUGER) {
         lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
         lv_obj_set_style_border_width(b, 0, 0);
@@ -2438,13 +2467,61 @@ static void std_gatac_frame_cb(lv_event_t *e) {
     }
 }
 
+// Tumbril: a chunky mustard housing with its top corners cut, a charcoal screen inside and an
+// orange glow along the inside of the top edge, as on the Cyclone's dash.
+static void tmbl_frame_cb(lv_event_t *e) {
+    lv_obj_t *o = lv_event_get_target(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_coords(o, &a);
+    int bz = g_compact ? 6 : 10, k = g_compact ? 18 : 34;
+    for (int pass = 0; pass < 2; pass++) {
+        int in = pass ? bz : 0, kk = pass ? k - bz / 2 : k;
+        lv_color_t c = pass ? C(0x202326) : C(0xB8861E);
+        lv_area_t r = {a.x1 + in, a.y1 + in + kk, a.x2 - in, a.y2 - in};
+        lv_draw_rect_dsc_t d;
+        lv_draw_rect_dsc_init(&d);
+        d.bg_color = c;
+        d.bg_opa = LV_OPA_COVER;
+        d.radius = pass ? 2 : 6;
+        lv_draw_rect(layer, &d, &r);
+        lv_area_t t = {a.x1 + in + kk, a.y1 + in, a.x2 - in - kk, a.y1 + in + kk + 2};
+        d.radius = 0;
+        lv_draw_rect(layer, &d, &t);
+        lv_draw_triangle_dsc_t tr;
+        lv_draw_triangle_dsc_init(&tr);
+        tr.bg_color = c;
+        tr.bg_opa = LV_OPA_COVER;
+        tr.p[0] = (lv_point_precise_t){a.x1 + in + kk + 1, a.y1 + in};
+        tr.p[1] = (lv_point_precise_t){a.x1 + in + kk + 1, a.y1 + in + kk + 1};
+        tr.p[2] = (lv_point_precise_t){a.x1 + in, a.y1 + in + kk + 1};
+        lv_draw_triangle(layer, &tr);
+        tr.p[0] = (lv_point_precise_t){a.x2 - in - kk - 1, a.y1 + in};
+        tr.p[1] = (lv_point_precise_t){a.x2 - in, a.y1 + in + kk + 1};
+        tr.p[2] = (lv_point_precise_t){a.x2 - in - kk - 1, a.y1 + in + kk + 1};
+        lv_draw_triangle(layer, &tr);
+    }
+    lv_draw_line_dsc_t l;
+    lv_draw_line_dsc_init(&l);
+    l.round_start = l.round_end = 1;
+    int y = a.y1 + bz + 1, ki = k - bz / 2;
+    for (int pass = 0; pass < 2; pass++) {
+        l.color = C(pass ? 0xFF9A5A : 0xFF6A2A);
+        l.width = pass ? 2 : (g_compact ? 5 : 8);
+        l.opa = pass ? LV_OPA_COVER : LV_OPA_30;
+        l.p1 = (lv_point_precise_t){a.x1 + bz + ki, y};
+        l.p2 = (lv_point_precise_t){a.x2 - bz - ki, y};
+        lv_draw_line(layer, &l);
+    }
+}
+
 static void build_mfd_std(lv_obj_t *scr) {
     bool anvil = T->variant == VT_VAR_ANVIL, argo = T->variant == VT_VAR_ARGO, banu = T->variant == VT_VAR_BANU,
          cnou = T->variant == VT_VAR_CNOU, drake = T->variant == VT_VAR_DRAKE,
          gatac = T->variant == VT_VAR_GATAC, greycat = T->variant == VT_VAR_GREYCAT,
          kruger = T->variant == VT_VAR_KRUGER, misc = T->variant == VT_VAR_MISC,
          mirai = T->variant == VT_VAR_MIRAI, rsi = T->variant == VT_VAR_RSI,
-         rsiz = T->variant == VT_VAR_RSIZ;
+         rsiz = T->variant == VT_VAR_RSIZ, tmbl = T->variant == VT_VAR_TUMBRIL;
     int pad = g_compact ? 5 : 8;
     s_top_h = g_compact ? 28 : 40;
     int foot_h = g_compact ? 28 : 40;
@@ -2540,6 +2617,10 @@ static void build_mfd_std(lv_obj_t *scr) {
         lv_obj_set_style_outline_color(frame, C(0x46464B), 0);
         lv_obj_set_style_bg_color(frame, C(0x1C1C1F), 0);
         lv_obj_set_style_bg_opa(frame, LV_OPA_COVER, 0);
+    } else if (tmbl) {
+        lv_obj_set_style_border_width(frame, 0, 0);
+        lv_obj_set_style_bg_opa(frame, LV_OPA_TRANSP, 0);
+        lv_obj_add_event_cb(frame, tmbl_frame_cb, LV_EVENT_DRAW_MAIN, NULL);
     } else if (rsiz) {
         // Slate glass in a chunky blue-steel housing.
         lv_obj_set_style_border_width(frame, g_compact ? 5 : 9, 0);
@@ -2691,6 +2772,29 @@ static void build_mfd_std(lv_obj_t *scr) {
             if (ch) ui_set_color(ch, ec);
         }
         lv_obj_set_x(next, pad * 2 + body_w - pad * 2 - lv_obj_get_style_width(next, 0));
+    } else if (tmbl) {
+        // A silver band with the title in dark capitals, between small dark boxes outlined and
+        // marked in cyan.
+        lv_obj_set_style_bg_color(s_std_band, C(0xB4BAC0), 0);
+        lv_obj_set_style_bg_opa(s_std_band, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(s_std_band, 0, 0);
+        lv_obj_set_style_radius(s_std_band, 2, 0);
+        int bh2 = fh * 2 / 3;
+        lv_obj_set_height(s_std_band, bh2);
+        lv_obj_set_y(s_std_band, fy + (fh - bh2) / 2);
+        lv_obj_t *ends[2] = {prev, next};
+        for (int i = 0; i < 2; i++) {
+            lv_obj_set_size(ends[i], chev_w * 3 / 4, bh2);
+            lv_obj_set_y(ends[i], fy + (fh - bh2) / 2);
+            lv_obj_set_style_bg_color(ends[i], C(0x1A1D20), 0);
+            lv_obj_set_style_bg_opa(ends[i], LV_OPA_COVER, 0);
+            lv_obj_set_style_radius(ends[i], 2, 0);
+            lv_obj_set_style_border_width(ends[i], 1, 0);
+            lv_obj_set_style_border_color(ends[i], C(0x4FD8F0), 0);
+            lv_obj_t *ch = lv_obj_get_child(ends[i], 0);
+            if (ch) ui_set_color(ch, 0x4FD8F0);
+        }
+        lv_obj_set_x(next, pad * 2 + body_w - pad * 2 - chev_w * 3 / 4);
     } else if (rsiz) {
         // A solid lavender band with dark italic title, a small back box and a pale pink
         // forward box, as on the Zeus.
@@ -2916,6 +3020,7 @@ static void build_mfd_std(lv_obj_t *scr) {
     if (mirai) ui_set_color(s_origin_title, 0x6CCBFF);
     if (rsi) ui_set_color(s_origin_title, 0xF2F4F6);
     if (rsiz) ui_set_color(s_origin_title, 0x14122E);
+    if (tmbl) ui_set_color(s_origin_title, 0x1A1D20);
     if (argo || banu) {
         // Knock the rule out behind the title.
         lv_obj_set_style_bg_color(s_origin_title, C(argo ? 0x1C1C1F : T->bg), 0);
@@ -2966,6 +3071,15 @@ static void build_mfd_std(lv_obj_t *scr) {
     } else {
         lv_obj_set_pos(s_caps, cx, s_top_h + pad);
         lv_obj_set_size(s_caps, col_w, g_h - s_top_h - pad * 2);
+    }
+    if (tmbl) {
+        // The Cyclone's switch pod: dark keys set in a mustard housing.
+        lv_obj_set_style_bg_color(s_caps, C(0x2A2620), 0);
+        lv_obj_set_style_bg_opa(s_caps, LV_OPA_COVER, 0);
+        lv_obj_set_style_radius(s_caps, g_compact ? 4 : 8, 0);
+        lv_obj_set_style_border_width(s_caps, g_compact ? 4 : 7, 0);
+        lv_obj_set_style_border_color(s_caps, C(0xB8861E), 0);
+        lv_obj_set_style_pad_ver(s_caps, g_compact ? 4 : 10, 0);
     }
     if (rsiz) {
         // The Zeus's side strip: a narrow blue-steel column of lamp-style tags.
@@ -3046,6 +3160,15 @@ static void origin_after_page(void) {
     for (uint32_t i = 0; i < lv_obj_get_child_count(s_actions); i++) {
         lv_obj_t *b = lv_obj_get_child(s_actions, (int32_t)i);
         lv_obj_set_size(b, bw, bh);
+    }
+    if (T->variant == VT_VAR_TUMBRIL) {
+        // Cyclone buttons: dark with a cyan outline, like the HAIL tags.
+        for (uint32_t i = 0; i < lv_obj_get_child_count(s_actions); i++) {
+            lv_obj_t *b = lv_obj_get_child(s_actions, (int32_t)i);
+            lv_obj_set_style_radius(b, 2, 0);
+            lv_obj_set_style_border_width(b, 1, 0);
+            lv_obj_set_style_border_color(b, C(0x4FD8F0), 0);
+        }
     }
     if (T->variant == VT_VAR_RSIZ) {
         // Zeus buttons: dark with a lavender outline, like HAIL.

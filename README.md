@@ -145,7 +145,7 @@ you allow it.
 | Aopoa | XNAA | Flowing teal and lime |
 | Gatac | GAMA | Matched to the Syulen: holographic violet glass in a glowing neon tube frame with a slanted corner, violet outlined lamps, HUD tags with cyan bars, pink-to-violet title band with staggered arrow boxes |
 | Vanduul / Esperia | VNCL, ESPR | Red, jagged |
-| Tumbril | TMBL | Desert utility, brackets |
+| Tumbril | TMBL | Matched to the Cyclone: charcoal screens with cut top corners in a chunky mustard housing with an orange glow along the top, cyan-lit lamp keys, dark switch keys with cyan lights, silver title band between cyan-outlined boxes, red for settings that are off |
 | Greycat | GRIN | Matched to the UTV: cream and orange on black glass in a chunky grey housing with orange trim, rounded-square type (Orbitron), solid orange lamp tiles, tan utility buttons, tan-ruled title band between orange arrow tiles, red lights for settings that are off |
 | Mirai | MRAI | Matched to the Guardian MX: deep navy hexagonal screens with glowing magenta side edges, slanted light-blue lamp tabs, light-blue HUD tags with magenta bars, navy title band between double-chevron boxes, pink for settings that are off |
 | Kruger | KRIG | Matched to the L-22 Alpha Wolf: mint on black in deeply rounded screens, rounded geometric type (Exo 2), round lamp buttons, side pods with right-set switch names and small bars, mint-tinted title band, olive idle tabs |

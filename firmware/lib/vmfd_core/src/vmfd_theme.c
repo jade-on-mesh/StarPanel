@@ -146,12 +146,15 @@ const vmfd_theme_t VMFD_THEMES[] = {
       .lamp_off = 0x2A0F0F, .lamp_off_text = 0xC48A8A,
       .frame = VT_FRAME_CHAMFER, .gauge = VT_GAUGE_BAR, .radius = 0, .border = 2, .flags = VT_FLAG_UPPER },
 
+    // Tumbril: charcoal screens with cut top corners in a chunky mustard housing, white italic
+    // headings, red-orange and cyan for state, matched to the Cyclone.
     { .code = "TMBL", .name = "Tumbril", .makers = "TMBL",
-      .bg = 0x12100C, .panel = 0x1E1B15, .panel2 = 0x29251D, .line = 0x5A5140,
-      .text = 0xF1EAD8, .dim = 0xBFB39A, .accent = 0xE0A458, .on_accent = 0x1A0F00, .accent2 = 0xA7C4A0,
-      .ok = 0xA7C4A0, .caution = 0xE9C46A, .on_caution = 0x171000, .warning = 0xE76F51, .on_warning = 0x170500,
-      .lamp_off = 0x2B2720, .lamp_off_text = 0xAB9F87,
-      .frame = VT_FRAME_BRACKET, .gauge = VT_GAUGE_BAR, .radius = 3, .border = 2, .flags = VT_FLAG_UPPER },
+      .bg = 0x141618, .panel = 0x24282B, .panel2 = 0x30353A, .line = 0x585E64,
+      .text = 0xF2F2F0, .dim = 0xB4B8BC, .accent = 0xFF7A58, .on_accent = 0x1E0802, .accent2 = 0x4FD8F0,
+      .ok = 0x4FD8F0, .caution = 0xF2D24A, .on_caution = 0x1C1604, .warning = 0xFF5A4A, .on_warning = 0x1E0404,
+      .lamp_off = 0x24282B, .lamp_off_text = 0xC8CCD0,
+      .frame = VT_FRAME_GLASS, .gauge = VT_GAUGE_ARC, .radius = 2, .border = 1, .flags = VT_FLAG_UPPER,
+      .font = VT_FONT_SQ, .chrome = VT_CHROME_STD, .shape = VT_SHAPE_RECT, .bg2 = 0x1E2124, .variant = VT_VAR_TUMBRIL },
 
     // Mirai: deep navy hexagonal screens edged in magenta, slanted light-blue lamp tabs, matched
     // to the Guardian MX.

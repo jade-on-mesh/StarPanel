@@ -1705,6 +1705,16 @@ static void build_cfg_std(void) {
         lv_obj_add_event_cb(t, cfg_tab_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
         lv_obj_center(ui_label(t, F.label, on ? (T->variant == VT_VAR_BANU ? T->on_caution : T->on_accent) : (T->variant == VT_VAR_BANU ? T->accent : T->text), ui_up(CFG_TAB_NAMES[i])));
         if (T->variant == VT_VAR_CNOU) lv_obj_set_style_radius(t, 2, 0);
+        if (T->variant == VT_VAR_TUMBRIL) {
+            // Cyclone tabs: dark blocks, the chosen one underlined in red-orange.
+            lv_obj_set_style_radius(t, 0, 0);
+            lv_obj_set_style_bg_color(t, C(on ? 0x30353A : 0x1C1F22), 0);
+            lv_obj_set_style_bg_opa(t, LV_OPA_COVER, 0);
+            lv_obj_set_style_border_side(t, LV_BORDER_SIDE_BOTTOM, 0);
+            lv_obj_set_style_border_width(t, on ? 2 : 1, 0);
+            lv_obj_set_style_border_color(t, C(on ? 0xFF6A48 : 0x585E64), 0);
+            ui_set_color(lv_obj_get_child(t, 0), on ? 0xF2F2F0 : 0xB4B8BC);
+        }
         if (T->variant == VT_VAR_RSIZ) {
             // Zeus tabs: steel-grey blocks, the chosen one pale with dark italic text.
             lv_obj_set_style_radius(t, 2, 0);
@@ -1817,7 +1827,7 @@ static void update_cfg_std(void) {
         int st = cfg_state(&rows[i]);
         lv_obj_t *sw = s_cfg_sw[i], *knob = lv_obj_get_child(sw, 0);
         bool sq = anvil || T->variant == VT_VAR_DRAKE || T->variant == VT_VAR_GREYCAT;
-        uint32_t on_col = anvil ? T->accent : T->variant == VT_VAR_RSIZ ? 0xF0F2FA : T->variant == VT_VAR_RSI ? 0xF2F4F6 : T->variant == VT_VAR_MIRAI ? 0x5CD8FF : T->variant == VT_VAR_MISC ? 0x46D1AE : T->variant == VT_VAR_CNOU ? 0xE6EEEE : T->variant == VT_VAR_GATAC ? 0xD9C8FF : T->ok;
+        uint32_t on_col = anvil ? T->accent : T->variant == VT_VAR_TUMBRIL ? 0x4FD8F0 : T->variant == VT_VAR_RSIZ ? 0xF0F2FA : T->variant == VT_VAR_RSI ? 0xF2F4F6 : T->variant == VT_VAR_MIRAI ? 0x5CD8FF : T->variant == VT_VAR_MISC ? 0x46D1AE : T->variant == VT_VAR_CNOU ? 0xE6EEEE : T->variant == VT_VAR_GATAC ? 0xD9C8FF : T->ok;
         lv_obj_set_style_border_color(sw, C(st == 1 ? on_col : T->dim), 0);
         lv_obj_set_style_bg_color(sw, C(on_col), 0);
         lv_obj_set_style_bg_opa(sw, (!anvil && st == 1) ? LV_OPA_30 : LV_OPA_TRANSP, 0);
@@ -1839,6 +1849,11 @@ static void update_cfg_std(void) {
                 lv_obj_set_style_border_color(sw, C(T->warning), 0);
                 lv_obj_set_style_bg_color(knob, C(T->warning), 0);
             }
+        }
+        if (T->variant == VT_VAR_TUMBRIL && st != 1) {
+            // The Cyclone shows an off setting in red, as on "Enable headlights".
+            lv_obj_set_style_border_color(sw, C(0xFF4A3A), 0);
+            lv_obj_set_style_bg_color(knob, C(0xFF4A3A), 0);
         }
         if (T->variant == VT_VAR_RSIZ && st != 1) {
             // The Zeus shows an off setting as a lavender knob.
