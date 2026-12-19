@@ -131,7 +131,7 @@ you allow it.
 
 | Theme | Picked for | Look |
 |---|---|---|
-| Drake | DRAK | Amber on near-black, chamfered corners, chunky bars |
+| Drake | DRAK | Matched to the Cutlass: olive CRT with scanlines in a thick charcoal housing, spaced monospace type, amber-outlined lamp keys, glowing orange keypad, cream title band and active tab, square slide switches |
 | Origin | ORIG | Matched to the 325a cockpit: dark blue glass, ice-blue linework, condensed oblique type (Barlow Condensed), slanted lamp tabs, capsule toggle column, chevron paging, fuel ring, zoned HUD bars, altitude tape |
 | Aegis | AEGS | Matched to the Gladius: teal glass, white text, boxed lamp tabs, hatched title band, checkbox toggles, pill switches |
 | Anvil | ANVL | Matched to the Asgard: green phosphor with scanlines, corner brackets, lamps in a console grid, solid title bar, lit value blocks, boxed guns |
@@ -212,7 +212,7 @@ On the SHIP page, drag the hologram to turn it (left and right) and tilt it (up 
   hierarchy's star level.
 - [FleetYards.net](https://fleetyards.net) for its public ship data and 3D models (with
   `--ship-models`). The models stay FleetYards'; the bridge keeps a cache on your PC only.
-- Fonts: Barlow Condensed, Saira Semi Condensed, Michroma and Chakra Petch, all SIL OFL 1.1 (see `firmware/lib/vmfd_core/src/fonts`). The Saira and Michroma bitmaps are renamed because both names are Reserved Font Names.
+- Fonts: Barlow Condensed, Saira Semi Condensed, Michroma, Chakra Petch and Share Tech Mono, all SIL OFL 1.1 (see `firmware/lib/vmfd_core/src/fonts`). The Saira, Michroma and Share Tech Mono bitmaps are renamed because those names are Reserved Font Names.
 
 ## Licence notes
 

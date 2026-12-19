@@ -11,11 +11,12 @@
 const vmfd_theme_t VMFD_THEMES[] = {
     // ---- manufacturer themes ----------------------------------------------------------------
     { .code = "DRAK", .name = "Drake", .makers = "DRAK",
-      .bg = 0x0B0A08, .panel = 0x17140F, .panel2 = 0x231D14, .line = 0x5A4628,
-      .text = 0xFFD28A, .dim = 0xBE9A60, .accent = 0xFF8A1F, .on_accent = 0x140B02, .accent2 = 0xE8D8B0,
-      .ok = 0xA5D46A, .caution = 0xFFB300, .on_caution = 0x1A1200, .warning = 0xFF5233, .on_warning = 0x1A0500,
-      .lamp_off = 0x2A2318, .lamp_off_text = 0xAE966C,
-      .frame = VT_FRAME_CHAMFER, .gauge = VT_GAUGE_BAR, .radius = 0, .border = 2, .flags = VT_FLAG_UPPER },
+      .bg = 0x14110B, .panel = 0x2B2817, .panel2 = 0x3A3520, .line = 0x7A6238,
+      .text = 0xF6CD92, .dim = 0xC9A270, .accent = 0xF2A65E, .on_accent = 0x1C1004, .accent2 = 0xF8E0B4,
+      .ok = 0xF8E0B4, .caution = 0xF2B23A, .on_caution = 0x1C1404, .warning = 0xFF7468, .on_warning = 0x1E0606,
+      .lamp_off = 0x1E1A10, .lamp_off_text = 0xE8C894,
+      .frame = VT_FRAME_GLASS, .gauge = VT_GAUGE_BAR, .radius = 0, .border = 1, .flags = VT_FLAG_UPPER | VT_FLAG_SCAN,
+      .font = VT_FONT_MONO, .chrome = VT_CHROME_STD, .shape = VT_SHAPE_RECT, .bg2 = 0x232014, .variant = VT_VAR_DRAKE },
 
     // Origin: dark blue glass, ice-blue linework, condensed oblique type, slanted tabs, chevron
     // paging and a capsule toggle column. Matched to in-game reference screenshots (325a cockpit).
