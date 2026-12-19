@@ -51,12 +51,14 @@ const vmfd_theme_t VMFD_THEMES[] = {
       .lamp_off = 0x11233A, .lamp_off_text = 0x8EA6C2,
       .frame = VT_FRAME_ROUNDED, .gauge = VT_GAUGE_ARC, .radius = 8, .border = 1, .flags = 0 },
 
+    // MISC: cream-gold italic type on olive glass, teal for what is on, matched to the Starlight.
     { .code = "MISC", .name = "MISC", .makers = "MISC",
-      .bg = 0x0A0F0F, .panel = 0x111A1A, .panel2 = 0x182525, .line = 0x2F4A48,
-      .text = 0xE8F3F1, .dim = 0x93B0AC, .accent = 0xF2C94C, .on_accent = 0x161100, .accent2 = 0x3FC1B0,
-      .ok = 0x3FC1B0, .caution = 0xF2994A, .on_caution = 0x170A00, .warning = 0xEB5757, .on_warning = 0x160000,
-      .lamp_off = 0x172322, .lamp_off_text = 0x8AA6A2,
-      .frame = VT_FRAME_PLAIN, .gauge = VT_GAUGE_BAR, .radius = 4, .border = 2, .flags = VT_FLAG_UPPER },
+      .bg = 0x12110B, .panel = 0x26231A, .panel2 = 0x3A3424, .line = 0x6A5A38,
+      .text = 0xF2DCA0, .dim = 0xC2AC7C, .accent = 0xD9B866, .on_accent = 0x1C1606, .accent2 = 0x46D1AE,
+      .ok = 0x46D1AE, .caution = 0xF2C23A, .on_caution = 0x1C1404, .warning = 0xFF5A48, .on_warning = 0x1E0604,
+      .lamp_off = 0x26231A, .lamp_off_text = 0xD8C490,
+      .frame = VT_FRAME_GLASS, .gauge = VT_GAUGE_BAR, .radius = 3, .border = 1, .flags = VT_FLAG_UPPER,
+      .font = VT_FONT_EXOI, .chrome = VT_CHROME_STD, .shape = VT_SHAPE_RECT, .bg2 = 0x34301E, .variant = VT_VAR_MISC },
 
     { .code = "CRUS", .name = "Crusader", .makers = "CRUS",
       .bg = 0xE6EFF9, .panel = 0xFFFFFF, .panel2 = 0xDCE9F7, .line = 0xA9C4E2,

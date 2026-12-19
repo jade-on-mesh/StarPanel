@@ -136,7 +136,7 @@ you allow it.
 | Aegis | AEGS | Matched to the Gladius: teal glass, white text, boxed lamp tabs, hatched title band, checkbox toggles, pill switches |
 | Anvil | ANVL | Matched to the Asgard: green phosphor with scanlines, corner brackets, lamps in a console grid, solid title bar, lit value blocks, boxed guns |
 | RSI | RSI | Heritage blue and white, rounded |
-| MISC | MISC | Industrial yellow and teal |
+| MISC | MISC | Matched to the Starlight: cream-gold bold italic type (Exo 2) on olive glass in a thick slate bezel, gold-outlined lamp keys, teal for whatever is on, teal and gold tabs, gold-outlined title band with staggered teal arrow boxes |
 | Crusader | CRUS | Light: airline blue, very rounded |
 | Argo | ARGO | Matched to the M.O.L.E: charcoal rugged tablet bezel, orange linework, amber lamp pod, white toggle lights with red captions, thin-rule title, numbered shield faces |
 | Consolidated Outland | CNOU | Matched to the Nomad: slate glass with a lit teal trim, squared type (Chakra Petch), chunky rounded lamp keys, grey toggle tabs with yellow bars, flat grey title band, buttons with white end bars, hatched idle tabs |

@@ -83,6 +83,15 @@ LV_FONT_DECLARE(vmfd_exo_28)
 LV_FONT_DECLARE(vmfd_exo_32)
 LV_FONT_DECLARE(vmfd_exo_40)
 LV_FONT_DECLARE(vmfd_exo_48)
+LV_FONT_DECLARE(vmfd_exoi_12)
+LV_FONT_DECLARE(vmfd_exoi_14)
+LV_FONT_DECLARE(vmfd_exoi_16)
+LV_FONT_DECLARE(vmfd_exoi_20)
+LV_FONT_DECLARE(vmfd_exoi_24)
+LV_FONT_DECLARE(vmfd_exoi_28)
+LV_FONT_DECLARE(vmfd_exoi_32)
+LV_FONT_DECLARE(vmfd_exoi_40)
+LV_FONT_DECLARE(vmfd_exoi_48)
 LV_FONT_DECLARE(vmfd_wide_12)
 LV_FONT_DECLARE(vmfd_barlow_c_14)
 LV_FONT_DECLARE(vmfd_wide_14)
@@ -127,6 +136,13 @@ static const lv_font_t *font_size(int px) {
             case 12: return &vmfd_orb_12; case 14: return &vmfd_orb_14; case 16: return &vmfd_orb_16;
             case 20: return &vmfd_orb_20; case 24: return &vmfd_orb_24; case 28: return &vmfd_orb_28;
             case 32: return &vmfd_orb_32; case 40: return &vmfd_orb_40; default: return &vmfd_orb_48;
+        }
+    }
+    if (T && T->font == VT_FONT_EXOI) {
+        switch (px) {
+            case 12: return &vmfd_exoi_12; case 14: return &vmfd_exoi_14; case 16: return &vmfd_exoi_16;
+            case 20: return &vmfd_exoi_20; case 24: return &vmfd_exoi_24; case 28: return &vmfd_exoi_28;
+            case 32: return &vmfd_exoi_32; case 40: return &vmfd_exoi_40; default: return &vmfd_exoi_48;
         }
     }
     if (T && T->font == VT_FONT_EXO) {
@@ -1235,6 +1251,12 @@ void ui_lamp_update(lv_obj_t *l) {
             // Argo's pod: amber outlines when nominal; a caution fills amber, a warning red.
             if (s == 1) { border = T->caution; fg = T->caution; opa = LV_OPA_TRANSP; }
             else if (level > 0) { bg = col; fg = lv == 2 ? T->on_warning : T->on_caution; opa = LV_OPA_COVER; }
+        } else if (T->variant == VT_VAR_MISC) {
+            // Starlight lamps: gold-outlined keys when lit, a bright yellow face when they want
+            // attention, bare text when off.
+            if (s == 1) { bg = 0x2E2814; border = 0xE8C860; fg = 0xF6E2A8; opa = LV_OPA_COVER; }
+            else if (level > 0) { bg = lv == 2 ? T->warning : 0xF2DE5A; border = bg; fg = lv == 2 ? T->on_warning : 0x241E04; opa = LV_OPA_COVER; }
+            else { fg = 0xD8C490; }
         } else if (T->variant == VT_VAR_KRUGER) {
             // L-22 lamps: round buttons, pale-ringed when lit, a cream face when they want
             // attention, red for a warning, bare text when off.
@@ -2027,6 +2049,15 @@ static lv_obj_t *std_toggle(lv_obj_t *parent, const char *text, const char *acti
         lv_obj_set_style_radius(lt, 2, 0);
         lv_obj_t *lab = lv_obj_get_child(b, 0);
         lv_obj_align(lab, LV_ALIGN_BOTTOM_MID, 0, 0);
+    } else if (T->variant == VT_VAR_MISC) {
+        // MISC: a dark slate key with a teal bar beside the name when on, like the Starlight's
+        // HUD tags.
+        lv_obj_t *bar = ui_box(b);
+        lv_obj_set_size(bar, g_compact ? 3 : 5, h * 3 / 5);
+        lv_obj_add_flag(bar, LV_OBJ_FLAG_IGNORE_LAYOUT);
+        lv_obj_align(bar, LV_ALIGN_RIGHT_MID, -(g_compact ? 3 : 6), 0);
+        lv_obj_set_style_radius(bar, 1, 0);
+        lv_obj_set_style_pad_right(b, g_compact ? 8 : 14, 0);
     } else if (T->variant == VT_VAR_KRUGER) {
         // Kruger: right-set text with a small bar at its edge, as on the L-22's side pods.
         lv_obj_t *bar = ui_box(b);
@@ -2098,6 +2129,16 @@ static void std_toggle_style(lv_obj_t *b) {
         lv_obj_set_style_shadow_opa(lt, LV_OPA_50, 0);
         ui_set_color(lab, T->warning);
         lv_obj_align(lab, LV_ALIGN_BOTTOM_MID, 0, 0);
+    } else if (T->variant == VT_VAR_MISC) {
+        lv_obj_set_style_bg_color(b, C(0x2A2E33), 0);
+        lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(b, 1, 0);
+        lv_obj_set_style_border_color(b, C(0x434950), 0);
+        lv_obj_set_style_radius(b, 3, 0);
+        lv_obj_t *bar = lv_obj_get_child(b, 1);
+        lv_obj_set_style_bg_color(bar, C(s == 1 ? 0x46D1AE : s == 2 ? T->warning : 0x4A5058), 0);
+        lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
+        ui_set_color(lab, s == 1 ? 0xF4F0E4 : 0xA8A89E);
     } else if (T->variant == VT_VAR_KRUGER) {
         lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
         lv_obj_set_style_border_width(b, 0, 0);
@@ -2250,7 +2291,7 @@ static void build_mfd_std(lv_obj_t *scr) {
     bool anvil = T->variant == VT_VAR_ANVIL, argo = T->variant == VT_VAR_ARGO, banu = T->variant == VT_VAR_BANU,
          cnou = T->variant == VT_VAR_CNOU, drake = T->variant == VT_VAR_DRAKE,
          gatac = T->variant == VT_VAR_GATAC, greycat = T->variant == VT_VAR_GREYCAT,
-         kruger = T->variant == VT_VAR_KRUGER;
+         kruger = T->variant == VT_VAR_KRUGER, misc = T->variant == VT_VAR_MISC;
     int pad = g_compact ? 5 : 8;
     s_top_h = g_compact ? 28 : 40;
     int foot_h = g_compact ? 28 : 40;
@@ -2345,6 +2386,18 @@ static void build_mfd_std(lv_obj_t *scr) {
         lv_obj_set_style_outline_width(frame, 2, 0);
         lv_obj_set_style_outline_color(frame, C(0x46464B), 0);
         lv_obj_set_style_bg_color(frame, C(0x1C1C1F), 0);
+        lv_obj_set_style_bg_opa(frame, LV_OPA_COVER, 0);
+    } else if (misc) {
+        // Olive glass in a thick dark slate bezel with soft corners.
+        lv_obj_set_style_border_width(frame, g_compact ? 5 : 9, 0);
+        lv_obj_set_style_border_color(frame, C(0x262B31), 0);
+        lv_obj_set_style_border_opa(frame, LV_OPA_COVER, 0);
+        lv_obj_set_style_radius(frame, g_compact ? 8 : 14, 0);
+        lv_obj_set_style_outline_width(frame, 1, 0);
+        lv_obj_set_style_outline_color(frame, C(0x3E454D), 0);
+        lv_obj_set_style_bg_color(frame, C(0x3A3522), 0);
+        lv_obj_set_style_bg_grad_color(frame, C(0x1E1C13), 0);
+        lv_obj_set_style_bg_grad_dir(frame, LV_GRAD_DIR_VER, 0);
         lv_obj_set_style_bg_opa(frame, LV_OPA_COVER, 0);
     } else if (kruger) {
         // A rounded black screen in a dark rim, its edge picked out faintly in mint.
@@ -2456,6 +2509,29 @@ static void build_mfd_std(lv_obj_t *scr) {
             if (ch) ui_set_color(ch, ec);
         }
         lv_obj_set_x(next, pad * 2 + body_w - pad * 2 - lv_obj_get_style_width(next, 0));
+    } else if (misc) {
+        // A gold-outlined band with the title in italic cream-gold; a teal outlined back box
+        // and a solid teal forward box raised a step, as on the Starlight.
+        lv_obj_set_style_bg_color(s_std_band, C(0x2E2A1A), 0);
+        lv_obj_set_style_bg_opa(s_std_band, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(s_std_band, 1, 0);
+        lv_obj_set_style_border_color(s_std_band, C(0xB8964E), 0);
+        lv_obj_set_style_radius(s_std_band, 3, 0);
+        int bh2 = fh * 3 / 4;
+        lv_obj_set_height(s_std_band, bh2);
+        lv_obj_set_y(s_std_band, fy + (fh - bh2) / 2);
+        lv_obj_t *ends[2] = {prev, next};
+        for (int i = 0; i < 2; i++) {
+            lv_obj_set_size(ends[i], chev_w, bh2 * 3 / 4);
+            lv_obj_set_y(ends[i], fy + (fh - bh2) / 2 + (i ? -bh2 / 4 : bh2 / 4));
+            lv_obj_set_style_bg_color(ends[i], C(i ? 0x1A4A3C : 0x16241E), 0);
+            lv_obj_set_style_bg_opa(ends[i], LV_OPA_COVER, 0);
+            lv_obj_set_style_radius(ends[i], 3, 0);
+            lv_obj_set_style_border_width(ends[i], 1, 0);
+            lv_obj_set_style_border_color(ends[i], C(0x46D1AE), 0);
+            lv_obj_t *ch = lv_obj_get_child(ends[i], 0);
+            if (ch) ui_set_color(ch, 0xE8FFF6);
+        }
     } else if (kruger) {
         // A mint-tinted band with the title in mint, small pale outlined arrow boxes either side.
         lv_obj_set_style_bg_color(s_std_band, C(0x5FE0A0), 0);
@@ -2579,6 +2655,7 @@ static void build_mfd_std(lv_obj_t *scr) {
     if (drake) ui_set_color(s_origin_title, 0x2A1A0A);
     if (gatac) ui_set_color(s_origin_title, 0xFFFFFF);
     if (kruger) ui_set_color(s_origin_title, 0x7FF0B8);
+    if (misc) ui_set_color(s_origin_title, 0xF2DCA0);
     if (argo || banu) {
         // Knock the rule out behind the title.
         lv_obj_set_style_bg_color(s_origin_title, C(argo ? 0x1C1C1F : T->bg), 0);
@@ -2691,6 +2768,15 @@ static void origin_after_page(void) {
     for (uint32_t i = 0; i < lv_obj_get_child_count(s_actions); i++) {
         lv_obj_t *b = lv_obj_get_child(s_actions, (int32_t)i);
         lv_obj_set_size(b, bw, bh);
+    }
+    if (T->variant == VT_VAR_MISC) {
+        // Starlight buttons: teal outlined with teal text, like HAIL.
+        for (uint32_t i = 0; i < lv_obj_get_child_count(s_actions); i++) {
+            lv_obj_t *b = lv_obj_get_child(s_actions, (int32_t)i);
+            lv_obj_set_style_radius(b, 3, 0);
+            lv_obj_set_style_border_width(b, 1, 0);
+            lv_obj_set_style_border_color(b, C(0x46D1AE), 0);
+        }
     }
     if (T->variant == VT_VAR_KRUGER) {
         for (uint32_t i = 0; i < lv_obj_get_child_count(s_actions); i++)
