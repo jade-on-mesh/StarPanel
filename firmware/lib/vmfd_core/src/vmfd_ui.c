@@ -521,7 +521,9 @@ static int desired_theme(void) {
     if (s_forced_theme >= 0) return s_forced_theme;
     int night = vmfd_theme_by_code("NIGHT");
     if (g_settings.night_auto && vmfd_b(VF_LIGHT_AMP) && night >= 0) return night;
-    // A theme picked for every ship wins; then a per-maker override; then the maker's own theme.
+    // On foot (and on EVA) the on-foot theme, whatever the ships use.
+    if (!vmfd_b(VF_VEH_PRESENT)) return g_settings.fallback < VMFD_THEME_COUNT ? g_settings.fallback : 0;
+    // In a ship: a theme picked for every ship wins; then a per-maker override; then the maker's own.
     if (g_settings.theme > 0 && g_settings.theme <= VMFD_THEME_COUNT) return g_settings.theme - 1;
     int t = vmfd_ui_auto_theme();
     if (t >= 0) {
@@ -1190,7 +1192,8 @@ static void holo_drag_cb(lv_event_t *e) {
 
 static void holo_zoom_cb(lv_event_t *e) {
     int dir = (int)(intptr_t)lv_event_get_user_data(e);
-    lv_obj_t *holo = lv_obj_get_parent(lv_event_get_target(e));
+    lv_obj_t *btn = lv_event_get_target(e);
+    lv_obj_t *holo = lv_obj_get_user_data(btn) ? (lv_obj_t *)lv_obj_get_user_data(btn) : lv_obj_get_parent(btn);
     if (dir == 0) { s_holo_yaw = 0; s_holo_pitch = 52; s_holo_zoom = 1.0f; }
     else s_holo_zoom *= dir > 0 ? 1.25f : 0.8f;
     vmfd_ui_holo_view(s_holo_yaw, s_holo_pitch, s_holo_zoom);
@@ -1224,6 +1227,21 @@ void ui_view_buttons(lv_obj_t *o, lv_event_cb_t cb) {
     lv_obj_align(b1, LV_ALIGN_BOTTOM_RIGHT, 0, -2 * (s + g));
     lv_obj_align(b2, LV_ALIGN_BOTTOM_RIGHT, 0, -(s + g));
     lv_obj_align(b3, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
+}
+
+// The hologram's buttons moved out beside it, to its lower right, for a ring that fills the widget
+// (StarTrip). Call once the hologram is in place.
+void ui_holo_buttons_beside(lv_obj_t *holo) {
+    if (!holo) return;
+    lv_obj_t *p = lv_obj_get_parent(holo);
+    lv_obj_update_layout(p);
+    int s = g_compact ? 22 : 30, g = 4;
+    for (int i = 0; lv_obj_get_child_count(holo); i++) {
+        lv_obj_t *b = lv_obj_get_child(holo, 0);
+        lv_obj_set_user_data(b, holo);
+        lv_obj_set_parent(b, p);
+        lv_obj_align_to(b, holo, LV_ALIGN_OUT_RIGHT_BOTTOM, g, -(2 - i) * (s + g));
+    }
 }
 
 lv_obj_t *ui_holo(lv_obj_t *parent, int w, int h, bool shields) {

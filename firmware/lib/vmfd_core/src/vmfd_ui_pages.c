@@ -912,9 +912,12 @@ static void update_qt(void) {
     char b[32];
     int32_t s = vmfd_i(VF_QT_STATE, 0);
     static const char *names[] = {"--", "OFF", "IDLE", "ALIGNING", "TRAVELING", "COOLDOWN"};
-    ui_set_text(W.qt_state, ui_up(names[s >= 0 && s <= 5 ? s : 0]));
-    ui_set_color(W.qt_state, s == 4 ? T->accent : s == 5 ? T->caution : T->text);
     float spool = vmfd_f(VF_QT_SPOOL, 0), calib = vmfd_f(VF_QT_CALIB, 0);
+    // Idle with the drive fully spooled: READY, flashing, as the drive is set to jump.
+    bool ready = s == 2 && spool >= 0.99f;
+    ui_set_text(W.qt_state, ui_up(ready ? "READY" : names[s >= 0 && s <= 5 ? s : 0]));
+    if (ready) ui_set_color(W.qt_state, (vmfd_millis() / 500) & 1 ? T->dim : T->ok);
+    else ui_set_color(W.qt_state, s == 4 ? T->accent : s == 5 ? T->caution : T->text);
     if (s == 4) { spool = 1; calib = 1; }
     lv_arc_set_value(W.qt_spool, (int32_t)(spool * 1000));
     lv_arc_set_value(W.qt_calib, (int32_t)(calib * 1000));
@@ -2068,7 +2071,7 @@ void settings_build(lv_obj_t *content) {
     int bw = (cw - (per - 1) * 4) / per, bh = g_compact ? 28 : 36;
     char autoname[48];
     snprintf(autoname, sizeof autoname, "AUTO (by maker)");
-    lv_obj_t *gh = ui_label(p, F.body, T->text, ui_up("Every ship uses:"));
+    lv_obj_t *gh = ui_label(p, F.body, T->text, ui_up("In a ship:"));
     lv_obj_set_width(gh, LV_PCT(100));
     theme_btn(p, 0, autoname, T, bw, bh, g_settings.theme == 0);
     for (int i = 0; i < VMFD_THEME_COUNT; i++)
@@ -2114,7 +2117,7 @@ void settings_build(lv_obj_t *content) {
         (void)cb;
     }
     if (g_settings.theme > 0) {
-        lv_obj_t *nt = ui_label(mk, F.small, T->caution, "A theme is picked for every ship above; pick AUTO to use these.");
+        lv_obj_t *nt = ui_label(mk, F.small, T->caution, "A theme is picked for every ship above; pick AUTO to use each maker's own.");
         lv_obj_set_width(nt, LV_PCT(100));
     }
 
@@ -2123,7 +2126,7 @@ void settings_build(lv_obj_t *content) {
     lv_obj_set_style_pad_row(opts, 6, 0);
     lv_obj_set_style_pad_top(opts, 6, 0);
     char fb[64];
-    snprintf(fb, sizeof fb, "Unknown ships: %s", VMFD_THEMES[g_settings.fallback % VMFD_THEME_COUNT].name);
+    snprintf(fb, sizeof fb, "On foot and unknown ships: %s", VMFD_THEMES[g_settings.fallback % VMFD_THEME_COUNT].name);
     lv_obj_t *fbb = ui_nav_btn(opts, fb, fallback_cb, NULL, false);
     lv_obj_set_width(fbb, LV_PCT(100));
     struct { const char *name; uint8_t *flag; } toggles[3] = {{"Night red with night vision", &g_settings.night_auto}, {"Follow the situation", &g_settings.auto_page},

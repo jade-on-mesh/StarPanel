@@ -913,6 +913,7 @@ void shipmap_build_ship(lv_obj_t *content, lv_obj_t *rail) {
     if (hs > cw - 2 * (g_compact ? 90 : 150)) hs = cw - 2 * (g_compact ? 90 : 150);
     s_holo = ui_holo(root, hs, hs, true);
     lv_obj_align(s_holo, LV_ALIGN_TOP_MID, 0, 0);
+    if (T->frame == VT_FRAME_ELBOW) ui_holo_buttons_beside(s_holo);  // clear of StarTrip's ring
 
     lv_obj_t *tl = ui_box(root);
     lv_obj_set_size(tl, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
