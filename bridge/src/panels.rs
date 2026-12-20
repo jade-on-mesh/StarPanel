@@ -51,11 +51,13 @@ pub struct Published {
     pub target: Option<Arc<crate::shipmodel::Outline>>,
     /// The player is dead: a panel that joins now shows KIA too.
     pub dead: bool,
+    /// Pictures of the body the player is on, from their PlanetFab maps: the globe and the close-up.
+    pub planet: [Option<Arc<crate::planet::PlanetTex>>; 2],
 }
 
 impl Published {
     pub fn initial() -> Self {
-        Self { snap: Arc::new(Snapshot::empty()), link: LinkState::NoGame, event_seq: 0, events: Vec::new(), model: None, target: None, dead: false }
+        Self { snap: Arc::new(Snapshot::empty()), link: LinkState::NoGame, event_seq: 0, events: Vec::new(), model: None, target: None, dead: false, planet: [None, None] }
     }
 }
 
@@ -234,6 +236,9 @@ fn run_session_inner(
     let mut faces_sent: i32 = 0;
     let mut target_sent: i32 = 0;
     let mut wants_models = true;
+    // Planet pictures go out a few chunks per pass, so state messages keep flowing meanwhile.
+    let mut planet_sent: [i32; 2] = [0, 0];
+    let mut planet_queue: [std::collections::VecDeque<Vec<u8>>; 2] = Default::default();
     let replies: Arc<Mutex<Vec<Vec<u8>>>> = Arc::new(Mutex::new(Vec::new()));
     let mut buf = [0u8; 1024];
     let mut pending_in = first_bytes;
@@ -280,6 +285,8 @@ fn run_session_inner(
                     shape_sent = 0;
                     faces_sent = 0;
                     target_sent = 0;
+                    planet_sent = [0, 0];
+                    planet_queue.iter_mut().for_each(|q| q.clear());
                     last_sent.iter_mut().for_each(|v| *v = None);
                     last_link = None;
                     last_full = Instant::now() - FULL_RESEND;
@@ -381,6 +388,20 @@ fn run_session_inner(
                         out.extend(wire::frame(&payload));
                     }
                     faces_sent = m.faces.rev;
+                }
+            }
+            if wants_models {
+                for k in 0..2 {
+                    if let Some(t) = &pubd.planet[k] {
+                        if t.rev != planet_sent[k] {
+                            planet_queue[k] = crate::planet::payloads(t).into();
+                            planet_sent[k] = t.rev;
+                        }
+                    }
+                    for _ in 0..12 {
+                        let Some(p) = planet_queue[k].pop_front() else { break };
+                        out.extend(wire::frame(&p));
+                    }
                 }
             }
             if let Some(t) = &pubd.target {

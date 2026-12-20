@@ -137,7 +137,8 @@ each lap, through the SDK's own mock game server.
 | `--wing HOST:PORT --wing-key PHRASE --wing-handle NAME` | Join a wing through a relay. See **Wing** |
 | `--wing-relay 0.0.0.0:7741` | Run the wing relay on this PC |
 | `--starglance` | Show your Starglance wing (ship, place, hull, shields) on the WING page. See **Wing** |
-| `--versemfd` | (Development builds) Take VerseGuide's values from VerseMFD's StarPanel module. See **VerseMFD and VerseGuide** |
+| `--versemfd` | Take VerseGuide's values from VerseMFD's StarPanel module (Options → VerseGuide through VerseMFD). See **VerseMFD and VerseGuide** |
+| `--planetfab-dir DIR` | Where your PlanetFab exports are (default `Documents\PlanetFab`). See **Planets and moons** |
 | `--update` / `--no-update-check` | Update the bridge from GitHub now / don't check at start. See **Updates** |
 
 **Other serial devices.** The bridge only listens when it probes a port: it opens it, waits
@@ -167,9 +168,9 @@ ship you fly stays on your PC.
 | IFCS | 12 flight-control settings, tap to toggle. On Aegis and Anvil: the game's Configuration screen, FLIGHT / GUNNERY / HUD lists of switches | G reset, limiter ±, night vision, advanced HUD |
 | OPS | Context buttons for mining, salvage or scanning | Seat mode switches |
 | VIT | Vitals with a heart monitor trace, and environment | Helmet, torch, visor, mobiGlas, star map |
-| NAV | Location, jurisdiction, CrimeStat, UEC, tracked contract with countdown | Star map, mobiGlas, hail |
-| MAP | Star map in the mobiGlas's style: the system's star, planet orbits in order, belts and gateways, you on your planet or moon, the quantum destination, and your mission's waypoint. Tap MY LOCATION for your planet and its moons. Charted: Stanton, Pyro, Nyx | QT, lights, gear |
-| MSN | The tracked contract: title, giver, objectives done, time left, how long you've had it, the current objective, the place it names (with a jump to the map), and the objectives already done; a VerseGuide card in development builds | mobiGlas, star map |
+| NAV | Navigation with VerseGuide: a heading tape with your heading and the destination's, a turn arrow and instruction, distance, ETA, the planet or moon you're on with you, the destination and the route, latitude, longitude, altitude and sunrise/sunset, and where you are | QT mode, NAV/SCM, star map |
+| MAP | Star map in the mobiGlas's style: the system's star, planet orbits in order, belts and gateways, you on your planet or moon, the quantum destination, and your mission's waypoint. Tap MY LOCATION for your planet and its moons; with VerseGuide, the planet view shows the globe of the body you're on with you and the destination. Charted: Stanton, Pyro, Nyx | QT, lights, gear |
+| MSN | The tracked contract: title, giver, objectives done, time left, how long you've had it, the current objective, the place it names (with a jump to the map), and the objectives already done; where you are: location, jurisdiction, armistice, CrimeStat and UEC | mobiGlas, star map |
 | TRADE | What the terminal where you are buys and sells (price, stock), and the best runs from it for your ship's hold | Refresh |
 | WING | Your Starglance wing (ship, place, hull and shield bars, status, warning lights), or who is online through the relay, with pings | |
 | LOG | Flight recorder: every flight recorded; play one back on the panels with pause, seek (drag the bar) and marks for quantum jumps, combat, landings and deaths; and its debrief | Play, pause, live, record |
@@ -394,9 +395,33 @@ Both buttons ask for a second tap. Nothing is installed without one. On the comm
 
 [VerseMFD](https://mfd.verseguide.com) users can feed StarPanel's touchscreens through the module in
 `integrations/versemfd-module/`: it forwards VerseMFD's VerseGuide values (location card, directions,
-heading guide, sun) to the bridge, started with `--versemfd`, and the MSN page shows a VerseGuide
-card. Everything stays on your PC. Until VerseGuide gives permission for its data, `--versemfd` is in
-development builds only (`--features verseguide-dev`) and the module isn't on VerseMFD's Marketplace.
+heading guide, sun) to the bridge, and the NAV page and star map use them. Turn it on in the app's
+Options (**VerseGuide through VerseMFD**), add the module in VerseMFD, and keep VerseGuide Desktop
+running. Everything stays on your PC. This is the only route StarPanel uses for VerseGuide, as
+VerseGuide asked.
+
+## Planets and moons
+
+The NAV page and the star map show the planet or moon you're on. By default StarPanel draws each
+body its own way (its colours and kind of ground), which is StarPanel's own art, not the game's.
+
+For the real surface, export maps with **[PlanetFab](https://gitlab.com/LordSkippy/PlanetFab)** by
+LordSkippy (VerseGuide), which reads them from your own copy of the game. The maps are CIG's data:
+the bridge reads your exports on your PC and sends only a small picture to your panels over USB or
+your Wi-Fi. They're never uploaded or included with StarPanel, and you mustn't share them.
+
+PlanetFab needs Windows, Python 3.10–3.12 and a DirectX 12 graphics card; follow its README to set
+it up. StarPanel needs the **equirectangular** projection (PlanetFab's default is Eckert IV, which
+StarPanel skips). In PlanetFab's folder:
+
+```
+.venv\Scripts\python -m planetfab export daymar --projection equirectangular
+```
+
+Repeat for each body you want (`hurston`, `cellin`, `microtech`, and so on). The maps go to
+`Documents\PlanetFab`, where the bridge looks; if you keep them elsewhere, set **PlanetFab maps** in
+Options (or `--planetfab-dir`). The bridge uses the `color_shaded` map if there is one, otherwise
+`color`. Restart the app after exporting new bodies.
 
 ## VerseGuide (development builds only)
 
@@ -495,6 +520,11 @@ On the SHIP page, drag the hologram to turn it (left and right) and tilt it (up 
 - [FleetYards.net](https://fleetyards.net) for its public ship data and 3D models (with
   `--ship-models`). The models stay FleetYards'; the bridge keeps a cache on your PC only.
 - [UEX](https://uexcorp.space) for community trade prices (with `--trade`).
+- [PlanetFab](https://gitlab.com/LordSkippy/PlanetFab) by LordSkippy (Simon Barke), PolyForm
+  Noncommercial, for the planet and moon maps players export themselves. StarPanel doesn't include
+  PlanetFab or its maps.
+- [VerseGuide](https://verseguide.com) and [VerseMFD](https://mfd.verseguide.com), also by
+  LordSkippy, for the location, directions and sun that the NAV page shows.
 - Fonts: Barlow Condensed, Saira Semi Condensed, Michroma, Chakra Petch, Orbitron, Exo 2, Titillium Web, Antonio, Audiowide, Kode Mono, Sofia Sans Condensed and Share Tech Mono, all SIL OFL 1.1 (see `firmware/lib/vmfd_core/src/fonts`). The Saira, Michroma, Audiowide and Share Tech Mono bitmaps are renamed because those names are Reserved Font Names.
 
 ## Licence notes

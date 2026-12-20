@@ -85,6 +85,9 @@ lv_obj_t *ui_holo(lv_obj_t *parent, int w, int h, bool shields);  // ship outlin
 void ui_holo_update(lv_obj_t *o);
 lv_obj_t *ui_holo_target(lv_obj_t *parent, int w, int h);  // the target, turned to its aspect
 void ui_holo_buttons_beside(lv_obj_t *holo);
+lv_obj_t *ui_planet(lv_obj_t *parent, int size, int mode);   // the body you're on: 0 globe, 1 close-up first
+void ui_planet_update(lv_obj_t *o);
+bool ui_planet_has_map(void);
 void ui_view_buttons(lv_obj_t *o, lv_event_cb_t cb);   // +, - and reset; cb gets 1, -1 or 0
 lv_obj_t *ui_view_btn(lv_obj_t *parent, const char *sym, lv_event_cb_t cb, int v);  // one more button in their style
 lv_obj_t *ui_hudbar(lv_obj_t *parent, int w, int h); // green-blue-magenta HUD bar, range 0..1000

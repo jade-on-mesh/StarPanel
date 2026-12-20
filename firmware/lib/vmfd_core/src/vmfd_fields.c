@@ -284,4 +284,9 @@ const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT] = {
     {0x1512, "vg_sun_rise_s", 3},
     {0x1513, "vg_sun_set_s", 3},
     {0x1514, "vg_arrived", 1},
+    {0x1515, "vg_dest_lat", 4},
+    {0x1516, "vg_dest_lon", 4},
+    {0x1517, "vg_radius_km", 4},
+    {0x1518, "planet_globe_rev", 3},
+    {0x1519, "planet_close_rev", 3},
 };

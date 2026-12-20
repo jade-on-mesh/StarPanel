@@ -228,6 +228,10 @@ pub fn publish(v: &Vg, snap: &mut Snapshot) {
     snap.put(id::VG_ROUTE_TO, if route { st("route.to.name") } else { Value::Absent });
     snap.put(id::VG_ROUTE_DIST, if route { st("route.distance_text") } else { Value::Absent });
     snap.put(id::VG_ROUTE_HDG, if route { f("route.heading_deg") } else { Value::Absent });
+    // The destination's own position, when VerseGuide gives it (else the bridge works it out from
+    // the distance and heading).
+    snap.put(id::VG_DEST_LAT, if route { f("route.to.lat_deg") } else { Value::Absent });
+    snap.put(id::VG_DEST_LON, if route { f("route.to.lon_deg") } else { Value::Absent });
     let gs = match g("guide.state").and_then(J::as_str) {
         Some("note") => 1,
         Some("steer") => 2,

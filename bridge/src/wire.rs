@@ -20,6 +20,9 @@ pub mod msg {
     pub const PANEL: u8 = 0x0B;
     /// Bridge to panel: model data other than the outline (solid faces, the target's outline).
     pub const MODEL: u8 = 0x0C;
+    /// Bridge to panel: a picture of the body the player is on (from their PlanetFab maps), in
+    /// chunks: see planet.rs.
+    pub const PLANET: u8 = 0x0D;
 }
 
 /// Link state sent in every STATE message.

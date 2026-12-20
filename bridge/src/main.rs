@@ -11,6 +11,7 @@ mod extras;
 mod fields_gen;
 mod gamelog;
 mod panels;
+mod planet;
 mod passphrase;
 mod paths;
 mod recorder;
@@ -237,6 +238,10 @@ struct Args {
     /// The port the VerseMFD module connects to (127.0.0.1 only).
     #[arg(long, value_name = "PORT", default_value_t = 2955)]
     versemfd_port: u16,
+    /// Where PlanetFab (gitlab.com/LordSkippy/PlanetFab) saves its maps, for the real surface of the
+    /// body you're on. Default: Documents\PlanetFab. Only equirectangular exports are used.
+    #[arg(long, value_name = "DIR")]
+    planetfab_dir: Option<PathBuf>,
 
     /// Development build: show VerseGuide Desktop's location card, directions, heading guide and
     /// sun on the panels (needs a VerseGuide Desktop developer build with its Local API on).
@@ -562,6 +567,8 @@ async fn main() -> Result<()> {
             }
         });
     }
+    let (planet_tx, planet_maps) = planet::start(args.planetfab_dir.clone());
+    let mut planet_asked: Option<(planet::Want, Instant)> = None;
     let vmfd_link = if args.versemfd { Some(versemfd_link::VerseMfdLink::start(args.versemfd_port, VERSION)?) } else { None };
     #[cfg(feature = "verseguide-dev")]
     let vg = args.verseguide.then(|| verseguide::VerseGuide::start(args.verseguide_port));
@@ -828,6 +835,54 @@ async fn main() -> Result<()> {
         #[cfg(feature = "verseguide-dev")]
         if let Some(v) = &vg {
             v.publish(&mut snap);
+        }
+        // Where VerseGuide's destination is, and the PlanetFab pictures of the body you're on.
+        {
+            use fields_gen::id;
+            fn s(snap: &snapshot::Snapshot, i: u16) -> Option<String> {
+                match snap.get(i) { wire::Value::Str(v) => Some(v.clone()), _ => None }
+            }
+            fn f(snap: &snapshot::Snapshot, i: u16) -> Option<f64> {
+                match snap.get(i) { wire::Value::F32(v) => Some(*v as f64), _ => None }
+            }
+            let maps = planet_maps.lock().expect("maps");
+            let body = s(&snap, id::VG_BODY);
+            let radius = maps.radius_km.or_else(|| body.as_deref().and_then(planet::known_radius_km));
+            if let Some(r) = radius {
+                snap.put(id::VG_RADIUS_KM, wire::Value::F32(r as f32));
+            }
+            let (lat, lon) = (f(&snap, id::VG_LAT), f(&snap, id::VG_LON));
+            let mut dest = match (f(&snap, id::VG_DEST_LAT), f(&snap, id::VG_DEST_LON)) {
+                (Some(a), Some(b)) => Some((a, b)),
+                _ => None,
+            };
+            if dest.is_none() {
+                if let (Some(la), Some(lo), Some(d), Some(h), Some(r)) =
+                    (lat, lon, s(&snap, id::VG_ROUTE_DIST).as_deref().and_then(planet::parse_distance_m), f(&snap, id::VG_ROUTE_HDG), radius)
+                {
+                    let p = planet::destination(la, lo, h, d, r);
+                    snap.put(id::VG_DEST_LAT, wire::Value::F32(p.0 as f32));
+                    snap.put(id::VG_DEST_LON, wire::Value::F32(p.1 as f32));
+                    dest = Some(p);
+                }
+            }
+            published.planet = [maps.globe.clone(), maps.close.clone()];
+            drop(maps);
+            for (k, fid) in [(0, id::PLANET_GLOBE_REV), (1, id::PLANET_CLOSE_REV)] {
+                snap.put(fid, published.planet[k].as_ref().map_or(wire::Value::Absent, |t| wire::Value::I32(t.rev)));
+            }
+            if let (Some(b), Some(la), Some(lo)) = (body, lat, lon) {
+                let want = planet::Want { body: b, lat: la, lon: lo, dest };
+                let due = planet_asked.as_ref().is_none_or(|(w, t)| *w != want && t.elapsed() > Duration::from_secs(1));
+                if due {
+                    let _ = planet_tx.send(want.clone());
+                    planet_asked = Some((want, Instant::now()));
+                }
+            } else {
+                published.planet = [None, None];
+                snap.put(id::PLANET_GLOBE_REV, wire::Value::Absent);
+                snap.put(id::PLANET_CLOSE_REV, wire::Value::Absent);
+            }
         }
         if voice.is_some() {
             snap.put(fields_gen::id::VOICE_STATE, wire::Value::U8(voice_state.min(3)));

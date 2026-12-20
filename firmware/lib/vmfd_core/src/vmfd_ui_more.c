@@ -272,7 +272,7 @@ static struct {
     uint32_t tl_gen;
     // mission
     lv_obj_t *m_none, *m_body, *m_title, *m_giver, *m_prog, *m_due, *m_age, *m_obj, *m_place, *m_place_row, *m_prev[4];
-    lv_obj_t *vg_panel, *vg_msg, *vg_spot, *vg_to, *vg_instr, *vg_dist, *vg_sun;
+    lv_obj_t *l_sys, *l_place, *l_juris, *l_arm, *l_cs, *l_uec;
     // trade
     lv_obj_t *tr_msg, *tr_where, *tr_age, *tr_cargo, *tr_rows[8][4], *tr_routes[6][3], *tr_body;
     // wing
@@ -523,70 +523,43 @@ static void build_msn(void) {
         M.m_prev[i] = line_label(op, F.small, T->dim, "");
         lv_obj_set_style_text_decor(M.m_prev[i], LV_TEXT_DECOR_STRIKETHROUGH, 0);
     }
-    // VerseGuide (development builds of the bridge): its location card, directions and guide.
-    lv_obj_t *vp = panel(cols, "VerseGuide", 1, false);
-    M.vg_panel = lv_obj_get_parent(vp);
-    M.vg_msg = wrap_label(vp, F.small, T->dim, "");
-    M.vg_spot = wrap_label(vp, F.body, T->text, "");
-    M.vg_to = line_label(vp, F.body, T->dim, "");
-    M.vg_instr = line_label(vp, g_compact ? F.body : F.value, T->accent, "");
-    M.vg_dist = line_label(vp, F.body, T->text, "");
-    M.vg_sun = line_label(vp, F.small, T->dim, "");
+    // Where you are: the place, its jurisdiction, armistice, CrimeStat and your UEC (VerseGuide's
+    // directions are on NAV).
+    lv_obj_t *wp = panel(cols, "where you are", 1, false);
+    M.l_sys = line_label(wp, F.small, T->dim, "");
+    M.l_place = wrap_label(wp, g_compact ? F.body : F.value, T->text, "");
+    M.l_juris = wrap_label(wp, F.small, T->dim, "");
+    lv_obj_t *chips = ui_box(wp);
+    lv_obj_set_size(chips, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(chips, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_style_pad_column(chips, 4, 0);
+    lv_obj_set_style_pad_row(chips, 3, 0);
+    M.l_arm = ui_chip(chips, "ARMISTICE");
+    M.l_cs = ui_chip(chips, "CRIMESTAT 0");
+    M.l_uec = ui_readout(wp, "uec", g_compact ? F.body : F.value);
     ui_action_btn(s_rail, "mobiGlas", "mobiglas", NULL, BTN_TAP);
     ui_action_btn(s_rail, "Star map", "v_starmap", NULL, BTN_TAP);
 }
 
-static void update_vg(void) {
-    int st = vmfd_i(VF_VG_STATE, 0);
-    show(M.vg_panel, st > 0);
-    if (st == 0) return;
-    char b[128];
-    const char *msg = vmfd_get_s(VF_VG_MSG);
-    static const char *states[5] = {"", "Connecting to VerseGuide Desktop", "Press Allow in VerseGuide Desktop", "", "VerseGuide refused StarPanel"};
-    ui_set_text(M.vg_msg, msg && *msg ? msg : states[st % 5]);
-    show(M.vg_msg, st != 3 || (msg && *msg));
-    bool on = st == 3;
-    const char *body = vmfd_get_s(VF_VG_BODY);
-    float lat = vmfd_f(VF_VG_LAT, NAN), lon = vmfd_f(VF_VG_LON, NAN), alt = vmfd_f(VF_VG_ALT, NAN);
-    bool spot = on && body && *body && !isnan(lat) && !isnan(lon);
-    show(M.vg_spot, spot);
-    if (spot) {
-        int src = vmfd_i(VF_VG_SPOT_SRC, 0);
-        snprintf(b, sizeof b, "%s%s  %.2f%c %.2f%c", src == 2 ? "~" : "", body, fabsf(lat), lat >= 0 ? 'N' : 'S', fabsf(lon), lon >= 0 ? 'E' : 'W');
-        if (!isnan(alt)) snprintf(b + strlen(b), sizeof b - strlen(b), "  %.0f m", alt);
-        ui_set_text(M.vg_spot, b);
-    }
-    const char *to = vmfd_get_s(VF_VG_ROUTE_TO);
-    bool route = on && to && *to;
-    show(M.vg_to, route);
-    if (route) {
-        snprintf(b, sizeof b, "%s %s", LV_SYMBOL_RIGHT, to);
-        ui_set_text(M.vg_to, b);
-    }
-    int gs = vmfd_i(VF_VG_GUIDE_STATE, 0), warn = vmfd_i(VF_VG_GUIDE_WARN, 0);
-    const char *instr = vmfd_get_s(VF_VG_GUIDE_INSTR);
-    bool arrived = vmfd_b(VF_VG_ARRIVED);
-    static const char *warns[4] = {"", "TOO LOW", "SINK RATE", "PULL UP"};
-    const char *it = warn ? warns[warn & 3] : arrived ? "YOU HAVE ARRIVED" : (instr && *instr ? instr : "");
-    show(M.vg_instr, on && *it);
-    ui_set_text(M.vg_instr, it);
-    ui_set_color(M.vg_instr, warn == 3 ? T->warning : warn ? T->caution : gs == 2 ? T->accent : T->dim);
-    const char *d = vmfd_get_s(VF_VG_GUIDE_DIST);
-    const char *eta = vmfd_get_s(VF_VG_GUIDE_ETA);
-    if (!(d && *d)) d = vmfd_get_s(VF_VG_ROUTE_DIST);
-    bool dist = on && d && *d;
-    show(M.vg_dist, dist);
-    if (dist) {
-        snprintf(b, sizeof b, "%s%s%s", d, eta && *eta ? "  " : "", eta && *eta ? eta : "");
-        ui_set_text(M.vg_dist, b);
-    }
-    const char *sun = vmfd_get_s(VF_VG_SUN_LINE);
-    show(M.vg_sun, on && sun && *sun);
-    if (sun) ui_set_text(M.vg_sun, sun);
+static void update_where(void) {
+    char b[96];
+    const char *sys = vmfd_get_s(VF_LOC_SYSTEM), *body = vmfd_get_s(VF_LOC_BODY), *place = vmfd_get_s(VF_LOC_PLACE);
+    snprintf(b, sizeof b, "%s%s%s", sys ? sys : "", sys && body ? "  >  " : "", body ? body : "");
+    ui_set_text(M.l_sys, ui_up(b));
+    ui_set_text(M.l_place, place ? place : body ? body : "Location unknown");
+    const char *j = vmfd_get_s(VF_JURISDICTION);
+    ui_set_text(M.l_juris, ui_up(j ? j : "No jurisdiction"));
+    ui_chip_set(M.l_arm, "ARMISTICE", vmfd_b(VF_ARMISTICE) ? SEV_GOOD : SEV_NONE);
+    int32_t cs = vmfd_i(VF_CRIMESTAT, 0);
+    snprintf(b, sizeof b, "CRIMESTAT %ld", (long)cs);
+    ui_chip_set(M.l_cs, b, cs >= 3 ? SEV_WARNING : cs > 0 ? SEV_CAUTION : SEV_NONE);
+    int64_t uec;
+    if (vmfd_get_l(VF_UEC, &uec)) { ui_fmt_thousands(b, sizeof b, (long long)uec); ui_readout_set(M.l_uec, b, SEV_OK); }
+    else ui_readout_set(M.l_uec, "--", SEV_NONE);
 }
 
 static void update_msn(void) {
-    update_vg();
+    update_where();
     bool has = vmfd_b(VF_HAS_CONTRACT);
     show(M.m_none, !has);
     show(M.m_body, has);

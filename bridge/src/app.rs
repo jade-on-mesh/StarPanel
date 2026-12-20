@@ -68,6 +68,9 @@ pub struct Settings {
     pub versemfd: bool,
     #[serde(default)]
     pub versemfd_port: String,
+    // Where the player's own PlanetFab exports are (empty: Documents\PlanetFab)
+    #[serde(default)]
+    pub planetfab_dir: String,
     // Starglance
     pub starglance: bool,
     pub starglance_show: String,
@@ -121,6 +124,7 @@ impl Default for Settings {
             situation: true,
             versemfd: false,
             versemfd_port: String::new(),
+            planetfab_dir: String::new(),
             starglance: false,
             starglance_show: "wing".into(),
             starglance_hub: String::new(),
@@ -217,6 +221,7 @@ pub fn args_for(s: &Settings) -> Vec<String> {
     }
     if s.versemfd {
         opt("--versemfd-port", &s.versemfd_port);
+        opt("--planetfab-dir", &s.planetfab_dir);
     }
     if s.starglance {
         opt("--starglance-show", &s.starglance_show);

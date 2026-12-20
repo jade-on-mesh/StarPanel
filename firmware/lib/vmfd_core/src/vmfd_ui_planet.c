@@ -1,0 +1,464 @@
+// The body you're on, for NAV and the star map: a globe centred on you, or the ground around you.
+//
+// The surface is the player's own PlanetFab map (gitlab.com/LordSkippy/PlanetFab) when the bridge
+// has one; otherwise each body is drawn here in its own look (Daymar's tan dunes, Yela's ice,
+// Crusader's bands...), our drawing, not the game's data. Lit for day or night from VerseGuide, with
+// you, VerseGuide's destination and the way between.
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "vmfd_ui_int.h"
+
+#define DEG (3.14159265f / 180.0f)
+
+typedef enum { ST_ROCK, ST_DUNES, ST_ICE, ST_GAS, ST_CITY, ST_LAVA, ST_GREEN } style_t;
+typedef struct { const char *name; uint32_t dark, mid, light; style_t style; } body_look_t;
+
+// How each body looks from orbit, as we draw it.
+static const body_look_t LOOKS[] = {
+    {"hurston", 0x5A3A22, 0x8E6A44, 0xC4A070, ST_GREEN},
+    {"arial", 0x2A1A14, 0x6A3A24, 0xD07030, ST_LAVA},
+    {"aberdeen", 0x5C5428, 0x9C8C44, 0xD4C470, ST_ROCK},
+    {"magda", 0x3A4250, 0x6C7484, 0xA8B0BC, ST_ROCK},
+    {"ita", 0x463C34, 0x7A6C5E, 0xB0A290, ST_ROCK},
+    {"crusader", 0x8A5A4A, 0xC8907A, 0xF0D0BC, ST_GAS},
+    {"cellin", 0x4C5248, 0x80887A, 0xB8BEB0, ST_ROCK},
+    {"daymar", 0x6B4A2A, 0xC79A63, 0xF0D3A0, ST_DUNES},
+    {"yela", 0x7C90A8, 0xBCCCDC, 0xF0F6FC, ST_ICE},
+    {"arccorp", 0x4A3A30, 0x7A6A5C, 0xFFB060, ST_CITY},
+    {"lyria", 0x6E88A8, 0xAEC4DC, 0xEAF2FA, ST_ICE},
+    {"wala", 0x6A6450, 0xA49C80, 0xD8D0B4, ST_ROCK},
+    {"microtech", 0x8C9CB0, 0xD0DAE6, 0xFFFFFF, ST_ICE},
+    {"calliope", 0x5C7088, 0x9AAEC4, 0xDCE6F0, ST_ICE},
+    {"clio", 0x7C94AC, 0xC0D2E2, 0xF6FAFE, ST_ICE},
+    {"euterpe", 0x8EA2B6, 0xD2DEEA, 0xFFFFFF, ST_ICE},
+    {"pyroi", 0x2A1612, 0x6A2E1C, 0xE06A2A, ST_LAVA},
+    {"monox", 0x3E3E40, 0x707074, 0xA8A8AC, ST_ROCK},
+    {"bloom", 0x3A4A30, 0x6A7A50, 0xA4B080, ST_GREEN},
+    {"pyroiv", 0x4A3A34, 0x7E6A5E, 0xB6A08E, ST_ROCK},
+    {"pyrov", 0x8A4A24, 0xD08040, 0xF4C890, ST_GAS},
+    {"ignis", 0x2C1A14, 0x704030, 0xE27A3A, ST_LAVA},
+    {"vatra", 0x4C4038, 0x806E60, 0xB8A492, ST_ROCK},
+    {"adir", 0x46423C, 0x7A746A, 0xB2AC9E, ST_ROCK},
+    {"fairo", 0x7890A6, 0xB8C8D8, 0xEEF4FA, ST_ICE},
+    {"fuego", 0x2E1610, 0x763422, 0xEA7034, ST_LAVA},
+    {"vuur", 0x4A4038, 0x7C6C5C, 0xB4A08A, ST_ROCK},
+    {"terminus", 0x7A8A9E, 0xBCC8D6, 0xF2F6FA, ST_ICE},
+    {"nyxi", 0x4A3C34, 0x7E6A58, 0xB89E84, ST_ROCK},
+    {"nyxii", 0x3C3A44, 0x6C6878, 0xA6A2B4, ST_ROCK},
+    {"nyxiii", 0x7088A0, 0xB0C2D4, 0xEAF0F8, ST_ICE},
+    {"delamar", 0x3A3430, 0x6A625A, 0xA0968A, ST_ROCK},
+};
+static const body_look_t LOOK_DEFAULT = {"", 0x4A4440, 0x7E766C, 0xB4AA9C, ST_ROCK};
+
+static const body_look_t *look_for(const char *body) {
+    char n[32];
+    size_t k = 0;
+    for (const char *c = body ? body : ""; *c && k < sizeof n - 1; c++)
+        if ((*c >= 'a' && *c <= 'z') || (*c >= '0' && *c <= '9')) n[k++] = *c;
+        else if (*c >= 'A' && *c <= 'Z') n[k++] = (char)(*c + 32);
+    n[k] = 0;
+    for (size_t i = 0; i < sizeof LOOKS / sizeof LOOKS[0]; i++)
+        if (!strcmp(n, LOOKS[i].name)) return &LOOKS[i];
+    return &LOOK_DEFAULT;
+}
+
+// ---- Noise ----------------------------------------------------------------------------------------
+
+static inline float hash3(int x, int y, int z, int seed) {
+    uint32_t h = (uint32_t)(x * 374761393 + y * 668265263 + z * 2147483647 + seed * 1274126177);
+    h = (h ^ (h >> 13)) * 1274126177u;
+    return (float)((h ^ (h >> 16)) & 0xFFFF) / 65535.0f;
+}
+
+static float vnoise(float x, float y, float z, int seed) {
+    int xi = (int)floorf(x), yi = (int)floorf(y), zi = (int)floorf(z);
+    float xf = x - xi, yf = y - yi, zf = z - zi;
+    float u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf), w = zf * zf * (3 - 2 * zf);
+    float c000 = hash3(xi, yi, zi, seed), c100 = hash3(xi + 1, yi, zi, seed), c010 = hash3(xi, yi + 1, zi, seed), c110 = hash3(xi + 1, yi + 1, zi, seed);
+    float c001 = hash3(xi, yi, zi + 1, seed), c101 = hash3(xi + 1, yi, zi + 1, seed), c011 = hash3(xi, yi + 1, zi + 1, seed), c111 = hash3(xi + 1, yi + 1, zi + 1, seed);
+    float x00 = c000 + (c100 - c000) * u, x10 = c010 + (c110 - c010) * u, x01 = c001 + (c101 - c001) * u, x11 = c011 + (c111 - c011) * u;
+    float y0 = x00 + (x10 - x00) * v, y1 = x01 + (x11 - x01) * v;
+    return y0 + (y1 - y0) * w;
+}
+
+static float fbm(float x, float y, float z, int oct, int seed) {
+    float a = 0.5f, s = 0, f = 1;
+    for (int i = 0; i < oct; i++) { s += a * vnoise(x * f, y * f, z * f, seed + i); f *= 2.03f; a *= 0.5f; }
+    return s;
+}
+
+static inline uint32_t mix3(uint32_t a, uint32_t b, float t) {
+    if (t < 0) t = 0;
+    if (t > 1) t = 1;
+    int r = (int)(((a >> 16) & 255) + (((int)((b >> 16) & 255) - (int)((a >> 16) & 255)) * t));
+    int g = (int)(((a >> 8) & 255) + (((int)((b >> 8) & 255) - (int)((a >> 8) & 255)) * t));
+    int bl = (int)((a & 255) + (((int)(b & 255) - (int)(a & 255)) * t));
+    return (uint32_t)(r << 16 | g << 8 | bl);
+}
+
+// The drawn surface at the point (x, y, z) on the unit sphere (body frame, z north).
+static uint32_t drawn_color(const body_look_t *L, float x, float y, float z, int oct) {
+    float n = fbm(x * 3.0f + 11, y * 3.0f + 7, z * 3.0f + 3, oct, 1);
+    switch (L->style) {
+        case ST_GAS: {
+            float lat = asinf(z);
+            float band = sinf(lat * 14.0f + (fbm(x * 2, y * 2, z * 2, 3, 5) - 0.5f) * 3.0f);
+            return mix3(mix3(L->dark, L->mid, 0.5f + band * 0.5f), L->light, fbm(x * 6, y * 6, z * 1.5f, 3, 9) - 0.3f);
+        }
+        case ST_DUNES: {
+            // Long wind-streaked dunes: noise stretched along one direction, with a few craters' worth of dark.
+            float streak = fbm(x * 2.0f, y * 2.0f, z * 16.0f, oct, 3);
+            return mix3(mix3(L->dark, L->mid, n * 1.6f - 0.1f), L->light, streak * 1.4f - 0.55f);
+        }
+        case ST_ICE: {
+            float crack = fabsf(vnoise(x * 9, y * 9, z * 9, 4) - 0.5f);
+            uint32_t c = mix3(L->mid, L->light, n * 1.5f - 0.3f);
+            return crack < 0.03f ? mix3(c, L->dark, 0.6f) : c;
+        }
+        case ST_CITY: {
+            uint32_t c = mix3(L->dark, L->mid, n * 1.5f - 0.2f);
+            float lights = vnoise(x * 40, y * 40, z * 40, 6);
+            return lights > 0.78f ? mix3(c, L->light, (lights - 0.78f) * 4.0f) : c;
+        }
+        case ST_LAVA: {
+            float flow = fbm(x * 5, y * 5, z * 5, oct, 7);
+            uint32_t c = mix3(L->dark, L->mid, n * 1.4f - 0.2f);
+            return flow > 0.62f ? mix3(c, L->light, (flow - 0.62f) * 5.0f) : c;
+        }
+        case ST_GREEN: {
+            float wet = fbm(x * 4 + 3, y * 4, z * 4, oct, 8);
+            uint32_t c = mix3(L->dark, L->mid, n * 1.5f - 0.2f);
+            return mix3(c, L->light, wet * 1.2f - 0.5f);
+        }
+        default: {
+            // Rock: mottled, with darker crater floors where a coarse cell's noise dips.
+            float crater = vnoise(x * 7, y * 7, z * 7, 2);
+            uint32_t c = mix3(mix3(L->dark, L->mid, n * 1.6f - 0.2f), L->light, fbm(x * 9, y * 9, z * 9, 2, 3) - 0.45f);
+            return crater < 0.18f ? mix3(c, L->dark, (0.18f - crater) * 4.0f) : c;
+        }
+    }
+}
+
+static inline uint32_t tex_color(const vmfd_planet_t *t, float lat, float lon) {
+    float u = (lon - t->lon0) / t->dlon, v = (t->lat0 - lat) / t->dlat;
+    if (t->dlon >= 359.0f) u -= floorf(u);
+    if (u < 0 || u >= 1 || v < 0 || v >= 1) return 0x101010;
+    int x = (int)(u * t->w), y = (int)(v * t->h);
+    if (x >= t->w) x = t->w - 1;
+    if (y >= t->h) y = t->h - 1;
+    uint16_t p = t->px[y * t->w + x];
+    return (uint32_t)((((p >> 11) & 31) << 19) | (((p >> 5) & 63) << 10) | ((p & 31) << 3));
+}
+
+static inline uint16_t to565(uint32_t c, float k) {
+    if (k < 0) k = 0;
+    if (k > 1.25f) k = 1.25f;
+    int r = (int)(((c >> 16) & 255) * k), g = (int)(((c >> 8) & 255) * k), b = (int)((c & 255) * k);
+    if (r > 255) r = 255;
+    if (g > 255) g = 255;
+    if (b > 255) b = 255;
+    return (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
+}
+
+// ---- The widget -----------------------------------------------------------------------------------
+
+typedef struct {
+    int mode;                 // 0 globe, 1 the ground around you (falls back to the globe)
+    int size;
+    uint8_t *buf;             // RGB565 then the alpha plane (RGB565A8)
+    lv_image_dsc_t img;
+    bool drawn;               // buf holds a picture
+    // What the picture was made from:
+    char body[32];
+    float clat, clon;
+    int day, closeup;
+    uint32_t tex_gen;
+    // Markers: you and the destination (NAN when unknown).
+    float ylat, ylon, dlat, dlon;
+    char dest[40];
+    // The close-up box when the picture is one.
+    vmfd_planet_t box;
+} planet_t;
+
+static void planet_del_cb(lv_event_t *e) {
+    planet_t *st = lv_event_get_user_data(e);
+    free(st->buf);
+    lv_free(st);
+}
+
+// Projects (lat, lon) into the picture; false when it's on the far side or off the close-up.
+static bool project(const planet_t *st, float lat, float lon, float *px, float *py) {
+    if (isnan(lat) || isnan(lon)) return false;
+    float r = st->size / 2.0f;
+    if (st->closeup) {
+        float u = (lon - st->box.lon0) / st->box.dlon, v = (st->box.lat0 - lat) / st->box.dlat;
+        *px = u * st->size;
+        *py = v * st->size;
+        return u >= 0 && u <= 1 && v >= 0 && v <= 1;
+    }
+    float p0 = st->clat * DEG, l = (lon - st->clon) * DEG, p = lat * DEG;
+    float x = cosf(p) * sinf(l);
+    float y = cosf(p0) * sinf(p) - sinf(p0) * cosf(p) * cosf(l);
+    float z = sinf(p0) * sinf(p) + cosf(p0) * cosf(p) * cosf(l);
+    *px = r + x * (r - 1);
+    *py = r - y * (r - 1);
+    return z > 0;
+}
+
+static void render(planet_t *st, const vmfd_planet_t *tex, bool have_tex) {
+    int S = st->size;
+    uint16_t *rgb = (uint16_t *)st->buf;
+    uint8_t *alpha = st->buf + (size_t)S * S * 2;
+    const body_look_t *L = look_for(st->body);
+    int oct = S > 200 ? 4 : 3;
+    if (st->closeup) {
+        // The ground around you, as the close-up picture has it: a square, lit evenly.
+        for (int y = 0; y < S; y++)
+            for (int x = 0; x < S; x++) {
+                float lat = tex->lat0 - tex->dlat * (y + 0.5f) / S, lon = tex->lon0 + tex->dlon * (x + 0.5f) / S;
+                rgb[y * S + x] = to565(tex_color(tex, lat, lon), 1.0f);
+                alpha[y * S + x] = 255;
+            }
+        st->drawn = true;
+        return;
+    }
+    float r = S / 2.0f, p0 = st->clat * DEG, l0 = st->clon * DEG;
+    float sp0 = sinf(p0), cp0 = cosf(p0), sl0 = sinf(l0), cl0 = cosf(l0);
+    // Sunlight in view space: up and to the left by day; from behind and to the right at night, so
+    // where you are is dark with a lit rim.
+    float lx = st->day ? -0.48f : 0.82f, ly = st->day ? 0.52f : 0.22f, lz = st->day ? 0.70f : -0.52f;
+    for (int y = 0; y < S; y++) {
+        float Y = (r - (y + 0.5f)) / r;
+        for (int x = 0; x < S; x++) {
+            float X = (x + 0.5f - r) / r;
+            float rho2 = X * X + Y * Y;
+            int i = y * S + x;
+            if (rho2 >= 1.0f) { alpha[i] = 0; rgb[i] = 0; continue; }
+            float Z = sqrtf(1.0f - rho2);
+            // View → body frame (z north): rotate by the centre latitude, then longitude.
+            float by = Y * cp0 + Z * sp0;                 // sin(lat)
+            float t = Z * cp0 - Y * sp0;                  // cos(lat)·cos(dlon)
+            float bx = t * cl0 - X * sl0, bz = t * sl0 + X * cl0;
+            uint32_t c;
+            if (have_tex) c = tex_color(tex, asinf(by) / DEG, atan2f(bz, bx) / DEG);
+            else c = drawn_color(L, bx, bz, by, oct);
+            float lit = X * lx + Y * ly + Z * lz;
+            float k = 0.12f + 0.98f * (lit > 0 ? lit : 0) * (0.75f + 0.25f * Z);
+            rgb[i] = to565(c, k);
+            float edge = (1.0f - sqrtf(rho2)) * r;
+            alpha[i] = edge >= 1.0f ? 255 : (uint8_t)(edge * 255);
+        }
+    }
+    st->drawn = true;
+}
+
+static void planet_draw_cb(lv_event_t *e) {
+    lv_obj_t *o = lv_event_get_target(e);
+    planet_t *st = lv_event_get_user_data(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_content_coords(o, &a);
+    int S = st->size;
+    lv_area_t ia = {a.x1, a.y1, a.x1 + S - 1, a.y1 + S - 1};
+    if (st->drawn) {
+        lv_draw_image_dsc_t d;
+        lv_draw_image_dsc_init(&d);
+        d.src = &st->img;
+        lv_draw_image(layer, &d, &ia);
+    } else {
+        // No memory for a picture: a plain disc in the body's colour.
+        lv_draw_rect_dsc_t r;
+        lv_draw_rect_dsc_init(&r);
+        r.bg_color = C(look_for(st->body)->mid);
+        r.radius = LV_RADIUS_CIRCLE;
+        lv_draw_rect(layer, &r, &ia);
+    }
+    // The way from you to the destination, then the two markers.
+    float yx, yy, dx, dy;
+    bool yv = project(st, st->ylat, st->ylon, &yx, &yy), dv = project(st, st->dlat, st->dlon, &dx, &dy);
+    if (!isnan(st->ylat) && !isnan(st->dlat)) {
+        lv_draw_line_dsc_t l;
+        lv_draw_line_dsc_init(&l);
+        l.width = S > 200 ? 3 : 2;
+        // Dashed by drawing every other step: LVGL 9.2 can't dash a slanted line.
+        l.round_start = l.round_end = 1;
+        float px = 0, py = 0;
+        bool pv = false;
+        for (int k = 0; k <= 40; k++) {
+            float t = k / 40.0f;
+            float dl = st->dlon - st->ylon;
+            if (dl > 180) dl -= 360;
+            if (dl < -180) dl += 360;
+            float la = st->ylat + (st->dlat - st->ylat) * t, lo = st->ylon + dl * t;
+            float qx, qy;
+            bool qv = project(st, la, lo, &qx, &qy);
+            if (qv && pv && (k & 1)) {
+                l.p1.x = a.x1 + (int32_t)px; l.p1.y = a.y1 + (int32_t)py;
+                l.p2.x = a.x1 + (int32_t)qx; l.p2.y = a.y1 + (int32_t)qy;
+                // LVGL divides by the length: a line whose ends share a pixel crashes it.
+                if (l.p1.x == l.p2.x && l.p1.y == l.p2.y) { px = qx; py = qy; pv = qv; continue; }
+                l.color = lv_color_hex(0x000000);
+                l.opa = LV_OPA_50;
+                l.width = (S > 200 ? 3 : 2) + 3;
+                lv_draw_line(layer, &l);
+                l.color = C(T->ok);
+                l.opa = LV_OPA_COVER;
+                l.width = S > 200 ? 3 : 2;
+                lv_draw_line(layer, &l);
+            }
+            px = qx; py = qy; pv = qv;
+        }
+    }
+    int mr = S > 200 ? 7 : 5;
+    if (dv) {
+        lv_draw_rect_dsc_t r;
+        lv_draw_rect_dsc_init(&r);
+        r.bg_color = C(T->ok);
+        r.border_color = lv_color_hex(0x000000);
+        r.border_width = 2;
+        lv_area_t m = {a.x1 + (int)dx - mr, a.y1 + (int)dy - mr, a.x1 + (int)dx + mr, a.y1 + (int)dy + mr};
+        lv_draw_rect(layer, &r, &m);
+    }
+    if (yv) {
+        lv_draw_rect_dsc_t r;
+        lv_draw_rect_dsc_init(&r);
+        r.bg_color = C(T->accent);
+        r.radius = LV_RADIUS_CIRCLE;
+        r.border_color = lv_color_hex(0x000000);
+        r.border_width = 2;
+        lv_area_t m = {a.x1 + (int)yx - mr, a.y1 + (int)yy - mr, a.x1 + (int)yx + mr, a.y1 + (int)yy + mr};
+        lv_draw_rect(layer, &r, &m);
+    }
+    // Names beside the markers on a big view: dark-edged so they read on any ground,
+    // kept inside the disc and shortened to fit.
+    if (S >= 200) {
+        lv_draw_label_dsc_t t;
+        lv_draw_label_dsc_init(&t);
+        t.font = F.body;
+        // Space letters as this theme's labels do, and measure with it.
+        int ls = (T->variant == VT_VAR_ANVIL || T->variant == VT_VAR_DRAKE || T->variant == VT_VAR_GREYS)
+                     ? ((T->variant != VT_VAR_ANVIL && !g_compact) ? 2 : 1) : 0;
+        t.letter_space = ls;
+        int lh = lv_font_get_line_height(F.body);
+        bool near = yv && dv && fabsf(yx - dx) < 3 * mr + 6 && fabsf(yy - dy) < lh;
+        for (int k = 0; k < 2; k++) {
+            bool v = k == 0 ? yv : dv;
+            if (!v || (k == 0 && near)) continue;   // close together: the destination's name says enough
+            const char *src = k == 0 ? ui_up("You") : (st->dest[0] ? ui_up(st->dest) : NULL);
+            if (!src) continue;
+            float mx = k == 0 ? yx : dx, my = k == 0 ? yy : dy;
+            int right = S - ((int)mx + mr + 4), left = (int)mx - mr - 4;
+            bool on_right = right >= left;
+            int room = (on_right ? right : left) - 8;   // clear of a frame drawn over the disc edge
+            if (room < 24) continue;
+            char txt[64];
+            snprintf(txt, sizeof txt, "%s", src);
+            int n = (int)strlen(txt);
+            while (n > 3 && lv_text_get_width(txt, n, F.body, ls) > room) {
+                n--;
+                while (n > 0 && (txt[n] & 0xC0) == 0x80) n--;   // don't split a UTF-8 letter
+                snprintf(txt + n, sizeof txt - n, "..");
+                n = (int)strlen(txt) - 2;
+            }
+            int tw = lv_text_get_width(txt, (uint32_t)strlen(txt), F.body, ls);
+            int y0 = a.y1 + (int)my - lh / 2;
+            if (y0 < a.y1) y0 = a.y1;
+            if (y0 + lh > a.y1 + S) y0 = a.y1 + S - lh;
+            lv_area_t ta;
+            ta.x1 = on_right ? a.x1 + (int)mx + mr + 4 : a.x1 + (int)mx - mr - 4 - tw;
+            ta.x2 = ta.x1 + tw;
+            ta.y1 = y0; ta.y2 = y0 + lh;
+            t.text = txt;
+            t.color = lv_color_hex(0x000000);
+            for (int ox = -1; ox <= 1; ox += 2) {
+                lv_area_t sa = ta;
+                lv_area_move(&sa, ox, 1);
+                lv_draw_label(layer, &t, &sa);
+            }
+            t.color = C(k == 0 ? T->accent : T->ok);
+            lv_draw_label(layer, &t, &ta);
+        }
+    }
+}
+
+// A tap switches between the globe and the ground around you (when there's a close-up to show).
+static void planet_click_cb(lv_event_t *e) {
+    planet_t *st = lv_event_get_user_data(e);
+    st->mode ^= 1;
+    st->drawn = false;
+    ui_planet_update(lv_event_get_target(e));
+}
+
+lv_obj_t *ui_planet(lv_obj_t *parent, int size, int mode) {
+    lv_obj_t *o = ui_box(parent);
+    lv_obj_set_size(o, size, size);
+    lv_obj_add_flag(o, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+    planet_t *st = lv_malloc(sizeof(planet_t));
+    memset(st, 0, sizeof *st);
+    st->mode = mode;
+    st->size = size;
+    st->clat = st->clon = NAN;
+    st->ylat = st->ylon = st->dlat = st->dlon = NAN;
+    st->day = -1;
+    st->buf = malloc((size_t)size * size * 3);
+    if (st->buf) {
+        st->img.header.magic = LV_IMAGE_HEADER_MAGIC;
+        st->img.header.cf = LV_COLOR_FORMAT_RGB565A8;
+        st->img.header.w = (uint32_t)size;
+        st->img.header.h = (uint32_t)size;
+        st->img.header.stride = (uint32_t)size * 2;
+        st->img.data = st->buf;
+        st->img.data_size = (uint32_t)size * size * 3;
+    }
+    lv_obj_set_user_data(o, st);
+    lv_obj_add_event_cb(o, planet_draw_cb, LV_EVENT_DRAW_MAIN, st);
+    lv_obj_add_event_cb(o, planet_del_cb, LV_EVENT_DELETE, st);
+    lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(o, planet_click_cb, LV_EVENT_CLICKED, st);
+    return o;
+}
+
+// Follows VerseGuide and the PlanetFab pictures; draws the picture again only when what it shows changes.
+void ui_planet_update(lv_obj_t *o) {
+    if (!o) return;
+    planet_t *st = lv_obj_get_user_data(o);
+    const char *body = vmfd_get_s(VF_VG_BODY);
+    if (!body) body = vmfd_get_s(VF_LOC_BODY);
+    float ylat = vmfd_f(VF_VG_LAT, NAN), ylon = vmfd_f(VF_VG_LON, NAN);
+    float dlat = vmfd_f(VF_VG_DEST_LAT, NAN), dlon = vmfd_f(VF_VG_DEST_LON, NAN);
+    bool known;
+    bool dayb = true;
+    known = vmfd_get_b(VF_VG_SUN_DAY, &dayb);
+    int day = known ? (dayb ? 1 : 0) : 1;
+    const char *to = vmfd_get_s(VF_VG_ROUTE_TO);
+    vmfd_planet_t globe = {0}, close = {0};
+    bool hg = vmfd_planet(0, &globe), hc = st->mode == 1 && vmfd_planet(1, &close);
+    float clat = isnan(ylat) ? 0 : ylat, clon = isnan(ylon) ? 0 : ylon;
+    uint32_t gen = hc ? close.gen + 0x10000u : hg ? globe.gen : 0;
+    bool redraw = !st->drawn || strncmp(st->body, body ? body : "", sizeof st->body) || st->day != day || st->tex_gen != gen ||
+                  st->closeup != (int)hc || (!hc && (fabsf(clat - st->clat) > 1.0f || fabsf(clon - st->clon) > 1.0f));
+    bool moved = !(st->ylat == ylat || (isnan(st->ylat) && isnan(ylat))) || !(st->ylon == ylon || (isnan(st->ylon) && isnan(ylon))) ||
+                 !(st->dlat == dlat || (isnan(st->dlat) && isnan(dlat))) || !(st->dlon == dlon || (isnan(st->dlon) && isnan(dlon)));
+    st->ylat = ylat; st->ylon = ylon; st->dlat = dlat; st->dlon = dlon;
+    snprintf(st->dest, sizeof st->dest, "%s", to ? to : "");
+    if (redraw && st->buf) {
+        snprintf(st->body, sizeof st->body, "%s", body ? body : "");
+        st->day = day;
+        st->tex_gen = gen;
+        st->closeup = hc;
+        st->clat = clat;
+        st->clon = clon;
+        if (hc) st->box = close;
+        render(st, hc ? &close : &globe, hc || hg);
+    } else if (redraw) {
+        snprintf(st->body, sizeof st->body, "%s", body ? body : "");
+    }
+    if (redraw || moved) lv_obj_invalidate(o);
+}
+
+bool ui_planet_has_map(void) {
+    return vmfd_planet(0, NULL);
+}

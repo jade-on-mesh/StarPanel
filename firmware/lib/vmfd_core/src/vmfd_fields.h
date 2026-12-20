@@ -288,6 +288,11 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_VG_SUN_RISE_S          0x1512  /* i32: Sunrise in, s */
 #define VF_VG_SUN_SET_S           0x1513  /* i32: Sunset in, s */
 #define VF_VG_ARRIVED             0x1514  /* bool: Arrived at the destination */
+#define VF_VG_DEST_LAT            0x1515  /* f32: Destination latitude, deg (from VerseGuide, or worked out from its distance and heading) */
+#define VF_VG_DEST_LON            0x1516  /* f32: Destination longitude, deg */
+#define VF_VG_RADIUS_KM           0x1517  /* f32: Radius of the body you are on, km */
+#define VF_PLANET_GLOBE_REV       0x1518  /* i32: PlanetFab globe picture the panels should show (its rev); absent: none, draw the body */
+#define VF_PLANET_CLOSE_REV       0x1519  /* i32: PlanetFab close-up picture the panels should show (its rev); absent: none */
 
-#define VMFD_FIELD_COUNT 282
+#define VMFD_FIELD_COUNT 287
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

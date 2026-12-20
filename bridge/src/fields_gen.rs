@@ -569,6 +569,16 @@ pub mod id {
     pub const VG_SUN_SET_S: u16 = 0x1513;
     /// Arrived at the destination
     pub const VG_ARRIVED: u16 = 0x1514;
+    /// Destination latitude, deg (from VerseGuide, or worked out from its distance and heading)
+    pub const VG_DEST_LAT: u16 = 0x1515;
+    /// Destination longitude, deg
+    pub const VG_DEST_LON: u16 = 0x1516;
+    /// Radius of the body you are on, km
+    pub const VG_RADIUS_KM: u16 = 0x1517;
+    /// PlanetFab globe picture the panels should show (its rev); absent: none, draw the body
+    pub const PLANET_GLOBE_REV: u16 = 0x1518;
+    /// PlanetFab close-up picture the panels should show (its rev); absent: none
+    pub const PLANET_CLOSE_REV: u16 = 0x1519;
 }
 
 pub const FIELDS: &[(u16, &str, Ty)] = &[
@@ -854,4 +864,9 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1512, "vg_sun_rise_s", Ty::I32),
     (0x1513, "vg_sun_set_s", Ty::I32),
     (0x1514, "vg_arrived", Ty::Bool),
+    (0x1515, "vg_dest_lat", Ty::F32),
+    (0x1516, "vg_dest_lon", Ty::F32),
+    (0x1517, "vg_radius_km", Ty::F32),
+    (0x1518, "planet_globe_rev", Ty::I32),
+    (0x1519, "planet_close_rev", Ty::I32),
 ];

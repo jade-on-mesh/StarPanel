@@ -164,6 +164,8 @@ typedef struct {
 } map_t;
 
 static lv_obj_t *s_map, *s_crumb, *s_keys[2], *s_map_note;
+static lv_obj_t *s_globe;   // the body you're on, when VerseGuide knows where you are on it
+static bool s_globe_on;
 static uint8_t s_map_view;
 
 // The chart's camera: orbits seen from above at an angle, as the mobiGlas shows them. Drag across
@@ -557,6 +559,11 @@ static void map_draw_cb(lv_event_t *e) {
         if (!c) draw_text(layer, cx, a.y2 - 12, "No chart for this system", tiny, faint, LV_OPA_COVER, true);
         pos_ctx_t pc = {c, cx, cy, step, -1};
         draw_markers(layer, c, sys_pos, &pc, tiny);
+    } else if (s_globe_on) {
+        // VerseGuide knows where you are on a body: the globe (its own object) shows it; here only
+        // its name.
+        const char *vb = vmfd_get_s(VF_VG_BODY);
+        draw_text(layer, a.x1 + 6, a.y1 + (g_compact ? 10 : 16), vb ? vb : "", g_compact ? F.body : F.value, label, LV_OPA_COVER, false);
     } else {
         // Local view: the planet you're at, its moons, and you.
         const chart_body_t *p = &c->bodies[W.planet];
@@ -830,6 +837,17 @@ void shipmap_build_map(lv_obj_t *content, lv_obj_t *rail) {
     lv_obj_add_flag(s_map, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_remove_flag(s_map, LV_OBJ_FLAG_SCROLL_CHAIN | LV_OBJ_FLAG_GESTURE_BUBBLE);
     lv_obj_add_event_cb(s_map, map_drag_cb, LV_EVENT_PRESSING, NULL);
+    {
+        lv_obj_update_layout(mid);
+        int gs = lv_obj_get_height(mid) - (g_compact ? 24 : 40);
+        int gw = lv_obj_get_width(mid) - 2 * (g_compact ? 140 : 200);
+        if (gs > gw) gs = gw;
+        if (gs < 60) gs = 60;
+        s_globe = ui_planet(mid, gs, 0);
+        lv_obj_align(s_globe, LV_ALIGN_CENTER, 0, g_compact ? 6 : 12);
+        lv_obj_add_flag(s_globe, LV_OBJ_FLAG_HIDDEN);
+        s_globe_on = false;
+    }
     // View keys on the right, as the mobiGlas lists its shortcuts.
     lv_obj_t *keys = ui_col(mid, 0);
     lv_obj_set_size(keys, g_compact ? 130 : 190, LV_SIZE_CONTENT);
@@ -884,6 +902,16 @@ void shipmap_update_map(void) {
         lv_obj_t *lbl = lv_obj_get_child(s_keys[i], 0);
         ui_set_color(lbl, on ? T->accent : T->text);
     }
+    float vlat = vmfd_f(VF_VG_LAT, NAN);
+    const char *vb = vmfd_get_s(VF_VG_BODY);
+    bool on = s_globe && s_map_view == 1 && vb && *vb && !isnan(vlat);
+    if (on != s_globe_on) {
+        s_globe_on = on;
+        if (on) lv_obj_remove_flag(s_globe, LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_add_flag(s_globe, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_invalidate(s_map);
+    }
+    if (on) ui_planet_update(s_globe);
     uint32_t key = map_key();
     uintptr_t old = (uintptr_t)lv_obj_get_user_data(s_map);
     if (old != key) {
@@ -894,6 +922,8 @@ void shipmap_update_map(void) {
 
 void shipmap_reset(void) {
     s_map = s_crumb = s_keys[0] = s_keys[1] = NULL;
+    s_globe = NULL;
+    s_globe_on = false;
     if (s_vg_layer) lv_obj_delete(s_vg_layer);
     s_vg_layer = NULL;
 }

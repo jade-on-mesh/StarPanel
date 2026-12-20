@@ -27,6 +27,8 @@ static struct {
     int o_built_op;
     lv_obj_t *v_bars[4], *v_hr, *v_temp, *v_intox, *v_ext, *v_rad, *v_press, *v_grav, *v_breath, *v_arm;
     lv_obj_t *n_sys, *n_body, *n_place, *n_juris, *n_arm, *n_cs, *n_uec, *c_title, *c_giver, *c_obj, *c_prog, *c_time, *c_none;
+    lv_obj_t *g_tape, *g_arrow, *g_instr, *g_to, *g_dist, *g_eta, *g_hdg, *g_msg, *g_steer, *g_planet, *g_lat, *g_lon, *g_alt, *g_sun,
+        *g_route, *g_src;
     lv_obj_t *p_fps, *p_frame, *p_gpu, *p_main, *p_render, *p_ping, *p_loss, *p_srv, *p_vram, *p_shard, *p_off;
     lv_obj_t *h_mode1, *h_mode2, *h_spd_bar, *h_spd, *h_g, *h_ab, *h_h, *h_ab_bar, *h_decoy, *h_noise, *h_dsq, *h_nsq;
     lv_obj_t *f_h2_arc, *f_qt_arc, *f_h2_val, *f_qt_val, *t_scale, *t_val, *t_unit;
@@ -1351,85 +1353,292 @@ static void update_self(void) {
     ui_chip_set(W.v_arm, "ARMISTICE", vmfd_b(VF_ARMISTICE) ? SEV_GOOD : SEV_NONE);
 }
 
-// ---- NAV ------------------------------------------------------------------------------------------
+// ---- NAV: steering to VerseGuide's destination, and the body you're on ----------------------------
+
+// The heading tape: your heading in the middle, VerseGuide's heading to fly as a bug.
+static void tape_draw_cb(lv_event_t *e) {
+    lv_obj_t *o = lv_event_get_target(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_content_coords(o, &a);
+    int w = lv_area_get_width(&a), h = lv_area_get_height(&a);
+    float hdg = vmfd_f(VF_HEADING, NAN), to = vmfd_f(VF_VG_ROUTE_HDG, NAN);
+    float mid = !isnan(hdg) ? hdg : !isnan(to) ? to : 0;
+    float span = 80.0f, ppd = w / span;
+    int base = a.y2 - 4;
+    lv_draw_line_dsc_t l;
+    lv_draw_line_dsc_init(&l);
+    l.color = C(T->accent2);
+    l.width = 2;
+    l.p1.x = a.x1; l.p1.y = base; l.p2.x = a.x2; l.p2.y = base;
+    lv_draw_line(layer, &l);
+    lv_draw_label_dsc_t t;
+    lv_draw_label_dsc_init(&t);
+    t.font = F.small;
+    t.color = C(T->text);
+    t.align = LV_TEXT_ALIGN_CENTER;
+    int first = (int)floorf((mid - span / 2) / 5.0f) * 5;
+    for (int d = first; d <= mid + span / 2; d += 5) {
+        int x = a.x1 + (int)((d - (mid - span / 2)) * ppd);
+        if (x < a.x1 || x > a.x2) continue;
+        bool big = ((d % 15) + 15) % 15 == 0;
+        l.width = big ? 2 : 1;
+        l.p1.x = l.p2.x = x;
+        l.p1.y = base - (big ? h / 3 : h / 6);
+        l.p2.y = base;
+        lv_draw_line(layer, &l);
+        if (big) {
+            char b[8];
+            snprintf(b, sizeof b, "%03d", ((d % 360) + 360) % 360);
+            int lh = lv_font_get_line_height(F.small);
+            lv_area_t ta = {x - 24, base - h / 3 - lh - 1, x + 24, base - h / 3 - 1};
+            if (ta.y1 < a.y1) { ta.y1 = a.y1; ta.y2 = a.y1 + lh; }   // short tape: keep the numbers whole
+            t.text = b;
+            lv_draw_label(layer, &t, &ta);
+        }
+    }
+    if (!isnan(to)) {
+        float dd = to - mid;
+        while (dd > 180) dd -= 360;
+        while (dd < -180) dd += 360;
+        if (dd < -span / 2) dd = -span / 2;
+        if (dd > span / 2) dd = span / 2;
+        int x = a.x1 + w / 2 + (int)(dd * ppd);
+        lv_draw_rect_dsc_t r;
+        lv_draw_rect_dsc_init(&r);
+        r.bg_color = C(T->ok);
+        r.radius = 3;
+        lv_area_t m = {x - 6, base - h / 2, x + 6, base};
+        lv_draw_rect(layer, &r, &m);
+    }
+    if (!isnan(hdg)) {
+        lv_draw_triangle_dsc_t tr;
+        lv_draw_triangle_dsc_init(&tr);
+        tr.bg_color = C(T->accent);
+        int x = a.x1 + w / 2;
+        tr.p[0].x = x - 7; tr.p[0].y = base + 4;
+        tr.p[1].x = x + 7; tr.p[1].y = base + 4;
+        tr.p[2].x = x; tr.p[2].y = base - 8;
+        lv_draw_triangle(layer, &tr);
+    }
+}
+
+// The turn arrow: a ring with an arrow turned by VerseGuide's turn (straight up: on course).
+static void arrow_draw_cb(lv_event_t *e) {
+    lv_obj_t *o = lv_event_get_target(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_content_coords(o, &a);
+    int r = lv_area_get_width(&a) / 2, cx = a.x1 + r, cy = a.y1 + r;
+    float turn = vmfd_f(VF_VG_GUIDE_TURN, NAN);
+    bool known = !isnan(turn);
+    uint32_t col = !known ? T->dim : fabsf(turn) < 3 ? T->ok : T->caution;
+    lv_draw_arc_dsc_t ad;
+    lv_draw_arc_dsc_init(&ad);
+    ad.center.x = cx; ad.center.y = cy; ad.radius = (uint16_t)(r - 2);
+    ad.width = (uint16_t)(r > 30 ? 4 : 3);
+    ad.start_angle = 0; ad.end_angle = 360;
+    ad.color = C(col);
+    lv_draw_arc(layer, &ad);
+    if (!known) return;
+    float t = turn;
+    if (t > 90) t = 90;
+    if (t < -90) t = -90;
+    float ang = (t - 90) * 0.0174533f, len = r * 0.62f;
+    float ux = cosf(ang), uy = sinf(ang);
+    lv_draw_line_dsc_t l;
+    lv_draw_line_dsc_init(&l);
+    l.color = C(col);
+    l.width = r > 30 ? 7 : 5;
+    l.round_start = l.round_end = 1;
+    l.p1.x = cx - ux * len * 0.6f; l.p1.y = cy - uy * len * 0.6f;
+    l.p2.x = cx + ux * len * 0.45f; l.p2.y = cy + uy * len * 0.45f;
+    lv_draw_line(layer, &l);
+    lv_draw_triangle_dsc_t tr;
+    lv_draw_triangle_dsc_init(&tr);
+    tr.bg_color = C(col);
+    float hx = cx + ux * len, hy = cy + uy * len, px = -uy, py = ux, hw = r * 0.3f;
+    tr.p[0].x = hx; tr.p[0].y = hy;
+    tr.p[1].x = hx - ux * hw * 1.2f + px * hw; tr.p[1].y = hy - uy * hw * 1.2f + py * hw;
+    tr.p[2].x = hx - ux * hw * 1.2f - px * hw; tr.p[2].y = hy - uy * hw * 1.2f - py * hw;
+    lv_draw_triangle(layer, &tr);
+}
+
+// A caption and its value on one line, for small screens. Child 1 is the value,
+// like ui_readout, so ui_readout_set works on it.
+static lv_obj_t *nav_pair(lv_obj_t *parent, const char *title, const lv_font_t *font) {
+    lv_obj_t *r = ui_row(parent, 4);
+    lv_obj_set_width(r, LV_SIZE_CONTENT);
+    lv_obj_set_flex_align(r, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    ui_label(r, F.label, T->dim, ui_up(title));
+    lv_obj_t *v = ui_label(r, font, T->text, "--");
+    lv_label_set_long_mode(v, LV_LABEL_LONG_CLIP);
+    return r;
+}
 
 static void build_nav(void) {
     int gap = UI_PAD;
-    lv_obj_t *cols = columns(s_content, gap);
-    lv_obj_t *loc = grow_panel(cols, "location", 1);
-    lv_obj_set_flex_flow(loc, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(loc, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    lv_obj_t *stack = ui_col(loc, 0);
-    lv_obj_set_width(stack, LV_PCT(100));
-    W.n_sys = ui_label(stack, F.body, T->dim, "--");
-    W.n_body = ui_label(stack, F.value, T->text, "");
-    W.n_place = ui_label(stack, F.value, T->accent, "");
-    lv_label_set_long_mode(W.n_place, LV_LABEL_LONG_WRAP);
-    lv_obj_set_width(W.n_place, LV_PCT(100));
-    W.n_juris = ui_label(loc, F.body, T->text, "");
-    lv_label_set_long_mode(W.n_juris, LV_LABEL_LONG_WRAP);
-    lv_obj_set_width(W.n_juris, LV_PCT(100));
-    lv_obj_t *r = ui_row(loc, 4);
-    lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW_WRAP);
-    W.n_arm = ui_chip(r, "ARMISTICE");
-    W.n_cs = ui_chip(r, "CRIMESTAT 0");
-    W.n_uec = ui_readout(loc, "uec", F.value);
+    int cw = content_w(), ch = content_h();
+    lv_obj_t *col = ui_col(s_content, gap);
+    lv_obj_set_size(col, LV_PCT(100), LV_PCT(100));
+    // Steering, across the top.
+    lv_obj_t *st = ui_panel(col, "steering");
+    lv_obj_t *stp = lv_obj_get_parent(st);
+    lv_obj_set_width(stp, LV_PCT(100));
+    lv_obj_set_height(stp, ch * (g_compact ? 46 : 44) / 100);
+    lv_obj_set_flex_flow(st, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(st, g_compact ? 1 : 3, 0);
+    W.g_msg = ui_label(st, F.body, T->dim, "Set a destination in VerseGuide to steer to it here.");
+    lv_label_set_long_mode(W.g_msg, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(W.g_msg, LV_PCT(100));
+    W.g_steer = ui_col(st, g_compact ? 1 : 3);
+    lv_obj_set_width(W.g_steer, LV_PCT(100));
+    lv_obj_set_flex_grow(W.g_steer, 1);
+    W.g_tape = ui_box(W.g_steer);
+    lv_obj_set_size(W.g_tape, LV_PCT(100), g_compact ? 30 : 40);
+    lv_obj_add_event_cb(W.g_tape, tape_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
+    lv_obj_t *mid = ui_row(W.g_steer, g_compact ? 6 : 12);
+    lv_obj_set_width(mid, LV_PCT(100));
+    lv_obj_set_flex_align(mid, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    int as = g_compact ? 34 : 56;
+    W.g_arrow = ui_box(mid);
+    lv_obj_set_size(W.g_arrow, as, as);
+    lv_obj_add_event_cb(W.g_arrow, arrow_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
+    lv_obj_t *words = ui_col(mid, 0);
+    lv_obj_set_flex_grow(words, 1);
+    lv_obj_set_width(words, 1);
+    W.g_instr = ui_label(words, g_compact ? F.value : F.big, T->caution, "");
+    lv_label_set_long_mode(W.g_instr, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(W.g_instr, LV_PCT(100));
+    W.g_to = ui_label(words, F.body, T->text, "");
+    lv_label_set_long_mode(W.g_to, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(W.g_to, LV_PCT(100));
+    if (g_compact) {
+        // No room for a row of its own: the numbers sit beside the instruction.
+        lv_obj_t *nums = ui_col(mid, 0);
+        W.g_dist = nav_pair(nums, "dist", F.small);
+        W.g_eta = nav_pair(nums, "eta", F.small);
+        W.g_hdg = nav_pair(nums, "hdg", F.small);
+        lv_obj_add_flag(W.g_hdg, LV_OBJ_FLAG_HIDDEN);   // the tape already shows the heading
+    } else {
+        lv_obj_t *nums = ui_row(W.g_steer, gap);
+        lv_obj_set_width(nums, LV_PCT(100));
+        W.g_dist = ui_readout(nums, "distance", F.value);
+        W.g_eta = ui_readout(nums, "eta", F.value);
+        W.g_hdg = ui_readout(nums, "heading", F.value);
+        for (int k = 0; k < 3; k++) lv_obj_set_flex_grow(lv_obj_get_child(nums, k), 1);
+    }
 
-    lv_obj_t *ct = grow_panel(cols, "contract", 1);
-    lv_obj_set_flex_flow(ct, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(ct, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    W.c_title = ui_label(ct, F.value, T->text, "");
-    lv_label_set_long_mode(W.c_title, LV_LABEL_LONG_WRAP);
-    lv_obj_set_width(W.c_title, LV_PCT(100));
-    W.c_giver = ui_label(ct, F.body, T->dim, "");
-    W.c_obj = ui_label(ct, F.body, T->accent, "");
-    lv_label_set_long_mode(W.c_obj, LV_LABEL_LONG_WRAP);
-    lv_obj_set_width(W.c_obj, LV_PCT(100));
-    W.c_prog = ui_barrow(ct, "objectives");
-    W.c_time = ui_readout(ct, "time left", F.value);
-    W.c_none = ui_label(ct, F.body, T->dim, "No tracked contract");
+    // The body you're on, and where you are.
+    lv_obj_t *row = ui_row(col, gap);
+    lv_obj_set_width(row, LV_PCT(100));
+    lv_obj_set_flex_grow(row, 1);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_t *bp = grow_panel(row, "surface", 2);
+    lv_obj_set_flex_flow(bp, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(bp, gap, 0);
+    lv_obj_set_flex_align(bp, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_update_layout(col);
+    int ps = lv_obj_get_content_height(bp) - 2;
+    int pw = lv_obj_get_content_width(bp) / 2;
+    if (ps > pw) ps = pw;
+    if (ps < 40) ps = 40;
+    W.g_planet = ui_planet(bp, ps, 1);
+    lv_obj_t *rd = ui_col(bp, g_compact ? 0 : 2);
+    lv_obj_set_flex_grow(rd, 1);
+    if (g_compact) {
+        W.g_lat = nav_pair(rd, "lat", F.body);
+        W.g_lon = nav_pair(rd, "lon", F.body);
+        W.g_alt = nav_pair(rd, "alt", F.body);
+    } else {
+        W.g_lat = ui_readout(rd, "latitude", F.value);
+        W.g_lon = ui_readout(rd, "longitude", F.value);
+        W.g_alt = ui_readout(rd, "altitude", F.value);
+    }
+    W.g_sun = ui_label(rd, F.small, T->caution, "");
+    lv_label_set_long_mode(W.g_sun, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(W.g_sun, LV_PCT(100));
+    lv_obj_t *lp = grow_panel(row, "location", 1);
+    lv_obj_set_flex_flow(lp, LV_FLEX_FLOW_COLUMN);
+    W.n_sys = ui_label(lp, F.small, T->dim, "--");
+    lv_label_set_long_mode(W.n_sys, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(W.n_sys, LV_PCT(100));
+    W.n_body = ui_label(lp, F.value, T->text, "");
+    lv_label_set_long_mode(W.n_body, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(W.n_body, LV_PCT(100));
+    W.g_route = ui_label(lp, F.body, T->text, "");
+    lv_label_set_long_mode(W.g_route, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(W.g_route, LV_PCT(100));
+    W.g_src = ui_label(lp, F.small, T->dim, "");
+    (void)cw;
 
+    ui_action_btn(s_rail, "QT mode", "v_set_quantum_mode", NULL, BTN_TAP);
+    ui_action_btn(s_rail, "NAV/SCM", "v_master_mode_cycle", st_scm, BTN_TAP);
     ui_action_btn(s_rail, "Star map", "v_starmap", NULL, BTN_TAP);
-    ui_action_btn(s_rail, "mobiGlas", "mobiglas", NULL, BTN_TAP);
-    ui_action_btn(s_rail, "Hail", "v_target_hail", NULL, BTN_TAP);
 }
 
 static void show(lv_obj_t *o, bool on) { if (on) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN); }
 
-static void update_nav(void) {
-    char b[64];
-    const char *sys = vmfd_get_s(VF_LOC_SYSTEM), *body = vmfd_get_s(VF_LOC_BODY), *place = vmfd_get_s(VF_LOC_PLACE);
-    ui_set_text(W.n_sys, sys ? ui_up(sys) : "--");
-    ui_set_text(W.n_body, body ? body : "");
-    ui_set_text(W.n_place, place ? place : "");
-    const char *j = vmfd_get_s(VF_JURISDICTION);
-    ui_set_text(W.n_juris, j ? j : "No jurisdiction");
-    ui_chip_set(W.n_arm, "ARMISTICE", vmfd_b(VF_ARMISTICE) ? SEV_GOOD : SEV_NONE);
-    int32_t cs = vmfd_i(VF_CRIMESTAT, 0);
-    snprintf(b, sizeof b, "CRIMESTAT %ld", (long)cs);
-    ui_chip_set(W.n_cs, b, cs >= 3 ? SEV_WARNING : cs > 0 ? SEV_CAUTION : SEV_NONE);
-    int64_t uec;
-    if (vmfd_get_l(VF_UEC, &uec)) { ui_fmt_thousands(b, sizeof b, (long long)uec); ui_readout_set(W.n_uec, b, SEV_OK); }
-    else ui_readout_set(W.n_uec, "--", SEV_NONE);
+static void fmt_latlon(char *b, size_t n, float v, char pos, char neg) {
+    if (isnan(v)) snprintf(b, n, "--");
+    else snprintf(b, n, "%.2f\xC2\xB0 %c", fabsf(v), v >= 0 ? pos : neg);
+}
 
-    const char *title = vmfd_get_s(VF_CONTRACT_TITLE);
-    bool has = vmfd_b(VF_HAS_CONTRACT) && title;
-    show(W.c_title, has); show(W.c_giver, has); show(W.c_obj, has); show(W.c_prog, has); show(W.c_time, has); show(W.c_none, !has);
-    if (!has) return;
-    ui_set_text(W.c_title, title);
-    const char *g = vmfd_get_s(VF_CONTRACT_GIVER);
-    ui_set_text(W.c_giver, g ? g : "");
-    const char *o = vmfd_get_s(VF_CONTRACT_OBJECTIVE);
-    ui_set_text(W.c_obj, o ? o : "");
-    int32_t done = vmfd_i(VF_OBJ_DONE, 0), total = vmfd_i(VF_OBJ_TOTAL, 0);
-    snprintf(b, sizeof b, "%ld/%ld", (long)done, (long)total);
-    ui_barrow_set(W.c_prog, total > 0 ? (float)done / (float)total : 0, b, SEV_OK);
-    int64_t ends, now;
-    if (vmfd_get_l(VF_CONTRACT_ENDS_MS, &ends) && vmfd_get_l(VF_GAME_TIME_MS, &now)) {
-        float left = (float)(ends - now) / 1000.0f;
-        ui_fmt_duration(b, sizeof b, left);
-        ui_readout_set(W.c_time, b, left < 300 ? SEV_CAUTION : SEV_OK);
-    } else ui_readout_set(W.c_time, "No limit", SEV_NONE);
+static void update_nav(void) {
+    char b[96];
+    int st = vmfd_i(VF_VG_STATE, 0);
+    bool on = st == 3;
+    const char *to = vmfd_get_s(VF_VG_ROUTE_TO);
+    bool route = on && to && *to;
+    int warn = vmfd_i(VF_VG_GUIDE_WARN, 0), gs = vmfd_i(VF_VG_GUIDE_STATE, 0);
+    bool arrived = vmfd_b(VF_VG_ARRIVED);
+    show(W.g_steer, route || warn);
+    show(W.g_msg, !(route || warn));
+    if (!on) {
+        const char *m = vmfd_get_s(VF_VG_MSG);
+        ui_set_text(W.g_msg, st == 0 ? "Turn on VerseGuide through VerseMFD in StarPanel's Options to steer here."
+                             : (m && *m ? m : "Waiting for VerseGuide"));
+    } else ui_set_text(W.g_msg, "Set a destination in VerseGuide to steer to it here.");
+    static const char *warns[4] = {"", "TOO LOW", "SINK RATE", "PULL UP"};
+    const char *instr = vmfd_get_s(VF_VG_GUIDE_INSTR);
+    const char *it = warn ? warns[warn & 3] : arrived ? "YOU HAVE ARRIVED" : (instr && *instr ? instr : "");
+    ui_set_text(W.g_instr, ui_up(it));
+    if (warn || arrived) ui_set_color(W.g_instr, (vmfd_millis() / 400) & 1 ? T->dim : (warn == 3 ? T->warning : warn ? T->caution : T->ok));
+    else ui_set_color(W.g_instr, gs == 2 ? T->caution : T->dim);
+    if (route) { snprintf(b, sizeof b, "to %s", to); ui_set_text(W.g_to, b); }
+    else ui_set_text(W.g_to, "");
+    const char *d = vmfd_get_s(VF_VG_GUIDE_DIST);
+    if (!(d && *d)) d = vmfd_get_s(VF_VG_ROUTE_DIST);
+    ui_readout_set(W.g_dist, d && *d ? d : "--", d && *d ? SEV_OK : SEV_NONE);
+    const char *eta = vmfd_get_s(VF_VG_GUIDE_ETA);
+    ui_readout_set(W.g_eta, eta && *eta ? eta : "--", eta && *eta ? SEV_OK : SEV_NONE);
+    float hdg = vmfd_f(VF_HEADING, NAN), rh = vmfd_f(VF_VG_ROUTE_HDG, NAN);
+    if (!isnan(hdg) && !isnan(rh)) snprintf(b, sizeof b, "%03.0f\xC2\xB0 > %03.0f\xC2\xB0", hdg, rh);
+    else if (!isnan(rh)) snprintf(b, sizeof b, "fly %03.0f\xC2\xB0", rh);
+    else snprintf(b, sizeof b, "--");
+    ui_readout_set(W.g_hdg, b, isnan(rh) ? SEV_NONE : SEV_OK);
+    lv_obj_invalidate(W.g_tape);
+    lv_obj_invalidate(W.g_arrow);
+
+    ui_planet_update(W.g_planet);
+    float lat = vmfd_f(VF_VG_LAT, NAN), lon = vmfd_f(VF_VG_LON, NAN), alt = vmfd_f(VF_VG_ALT, NAN);
+    fmt_latlon(b, sizeof b, lat, 'N', 'S');
+    ui_readout_set(W.g_lat, b, isnan(lat) ? SEV_NONE : SEV_OK);
+    fmt_latlon(b, sizeof b, lon, 'E', 'W');
+    ui_readout_set(W.g_lon, b, isnan(lon) ? SEV_NONE : SEV_OK);
+    if (!isnan(alt)) { ui_fmt_distance(b, sizeof b, alt); ui_readout_set(W.g_alt, b, SEV_OK); }
+    else ui_readout_set(W.g_alt, "--", SEV_NONE);
+    const char *sun = vmfd_get_s(VF_VG_SUN_LINE);
+    ui_set_text(W.g_sun, on && sun ? ui_up(sun) : "");
+
+    const char *sys = vmfd_get_s(VF_LOC_SYSTEM), *body = vmfd_get_s(VF_LOC_BODY), *place = vmfd_get_s(VF_LOC_PLACE);
+    const char *vb = vmfd_get_s(VF_VG_BODY);
+    snprintf(b, sizeof b, "%s%s%s", sys ? sys : "--", body && vb ? "  >  " : "", body && vb ? body : "");
+    ui_set_text(W.n_sys, ui_up(b));
+    ui_set_text(W.n_body, vb && *vb ? vb : place ? place : body ? body : "");
+    if (route) { snprintf(b, sizeof b, "%s %s", LV_SYMBOL_RIGHT, to); ui_set_text(W.g_route, b); }
+    else ui_set_text(W.g_route, "");
+    ui_set_text(W.g_src, on ? ui_up(ui_planet_has_map() ? "VerseGuide · PlanetFab map" : "VerseGuide") : "");
 }
 
 // ---- PERF -----------------------------------------------------------------------------------------

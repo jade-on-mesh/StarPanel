@@ -175,9 +175,10 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
     </div>
 
     <div class="card"><h2>Wing</h2>
-      <label class="sw"><input type="checkbox" data-k="versemfd"><span><b>VerseGuide through VerseMFD</b><span class="dim">VerseGuide's location card, directions, heading guide and sunrise on the MSN page. Needs VerseMFD with VerseGuide Desktop, and StarPanel's module added in VerseMFD.</span></span></label>
+      <label class="sw"><input type="checkbox" data-k="versemfd"><span><b>VerseGuide through VerseMFD</b><span class="dim">Directions, a heading tape and the planet you're on, on the NAV page and star map. Needs VerseMFD with VerseGuide Desktop, and StarPanel's module added in VerseMFD.</span></span></label>
       <div class="fields">
         <label>Module port <input type="text" data-t="versemfd_port" placeholder="2955"></label>
+        <label>PlanetFab maps <input type="text" data-t="planetfab_dir" placeholder="Documents\PlanetFab"><span class="dim">Optional. Planets and moons you've exported with PlanetFab (by LordSkippy) in the equirectangular projection show on NAV and the star map. They're read from this PC and never shared. Without them, StarPanel draws its own.</span></label>
       </div>
       <label class="sw"><input type="checkbox" data-k="starglance"><span><b>Starglance wing</b><span class="dim">Your Starglance wingmates' ship, place, hull and shields on the WING page and map. Starglance must be running on this PC.</span></span></label>
       <div class="fields">
@@ -233,7 +234,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <p class="dim">Star Citizen®, Squadron 42®, Roberts Space Industries® and Cloud Imperium® are registered trademarks of Cloud Imperium Rights LLC. The Made by the Community logo is Cloud Imperium's fan logo, used unaltered under RSI's Fankit and Fandom FAQ.</p></div></div>
     </div>
     <div class="card"><h2>Star Citizen SDK</h2><p class="dim">The bridge uses the Star Citizen SDK's telemetry crates under the Star Citizen Developer Terms and Licence. Its licence and notice are in the <code>licenses</code> folder next to <span class="win-only">StarPanel.exe</span><span class="linux-only">StarPanel</span>.</p></div>
-    <div class="card"><h2>StarPanel</h2><p class="dim">MIT licence. Source: <a href="https://github.com/jade-on-mesh/StarPanel" target="_blank" rel="noopener">github.com/jade-on-mesh/StarPanel</a>. Fonts under the SIL Open Font License; LVGL (MIT), LovyanGFX (FreeBSD), espflash (MIT/Apache-2.0). Trade data from UEX; ship models from FleetYards.net.</p></div>
+    <div class="card"><h2>StarPanel</h2><p class="dim">MIT licence. Source: <a href="https://github.com/jade-on-mesh/StarPanel" target="_blank" rel="noopener">github.com/jade-on-mesh/StarPanel</a>. Fonts under the SIL Open Font License; LVGL (MIT), LovyanGFX (FreeBSD), espflash (MIT/Apache-2.0). Trade data from UEX; ship models from FleetYards.net. Location and directions from VerseGuide through VerseMFD, and planet maps you export with <a href="https://gitlab.com/LordSkippy/PlanetFab" target="_blank" rel="noopener">PlanetFab</a>, all by LordSkippy. Non-commercial: nothing in StarPanel is sold.</p></div>
   </section>
 
   <section id="log" class="hide">

@@ -3,7 +3,7 @@
 #pragma once
 
 // This firmware's version; releases on GitHub are tagged v<this>.
-#define VMFD_FW_VERSION "0.3.16"
+#define VMFD_FW_VERSION "0.3.17"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -91,6 +91,17 @@ void vmfd_shape_set(const int8_t (*segs)[6], int n, int32_t rev);
 
 // Solid faces of the ship (triangles x1,y1,z1,x2,y2,z2,x3,y3,z3, same space as the outline) and the
 // target's outline. `gen` changes whenever the faces do.
+// A picture of the body the player is on, from their PlanetFab maps: kind 0 the globe (whole body),
+// 1 the close-up around them. Equirectangular RGB565 over a lat/lon box; gen changes with each.
+typedef struct {
+    int w, h;
+    float lat0, lon0, dlat, dlon;  // top edge, left edge, height and width of the box, in degrees
+    const uint16_t *px;
+    uint32_t gen;
+    int32_t rev;
+} vmfd_planet_t;
+bool vmfd_planet(int kind, vmfd_planet_t *out);
+void vmfd_planet_forget(void);
 int vmfd_faces(const int8_t (**tris)[9], uint32_t *gen);
 int vmfd_target_shape(const int8_t (**segs)[6], int32_t *rev);
 void vmfd_faces_set(const int8_t (*tris)[9], int n);

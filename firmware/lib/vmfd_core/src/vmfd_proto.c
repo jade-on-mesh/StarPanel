@@ -369,6 +369,91 @@ static void apply_model(const uint8_t *p, size_t len) {
     }
 }
 
+// ---- Pictures of the body you're on (PLANET): from the player's PlanetFab maps ---------------------
+// kind:u8 ‖ rev:i32 ‖ chunk:u16 ‖ chunks:u16 ‖ data; the data of all chunks: w:u16 h:u16
+// lat0 lon0 dlat dlon:f32, then w×h RGB565 pixels. Kind 0 the globe, 1 the close-up.
+#define VMFD_PLANET_MAXPX (256 * 160)
+typedef struct {
+    uint8_t *buf;     // header + pixels, as they arrive
+    size_t cap, got;
+    int32_t rev;
+    uint16_t next;
+    vmfd_planet_t ready;
+    uint8_t *ready_buf;
+} planet_slot_t;
+static planet_slot_t s_planet[2];
+
+static void apply_planet(const uint8_t *p, size_t len) {
+#ifdef VMFD_LV_BUILTIN_MEM
+    (void)p; (void)len;  // no room for pictures: the panel draws the bodies itself
+#else
+    if (len < 11 || p[1] > 1) return;
+    planet_slot_t *s = &s_planet[p[1]];
+    int32_t rev = (int32_t)(p[2] | (p[3] << 8) | (p[4] << 16) | ((uint32_t)p[5] << 24));
+    uint16_t chunk = (uint16_t)(p[6] | (p[7] << 8)), chunks = (uint16_t)(p[8] | (p[9] << 8));
+    const uint8_t *d = p + 10;
+    size_t n = len - 10;
+    if (chunk == 0) {
+        if (n < 20) return;
+        uint16_t w = (uint16_t)(d[0] | (d[1] << 8)), h = (uint16_t)(d[2] | (d[3] << 8));
+        if (w == 0 || h == 0 || (size_t)w * h > VMFD_PLANET_MAXPX) return;
+        size_t need = 20 + (size_t)w * h * 2;
+        if (s->cap < need) {
+            free(s->buf);
+            s->buf = malloc(need);
+            s->cap = s->buf ? need : 0;
+        }
+        if (!s->buf) return;
+        s->rev = rev;
+        s->got = 0;
+        s->next = 0;
+    }
+    if (!s->buf || rev != s->rev || chunk != s->next || s->got + n > s->cap) return;
+    memcpy(s->buf + s->got, d, n);
+    s->got += n;
+    s->next++;
+    if (s->next < chunks) return;
+    // Whole: swap it in as the ready picture.
+    uint8_t *b = s->buf;
+    uint16_t w = (uint16_t)(b[0] | (b[1] << 8)), h = (uint16_t)(b[2] | (b[3] << 8));
+    if (s->got < 20 + (size_t)w * h * 2) return;
+    float f[4];
+    memcpy(f, b + 4, sizeof f);
+    uint8_t *old = s->ready_buf;
+    size_t oldcap = old ? 20 + (size_t)s->ready.w * s->ready.h * 2 : 0;
+    s->ready_buf = b;
+    s->ready.w = w;
+    s->ready.h = h;
+    s->ready.lat0 = f[0];
+    s->ready.lon0 = f[1];
+    s->ready.dlat = f[2];
+    s->ready.dlon = f[3];
+    s->ready.px = (const uint16_t *)(b + 20);
+    s->ready.rev = rev;
+    s->ready.gen++;
+    s->buf = old;
+    s->cap = oldcap;
+    s->got = 0;
+#endif
+}
+
+bool vmfd_planet(int kind, vmfd_planet_t *out) {
+    if (kind < 0 || kind > 1 || !s_planet[kind].ready_buf) return false;
+    // Only the picture the bridge says is current (another body's must never show).
+    int32_t want;
+    if (!vmfd_get_i(kind ? VF_PLANET_CLOSE_REV : VF_PLANET_GLOBE_REV, &want) || want != s_planet[kind].ready.rev) return false;
+    if (out) *out = s_planet[kind].ready;
+    return true;
+}
+
+void vmfd_planet_forget(void) {
+    for (int k = 0; k < 2; k++) {
+        free(s_planet[k].ready_buf);
+        s_planet[k].ready_buf = NULL;
+        s_planet[k].ready.gen++;
+    }
+}
+
 int vmfd_faces(const int8_t (**tris)[9], uint32_t *gen) {
     if (tris) *tris = (const int8_t (*)[9])s_models[0].buf;
     if (gen) *gen = s_models[0].gen;
@@ -500,6 +585,9 @@ static void handle_payload(const uint8_t *p, size_t len) {
             break;
         case 0x0C:
             apply_model(p, len);
+            break;
+        case 0x0D:
+            apply_planet(p, len);
             break;
         default: break;  // PING and unknown
     }
