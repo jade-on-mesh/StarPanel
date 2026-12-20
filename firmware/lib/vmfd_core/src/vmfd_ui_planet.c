@@ -195,6 +195,8 @@ typedef struct {
     bool turned, dragged, pressed;
     float vlat, vlon;
     uint32_t drawn_at;        // when it was last drawn while dragging
+    uint32_t pts_gen;         // the known places drawn (StarMap's), and whether they're shown
+    bool pts_on;
 } planet_t;
 
 static void planet_del_cb(lv_event_t *e) {
@@ -340,6 +342,27 @@ static void planet_draw_cb(lv_event_t *e) {
                 lv_draw_line(layer, &l);
             }
             px = qx; py = qy; pv = qv;
+        }
+    }
+    // The known places on this body: a small square each, coloured by kind, dimmer once visited.
+    vmfd_planet_t pts;
+    if (st->pts_on && vmfd_planet(3, &pts) && pts.h == 3) {
+        int n = pts.w, ps = S > 200 ? 2 : 1;
+        lv_draw_rect_dsc_t r;
+        lv_draw_rect_dsc_init(&r);
+        r.border_color = lv_color_hex(0x000000);
+        r.border_width = 1;
+        for (int i = 0; i < n; i++) {
+            float la = (int16_t)pts.px[i] / 100.0f, lo = (int16_t)pts.px[n + i] / 100.0f;
+            int kind = pts.px[2 * n + i];
+            float qx, qy;
+            if (!project(st, la, lo, &qx, &qy)) continue;
+            int cat = kind & 7;
+            r.bg_color = C(cat == 2 ? T->accent2 : cat == 3 ? T->caution : cat == 4 ? T->text : T->dim);
+            r.bg_opa = (kind & 8) ? LV_OPA_40 : LV_OPA_COVER;
+            r.border_opa = (kind & 8) ? LV_OPA_30 : LV_OPA_70;
+            lv_area_t m = {a.x1 + (int)qx - ps, a.y1 + (int)qy - ps, a.x1 + (int)qx + ps, a.y1 + (int)qy + ps};
+            lv_draw_rect(layer, &r, &m);
         }
     }
     int mr = S > 200 ? 7 : 5;
@@ -543,6 +566,15 @@ void ui_planet_update(lv_obj_t *o) {
         render(st, hc ? &close : &globe, hc || hg, 1);
     } else if (redraw) {
         snprintf(st->body, sizeof st->body, "%s", body ? body : "");
+    }
+    // The known places changed, or were turned on or off.
+    vmfd_planet_t pts;
+    bool on = vmfd_b(VF_NAV_POIS_ON);
+    uint32_t pg = vmfd_planet(3, &pts) ? pts.gen : 0;
+    if (pg != st->pts_gen || on != st->pts_on) {
+        st->pts_gen = pg;
+        st->pts_on = on;
+        moved = true;
     }
     if (redraw || moved) lv_obj_invalidate(o);
 }

@@ -13,6 +13,7 @@
 //! Only equirectangular exports wrap onto a globe: `--projection equirectangular`, or Projection:
 //! Equirectangular in PlanetFab's window.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -144,6 +145,17 @@ pub fn default_dirs() -> Vec<PathBuf> {
 
 /// An equirectangular colour export of `body` under `dir`, the shaded one first, largest first.
 pub fn find_export(dir: &Path, body: &str) -> Option<PathBuf> {
+    find_layer(dir, body, 0)
+}
+
+/// The same for a layer: 0 the surface (colour), 1 the biome classes, 2 the flat biome classes
+/// (to tell which biome a point is in).
+pub fn find_layer(dir: &Path, body: &str, layer: u8) -> Option<PathBuf> {
+    let suffixes: &[(&str, u8)] = match layer {
+        0 => &[("_color_shaded.png", 2), ("_color.png", 1)],
+        1 => &[("_biome_classes_shaded.png", 2), ("_biome_classes.png", 1)],
+        _ => &[("_biome_classes.png", 1)],
+    };
     let want = norm(body);
     if want.len() < 3 {
         return None;
@@ -164,13 +176,7 @@ pub fn find_export(dir: &Path, body: &str) -> Option<PathBuf> {
             if !name.ends_with(".png") || name.contains("eckert") || name.contains("equalearth") || name.contains("_disc_") {
                 continue;
             }
-            let rank = if name.ends_with("_color_shaded.png") {
-                2
-            } else if name.ends_with("_color.png") {
-                1
-            } else {
-                continue;
-            };
+            let Some(rank) = suffixes.iter().find(|(sfx, _)| name.ends_with(sfx)).map(|x| x.1) else { continue };
             // The body's name as its own part of the file name: "stanton2b_daymar_..." or
             // "stanton_crusader_daymar_...", never "daymar" inside another word.
             // PlanetFab's folders: "<code>_<name>", the name with hyphens ("nyx1_nyx-i", "pyro4_pyro-iv").
@@ -191,7 +197,12 @@ pub fn find_export(dir: &Path, body: &str) -> Option<PathBuf> {
 pub fn radius_from_metadata(image: &Path) -> Option<f64> {
     let dir = image.parent()?;
     let stem = image.file_name()?.to_str()?;
-    let base = stem.trim_end_matches(".png").trim_end_matches("_color_shaded").trim_end_matches("_color");
+    let base = stem
+        .trim_end_matches(".png")
+        .trim_end_matches("_color_shaded")
+        .trim_end_matches("_color")
+        .trim_end_matches("_biome_classes_shaded")
+        .trim_end_matches("_biome_classes");
     let mut candidates = vec![dir.join(format!("{base}.json"))];
     if let Ok(rd) = std::fs::read_dir(dir) {
         candidates.extend(rd.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")));
@@ -334,6 +345,93 @@ impl Surface {
     }
 }
 
+/// PlanetFab's flat biome classes of a body, as class numbers on a 2048 × 1024 grid, with the
+/// legend (_biome_classes.txt: "#rrggbb  share%  snowy%  name" per class).
+pub struct BiomeMap {
+    w: usize,
+    h: usize,
+    idx: Vec<u8>,
+    names: Vec<String>,
+}
+
+impl BiomeMap {
+    pub fn parse_legend(text: &str) -> Vec<((u8, u8, u8), String)> {
+        text.lines()
+            .filter_map(|l| {
+                let l = l.trim();
+                let hex = l.strip_prefix('#')?;
+                if hex.len() < 6 {
+                    return None;
+                }
+                let c = u32::from_str_radix(&hex[..6], 16).ok()?;
+                // Then the share and the snowy share (each ends with %), then the name.
+                let rest = &hex[6..];
+                let mut parts = rest.split_whitespace().peekable();
+                while parts.peek().is_some_and(|p| p.ends_with('%')) {
+                    parts.next();
+                }
+                let name: Vec<&str> = parts.collect();
+                if name.is_empty() {
+                    return None;
+                }
+                Some((((c >> 16) as u8, (c >> 8) as u8, c as u8), name.join(" ")))
+            })
+            .collect()
+    }
+
+    pub fn load(png_path: &Path) -> Result<BiomeMap> {
+        let legend_path = png_path.with_extension("txt");
+        let legend = BiomeMap::parse_legend(&std::fs::read_to_string(&legend_path).with_context(|| format!("reading {}", legend_path.display()))?);
+        if legend.is_empty() {
+            return Err(anyhow!("{} has no classes", legend_path.display()));
+        }
+        let file = std::fs::File::open(png_path)?;
+        let mut dec = png::Decoder::new(std::io::BufReader::new(file));
+        dec.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+        let mut reader = dec.read_info().map_err(|e| anyhow!("{}: {e}", png_path.display()))?;
+        let (iw, ih) = (reader.info().width as usize, reader.info().height as usize);
+        let step = iw.div_ceil(2048).max(1);
+        let (w, h) = (iw / step, ih / step);
+        let mut idx = vec![255u8; w * h];
+        let mut cache: HashMap<(u8, u8, u8), u8> = HashMap::new();
+        let mut y = 0;
+        while let Some(row) = reader.next_row().map_err(|e| anyhow!("{}: {e}", png_path.display()))? {
+            let data = row.data();
+            let ch = data.len() / iw;
+            if y % step == 0 && y / step < h && ch >= 3 {
+                for ox in 0..w {
+                    let i = ox * step * ch;
+                    if ch == 4 && data[i + 3] < 128 {
+                        continue;
+                    }
+                    let c = (data[i], data[i + 1], data[i + 2]);
+                    let k = *cache.entry(c).or_insert_with(|| {
+                        legend
+                            .iter()
+                            .enumerate()
+                            .min_by_key(|(_, (l, _))| {
+                                let d = |a: u8, b: u8| (a as i32 - b as i32).pow(2);
+                                d(l.0, c.0) + d(l.1, c.1) + d(l.2, c.2)
+                            })
+                            .map(|(i, _)| i as u8)
+                            .unwrap_or(255)
+                    });
+                    idx[(y / step) * w + ox] = k;
+                }
+            }
+            y += 1;
+        }
+        Ok(BiomeMap { w, h, idx, names: legend.into_iter().map(|l| l.1).collect() })
+    }
+
+    pub fn at(&self, lat: f64, lon: f64) -> Option<String> {
+        let x = (((lon + 180.0).rem_euclid(360.0)) / 360.0 * self.w as f64) as usize;
+        let y = ((90.0 - lat.clamp(-90.0, 90.0)) / 180.0 * self.h as f64) as usize;
+        let k = *self.idx.get(y.min(self.h - 1) * self.w + x.min(self.w - 1))?;
+        self.names.get(k as usize).cloned()
+    }
+}
+
 /// What the planet worker is asked for: the body, where the player is and where they're going.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Want {
@@ -341,8 +439,10 @@ pub struct Want {
     pub lat: f64,
     pub lon: f64,
     pub dest: Option<(f64, f64)>,
-    /// The player's position is known (from VerseGuide). Without it only the globe is made.
+    /// The player's position is known. Without it only the globe is made.
     pub located: bool,
+    /// 0 the surface, 1 the biomes (the surface when there's no biome map).
+    pub layer: u8,
 }
 
 /// The planet worker's results, read by the main loop each tick.
@@ -352,6 +452,11 @@ pub struct Maps {
     pub close: Option<Arc<PlanetTex>>,
     /// The radius PlanetFab's metadata gives for the current body.
     pub radius_km: Option<f64>,
+    /// What PlanetFab exported of this body: its surface, its biome classes.
+    pub has_surface: bool,
+    pub has_biomes: bool,
+    /// The biome you're in, from the biome classes and their legend.
+    pub biome_here: Option<String>,
 }
 
 /// Starts the worker that loads the current body's PlanetFab map and makes the panels' pictures
@@ -366,7 +471,10 @@ pub fn start(dir: Option<PathBuf>) -> (std::sync::mpsc::Sender<Want>, Arc<std::s
             None => default_dirs(),
         };
         let mut body = String::new();
+        let mut layer = 0u8;
         let mut surface: Option<Surface> = None;
+        let mut biomes: Option<BiomeMap> = None;
+        let mut biome_at: Option<(f64, f64)> = None;
         let mut rev = 0i32;
         let mut last_close: Option<(f64, f64, f64, Option<(f64, f64)>)> = None; // lat, lon, span, dest
         let mut told_missing = std::collections::HashSet::new();
@@ -375,12 +483,27 @@ pub fn start(dir: Option<PathBuf>) -> (std::sync::mpsc::Sender<Want>, Arc<std::s
             while let Ok(w) = rx.try_recv() {
                 want = w;
             }
-            if norm(&want.body) != norm(&body) {
+            let new_body = norm(&want.body) != norm(&body);
+            if new_body || want.layer != layer {
+                if new_body {
+                    // Which layers PlanetFab exported, and the biome legend.
+                    biomes = dirs.iter().find_map(|d| find_layer(d, &want.body, 2)).and_then(|p| match BiomeMap::load(&p) {
+                        Ok(b) => Some(b),
+                        Err(e) => {
+                            tracing::warn!("couldn't read the biome map of {}: {e:#}", want.body);
+                            None
+                        }
+                    });
+                    biome_at = None;
+                }
                 body = want.body.clone();
+                layer = want.layer;
                 surface = None;
                 last_close = None;
-                *out.lock().expect("maps") = Maps::default();
-                let found = dirs.iter().find_map(|d| find_export(d, &body));
+                let has_surface = dirs.iter().any(|d| find_layer(d, &body, 0).is_some());
+                let has_biomes = dirs.iter().any(|d| find_layer(d, &body, 1).is_some());
+                *out.lock().expect("maps") = Maps { has_surface, has_biomes, ..Maps::default() };
+                let found = if layer == 1 { dirs.iter().find_map(|d| find_layer(d, &body, 1)) } else { None }.or_else(|| dirs.iter().find_map(|d| find_export(d, &body)));
                 match found {
                     Some(path) => match Surface::load(&path) {
                         Ok(s) => {
@@ -400,6 +523,14 @@ pub fn start(dir: Option<PathBuf>) -> (std::sync::mpsc::Sender<Want>, Arc<std::s
                                 dirs.first().map(|d| d.display().to_string()).unwrap_or_default()
                             );
                         }
+                    }
+                }
+            }
+            if want.located {
+                if let Some(b) = &biomes {
+                    if biome_at.is_none_or(|(la, lo)| (la - want.lat).abs() > 0.05 || (lo - want.lon).abs() > 0.05) {
+                        biome_at = Some((want.lat, want.lon));
+                        out.lock().expect("maps").biome_here = b.at(want.lat, want.lon);
                     }
                 }
             }

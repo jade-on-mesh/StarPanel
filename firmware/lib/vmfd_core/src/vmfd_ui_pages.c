@@ -28,7 +28,8 @@ static struct {
     lv_obj_t *v_bars[4], *v_hr, *v_temp, *v_intox, *v_ext, *v_rad, *v_press, *v_grav, *v_breath, *v_arm;
     lv_obj_t *n_sys, *n_body, *n_place, *n_juris, *n_arm, *n_cs, *n_uec, *c_title, *c_giver, *c_obj, *c_prog, *c_time, *c_none;
     lv_obj_t *g_tape, *g_arrow, *g_instr, *g_to, *g_dist, *g_eta, *g_hdg, *g_msg, *g_steer, *g_planet, *g_lat, *g_lon, *g_alt, *g_sun,
-        *g_route, *g_src, *g_pic, *g_credit;
+        *g_route, *g_src, *g_pic, *g_credit, *g_card, *g_zone, *g_here, *g_layer, *g_pois;
+    lv_obj_t *pk, *pk_title, *pk_cats[8], *pk_rows[8], *pk_name[8], *pk_dist[8], *pk_fav, *pk_layer, *pk_pois;
     lv_obj_t *p_fps, *p_frame, *p_gpu, *p_main, *p_render, *p_ping, *p_loss, *p_srv, *p_vram, *p_shard, *p_off;
     lv_obj_t *h_mode1, *h_mode2, *h_spd_bar, *h_spd, *h_g, *h_ab, *h_h, *h_ab_bar, *h_decoy, *h_noise, *h_dsq, *h_nsq;
     lv_obj_t *f_h2_arc, *f_qt_arc, *f_h2_val, *f_qt_val, *t_scale, *t_val, *t_unit;
@@ -1476,6 +1477,173 @@ static lv_obj_t *nav_pair(lv_obj_t *parent, const char *title, const lv_font_t *
     return r;
 }
 
+// ---- Destination picker (StarPanel's own navigation) ---------------------------------------------
+// The bridge sends eight rows of the current category and page; tapping one sets it as the
+// destination. Everything is worked out on the bridge, from StarMap's places.
+
+static const char *PK_CATS[8] = {"Near", "Mission", "Outposts", "Caves", "Wrecks", "Other", "Favs", "Bodies"};
+
+static void pick_show(bool on);
+static void pick_update(void);
+
+static void locate_cb(lv_event_t *e) {
+    (void)e;
+    if (vmfd_i(VF_NAV_LOCATE, 0) == 0) { ui_toast("Type /showlocation in the game's chat", SEV_NONE); return; }
+    vmfd_send_nav(1, 0);
+    ui_toast("Locating", SEV_NONE);
+}
+static void pick_open_cb(lv_event_t *e) { (void)e; pick_show(true); vmfd_send_nav(7, 0); }
+static void pick_close_cb(lv_event_t *e) { (void)e; pick_show(false); }
+static void pick_cat_cb(lv_event_t *e) { vmfd_send_nav(3, (int16_t)(intptr_t)lv_event_get_user_data(e)); }
+static void pick_row_cb(lv_event_t *e) {
+    int i = (int)(intptr_t)lv_event_get_user_data(e);
+    if (i >= vmfd_i(VF_NAV_LIST_N, 0)) return;
+    vmfd_send_nav(2, (int16_t)i);
+    pick_show(false);
+    ui_toast("Destination set", SEV_OK);
+}
+static void pick_page_cb(lv_event_t *e) { vmfd_send_nav(4, (int16_t)(intptr_t)lv_event_get_user_data(e)); }
+static void pick_clear_cb(lv_event_t *e) { (void)e; vmfd_send_nav(5, 0); pick_show(false); ui_toast("Destination cleared", SEV_NONE); }
+static void pick_fav_cb(lv_event_t *e) { (void)e; vmfd_send_nav(6, 0); }
+static void layer_cb(lv_event_t *e) {
+    (void)e;
+    if (!(vmfd_i(VF_NAV_LAYERS, 0) & 2)) { ui_toast("Export biomes in StarPanel's Planet maps", SEV_NONE); return; }
+    vmfd_send_nav(8, 0);
+}
+static void pois_cb(lv_event_t *e) { (void)e; vmfd_send_nav(9, 0); }
+
+// A small button with its label in a smaller font on small screens.
+static lv_obj_t *small_btn(lv_obj_t *parent, const char *text, lv_event_cb_t cb, void *user, int w_pct) {
+    lv_obj_t *b = ui_nav_btn(parent, text, cb, user, false);
+    lv_obj_set_size(b, LV_PCT(w_pct), g_compact ? 22 : 32);
+    lv_obj_t *l = lv_obj_get_child(b, 0);
+    if (g_compact && l) lv_obj_set_style_text_font(l, &lv_font_montserrat_12, 0);
+    return b;
+}
+
+static void build_picker(void) {
+    int gap = g_compact ? 2 : 4;
+    lv_obj_t *pk = ui_box(s_content);
+    W.pk = pk;
+    lv_obj_add_flag(pk, LV_OBJ_FLAG_FLOATING);
+    lv_obj_set_size(pk, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_pos(pk, 0, 0);
+    lv_obj_set_style_bg_color(pk, C(T->panel), 0);
+    lv_obj_set_style_bg_opa(pk, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(pk, 2, 0);
+    lv_obj_set_style_border_color(pk, C(T->accent), 0);
+    lv_obj_set_style_radius(pk, T->radius, 0);
+    lv_obj_set_style_pad_all(pk, g_compact ? 4 : 8, 0);
+    lv_obj_set_flex_flow(pk, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(pk, gap, 0);
+    lv_obj_add_flag(pk, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_t *head = ui_row(pk, gap);
+    lv_obj_set_width(head, LV_PCT(100));
+    lv_obj_set_flex_align(head, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    W.pk_title = ui_label(head, g_compact ? F.small : F.body, T->accent, ui_up("Destination"));
+    lv_label_set_long_mode(W.pk_title, LV_LABEL_LONG_DOT);
+    lv_obj_set_flex_grow(W.pk_title, 1);
+    lv_obj_set_width(W.pk_title, 1);
+    small_btn(head, "Close", pick_close_cb, NULL, 18);
+    lv_obj_t *cats = ui_row(pk, gap);
+    lv_obj_set_width(cats, LV_PCT(100));
+    lv_obj_set_flex_flow(cats, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_style_pad_row(cats, gap, 0);
+    for (int i = 0; i < 8; i++) W.pk_cats[i] = small_btn(cats, PK_CATS[i], pick_cat_cb, (void *)(intptr_t)i, 23);
+    lv_obj_t *list = ui_col(pk, gap);
+    lv_obj_set_width(list, LV_PCT(100));
+    lv_obj_set_flex_grow(list, 1);
+    for (int i = 0; i < 8; i++) {
+        lv_obj_t *r = ui_nav_btn(list, "", pick_row_cb, (void *)(intptr_t)i, false);
+        lv_obj_set_width(r, LV_PCT(100));
+        lv_obj_set_height(r, LV_PCT(11));   // eight to the list, however many there are
+        lv_obj_set_style_pad_hor(r, 6, 0);
+        lv_obj_t *nl = lv_obj_get_child(r, 0);
+        lv_obj_set_style_text_font(nl, g_compact ? &lv_font_montserrat_12 : F.body, 0);
+        lv_label_set_long_mode(nl, LV_LABEL_LONG_DOT);
+        lv_obj_set_width(nl, LV_PCT(g_compact ? 74 : 62));
+        lv_obj_align(nl, LV_ALIGN_LEFT_MID, 0, 0);
+        lv_obj_t *dl = ui_label(r, g_compact ? &lv_font_montserrat_12 : F.small, T->dim, "");
+        lv_label_set_long_mode(dl, LV_LABEL_LONG_DOT);
+        lv_obj_set_width(dl, LV_PCT(g_compact ? 25 : 37));
+        lv_obj_set_style_text_align(dl, LV_TEXT_ALIGN_RIGHT, 0);
+        lv_obj_align(dl, LV_ALIGN_RIGHT_MID, 0, 0);
+        W.pk_rows[i] = r;
+        W.pk_name[i] = nl;
+        W.pk_dist[i] = dl;
+    }
+    lv_obj_t *foot = ui_row(pk, gap);
+    lv_obj_set_width(foot, LV_PCT(100));
+    small_btn(foot, LV_SYMBOL_LEFT, pick_page_cb, (void *)(intptr_t)-1, 15);
+    small_btn(foot, LV_SYMBOL_RIGHT, pick_page_cb, (void *)(intptr_t)1, 15);
+    small_btn(foot, "Clear", pick_clear_cb, NULL, 17);
+    W.pk_fav = small_btn(foot, "Fav", pick_fav_cb, NULL, 15);
+    W.pk_layer = small_btn(foot, "Biomes", layer_cb, NULL, 17);
+    W.pk_pois = small_btn(foot, "Places", pois_cb, NULL, 15);
+}
+
+static void pick_show(bool on) {
+    if (!W.pk) return;
+    if (on) { lv_obj_remove_flag(W.pk, LV_OBJ_FLAG_HIDDEN); lv_obj_move_foreground(W.pk); pick_update(); }
+    else lv_obj_add_flag(W.pk, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void btn_text(lv_obj_t *b, const char *t) {
+    if (b && lv_obj_get_child(b, 0)) ui_set_text(lv_obj_get_child(b, 0), ui_up(t));
+}
+
+static void btn_sel(lv_obj_t *b, bool sel) {
+    if (!b) return;
+    lv_obj_set_style_bg_color(b, C(sel ? T->accent : T->panel2), 0);
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+    lv_obj_t *l = lv_obj_get_child(b, 0);
+    if (l) lv_obj_set_style_text_color(l, C(sel ? T->on_accent : T->text), 0);
+}
+
+static void layer_texts(void) {
+    int have = vmfd_i(VF_NAV_LAYERS, 0), layer = vmfd_i(VF_NAV_LAYER, 0);
+    bool pois = vmfd_b(VF_NAV_POIS_ON);
+    const char *lt = (have & 2) ? (layer == 1 ? "Surface" : "Biomes") : "Biomes";
+    btn_text(W.g_layer, lt);
+    btn_text(W.pk_layer, lt);
+    btn_text(W.g_pois, pois ? "Places off" : "Places on");
+    btn_text(W.pk_pois, pois ? "Places off" : "Places on");
+}
+
+static void pick_update(void) {
+    if (!W.pk || lv_obj_has_flag(W.pk, LV_OBJ_FLAG_HIDDEN)) return;
+    const char *t = vmfd_get_s(VF_NAV_LIST_TITLE);
+    ui_set_text(W.pk_title, ui_up(t && *t ? t : "Destination"));
+    int cat = vmfd_i(VF_NAV_LIST_CAT, 0), n = vmfd_i(VF_NAV_LIST_N, 0);
+    for (int i = 0; i < 8; i++) btn_sel(W.pk_cats[i], i == cat);
+    for (int i = 0; i < 8; i++) {
+        const char *row = i < n ? vmfd_get_s((uint16_t)(VF_NAV_LIST0 + i)) : NULL;
+        char f[4][48] = {{0}};
+        int k = 0;
+        if (row) {
+            const char *p = row;
+            while (*p && k < 4) {
+                const char *q = strchr(p, '|');
+                size_t len = q ? (size_t)(q - p) : strlen(p);
+                if (len > 47) len = 47;
+                memcpy(f[k], p, len);
+                f[k][len] = 0;
+                k++;
+                if (!q) break;
+                p = q + 1;
+            }
+        }
+        char name[64], dist[64];
+        snprintf(name, sizeof name, "%s%s", f[3][0] == '1' ? "* " : "", f[0]);
+        if (f[2][0] && !g_compact) snprintf(dist, sizeof dist, "%s  %s", f[2], f[1]); else snprintf(dist, sizeof dist, "%s", f[1]);
+        ui_set_text(W.pk_name[i], row ? name : "");
+        ui_set_text(W.pk_dist[i], row ? dist : "");
+        if (row) lv_obj_remove_flag(W.pk_rows[i], LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(W.pk_rows[i], LV_OBJ_FLAG_HIDDEN);
+    }
+    btn_text(W.pk_fav, vmfd_b(VF_NAV_FAV) ? "Unfav" : "Fav");
+    layer_texts();
+}
+
 static void build_nav(void) {
     int gap = UI_PAD;
     int cw = content_w(), ch = content_h();
@@ -1488,7 +1656,7 @@ static void build_nav(void) {
     lv_obj_set_height(stp, ch * (g_compact ? 46 : 44) / 100);
     lv_obj_set_flex_flow(st, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(st, g_compact ? 1 : 3, 0);
-    W.g_msg = ui_label(st, F.body, T->dim, "Set a destination in VerseGuide to steer to it here.");
+    W.g_msg = ui_label(st, F.body, T->dim, "Press Locate, then Destination.");
     lv_label_set_long_mode(W.g_msg, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(W.g_msg, LV_PCT(100));
     W.g_steer = ui_col(st, g_compact ? 1 : 3);
@@ -1558,6 +1726,16 @@ static void build_nav(void) {
     W.g_sun = ui_label(rd, F.small, T->caution, "");
     lv_label_set_long_mode(W.g_sun, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(W.g_sun, LV_PCT(100));
+    // Biome, too low for quantum, the nearest place.
+    W.g_here = ui_label(rd, g_compact ? &lv_font_montserrat_12 : F.small, T->dim, "");
+    lv_label_set_long_mode(W.g_here, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(W.g_here, LV_PCT(100));
+    if (!g_compact) {
+        lv_obj_t *lb = ui_row(rd, 4);
+        lv_obj_set_width(lb, LV_PCT(100));
+        W.g_layer = small_btn(lb, "Biomes", layer_cb, NULL, 48);
+        W.g_pois = small_btn(lb, "Places off", pois_cb, NULL, 48);
+    }
     lv_obj_t *lp = grow_panel(row, "location", 1);
     lv_obj_set_flex_flow(lp, LV_FLEX_FLOW_COLUMN);
     W.n_sys = ui_label(lp, F.small, T->dim, "--");
@@ -1569,7 +1747,16 @@ static void build_nav(void) {
     W.g_route = ui_label(lp, F.body, T->text, "");
     lv_label_set_long_mode(W.g_route, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(W.g_route, LV_PCT(100));
-    W.g_src = ui_label(lp, F.small, T->dim, "");
+    // Warnings at the destination (armistice, no-fly), then what it is and how to get in.
+    W.g_zone = ui_label(lp, F.small, T->warning, "");
+    lv_label_set_long_mode(W.g_zone, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(W.g_zone, LV_PCT(100));
+    W.g_card = ui_label(lp, g_compact ? &lv_font_montserrat_12 : F.small, T->text, "");
+    lv_label_set_long_mode(W.g_card, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(W.g_card, LV_PCT(100));
+    W.g_src = ui_label(lp, &lv_font_montserrat_12, T->dim, "");
+    lv_label_set_long_mode(W.g_src, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(W.g_src, LV_PCT(100));
     // A picture of where you are, from the Star Citizen Wiki, fitted into the space left, with
     // who took it and its licence under it. Not on small screens.
     W.g_pic = lv_image_create(lp);
@@ -1584,9 +1771,12 @@ static void build_nav(void) {
     lv_obj_add_flag(W.g_credit, LV_OBJ_FLAG_HIDDEN);
     (void)cw;
 
+    ui_nav_btn(s_rail, "Locate", locate_cb, NULL, false);
+    ui_nav_btn(s_rail, "Destination", pick_open_cb, NULL, false);
     ui_action_btn(s_rail, "QT mode", "v_set_quantum_mode", NULL, BTN_TAP);
     ui_action_btn(s_rail, "NAV/SCM", "v_master_mode_cycle", st_scm, BTN_TAP);
     ui_action_btn(s_rail, "Star map", "v_starmap", NULL, BTN_TAP);
+    build_picker();
 }
 
 static void show(lv_obj_t *o, bool on) { if (on) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN); }
@@ -1606,11 +1796,11 @@ static void update_nav(void) {
     bool arrived = vmfd_b(VF_VG_ARRIVED);
     show(W.g_steer, route || warn);
     show(W.g_msg, !(route || warn));
-    if (!on) {
+    {
         const char *m = vmfd_get_s(VF_VG_MSG);
-        ui_set_text(W.g_msg, st == 0 ? "Turn on VerseGuide through VerseMFD in StarPanel's Options to steer here."
-                             : (m && *m ? m : "Waiting for VerseGuide"));
-    } else ui_set_text(W.g_msg, "Set a destination in VerseGuide to steer to it here.");
+        if (!on) ui_set_text(W.g_msg, st == 0 ? "Press Locate (or type /showlocation in the game's chat), then Destination." : (m && *m ? m : "Waiting for VerseGuide"));
+        else ui_set_text(W.g_msg, m && *m ? m : "Press Destination to pick where to go.");
+    }
     static const char *warns[4] = {"", "TOO LOW", "SINK RATE", "PULL UP"};
     const char *instr = vmfd_get_s(VF_VG_GUIDE_INSTR);
     const char *it = warn ? warns[warn & 3] : arrived ? "YOU HAVE ARRIVED" : (instr && *instr ? instr : "");
@@ -1651,7 +1841,54 @@ static void update_nav(void) {
     if (route) { snprintf(b, sizeof b, "%s %s", LV_SYMBOL_RIGHT, to); ui_set_text(W.g_route, b); }
     else ui_set_text(W.g_route, "");
     show(W.g_route, route);   // an empty line would still take a line's height
-    show(W.g_src, false);
+    // Where the position came from.
+    {
+        int src = vmfd_i(VF_NAV_SRC, 0), spot = vmfd_i(VF_VG_SPOT_SRC, 0);
+        int32_t age = 0;
+        bool has_age = vmfd_get_i(VF_NAV_FIX_AGE, &age);
+        if (src == 2) snprintf(b, sizeof b, "Position from VerseGuide");
+        else if (src == 1 && spot == 2) snprintf(b, sizeof b, "Estimated from speed and heading");
+        else if (src == 1 && has_age) {
+            if (age < 60) snprintf(b, sizeof b, "/showlocation %d s ago", (int)age);
+            else if (age < 3600) snprintf(b, sizeof b, "/showlocation %d min ago", (int)(age / 60));
+            else snprintf(b, sizeof b, "/showlocation %d h ago", (int)(age / 3600));
+        } else b[0] = 0;
+        ui_set_text(W.g_src, b);
+        show(W.g_src, b[0] != 0);
+    }
+    // What's around you.
+    {
+        char h[160] = "";
+        const char *biome = vmfd_get_s(VF_NAV_BIOME), *near = vmfd_get_s(VF_NAV_NEAR);
+        size_t o = 0;
+        if (vmfd_b(VF_NAV_QT_LOW)) o += snprintf(h + o, sizeof h - o, "Too low for quantum\n");
+        if (biome && *biome && o < sizeof h) o += snprintf(h + o, sizeof h - o, "%s\n", biome);
+        if (!g_compact && near && *near && o < sizeof h) o += snprintf(h + o, sizeof h - o, "Near %s\n", near);
+        if (o > 0 && o < sizeof h && h[o - 1] == '\n') h[o - 1] = 0;
+        ui_set_text(W.g_here, h);
+        show(W.g_here, h[0] != 0);
+    }
+    // The destination's card.
+    {
+        const char *zone = route ? vmfd_get_s(VF_NAV_ZONE) : NULL;
+        ui_set_text(W.g_zone, zone && *zone ? ui_up(zone) : "");
+        show(W.g_zone, zone && *zone);
+        char c[400] = "";
+        size_t o = 0;
+        uint16_t lines_big[] = {VF_NAV_DEST_KIND, VF_NAV_STEP, VF_NAV_DEST_INFO1, VF_NAV_DEST_INFO2, VF_NAV_DEST_ENV, VF_NAV_DEST_SUN};
+        uint16_t lines_small[] = {VF_NAV_STEP, VF_NAV_DEST_SUN};
+        const uint16_t *ls = g_compact ? lines_small : lines_big;
+        int nl = g_compact ? 2 : 6;
+        for (int i = 0; route && i < nl && o < sizeof c; i++) {
+            const char *v = vmfd_get_s(ls[i]);
+            if (!v || !*v) continue;
+            o += snprintf(c + o, sizeof c - o, "%s%s", o ? "\n" : "", v);
+        }
+        ui_set_text(W.g_card, c);
+        show(W.g_card, c[0] != 0);
+    }
+    layer_texts();
+    pick_update();
 
     // The picture of where you are.
     static lv_image_dsc_t pic;

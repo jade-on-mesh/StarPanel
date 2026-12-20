@@ -583,6 +583,74 @@ pub mod id {
     pub const PLACE_PIC_REV: u16 = 0x151A;
     /// Who took that picture, its licence and where it's from
     pub const PLACE_PIC_CREDIT: u16 = 0x151B;
+    /// Where the position and directions come from: 0 none yet, 1 StarPanel (/showlocation), 2 VerseGuide
+    pub const NAV_SRC: u16 = 0x1600;
+    /// Seconds since the last /showlocation position
+    pub const NAV_FIX_AGE: u16 = 0x1601;
+    /// Nearest known location, e.g. "Shubin SCD-1, 1.8 km"
+    pub const NAV_NEAR: u16 = 0x1602;
+    /// Nearest quantum beacon, e.g. "Shubin SCD-1, 1.8 km"
+    pub const NAV_QT: u16 = 0x1603;
+    /// Nearest orbital marker, e.g. "OM-3, 412 km"
+    pub const NAV_OM: u16 = 0x1604;
+    /// At the destination: "Armistice", "No-fly zone", "Trespassing" (comma separated); empty if none known
+    pub const NAV_ZONE: u16 = 0x1605;
+    /// What the destination is, e.g. "Derelict outpost"
+    pub const NAV_DEST_KIND: u16 = 0x1606;
+    /// How to get in and what's there: access, pads, med bay, terminals
+    pub const NAV_DEST_INFO1: u16 = 0x1607;
+    /// What you can find there: minerals, loot, animals
+    pub const NAV_DEST_INFO2: u16 = 0x1608;
+    /// The destination's conditions: temperature, gravity, air
+    pub const NAV_DEST_ENV: u16 = 0x1609;
+    /// Day or night at the destination, e.g. "Night, sunrise in 40 min"
+    pub const NAV_DEST_SUN: u16 = 0x160A;
+    /// Too low for quantum travel here
+    pub const NAV_QT_LOW: u16 = 0x160B;
+    /// Destinations in the picker's list now (0..8)
+    pub const NAV_LIST_N: u16 = 0x160C;
+    /// Picker category: 0 near, 1 mission, 2 outposts, 3 caves, 4 wrecks, 5 other, 6 favourites, 7 bodies
+    pub const NAV_LIST_CAT: u16 = 0x160D;
+    /// Picker heading, e.g. "Near you 1-8 of 112"
+    pub const NAV_LIST_TITLE: u16 = 0x160E;
+    /// Locate button: 0 not available, 1 ready, 2 typing /showlocation
+    pub const NAV_LOCATE: u16 = 0x160F;
+    /// Picker row: "name|distance|kind|fav" (fav 1 = a favourite)
+    pub const NAV_LIST0: u16 = 0x1610;
+    /// Picker row
+    pub const NAV_LIST1: u16 = 0x1611;
+    /// Picker row
+    pub const NAV_LIST2: u16 = 0x1612;
+    /// Picker row
+    pub const NAV_LIST3: u16 = 0x1613;
+    /// Picker row
+    pub const NAV_LIST4: u16 = 0x1614;
+    /// Picker row
+    pub const NAV_LIST5: u16 = 0x1615;
+    /// Picker row
+    pub const NAV_LIST6: u16 = 0x1616;
+    /// Picker row
+    pub const NAV_LIST7: u16 = 0x1617;
+    /// Locations here and how many you've visited, e.g. "Daymar: 112 places, 14 visited"
+    pub const NAV_COUNT: u16 = 0x1618;
+    /// The body you're on: gravity, temperature, air
+    pub const NAV_BODY_ENV: u16 = 0x1619;
+    /// Revision of the locations on this body (PLANET message of kind 3: lat, lon, kind per location)
+    pub const NAV_PTS_REV: u16 = 0x161A;
+    /// Globe layer shown: 0 surface, 1 biomes
+    pub const NAV_LAYER: u16 = 0x161B;
+    /// What can be shown: 1 surface map, 2 biome map, 4 locations
+    pub const NAV_LAYERS: u16 = 0x161C;
+    /// Locations are drawn on the globe
+    pub const NAV_POIS_ON: u16 = 0x161D;
+    /// The biome you're in (PlanetFab's biome classes)
+    pub const NAV_BIOME: u16 = 0x161E;
+    /// The destination is a favourite
+    pub const NAV_FAV: u16 = 0x161F;
+    /// Speed over the ground between the last two positions, m/s
+    pub const NAV_SPEED: u16 = 0x1620;
+    /// What to do next in space, e.g. "Quantum to Daymar OM-3, then fly 127° for 1.8 km"
+    pub const NAV_STEP: u16 = 0x1621;
 }
 
 pub const FIELDS: &[(u16, &str, Ty)] = &[
@@ -875,4 +943,38 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1519, "planet_close_rev", Ty::I32),
     (0x151A, "place_pic_rev", Ty::I32),
     (0x151B, "place_pic_credit", Ty::Str),
+    (0x1600, "nav_src", Ty::U8),
+    (0x1601, "nav_fix_age", Ty::I32),
+    (0x1602, "nav_near", Ty::Str),
+    (0x1603, "nav_qt", Ty::Str),
+    (0x1604, "nav_om", Ty::Str),
+    (0x1605, "nav_zone", Ty::Str),
+    (0x1606, "nav_dest_kind", Ty::Str),
+    (0x1607, "nav_dest_info1", Ty::Str),
+    (0x1608, "nav_dest_info2", Ty::Str),
+    (0x1609, "nav_dest_env", Ty::Str),
+    (0x160A, "nav_dest_sun", Ty::Str),
+    (0x160B, "nav_qt_low", Ty::Bool),
+    (0x160C, "nav_list_n", Ty::U8),
+    (0x160D, "nav_list_cat", Ty::U8),
+    (0x160E, "nav_list_title", Ty::Str),
+    (0x160F, "nav_locate", Ty::U8),
+    (0x1610, "nav_list0", Ty::Str),
+    (0x1611, "nav_list1", Ty::Str),
+    (0x1612, "nav_list2", Ty::Str),
+    (0x1613, "nav_list3", Ty::Str),
+    (0x1614, "nav_list4", Ty::Str),
+    (0x1615, "nav_list5", Ty::Str),
+    (0x1616, "nav_list6", Ty::Str),
+    (0x1617, "nav_list7", Ty::Str),
+    (0x1618, "nav_count", Ty::Str),
+    (0x1619, "nav_body_env", Ty::Str),
+    (0x161A, "nav_pts_rev", Ty::I32),
+    (0x161B, "nav_layer", Ty::U8),
+    (0x161C, "nav_layers", Ty::U8),
+    (0x161D, "nav_pois_on", Ty::Bool),
+    (0x161E, "nav_biome", Ty::Str),
+    (0x161F, "nav_fav", Ty::Bool),
+    (0x1620, "nav_speed", Ty::F32),
+    (0x1621, "nav_step", Ty::Str),
 ];

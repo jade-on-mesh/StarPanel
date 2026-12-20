@@ -295,6 +295,40 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_PLANET_CLOSE_REV       0x1519  /* i32: PlanetFab close-up picture the panels should show (its rev); absent: none */
 #define VF_PLACE_PIC_REV          0x151A  /* i32: Revision of the picture of where you are (from the Star Citizen Wiki), sent as a PLANET message of kind 2 */
 #define VF_PLACE_PIC_CREDIT       0x151B  /* str: Who took that picture, its licence and where it's from */
+#define VF_NAV_SRC                0x1600  /* u8: Where the position and directions come from: 0 none yet, 1 StarPanel (/showlocation), 2 VerseGuide */
+#define VF_NAV_FIX_AGE            0x1601  /* i32: Seconds since the last /showlocation position */
+#define VF_NAV_NEAR               0x1602  /* str: Nearest known location, e.g. "Shubin SCD-1, 1.8 km" */
+#define VF_NAV_QT                 0x1603  /* str: Nearest quantum beacon, e.g. "Shubin SCD-1, 1.8 km" */
+#define VF_NAV_OM                 0x1604  /* str: Nearest orbital marker, e.g. "OM-3, 412 km" */
+#define VF_NAV_ZONE               0x1605  /* str: At the destination: "Armistice", "No-fly zone", "Trespassing" (comma separated); empty if none known */
+#define VF_NAV_DEST_KIND          0x1606  /* str: What the destination is, e.g. "Derelict outpost" */
+#define VF_NAV_DEST_INFO1         0x1607  /* str: How to get in and what's there: access, pads, med bay, terminals */
+#define VF_NAV_DEST_INFO2         0x1608  /* str: What you can find there: minerals, loot, animals */
+#define VF_NAV_DEST_ENV           0x1609  /* str: The destination's conditions: temperature, gravity, air */
+#define VF_NAV_DEST_SUN           0x160A  /* str: Day or night at the destination, e.g. "Night, sunrise in 40 min" */
+#define VF_NAV_QT_LOW             0x160B  /* bool: Too low for quantum travel here */
+#define VF_NAV_LIST_N             0x160C  /* u8: Destinations in the picker's list now (0..8) */
+#define VF_NAV_LIST_CAT           0x160D  /* u8: Picker category: 0 near, 1 mission, 2 outposts, 3 caves, 4 wrecks, 5 other, 6 favourites, 7 bodies */
+#define VF_NAV_LIST_TITLE         0x160E  /* str: Picker heading, e.g. "Near you 1-8 of 112" */
+#define VF_NAV_LOCATE             0x160F  /* u8: Locate button: 0 not available, 1 ready, 2 typing /showlocation */
+#define VF_NAV_LIST0              0x1610  /* str: Picker row: "name|distance|kind|fav" (fav 1 = a favourite) */
+#define VF_NAV_LIST1              0x1611  /* str: Picker row */
+#define VF_NAV_LIST2              0x1612  /* str: Picker row */
+#define VF_NAV_LIST3              0x1613  /* str: Picker row */
+#define VF_NAV_LIST4              0x1614  /* str: Picker row */
+#define VF_NAV_LIST5              0x1615  /* str: Picker row */
+#define VF_NAV_LIST6              0x1616  /* str: Picker row */
+#define VF_NAV_LIST7              0x1617  /* str: Picker row */
+#define VF_NAV_COUNT              0x1618  /* str: Locations here and how many you've visited, e.g. "Daymar: 112 places, 14 visited" */
+#define VF_NAV_BODY_ENV           0x1619  /* str: The body you're on: gravity, temperature, air */
+#define VF_NAV_PTS_REV            0x161A  /* i32: Revision of the locations on this body (PLANET message of kind 3: lat, lon, kind per location) */
+#define VF_NAV_LAYER              0x161B  /* u8: Globe layer shown: 0 surface, 1 biomes */
+#define VF_NAV_LAYERS             0x161C  /* u8: What can be shown: 1 surface map, 2 biome map, 4 locations */
+#define VF_NAV_POIS_ON            0x161D  /* bool: Locations are drawn on the globe */
+#define VF_NAV_BIOME              0x161E  /* str: The biome you're in (PlanetFab's biome classes) */
+#define VF_NAV_FAV                0x161F  /* bool: The destination is a favourite */
+#define VF_NAV_SPEED              0x1620  /* f32: Speed over the ground between the last two positions, m/s */
+#define VF_NAV_STEP               0x1621  /* str: What to do next in space, e.g. "Quantum to Daymar OM-3, then fly 127° for 1.8 km" */
 
-#define VMFD_FIELD_COUNT 289
+#define VMFD_FIELD_COUNT 323
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

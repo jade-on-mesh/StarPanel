@@ -189,6 +189,17 @@ pub fn to_rgb565(bytes: &[u8]) -> Result<(u16, u16, Vec<u16>)> {
         d.read_image(&mut buf).map_err(|e| anyhow!("webp: {e}"))?;
         let rgb: Vec<u8> = if alpha { buf.chunks(4).flat_map(|p| [p[0], p[1], p[2]]).collect() } else { buf };
         (w, h, rgb)
+    } else if bytes.starts_with(&[0xFF, 0xD8]) {
+        let mut d = jpeg_decoder::Decoder::new(std::io::Cursor::new(bytes));
+        let px = d.decode().map_err(|e| anyhow!("jpeg: {e}"))?;
+        let info = d.info().ok_or_else(|| anyhow!("jpeg without a size"))?;
+        let rgb: Vec<u8> = match info.pixel_format {
+            jpeg_decoder::PixelFormat::RGB24 => px,
+            jpeg_decoder::PixelFormat::L8 => px.iter().flat_map(|&v| [v, v, v]).collect(),
+            jpeg_decoder::PixelFormat::L16 => px.chunks(2).flat_map(|v| [v[0], v[0], v[0]]).collect(),
+            jpeg_decoder::PixelFormat::CMYK32 => px.chunks(4).flat_map(|c| { let k = 255 - c[3] as u32; [((255 - c[0] as u32) * k / 255) as u8, ((255 - c[1] as u32) * k / 255) as u8, ((255 - c[2] as u32) * k / 255) as u8] }).collect(),
+        };
+        (info.width as u32, info.height as u32, rgb)
     } else {
         let mut dec = png::Decoder::new(std::io::Cursor::new(bytes));
         dec.set_transformations(png::Transformations::normalize_to_color8() | png::Transformations::STRIP_16);
@@ -271,10 +282,79 @@ fn picture_of(a: &ureq::Agent, name: &str) -> Result<Option<(Entry, Vec<u8>)>> {
     Ok(Some((e, bytes)))
 }
 
+/// Who uploaded a StarMap screenshot: the PNG text chunk "Uploaded_User", or the same key in XMP.
+pub fn starmap_uploader(bytes: &[u8]) -> Option<String> {
+    let find = |pat: &[u8]| bytes.windows(pat.len()).position(|w| w == pat);
+    let take = |from: usize, stop: &[u8]| -> Option<String> {
+        let rest = &bytes[from..bytes.len().min(from + 80)];
+        let end = rest.iter().position(|b| stop.contains(b)).unwrap_or(rest.len());
+        let v = String::from_utf8_lossy(&rest[..end]).trim().to_owned();
+        (!v.is_empty()).then_some(v)
+    };
+    if let Some(i) = find(b"Uploaded_User\0") {
+        return take(i + 14, &[0, b'\n']);
+    }
+    if let Some(i) = find(b"starmap:Uploaded_User=\"") {
+        return take(i + 23, b"\"");
+    }
+    if let Some(i) = find(b"starmap:Uploaded_User>") {
+        return take(i + 22, b"<");
+    }
+    None
+}
+
+/// StarMap's main screenshot of a place, from the cache or StarMap (one request, only for the
+/// place you're going to). None: it has none.
+fn starmap_picture(a: &ureq::Agent, planet: &str, item: i64) -> Result<Option<(String, Vec<u8>)>> {
+    let d = dir();
+    let k = format!("starmap-{item}");
+    let meta = d.join(format!("{k}.json"));
+    let img = d.join(format!("{k}.img"));
+    if let Ok(s) = std::fs::read_to_string(&meta) {
+        if let Ok(e) = serde_json::from_str::<Entry>(&s) {
+            if e.file.is_empty() {
+                if now().saturating_sub(e.at) < RETRY_NONE.as_secs() {
+                    return Ok(None);
+                }
+            } else if let Ok(b) = std::fs::read(&img) {
+                return Ok(Some((e.artist, b)));
+            }
+        }
+    }
+    std::fs::create_dir_all(&d)?;
+    let url = format!("https://starmap.space/maps/planet-assets/{}/poi-images/{item}.png", planet.to_lowercase().replace(' ', "%20"));
+    let resp = match a.get(&url).set("User-Agent", &crate::starmap::user_agent()).call() {
+        Ok(r) => r,
+        Err(ureq::Error::Status(404, _)) => {
+            let _ = std::fs::write(&meta, serde_json::to_string(&Entry { at: now(), ..Default::default() })?);
+            return Ok(None);
+        }
+        Err(e) => return Err(e.into()),
+    };
+    let mut bytes = Vec::new();
+    use std::io::Read;
+    resp.into_reader().take(16 << 20).read_to_end(&mut bytes)?;
+    let who = starmap_uploader(&bytes).unwrap_or_default();
+    std::fs::write(&img, &bytes)?;
+    let e = Entry { file: format!("{item}.png"), artist: who.clone(), license: "StarMap".into(), w: 0, h: 0, at: now() };
+    std::fs::write(&meta, serde_json::to_string(&e)?)?;
+    tracing::info!("screenshot of StarMap place {item}{}", if who.is_empty() { String::new() } else { format!(" by {who}") });
+    Ok(Some((who, bytes)))
+}
+
+/// What to show: the place and body you're at (wiki), or StarMap's screenshot of where you're going.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Ask {
+    pub place: String,
+    pub body: String,
+    /// (planet, StarMap item id) of the destination.
+    pub starmap: Option<(String, i64)>,
+}
+
 /// Starts the worker. Send it the place and the body (planet or moon) you're at; it publishes the
 /// place's picture, else the body's, else none.
-pub fn start() -> (mpsc::Sender<(String, String)>, Arc<Mutex<Shown>>) {
-    let (tx, rx) = mpsc::channel::<(String, String)>();
+pub fn start() -> (mpsc::Sender<Ask>, Arc<Mutex<Shown>>) {
+    let (tx, rx) = mpsc::channel::<Ask>();
     let shown = Arc::new(Mutex::new(Shown::default()));
     let out = shown.clone();
     std::thread::Builder::new()
@@ -287,9 +367,26 @@ pub fn start() -> (mpsc::Sender<(String, String)>, Arc<Mutex<Shown>>) {
                 while let Ok(w) = rx.try_recv() {
                     want = w;
                 }
-                let (place, body) = want;
+                let Ask { place, body, starmap } = want;
                 let mut pic = None;
+                if let Some((planet, item)) = &starmap {
+                    match starmap_picture(&a, planet, *item) {
+                        Ok(Some((who, bytes))) => match to_rgb565(&bytes) {
+                            Ok((w, h, px)) => {
+                                rev = rev.wrapping_add(1).max(1);
+                                let credit = crate::wire::truncate_utf8(&if who.is_empty() { "StarMap.space".to_owned() } else { format!("{who}, StarMap.space") }, 64).to_owned();
+                                pic = Some(Arc::new(PlacePic { rev, w, h, px: Arc::new(px), credit }));
+                            }
+                            Err(err) => tracing::warn!("StarMap's screenshot of place {item} couldn't be read: {err:#}"),
+                        },
+                        Ok(None) => {}
+                        Err(err) => tracing::info!("couldn't get StarMap's screenshot of place {item}: {err:#}"),
+                    }
+                }
                 for name in [place.as_str(), body.as_str()] {
+                    if pic.is_some() {
+                        break;
+                    }
                     if name.trim().is_empty() {
                         continue;
                     }
@@ -338,6 +435,16 @@ mod tests {
     #[test]
     fn artist_html_is_made_plain() {
         assert_eq!(plain(r#"<a href="/User:VixTheFae" title="User:VixTheFae">VixTheFae</a>"#), "VixTheFae");
+    }
+
+    #[test]
+    fn starmap_uploader_from_png_text_and_xmp() {
+        let mut png = b"\x89PNG....tEXtUploaded_User\0ExampleUser".to_vec();
+        png.extend_from_slice(b"\x00\x00");
+        assert_eq!(starmap_uploader(&png).as_deref(), Some("ExampleUser"));
+        let xmp = br#"<x:xmpmeta> starmap:Uploaded_User="Jade Star" starmap:Uploaded_Date="2025"#;
+        assert_eq!(starmap_uploader(xmp).as_deref(), Some("Jade Star"));
+        assert_eq!(starmap_uploader(b"nothing"), None);
     }
 
     #[test]

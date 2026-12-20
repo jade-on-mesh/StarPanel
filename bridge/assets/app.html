@@ -78,6 +78,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
   <div class="logo">{{LOGO}}</div>
   <div class="tag">Physical cockpit displays</div>
   <button data-tab="home" aria-current="page">Status</button>
+  <button data-tab="navigate">Navigation</button>
   <button data-tab="flash">Flash a panel</button>
   <button data-tab="options">Options</button>
   <button data-tab="updates">Updates</button>
@@ -103,6 +104,21 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
     </div>
     <div class="card hide" id="upd-card"><div class="row"><div class="grow"><h2>Update available</h2><div id="upd-line" class="dim"></div></div>
       <button class="btn" data-go="updates">See updates</button></div></div>
+  </section>
+
+  <section id="navigate" class="hide">
+    <h1>Navigation</h1>
+    <p class="lead">Where you are and where you're going, on the panels' NAV page and star map. Type <b>/showlocation</b> in the game's chat (or press <b>Locate</b> here or on a panel) to place yourself; StarPanel picks it up from the clipboard.</p>
+    <div class="card"><div class="row"><div class="grow"><h2>Now</h2>
+      <div id="n-here" class="dim">Not placed yet.</div>
+      <div id="n-dest"></div><div id="n-step" class="dim"></div><div id="n-data" class="dim" style="font-size:13px"></div></div>
+      <button class="btn" id="n-locate">Locate</button> <button class="btn ghost" id="n-clear">Clear destination</button></div></div>
+    <div class="card"><h2>Find a destination</h2>
+      <p class="dim">Search StarMap's places by name, kind, planet, or what's there: <i>hadanite</i>, <i>med bay</i>, <i>cave daymar</i>, <i>shubin</i>. Nearest first. Leave it empty to see what's around you.</p>
+      <input type="text" id="n-q" placeholder="Search places" autocomplete="off">
+      <div id="n-res" style="margin-top:10px"></div>
+    </div>
+    <div class="card"><h2>About the data</h2><p class="dim">Places, bodies and screenshots come from <a href="https://starmap.space" target="_blank" rel="noopener">StarMap</a> (by Graupunkt and its contributors), downloaded at most once a day and kept on this PC. Screenshots are fetched only for your destination and credited to whoever uploaded them. Spotted a missing or wrong place? Add it on StarMap.</p></div>
   </section>
 
   <section id="flash" class="hide">
@@ -174,12 +190,19 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       </div>
     </div>
 
-    <div class="card"><h2>Wing</h2>
-      <label class="sw"><input type="checkbox" data-k="versemfd"><span><b>VerseGuide through VerseMFD</b><span class="dim">Directions, a heading tape and the planet you're on, on the NAV page and star map. Needs VerseMFD with VerseGuide Desktop, and StarPanel's module added in VerseMFD.</span></span></label>
+    <div class="card"><h2>Navigation</h2>
+      <label class="sw"><input type="checkbox" data-k="nav_showlocation"><span><b>Positions from /showlocation</b><span class="dim">StarPanel's own navigation: when you type /showlocation in the game's chat, the game copies your position to the clipboard and StarPanel reads it (only that text; nothing else on the clipboard is read or kept). Places and directions come from StarMap.</span></span></label>
+      <label class="sw"><input type="checkbox" data-k="nav_locate_keys"><span><b>Locate button types /showlocation</b><span class="dim">The Locate button (here and on the panels) presses Enter, types /showlocation, presses Enter and Esc in the game for you. Only when you press it.</span></span></label>
+      <div class="fields">
+        <label>PlanetFab maps <input type="text" data-t="planetfab_dir" placeholder="Documents\PlanetFab"><span class="dim">Where the maps from <b>Planet maps</b> below (or your own PlanetFab equirectangular exports) are kept. They're read from this PC and never shared. Without them, StarPanel draws each body its own way.</span></label>
+      </div>
+      <label class="sw"><input type="checkbox" data-k="versemfd"><span><b>Use VerseGuide instead (through VerseMFD)</b><span class="dim">When VerseGuide gives a position, its location card, directions and heading guide replace StarPanel's own. Needs VerseMFD with VerseGuide Desktop, and StarPanel's module added in VerseMFD (waiting for VerseGuide's review).</span></span></label>
       <div class="fields">
         <label>Module port <input type="text" data-t="versemfd_port" placeholder="2955"></label>
-        <label>PlanetFab maps <input type="text" data-t="planetfab_dir" placeholder="Documents\PlanetFab"><span class="dim">Optional: where the maps from <b>Planet maps</b> below (or your own PlanetFab equirectangular exports) are kept. They're read from this PC and never shared. Without them, StarPanel draws each body its own way.</span></label>
       </div>
+    </div>
+
+    <div class="card"><h2>Wing</h2>
       <label class="sw"><input type="checkbox" data-k="starglance"><span><b>Starglance wing</b><span class="dim">Your Starglance wingmates' ship, place, hull and shields on the WING page and map. Starglance must be running on this PC.</span></span></label>
       <div class="fields">
         <label>Show <select data-t="starglance_show"><option value="wing">My wing</option><option value="fleet">Everyone online in the fleet</option></select></label>
@@ -250,7 +273,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <p class="dim">Star Citizen®, Squadron 42®, Roberts Space Industries® and Cloud Imperium® are registered trademarks of Cloud Imperium Rights LLC. The Made by the Community logo is Cloud Imperium's fan logo, used unaltered under RSI's Fankit and Fandom FAQ.</p></div></div>
     </div>
     <div class="card"><h2>Star Citizen SDK</h2><p class="dim">The bridge uses the Star Citizen SDK's telemetry crates under the Star Citizen Developer Terms and Licence. Its licence and notice are in the <code>licenses</code> folder next to <span class="win-only">StarPanel.exe</span><span class="linux-only">StarPanel</span>.</p></div>
-    <div class="card"><h2>StarPanel</h2><p class="dim">MIT licence. Source: <a href="https://github.com/jade-on-mesh/StarPanel" target="_blank" rel="noopener">github.com/jade-on-mesh/StarPanel</a>. Fonts under the SIL Open Font License; LVGL (MIT), LovyanGFX (FreeBSD), espflash (MIT/Apache-2.0). Trade data from UEX; ship models from FleetYards.net; weapon names and Creative Commons pictures of places from the Star Citizen Wiki. Location and directions from VerseGuide through VerseMFD, and planet maps you export with <a href="https://gitlab.com/LordSkippy/PlanetFab" target="_blank" rel="noopener">PlanetFab</a>, all by LordSkippy. Non-commercial: nothing in StarPanel is sold.</p></div>
+    <div class="card"><h2>StarPanel</h2><p class="dim">MIT licence. Source: <a href="https://github.com/jade-on-mesh/StarPanel" target="_blank" rel="noopener">github.com/jade-on-mesh/StarPanel</a>. Fonts under the SIL Open Font License; LVGL (MIT), LovyanGFX (FreeBSD), espflash (MIT/Apache-2.0). Trade data from UEX; ship models from FleetYards.net; weapon names and Creative Commons pictures of places from the Star Citizen Wiki. Places, bodies and screenshots from <a href="https://starmap.space" target="_blank" rel="noopener">StarMap</a> (by Graupunkt and its contributors); with thanks to Project Jericho and SC Org Navigator for working out the game's coordinates. Location and directions from VerseGuide through VerseMFD (optional), and planet maps you export with <a href="https://gitlab.com/LordSkippy/PlanetFab" target="_blank" rel="noopener">PlanetFab</a>, all by LordSkippy. Non-commercial: nothing in StarPanel is sold.</p></div>
   </section>
 
   <section id="log" class="hide">
@@ -443,6 +466,36 @@ $("b-quit").onclick = async () => { if (confirm("Quit StarPanel? Your panels sto
 $("b-folder").onclick = () => api("/api/folder", {});
 $("b-check").onclick = () => api("/api/update", { op: 1 });
 $("b-upd").onclick = async () => { if (confirm("Update the bridge now? It restarts by itself.")) { await api("/api/update", { op: 2 }); } };
+// ---- Navigation ----
+async function navRefresh() {
+  if ($("navigate").classList.contains("hide")) return;
+  let v; try { v = await api("/api/nav"); } catch (e) { return; }
+  const age = v.fix_age_s == null ? "" : v.fix_age_s < 60 ? ` (/showlocation ${v.fix_age_s} s ago)` : ` (/showlocation ${Math.round(v.fix_age_s / 60)} min ago)`;
+  $("n-here").textContent = v.here ? v.here + age : "Not placed yet: type /showlocation in the game's chat, or press Locate.";
+  $("n-dest").innerHTML = v.dest ? `<b>To ${esc(v.dest)}</b> ${esc(v.distance)}${v.eta ? ", " + esc(v.eta) : ""}` : "No destination.";
+  $("n-step").textContent = v.step || "";
+  $("n-data").textContent = v.data || "Getting StarMap's places…";
+  $("n-locate").disabled = v.locate !== 1;
+  $("n-locate").title = v.locate === 0 ? "Turned off in Options, or not available here" : "";
+}
+let navTimer = null;
+async function navSearch() {
+  const q = $("n-q").value.trim();
+  let r; try { r = await api("/api/nav/search?q=" + encodeURIComponent(q)); } catch (e) { return; }
+  $("n-res").innerHTML = r.length ? r.map((x) => `<div class="row" style="border-top:1px solid var(--line);padding:8px 0">
+    <div class="grow"><b>${esc(x.name)}</b>${x.visited ? ' <span class="dim">(visited)</span>' : ""}<div class="dim" style="font-size:13px">${esc(x.what)}, ${esc(x.where)}</div></div>
+    <span class="dim" style="min-width:80px;text-align:right">${esc(x.dist || "")}</span>
+    ${x.key.startsWith("poi:") ? `<button class="btn ghost" data-fav="${esc(x.key)}" title="Favourite">${x.fav ? "★" : "☆"}</button>` : ""}
+    <button class="btn" data-go-to="${esc(x.key)}">Go</button></div>`).join("") : `<p class="dim">${q ? "Nothing matches." : "Nothing near you yet."}</p>`;
+  $("n-res").querySelectorAll("[data-go-to]").forEach((b) => b.onclick = async () => { await api("/api/nav", { op: "set", target: b.dataset.goTo }); setTimeout(navRefresh, 300); });
+  $("n-res").querySelectorAll("[data-fav]").forEach((b) => b.onclick = async () => { await api("/api/nav", { op: "fav", target: b.dataset.fav }); setTimeout(navSearch, 300); });
+}
+$("n-q").oninput = () => { clearTimeout(navTimer); navTimer = setTimeout(navSearch, 250); };
+$("n-locate").onclick = () => api("/api/nav", { op: "locate" });
+$("n-clear").onclick = () => api("/api/nav", { op: "clear" }).then(() => setTimeout(navRefresh, 300));
+document.querySelector('nav button[data-tab="navigate"]').addEventListener("click", () => { navRefresh(); navSearch(); });
+setInterval(navRefresh, 1000);
+
 refresh();
 setInterval(refresh, 1000);
 </script>

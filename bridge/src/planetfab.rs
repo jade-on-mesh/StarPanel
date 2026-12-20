@@ -1,5 +1,5 @@
 //! Sets up PlanetFab (gitlab.com/LordSkippy/PlanetFab, by LordSkippy) on this PC when the player
-//! asks, and runs its exporter with the settings StarPanel reads: equirectangular, color_shaded.
+//! asks, and runs its exporter with the settings StarPanel reads: equirectangular, color_shaded (the surface) and biome_classes (the biomes, with their legend).
 //!
 //! StarPanel doesn't include PlanetFab or any map. PlanetFab is downloaded from LordSkippy's GitLab
 //! into StarPanel's data folder, its libraries come from PyPI, and it reads the player's own
@@ -465,7 +465,7 @@ pub fn export_args(out: &Path, width: u32, p4k: Option<&Path>) -> Vec<String> {
         a.push("--p4k".into());
         a.push(p.display().to_string());
     }
-    a.extend(["export", "all", "--projection", "equirectangular", "--layers", "color_shaded", "--width"].map(String::from));
+    a.extend(["export", "all", "--projection", "equirectangular", "--layers", "color_shaded,biome_classes", "--width"].map(String::from));
     a.push(width.to_string());
     a.push("--out".into());
     a.push(out.display().to_string());
@@ -539,7 +539,7 @@ mod tests {
         let a = export_args(Path::new("/maps"), 8192, None);
         assert_eq!(&a[..4], &["-m", "planetfab", "export", "all"]);
         assert!(a.windows(2).any(|w| w == ["--projection", "equirectangular"]));
-        assert!(a.windows(2).any(|w| w == ["--layers", "color_shaded"]));
+        assert!(a.windows(2).any(|w| w == ["--layers", "color_shaded,biome_classes"]));
         assert!(a.windows(2).any(|w| w == ["--width", "8192"]));
         let b = export_args(Path::new("/maps"), 4096, Some(Path::new("/g/Data.p4k")));
         assert_eq!(&b[2..4], &["--p4k", "/g/Data.p4k"]);

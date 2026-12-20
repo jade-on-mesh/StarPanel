@@ -31,6 +31,10 @@ mod update;
 mod app;
 mod planetfab;
 mod placepics;
+mod navcore;
+mod navigator;
+mod showloc;
+mod starmap;
 mod weapons;
 mod flasher;
 mod starglance;
@@ -235,9 +239,16 @@ struct Args {
     starglance_show: String,
 
     /// Take VerseGuide's location card, directions, heading guide and sun from VerseMFD, through
-    /// its "StarPanel touchscreens" module (integrations/versemfd-module), for the MSN page.
+    /// its "StarPanel touchscreens" module (integrations/versemfd-module), instead of StarPanel's own
+    /// navigation (which stays on for the destination picker and the rest).
     #[arg(long)]
     versemfd: bool,
+    /// Don't watch the clipboard for /showlocation positions (StarPanel's own navigation).
+    #[arg(long)]
+    no_showlocation: bool,
+    /// The panels' Locate button doesn't type /showlocation into the game.
+    #[arg(long)]
+    no_locate_keys: bool,
     /// The port the VerseMFD module connects to (127.0.0.1 only).
     #[arg(long, value_name = "PORT", default_value_t = 2955)]
     versemfd_port: u16,
@@ -574,7 +585,12 @@ async fn main() -> Result<()> {
     let mut planet_asked: Option<(planet::Want, Instant)> = None;
     // Pictures of where you are, from the Star Citizen Wiki (Creative Commons ones only).
     let (place_tx, place_shown) = placepics::start();
-    let mut place_asked = (String::new(), String::new());
+    let mut place_asked = placepics::Ask::default();
+    // StarPanel's own navigation: /showlocation positions and StarMap's places.
+    let mut nav = navigator::Navigator::start(!args.no_showlocation && !is_demo);
+    if args.no_locate_keys || is_demo {
+        showloc::LOCATE.store(0, std::sync::atomic::Ordering::Relaxed);
+    }
     let vmfd_link = if args.versemfd { Some(versemfd_link::VerseMfdLink::start(args.versemfd_port, VERSION)?) } else { None };
     #[cfg(feature = "verseguide-dev")]
     let vg = args.verseguide.then(|| verseguide::VerseGuide::start(args.verseguide_port));
@@ -683,6 +699,11 @@ async fn main() -> Result<()> {
                 wire::PanelCmd::Update(op) => {
                     let _ = upd_tx.send(op);
                 }
+                wire::PanelCmd::Nav { op, arg } => {
+                    if let Some(c) = navigator::Cmd::from_panel(op, arg) {
+                        nav.command(c);
+                    }
+                }
                 wire::PanelCmd::PageShown(_) | wire::PanelCmd::ResendModels => {}
             }
         }
@@ -781,6 +802,8 @@ async fn main() -> Result<()> {
                                 v.say("Battle stations.");
                             }
                             voice::Cmd::Status => v.say(&voice::status_report(&live)),
+                            voice::Cmd::Locate => nav.command(navigator::Cmd::Locate),
+                            voice::Cmd::WhereAmI => v.say(&navigator::spoken()),
                             voice::Cmd::Action { action, field, want } => {
                                 if want.is_some_and(|w| field != 0 && voice::already(&live, field, w)) {
                                     continue;
@@ -842,6 +865,15 @@ async fn main() -> Result<()> {
         if let Some(v) = &vg {
             v.publish(&mut snap);
         }
+        // VerseGuide gives the position and directions when it's on and has a position; otherwise
+        // StarPanel's own navigation does.
+        nav.tick(&live);
+        {
+            let vg_live = matches!(snap.get(fields_gen::id::VG_STATE), wire::Value::U8(3)) && matches!(snap.get(fields_gen::id::VG_SPOT_SRC), wire::Value::U8(1..=2));
+            let maps = planet_maps.lock().expect("maps");
+            nav.publish(&mut snap, vg_live, &maps);
+        }
+        published.planet[3] = nav.points();
         // Where VerseGuide's destination is, and the PlanetFab pictures of the body you're on.
         {
             use fields_gen::id;
@@ -881,7 +913,7 @@ async fn main() -> Result<()> {
             }
             if let Some(b) = body {
                 let located = lat.is_some() && lon.is_some();
-                let want = planet::Want { body: b, lat: lat.unwrap_or(0.0), lon: lon.unwrap_or(0.0), dest: dest.filter(|_| located), located };
+                let want = planet::Want { body: b, lat: lat.unwrap_or(0.0), lon: lon.unwrap_or(0.0), dest: dest.filter(|_| located), located, layer: nav.layer };
                 let due = planet_asked.as_ref().is_none_or(|(w, t)| *w != want && t.elapsed() > Duration::from_secs(1));
                 if due {
                     let _ = planet_tx.send(want.clone());
@@ -898,9 +930,11 @@ async fn main() -> Result<()> {
             use fields_gen::id;
             let place = match snap.get(id::LOC_PLACE) { wire::Value::Str(v) => v.clone(), _ => String::new() };
             let body = match snap.get(id::LOC_BODY) { wire::Value::Str(v) => v.clone(), _ => String::new() };
-            if (place.clone(), body.clone()) != place_asked && !(place.is_empty() && body.is_empty()) {
-                let _ = place_tx.send((place.clone(), body.clone()));
-                place_asked = (place, body);
+            // StarMap's screenshot of where you're going, else the wiki's picture of where you are.
+            let ask = placepics::Ask { place, body, starmap: nav.dest_picture() };
+            if ask != place_asked && !(ask.place.is_empty() && ask.body.is_empty() && ask.starmap.is_none()) {
+                let _ = place_tx.send(ask.clone());
+                place_asked = ask;
             }
             let pic = place_shown.lock().expect("places").pic.clone();
             match pic {

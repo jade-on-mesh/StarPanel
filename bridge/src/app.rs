@@ -71,6 +71,11 @@ pub struct Settings {
     // Where the player's own PlanetFab exports are (empty: Documents\PlanetFab)
     #[serde(default)]
     pub planetfab_dir: String,
+    // StarPanel's own navigation
+    #[serde(default = "yes")]
+    pub nav_showlocation: bool,
+    #[serde(default = "yes")]
+    pub nav_locate_keys: bool,
     // Starglance
     pub starglance: bool,
     pub starglance_show: String,
@@ -125,6 +130,8 @@ impl Default for Settings {
             versemfd: false,
             versemfd_port: String::new(),
             planetfab_dir: String::new(),
+            nav_showlocation: true,
+            nav_locate_keys: true,
             starglance: false,
             starglance_show: "wing".into(),
             starglance_hub: String::new(),
@@ -191,6 +198,8 @@ pub fn args_for(s: &Settings) -> Vec<String> {
     flag(s.speech && !s.voice, "--speech");
     flag(s.starglance, "--starglance");
     flag(s.versemfd, "--versemfd");
+    flag(!s.nav_showlocation, "--no-showlocation");
+    flag(!s.nav_locate_keys, "--no-locate-keys");
     flag(!s.update_check, "--no-update-check");
     let mut opt = |f: &str, v: &str| {
         let v = v.trim();
@@ -221,10 +230,10 @@ pub fn args_for(s: &Settings) -> Vec<String> {
     }
     if s.versemfd {
         opt("--versemfd-port", &s.versemfd_port);
-        // Always the real folder: Windows' Documents may be moved or in OneDrive.
-        let pf = crate::planetfab::out_dir(&s.planetfab_dir).display().to_string();
-        opt("--planetfab-dir", &pf);
     }
+    // Always the real folder: Windows' Documents may be moved or in OneDrive.
+    let pf = crate::planetfab::out_dir(&s.planetfab_dir).display().to_string();
+    opt("--planetfab-dir", &pf);
     if s.starglance {
         opt("--starglance-show", &s.starglance_show);
         opt("--starglance-hub", &s.starglance_hub);
@@ -530,6 +539,38 @@ impl Req {
     }
 }
 
+/// "%C3%A9+x" → "é x".
+fn url_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'+' => out.push(b' '),
+            b'%' if i + 2 < b.len() => {
+                match u8::from_str_radix(std::str::from_utf8(&b[i + 1..i + 3]).unwrap_or(""), 16) {
+                    Ok(v) => {
+                        out.push(v);
+                        i += 2;
+                    }
+                    Err(_) => out.push(b'%'),
+                }
+            }
+            c => out.push(c),
+        }
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+#[cfg(test)]
+#[test]
+fn decodes_queries() {
+    assert_eq!(url_decode("shubin+scd%2D1"), "shubin scd-1");
+    assert_eq!(url_decode("caf%C3%A9"), "café");
+    assert_eq!(url_decode("50%"), "50%");
+}
+
 fn read_req(stream: &TcpStream) -> Result<Req> {
     stream.set_read_timeout(Some(Duration::from_secs(10)))?;
     let mut r = BufReader::new(stream);
@@ -742,6 +783,29 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                     }
                 }
                 _ => {}
+            }
+            json_ok(&stream, &json!({"ok": true}))
+        }
+        ("GET", "/api/nav") => {
+            let v = crate::navigator::VIEW.lock().expect("nav view").clone();
+            json_ok(&stream, &json!(v))
+        }
+        ("GET", "/api/nav/search") => {
+            let q = url_decode(&req.param("q").unwrap_or_default());
+            json_ok(&stream, &json!(crate::navigator::search(&q, 60)))
+        }
+        ("POST", "/api/nav") => {
+            use crate::navigator::{Cmd, Target, APP_CMDS};
+            let target = body["target"].as_str().and_then(Target::parse);
+            let cmd = match (body["op"].as_str(), target) {
+                (Some("set"), Some(t)) => Some(Cmd::Set(t)),
+                (Some("fav"), Some(t)) => Some(Cmd::FavouriteOf(t)),
+                (Some("clear"), _) => Some(Cmd::Clear),
+                (Some("locate"), _) => Some(Cmd::Locate),
+                _ => None,
+            };
+            if let Some(c) = cmd {
+                APP_CMDS.lock().expect("nav cmds").push(c);
             }
             json_ok(&stream, &json!({"ok": true}))
         }

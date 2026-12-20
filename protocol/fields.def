@@ -338,3 +338,39 @@
 0x1519  planet_close_rev     i32     PlanetFab close-up picture the panels should show (its rev); absent: none
 0x151A  place_pic_rev        i32     Revision of the picture of where you are (from the Star Citizen Wiki), sent as a PLANET message of kind 2
 0x151B  place_pic_credit     str     Who took that picture, its licence and where it's from
+
+# --- StarPanel's own navigation: /showlocation positions, StarMap locations ----------------------
+0x1600  nav_src              u8      Where the position and directions come from: 0 none yet, 1 StarPanel (/showlocation), 2 VerseGuide
+0x1601  nav_fix_age          i32     Seconds since the last /showlocation position
+0x1602  nav_near             str     Nearest known location, e.g. "Shubin SCD-1, 1.8 km"
+0x1603  nav_qt               str     Nearest quantum beacon, e.g. "Shubin SCD-1, 1.8 km"
+0x1604  nav_om               str     Nearest orbital marker, e.g. "OM-3, 412 km"
+0x1605  nav_zone             str     At the destination: "Armistice", "No-fly zone", "Trespassing" (comma separated); empty if none known
+0x1606  nav_dest_kind        str     What the destination is, e.g. "Derelict outpost"
+0x1607  nav_dest_info1       str     How to get in and what's there: access, pads, med bay, terminals
+0x1608  nav_dest_info2       str     What you can find there: minerals, loot, animals
+0x1609  nav_dest_env         str     The destination's conditions: temperature, gravity, air
+0x160A  nav_dest_sun         str     Day or night at the destination, e.g. "Night, sunrise in 40 min"
+0x160B  nav_qt_low           bool    Too low for quantum travel here
+0x160C  nav_list_n           u8      Destinations in the picker's list now (0..8)
+0x160D  nav_list_cat         u8      Picker category: 0 near, 1 mission, 2 outposts, 3 caves, 4 wrecks, 5 other, 6 favourites, 7 bodies
+0x160E  nav_list_title       str     Picker heading, e.g. "Near you 1-8 of 112"
+0x160F  nav_locate           u8      Locate button: 0 not available, 1 ready, 2 typing /showlocation
+0x1610  nav_list0            str     Picker row: "name|distance|kind|fav" (fav 1 = a favourite)
+0x1611  nav_list1            str     Picker row
+0x1612  nav_list2            str     Picker row
+0x1613  nav_list3            str     Picker row
+0x1614  nav_list4            str     Picker row
+0x1615  nav_list5            str     Picker row
+0x1616  nav_list6            str     Picker row
+0x1617  nav_list7            str     Picker row
+0x1618  nav_count            str     Locations here and how many you've visited, e.g. "Daymar: 112 places, 14 visited"
+0x1619  nav_body_env         str     The body you're on: gravity, temperature, air
+0x161A  nav_pts_rev          i32     Revision of the locations on this body (PLANET message of kind 3: lat, lon, kind per location)
+0x161B  nav_layer            u8      Globe layer shown: 0 surface, 1 biomes
+0x161C  nav_layers           u8      What can be shown: 1 surface map, 2 biome map, 4 locations
+0x161D  nav_pois_on          bool    Locations are drawn on the globe
+0x161E  nav_biome            str     The biome you're in (PlanetFab's biome classes)
+0x161F  nav_fav              bool    The destination is a favourite
+0x1620  nav_speed            f32     Speed over the ground between the last two positions, m/s
+0x1621  nav_step             str     What to do next in space, e.g. "Quantum to Daymar OM-3, then fly 127° for 1.8 km"

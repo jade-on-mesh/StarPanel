@@ -137,7 +137,9 @@ each lap, through the SDK's own mock game server.
 | `--wing HOST:PORT --wing-key PHRASE --wing-handle NAME` | Join a wing through a relay. See **Wing** |
 | `--wing-relay 0.0.0.0:7741` | Run the wing relay on this PC |
 | `--starglance` | Show your Starglance wing (ship, place, hull, shields) on the WING page. See **Wing** |
-| `--versemfd` | Take VerseGuide's values from VerseMFD's StarPanel module (Options → VerseGuide through VerseMFD). See **VerseMFD and VerseGuide** |
+| `--versemfd` | Take VerseGuide's values from VerseMFD's StarPanel module instead of StarPanel's own navigation (Options → Navigation). See **VerseMFD and VerseGuide** |
+| `--no-showlocation` | Don't read /showlocation positions from the clipboard |
+| `--no-locate-keys` | The Locate button doesn't type /showlocation into the game |
 | `--planetfab-dir DIR` | Where your PlanetFab exports are (default `Documents\PlanetFab`). See **Planets and moons** |
 | `--update` / `--no-update-check` | Update the bridge from GitHub now / don't check at start. See **Updates** |
 
@@ -168,7 +170,7 @@ ship you fly stays on your PC.
 | IFCS | 12 flight-control settings, tap to toggle. On Aegis and Anvil: the game's Configuration screen, FLIGHT / GUNNERY / HUD lists of switches | G reset, limiter ±, night vision, advanced HUD |
 | OPS | Context buttons for mining, salvage or scanning | Seat mode switches |
 | VIT | Vitals with a heart monitor trace, and environment | Helmet, torch, visor, mobiGlas, star map |
-| NAV | Navigation with VerseGuide: a heading tape with your heading and the destination's, a turn arrow and instruction, distance, ETA, the planet or moon you're on with you, the destination and the route, latitude, longitude, altitude and sunrise/sunset, and where you are | QT mode, NAV/SCM, star map |
+| NAV | Navigation (StarPanel's own from /showlocation and StarMap, or VerseGuide's): a destination picker, a heading tape with your heading and the destination's, a turn arrow and instruction, distance, ETA, the planet or moon you're on with you, the destination and the route, latitude, longitude, altitude and sunrise/sunset, and where you are | Locate, Destination, QT mode, NAV/SCM, star map |
 | MAP | Star map in the mobiGlas's style: the system's star, planet orbits in order, belts and gateways, you on your planet or moon, the quantum destination, and your mission's waypoint. Tap MY LOCATION for your planet and its moons; with VerseGuide, the planet view shows the globe of the body you're on with you and the destination. Charted: Stanton, Pyro, Nyx | QT, lights, gear |
 | MSN | The tracked contract: title, giver, objectives done, time left, how long you've had it, the current objective, the place it names (with a jump to the map), and the objectives already done; where you are: location, jurisdiction, armistice, CrimeStat and UEC | mobiGlas, star map |
 | TRADE | What the terminal where you are buys and sells (price, stock), and the best runs from it for your ship's hold | Refresh |
@@ -391,13 +393,48 @@ Both buttons ask for a second tap. Nothing is installed without one. On the comm
 `--update-repo OWNER/REPO` points at a fork. Releases are built by GitHub Actions from a `v*` tag
 (see `.github/workflows/build.yml`).
 
-## VerseMFD and VerseGuide
+## Navigation
+
+StarPanel finds where you are and steers you anywhere, on its own: no other program to run.
+
+1. **Place yourself:** type `/showlocation` in the game's chat (or press **Locate** on the NAV
+   page, in the app, or say "computer, locate"). The game copies your position to the clipboard;
+   the bridge reads that text and nothing else from the clipboard.
+2. **Pick a destination:** **Destination** on the NAV page lists places nearest first: near you,
+   your mission's place or quantum target, outposts, caves, wrecks, other, favourites, and bodies.
+   The app's **Navigation** page searches every place by name, kind, planet or what's there
+   (*hadanite*, *med bay*, *cave daymar*).
+3. **Fly:** on the same planet or moon, the heading tape, turn arrow, distance and ETA steer you
+   over the ground (between two `/showlocation`s the bridge carries your position on with the
+   game's speed and heading, shown as estimated). From space or another body, NAV says what to do:
+   quantum to the place's own beacon, or to the beacon nearest it then the heading and distance,
+   or to the orbital marker nearest it, then down.
+
+NAV also shows the destination's card (what it is, how to get in, pads, med bay, what you'll find,
+its temperature, gravity and air, armistice, no-fly and trespass zones, day or night there),
+StarMap's screenshot of it (credited to whoever uploaded it), the biome you're in (with PlanetFab's
+biome maps), the nearest place and quantum beacon, the nearest orbital marker, sunrise and sunset,
+and a warning when you're too low for quantum travel. Places you've been within 1.5 km of are
+marked visited; the globe shows every known place on the body (dimmer once visited), and
+**Biomes**/**Surface** and **Places** switch its layers.
+
+Places and bodies come from [StarMap](https://starmap.space) (by Graupunkt and its contributors),
+downloaded at most once a day and kept on your PC; screenshots are fetched only for your
+destination. Your positions are logged on your PC only (`nav\track-<day>.csv` in the data folder),
+with your favourites and visited places (`nav\places.json`).
+
+The Locate button presses Enter, types `/showlocation`, then Enter and Esc in the game, once per
+press. Turn it off (**Options → Navigation**) if you'd rather type it, and turn off **Positions from
+/showlocation** to stop reading the clipboard.
+
+## VerseMFD and VerseGuide (optional)
 
 [VerseMFD](https://mfd.verseguide.com) users can feed StarPanel's touchscreens through the module in
 `integrations/versemfd-module/`: it forwards VerseMFD's VerseGuide values (location card, directions,
-heading guide, sun) to the bridge, and the NAV page and star map use them. Turn it on in the app's
-Options (**VerseGuide through VerseMFD**), add the module in VerseMFD, and keep VerseGuide Desktop
-running. Everything stays on your PC. This is the only route StarPanel uses for VerseGuide, as
+heading guide, sun) to the bridge. Turn it on in the app's **Options → Navigation** (**Use VerseGuide
+instead**), add the module in VerseMFD, and keep VerseGuide Desktop running: when VerseGuide gives a
+position, its card and directions replace StarPanel's own (the destination picker and the rest
+stay). The module is waiting for VerseGuide's review. Everything stays on your PC. This is the only route StarPanel uses for VerseGuide, as
 VerseGuide asked.
 
 ## Planets and moons
@@ -416,7 +453,8 @@ your Wi-Fi. They're never uploaded or included with StarPanel, and you mustn't s
    and installs its Python libraries. It needs Python 3.10, 3.11 or 3.12 (3.11 is best); if none is
    found, **Install Python 3.11** opens a window that installs it with winget.
 2. **Export maps** runs PlanetFab on every planet and moon in your game files, with the settings
-   the panels need (equirectangular, hill-shaded colour), into `Documents\PlanetFab`. Pick
+   the panels need (equirectangular, hill-shaded colour and the biome classes with their legend),
+   into `Documents\PlanetFab`. Pick
    **Sharp** (8192 wide, about 1–2 GB) or **Smaller files** (4096 wide, about 300 MB).
 3. The panels use the maps the next time you're on a body; no restart needed. After a game patch,
    **Update PlanetFab** and export again.
@@ -428,12 +466,13 @@ from the folder set under **Game folder** in Options.
 projection (PlanetFab's default is Eckert IV, which StarPanel skips). In PlanetFab's folder:
 
 ```
-.venv\Scripts\python -m planetfab export all --projection equirectangular --layers color_shaded
+.venv\Scripts\python -m planetfab export all --projection equirectangular --layers color_shaded,biome_classes
 ```
 
 The maps go to `Documents\PlanetFab`, where the bridge looks; if you keep them elsewhere, set
 **PlanetFab maps** in Options (or `--planetfab-dir`). The bridge uses the `color_shaded` map if
-there is one, otherwise `color`.
+there is one, otherwise `color`; with `biome_classes` (and its `.txt` legend) the globe's **Biomes**
+layer and the biome you're in work too.
 
 ## VerseGuide (development builds only)
 
@@ -541,8 +580,14 @@ On the SHIP page, drag the hologram to turn it (left and right) and tilt it (up 
 - [PlanetFab](https://gitlab.com/LordSkippy/PlanetFab) by LordSkippy (Simon Barke), PolyForm
   Noncommercial, for the planet and moon maps players export themselves. StarPanel doesn't include
   PlanetFab or its maps.
+- [StarMap](https://starmap.space) by Graupunkt and its contributors, for the bodies, places and
+  screenshots behind StarPanel's navigation (its free API, used as its docs ask: cached, at most
+  daily, one screenshot at a time, uploaders credited).
+- [Project Jericho](https://github.com/Graupunkt/project-jericho) and
+  [SC Org Navigator](https://github.com/ByteCollectiveIO/sc-nav), for working out how the game's
+  coordinates, body rotation and orbital markers fit together (StarPanel's code is its own).
 - [VerseGuide](https://verseguide.com) and [VerseMFD](https://mfd.verseguide.com), also by
-  LordSkippy, for the location, directions and sun that the NAV page shows.
+  LordSkippy, for the optional location, directions and sun through VerseMFD.
 - Fonts: Barlow Condensed, Saira Semi Condensed, Michroma, Chakra Petch, Orbitron, Exo 2, Titillium Web, Antonio, Audiowide, Kode Mono, Sofia Sans Condensed and Share Tech Mono, all SIL OFL 1.1 (see `firmware/lib/vmfd_core/src/fonts`). The Saira, Michroma, Audiowide and Share Tech Mono bitmaps are renamed because those names are Reserved Font Names.
 
 ## Licence notes

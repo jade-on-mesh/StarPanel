@@ -430,6 +430,10 @@ pub enum PanelCmd {
     Update(u8),
     /// A model or picture arrived incomplete on the panel: send them all again.
     ResendModels,
+    /// Navigation: 1 locate (type /showlocation), 2 pick row `arg` of the picker, 3 picker
+    /// category `arg`, 4 picker page by `arg`, 5 clear the destination, 6 favourite it, 7 the
+    /// picker opened, 8 next globe layer, 9 locations on the globe on/off.
+    Nav { op: u8, arg: i16 },
 }
 
 pub mod cmd {
@@ -439,6 +443,7 @@ pub mod cmd {
     pub const TRADE_REFRESH: u8 = 4;
     pub const UPDATE: u8 = 5;
     pub const RESEND_MODELS: u8 = 6;
+    pub const NAV: u8 = 7;
 }
 
 pub fn page(name: &str) -> Vec<u8> {
@@ -494,6 +499,11 @@ pub fn parse_from_panel(payload: &[u8]) -> Option<FromPanel> {
                 cmd::TRADE_REFRESH => PanelCmd::TradeRefresh,
                 cmd::UPDATE => PanelCmd::Update(r.u8()?),
                 cmd::RESEND_MODELS => PanelCmd::ResendModels,
+                cmd::NAV => {
+                    let op = r.u8()?;
+                    let arg = r.u16().unwrap_or(0) as i16;
+                    PanelCmd::Nav { op, arg }
+                }
                 _ => return None,
             };
             Some(FromPanel::Cmd(c))

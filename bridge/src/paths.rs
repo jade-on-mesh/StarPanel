@@ -7,6 +7,9 @@ use std::path::{Path, PathBuf};
 
 /// StarPanel's own folder: settings, logs, flights, ship models, tokens.
 pub fn data_dir() -> PathBuf {
+    if let Some(d) = std::env::var_os("STARPANEL_DATA_DIR").filter(|d| !d.is_empty()) {
+        return PathBuf::from(d);
+    }
     #[cfg(windows)]
     {
         std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("StarPanel")

@@ -29,6 +29,10 @@ pub enum Cmd {
     Status,
     /// Combat page on the main panel, systems on the next.
     BattleStations,
+    /// Type /showlocation in the game (the Locate button).
+    Locate,
+    /// Say where you are and the way to the destination.
+    WhereAmI,
 }
 
 /// The audio inputs voice commands can listen to (Windows; empty elsewhere).
@@ -59,6 +63,9 @@ pub fn list_mics() -> Vec<String> {
 pub fn phrases() -> Vec<(&'static str, Cmd)> {
     use Cmd::*;
     let mut v: Vec<(&'static str, Cmd)> = vec![
+        ("locate", Locate),
+        ("where am i", WhereAmI),
+        ("directions", WhereAmI),
         ("show flight", Page("FLT")),
         ("show ship", Page("SHIP")),
         ("show power", Page("SYS")),

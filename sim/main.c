@@ -336,6 +336,29 @@ static void ptr_read(lv_indev_t *in, lv_indev_data_t *d) {
     d->state = s_ptr_down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
 }
 
+// A PLANET message (0x0D) as the bridge sends it: kind, rev 1, 480-byte chunks of a 20-byte
+// header and w×h 16-bit values.
+static void send_planet(uint8_t kind, uint16_t w16, uint16_t h16, const uint16_t *px) {
+    size_t npx = (size_t)w16 * h16, total = 20 + npx * 2;
+    uint8_t *data = calloc(1, total);
+    memcpy(data, &w16, 2); memcpy(data + 2, &h16, 2);
+    if (px) memcpy(data + 20, px, npx * 2);
+    uint16_t chunks = (uint16_t)((total + 479) / 480);
+    for (uint16_t c = 0; c < chunks; c++) {
+        uint8_t p[520], fr[1100];
+        size_t n = 0, off = (size_t)c * 480, len = total - off > 480 ? 480 : total - off;
+        int32_t rev = 1;
+        p[n++] = 0x0D; p[n++] = kind;
+        memcpy(p + n, &rev, 4); n += 4;
+        memcpy(p + n, &c, 2); n += 2;
+        memcpy(p + n, &chunks, 2); n += 2;
+        memcpy(p + n, data + off, len); n += len;
+        size_t fl = vmfd_frame_encode(p, n, fr, sizeof fr);
+        vmfd_core_rx(fr, fl);
+    }
+    free(data);
+}
+
 static void settle(int frames) {
     for (int i = 0; i < frames; i++) {
         s_now += 60;
@@ -352,13 +375,13 @@ int main(int argc, char **argv) {
     int w = 800, h = 480, link_test = 0, dead = 0, check_only = 0, map_view = 0;
     float hyaw = 0, hpitch = 52, hzoom = 1, mrot = 0, mtilt = 0.42f, mzoom = 1;
     int drag[4] = {0}, dragging = 0;
-    const char *place_pic = NULL; int pic_w = 0, pic_h = 0;
+    const char *place_pic = NULL; int pic_w = 0, pic_h = 0, npts = 0;
     int fx_which = 0, effects = 0;
     const char *bridge_page = NULL;
     int vgqr = 0;
     double perf = 0;
     int wifi_setup = 0, gauge_sel = -1, panel_tab = -1;
-    const char *sets[32];
+    const char *sets[96];
     int nsets = 0;
     float fx_p = 0;
     for (int i = 1; i < argc; i++) {
@@ -377,6 +400,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--holo") && i + 3 < argc) { hyaw = atof(argv[++i]); hpitch = atof(argv[++i]); hzoom = atof(argv[++i]); }
         else if (!strcmp(argv[i], "--map-camera") && i + 3 < argc) { mrot = atof(argv[++i]); mtilt = atof(argv[++i]); mzoom = atof(argv[++i]); }
         else if (!strcmp(argv[i], "--drag") && i + 4 < argc) { for (int k = 0; k < 4; k++) drag[k] = atoi(argv[++i]); dragging = 1; }
+        else if (!strcmp(argv[i], "--pts") && i + 1 < argc) npts = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--place-pic") && i + 3 < argc) { place_pic = argv[++i]; pic_w = atoi(argv[++i]); pic_h = atoi(argv[++i]); }
         else if (!strcmp(argv[i], "--check")) check_only = 1;
         else if (!strcmp(argv[i], "--overflow")) s_overflow = 1;
@@ -391,7 +415,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--gauge") && i + 1 < argc) gauge_sel = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--tab") && i + 1 < argc) panel_tab = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--wifi-setup") && i + 1 < argc) wifi_setup = atoi(argv[++i]) + 1;
-        else if (!strcmp(argv[i], "--set") && i + 1 < argc && nsets < 32) sets[nsets++] = argv[++i];
+        else if (!strcmp(argv[i], "--set") && i + 1 < argc && nsets < 96) sets[nsets++] = argv[++i];
         else if (!strcmp(argv[i], "--wav") && i + 1 < argc) { render_sounds(argv[++i]); return 0; }
     }
 
@@ -431,28 +455,25 @@ int main(int argc, char **argv) {
     }
     // --set 0x0908=s:Nyx / u:4 / f:9.5 / b:1 / i:3: a real STATE frame, as the bridge would send.
     if (place_pic) {
-        // A picture of where you are, as the bridge sends it: PLANET (0x0D) kind 2, rev 1, in
-        // 480-byte chunks of a 20-byte header and RGB565 pixels (a raw .565 file).
+        // A picture of where you are (a raw .565 file), as kind 2.
+        uint16_t *px = calloc((size_t)pic_w * pic_h, 2);
         FILE *f = fopen(place_pic, "rb");
-        size_t npx = (size_t)pic_w * pic_h, total = 20 + npx * 2;
-        uint8_t *data = calloc(1, total);
-        uint16_t w16 = (uint16_t)pic_w, h16 = (uint16_t)pic_h;
-        memcpy(data, &w16, 2); memcpy(data + 2, &h16, 2);
-        if (f) { size_t got = fread(data + 20, 1, npx * 2, f); (void)got; fclose(f); }
-        uint16_t chunks = (uint16_t)((total + 479) / 480);
-        for (uint16_t c = 0; c < chunks; c++) {
-            uint8_t p[520], fr[1100];
-            size_t n = 0, off = (size_t)c * 480, len = total - off > 480 ? 480 : total - off;
-            int32_t rev = 1;
-            p[n++] = 0x0D; p[n++] = 2;
-            memcpy(p + n, &rev, 4); n += 4;
-            memcpy(p + n, &c, 2); n += 2;
-            memcpy(p + n, &chunks, 2); n += 2;
-            memcpy(p + n, data + off, len); n += len;
-            size_t fl = vmfd_frame_encode(p, n, fr, sizeof fr);
-            vmfd_core_rx(fr, fl);
+        if (f) { size_t got = fread(px, 2, (size_t)pic_w * pic_h, f); (void)got; fclose(f); }
+        send_planet(2, (uint16_t)pic_w, (uint16_t)pic_h, px);
+        free(px);
+    }
+    if (npts > 0) {
+        // Known places on the body (kind 3): rows of lat×100, lon×100 and kind, spread about.
+        uint16_t *px = calloc((size_t)npts * 3, 2);
+        uint32_t r = 12345;
+        for (int i = 0; i < npts; i++) {
+            r = r * 1103515245u + 12345u; int la = (int)((r >> 8) % 15000) - 7500;
+            r = r * 1103515245u + 12345u; int lo = (int)((r >> 8) % 36000) - 18000;
+            px[i] = (uint16_t)(int16_t)la; px[npts + i] = (uint16_t)(int16_t)lo;
+            px[2 * npts + i] = (uint16_t)(2 + i % 4) | (i % 5 == 0 ? 8 : 0);
         }
-        free(data);
+        send_planet(3, (uint16_t)npts, 3, px);
+        free(px);
     }
     for (int k = 0; k < nsets; k++) {
         uint8_t p[96] = {0x03, 2, 1}, fr[200];
