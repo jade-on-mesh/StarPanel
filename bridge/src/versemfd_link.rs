@@ -50,15 +50,40 @@ impl VerseMfdLink {
     }
 }
 
+/// Whether a connection carrying this Origin header may come in. VerseMFD's modules run in a web
+/// view, which names its own origin; a web page in a browser names its site, and is refused: only
+/// VerseMFD's own origins, app schemes (not http, https or "null") and this PC's own names pass.
+pub fn origin_ok(origin: &str) -> bool {
+    let o = origin.trim().to_ascii_lowercase();
+    if o.is_empty() || o == "null" {
+        return false;
+    }
+    let Some((scheme, rest)) = o.split_once("://") else { return false };
+    if scheme != "http" && scheme != "https" {
+        return true; // app://, tauri://, ms-appx-web:// ...: an app's own page, not a web site
+    }
+    let host = rest.split(['/', ':']).next().unwrap_or("");
+    host == "verseguide.com"
+        || host.ends_with(".verseguide.com")
+        || host == "localhost"
+        || host.ends_with(".localhost")
+        || host == "127.0.0.1"
+}
+
 fn serve(stream: TcpStream, out: &Arc<Mutex<Vg>>, version: &str) -> Result<()> {
     if !stream.peer_addr()?.ip().is_loopback() {
         return Err(anyhow!("refused a connection from outside this PC"));
     }
     let check = |req: &tungstenite::handshake::server::Request, resp| {
-        if req.headers().contains_key("origin") {
+        let origin = req.headers().get("origin").and_then(|v| v.to_str().ok());
+        if let Some(o) = origin.filter(|o| !origin_ok(o)) {
+            tracing::warn!("VerseMFD link: refused a connection from origin {o} (a web page, not VerseMFD)");
             let mut r = tungstenite::handshake::server::ErrorResponse::new(Some("browsers can't connect".into()));
             *r.status_mut() = tungstenite::http::StatusCode::FORBIDDEN;
             return Err(r);
+        }
+        if let Some(o) = origin {
+            tracing::info!("VerseMFD link: connection from {o}");
         }
         Ok(resp)
     };
@@ -112,6 +137,17 @@ pub fn absorb(j: &J, out: &Arc<Mutex<Vg>>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn verse_mfd_origins_pass_and_web_sites_do_not() {
+        assert!(origin_ok("https://mfd.verseguide.com"));
+        assert!(origin_ok("http://tauri.localhost"));
+        assert!(origin_ok("tauri://localhost"));
+        assert!(origin_ok("ms-appx-web://verseguide.versemfd"));
+        assert!(!origin_ok("https://evil.example"));
+        assert!(!origin_ok("https://verseguide.com.evil.example"));
+        assert!(!origin_ok("null"));
+    }
     use crate::fields_gen::id;
     use crate::wire::Value;
 

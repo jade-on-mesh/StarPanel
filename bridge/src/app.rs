@@ -646,7 +646,7 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
         }
         ("POST", "/api/detect") => {
             let port = flasher::normalize(body["port"].as_str().unwrap_or(""));
-            start_job(port, None, ctx.updater.clone());
+            start_job(port, None, false, ctx.updater.clone());
             json_ok(&stream, &json!({"ok": true}))
         }
         ("POST", "/api/flash") => {
@@ -655,7 +655,8 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             if flasher::board(&board).is_none() {
                 return json_ok(&stream, &json!({"ok": false, "error": "pick a board"}));
             }
-            start_job(port, Some(board), ctx.updater.clone());
+            let reset = body["reset"].as_bool().unwrap_or(false);
+            start_job(port, Some(board), reset, ctx.updater.clone());
             json_ok(&stream, &json!({"ok": true}))
         }
         ("POST", "/api/update") => {
@@ -815,7 +816,7 @@ fn set_job(f: impl FnOnce(&mut FlashJob)) {
 }
 
 /// Detects the chip on `port` (board None), or flashes `board`'s image there. Runs on its own thread.
-fn start_job(port: String, board: Option<String>, updater: Updater) {
+fn start_job(port: String, board: Option<String>, reset: bool, updater: Updater) {
     {
         let j = JOB.lock().expect("job");
         if j.state == "detecting" || j.state == "flashing" {
@@ -826,7 +827,7 @@ fn start_job(port: String, board: Option<String>, updater: Updater) {
         set_job(|j| *j = FlashJob { state: if board.is_some() { "flashing" } else { "detecting" }.into(), port: port.clone(), msg: "Releasing the port".into(), ..Default::default() });
         HELD.lock().expect("held").insert(port.clone());
         std::thread::sleep(Duration::from_millis(900)); // the session notices and closes the port
-        let r = job(&port, board.as_deref(), &updater);
+        let r = job(&port, board.as_deref(), reset, &updater);
         HELD.lock().expect("held").remove(&port);
         match r {
             Ok(msg) => set_job(|j| {
@@ -852,7 +853,7 @@ fn friendly(port: &str, e: &str) -> String {
     }
 }
 
-fn job(port: &str, board: Option<&str>, updater: &Updater) -> Result<String> {
+fn job(port: &str, board: Option<&str>, reset: bool, updater: &Updater) -> Result<String> {
     set_job(|j| j.msg = "Connecting to the board's bootloader".into());
     let Some(board) = board else {
         let chip = flash::detect(port)?;
@@ -874,14 +875,14 @@ fn job(port: &str, board: Option<&str>, updater: &Updater) -> Result<String> {
             drop(f);
             set_job(|j| j.msg = format!("This board is an {}: flashing it as the {}", flasher::chip_name(chip), only.name));
             std::thread::sleep(std::time::Duration::from_millis(1500));
-            return job(port, Some(only.id), updater);
+            return job(port, Some(only.id), reset, updater);
         }
         return Err(anyhow!("{} needs an {}, but the board on {port} is an {}: pick an {} board", b.name, flasher::chip_name(b.chip), flasher::chip_name(chip), flasher::chip_name(chip)));
     }
     set_job(|j| j.msg = format!("Writing StarPanel to the {}", b.name));
     let pct = |done: usize, total: usize| set_job(|j| j.pct = 100.0 * done as f32 / total.max(1) as f32);
     // A full image keeps the board's settings (Wi-Fi, theme, pages); a bare app is written as it is.
-    if image.len() > flash::OTADATA_OFFSET && image[flash::TABLE_OFFSET] == 0xAA {
+    if !reset && image.len() > flash::OTADATA_OFFSET && image[flash::TABLE_OFFSET] == 0xAA {
         flash::write_keeping_settings(f, &image, pct)?;
     } else {
         flash::write(f, 0x0, &image, pct)?;

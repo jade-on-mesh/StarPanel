@@ -120,6 +120,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
         <select id="board"></select></div><button class="btn ghost" id="b-detect" disabled>Detect chip</button></div>
       <p id="chip-line" class="dim"></p>
       <div class="row"><button class="btn" id="b-flash" disabled>Flash StarPanel</button><span class="dim">Replaces the firmware on the board. A StarPanel board keeps its settings.</span></div>
+      <label class="sw"><input type="checkbox" id="f-reset"><span><b>Also reset its settings</b><span class="dim">Wi-Fi, theme and pages back to new. Try this if a panel keeps restarting after a flash.</span></span></label>
     </div>
     <div class="card hide" id="job-card"><h2 id="job-title">Flashing</h2><div class="bar"><div id="job-bar"></div></div><p id="job-msg" class="dim"></p></div>
   </section>
@@ -374,7 +375,7 @@ $("b-detect").onclick = async () => { await api("/api/detect", { port: pickedPor
 $("b-flash").onclick = async () => {
   const b = boards.find((x) => x.id === $("board").value);
   if (!confirm(`Flash StarPanel for the ${b.name} on ${pickedPort}?\n\nThis replaces what's on the board and resets its settings.`)) return;
-  const r = await api("/api/flash", { port: pickedPort, board: b.id });
+  const r = await api("/api/flash", { port: pickedPort, board: b.id, reset: $("f-reset").checked });
   if (!r.ok) alert(r.error || "Couldn't start.");
   refresh();
 };
