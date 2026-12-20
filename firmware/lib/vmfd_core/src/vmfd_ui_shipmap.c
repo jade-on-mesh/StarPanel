@@ -27,7 +27,22 @@ typedef struct {
     const char *name;
     const chart_body_t *bodies;
     int count;
+    char spectral;    // the star's spectral class: O B A F G K M
 } chart_t;
+
+// A star's colour by its spectral class, hot blue to cool red.
+static uint32_t star_color(char cls) {
+    switch (cls) {
+        case 'O': return 0x9BB0FF;
+        case 'B': return 0xAABFFF;
+        case 'A': return 0xD5E0FF;
+        case 'F': return 0xFFF8E0;
+        case 'G': return 0xFFE066;
+        case 'K': return 0xFFA54F;
+        case 'M': return 0xFF6A4A;
+        default: return T->caution;
+    }
+}
 
 static const chart_body_t STANTON[] = {
     {"Hurston", BK_PLANET, -1, 1, 200},
@@ -69,9 +84,9 @@ static const chart_body_t NYX[] = {
 };
 
 static const chart_t CHARTS[] = {
-    {"Stanton", STANTON, sizeof STANTON / sizeof STANTON[0]},
-    {"Pyro", PYRO, sizeof PYRO / sizeof PYRO[0]},
-    {"Nyx", NYX, sizeof NYX / sizeof NYX[0]},
+    {"Stanton", STANTON, sizeof STANTON / sizeof STANTON[0], 'G'},   // G-type main sequence
+    {"Pyro", PYRO, sizeof PYRO / sizeof PYRO[0], 'K'},               // K-type flare star
+    {"Nyx", NYX, sizeof NYX / sizeof NYX[0], 'F'},                   // F-type main sequence
 };
 
 // Names match ignoring case, spaces and punctuation (the game may write People’s or People's).
@@ -431,8 +446,9 @@ static void map_draw_cb(lv_event_t *e) {
             cx -= (int)(ox * (s_map_zoom - 1));
             cy -= (int)(oy * (s_map_zoom - 1));
         }
-        draw_dot(layer, cx, cy, g_compact ? 5 : 8, T->caution, LV_OPA_30, false);
-        draw_dot(layer, cx, cy, g_compact ? 3 : 4, T->caution, LV_OPA_COVER, false);
+        uint32_t sc = star_color(c ? c->spectral : 0);
+        draw_dot(layer, cx, cy, g_compact ? 5 : 8, sc, LV_OPA_30, false);
+        draw_dot(layer, cx, cy, g_compact ? 3 : 4, sc, LV_OPA_COVER, false);
         draw_text(layer, a.x1 + 6, a.y1 + (g_compact ? 10 : 16), W.system, g_compact ? F.body : F.value, label, LV_OPA_COVER, false);
         int32_t you_x = -1, you_y = -1;
         if (c) {
