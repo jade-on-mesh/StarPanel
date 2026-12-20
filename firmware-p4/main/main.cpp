@@ -9,6 +9,7 @@
 #include <cstring>
 
 #include "driver/usb_serial_jtag.h"
+#include "driver/usb_serial_jtag_vfs.h"
 #include "esp_heap_caps.h"
 #include "esp_lcd_mipi_dsi.h"
 #include "esp_timer.h"
@@ -29,7 +30,14 @@ using DeviceDriver = lilygo_device_driver::TDisplayP4Driver;
 
 #define PANEL_NAME "T-Display-P4 MFD"
 
+// The glass has rounded corners (and the TFT a camera hole at one short end), so the MFD is drawn
+// inside a margin: landscape pixels kept clear at the left and right ends, and at the top and
+// bottom. The border stays black.
+#define INSET_X 44  // the long edges' ends: the corners and the camera hole
+#define INSET_Y 14  // top and bottom
+
 static nvs_handle_t s_nvs;
+static int s_nat_w, s_nat_h;  // the drawn area in the glass's own (portrait) pixels
 static uint8_t *s_rot_buf;
 static bool s_dpi_ready;
 static lv_display_t *s_disp;
@@ -79,6 +87,8 @@ static void flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *px) {
                           lv_draw_buf_width_to_stride(lv_area_get_width(&rot), cf), r, cf);
         px = s_rot_buf;
     }
+    // Into the margin's frame: the drawn area starts INSET_Y across and INSET_X down the glass.
+    lv_area_move(&rot, INSET_Y, INSET_X);
     auto &d = DeviceDriver::GetInstance();
     bool sent = false;
     if (s_dpi_ready && d.screen_type() == board::device::ScreenType::kHi8561 && d.chip().hi8561 != nullptr)
@@ -108,10 +118,9 @@ static void touch_cb(lv_indev_t *, lv_indev_data_t *data) {
         if (down) {
             // Glass coordinates to the landscape screen: the inverse of LVGL 9.2's 90 degree turn
             // (lv_display_rotate_area puts landscape (x, y) on the glass at (y, H - 1 - x)).
-            int gx = f.contacts[0].x, gy = f.contacts[0].y;
-            int glass_h = DeviceDriver::GetInstance().screen_info().height;
-            last.x = glass_h - 1 - gy;
-            last.y = gx;
+            int gx = f.contacts[0].x - INSET_Y, gy = f.contacts[0].y - INSET_X;
+            last.x = LV_CLAMP(0, s_nat_h - 1 - gy, s_nat_h - 1);
+            last.y = LV_CLAMP(0, gx, s_nat_w - 1);
         }
     } else if (st != cpp_bus_driver::TouchReadStatus::kNoData) {
         down = false;
@@ -128,17 +137,36 @@ static void ui_task(void *) {
     lv_init();
     lv_tick_set_cb(tick_cb);
 
-    s_disp = lv_display_create(si.width, si.height);
+    // Native (portrait) size less the margin: landscape X runs along the glass's height.
+    s_nat_w = si.width - 2 * INSET_Y;
+    s_nat_h = si.height - 2 * INSET_X;
+    s_disp = lv_display_create(s_nat_w, s_nat_h);
     lv_display_set_color_format(s_disp, LV_COLOR_FORMAT_RGB565);
     // A tenth of the screen per strip, in PSRAM; the second buffer takes each strip turned.
     size_t lines = si.height / 10;
-    size_t bytes = (size_t)lv_draw_buf_width_to_stride(si.width, LV_COLOR_FORMAT_RGB565) * lines;
+    size_t bytes = (size_t)lv_draw_buf_width_to_stride(si.height, LV_COLOR_FORMAT_RGB565) * lines;
     size_t rot_bytes = (size_t)lv_draw_buf_width_to_stride(si.height, LV_COLOR_FORMAT_RGB565) * si.width;
     void *buf = heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT | MALLOC_CAP_DMA);
     s_rot_buf = (uint8_t *)heap_caps_malloc(rot_bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT | MALLOC_CAP_DMA);
     if (!buf || !s_rot_buf) printf("starpanel: out of memory for the draw buffers (%u + %u bytes)\n", (unsigned)bytes, (unsigned)rot_bytes);
     lv_display_set_buffers(s_disp, buf, NULL, bytes, LV_DISPLAY_RENDER_MODE_PARTIAL);
     lv_display_set_flush_cb(s_disp, flush_cb);
+    // The margin stays black: clear the whole glass once, a band at a time, before the callbacks
+    // (each band is copied before SendColorStreamCoordinate returns without them).
+    {
+        int band = 32;
+        size_t bb = (size_t)si.width * band * 2;
+        uint8_t *black = (uint8_t *)heap_caps_calloc(1, bb, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT | MALLOC_CAP_DMA);
+        for (int y = 0; black && y < si.height; y += band) {
+            int y2 = y + band < si.height ? y + band : si.height;
+            if (d.screen_type() == board::device::ScreenType::kHi8561 && d.chip().hi8561 != nullptr)
+                d.chip().hi8561->SendColorStreamCoordinate(0, y, si.width, y2, black);
+            else if (d.screen_type() == board::device::ScreenType::kRm69a10 && d.chip().rm69a10 != nullptr)
+                d.chip().rm69a10->SendColorStreamCoordinate(0, y, si.width, y2, black);
+            vTaskDelay(1);
+        }
+        heap_caps_free(black);
+    }
     if (d.bus().screen_mipi_bus != nullptr && d.bus().screen_mipi_bus->device_handle() != nullptr) {
         esp_lcd_dpi_panel_event_callbacks_t cbs = {};
         cbs.on_color_trans_done = trans_done_cb;
@@ -182,6 +210,9 @@ extern "C" void app_main(void) {
     usb.rx_buffer_size = 4096;
     usb.tx_buffer_size = 4096;
     usb_serial_jtag_driver_install(&usb);
+    // printf through the same driver as the bridge's messages, so log text never lands in the
+    // middle of one (the console otherwise writes to the port directly, alongside the driver).
+    usb_serial_jtag_vfs_use_driver();
 
     printf("starpanel: %s starting\n", VMFD_FW_VERSION);
     auto &d = DeviceDriver::GetInstance();
