@@ -151,18 +151,37 @@ pub fn absorb(j: &J, out: &Arc<Mutex<Vg>>) {
                     }
                 }
             }
-            w.msg = if w.values.is_empty() { "VerseGuide module not running in VerseMFD".into() } else { String::new() };
-            // Each new set of names goes to bridge.log once, with their values (this PC only), so a
-            // name StarPanel doesn't know yet can be seen.
-            let names: Vec<&String> = w.values.keys().collect();
-            let key = names.iter().map(|k| k.as_str()).collect::<Vec<_>>().join(",");
+            // VerseMFD's VerseGuide module says whether it reaches VerseGuide Desktop (link.connected);
+            // without it all its values are empty, and the panels say what to do instead.
+            let linked = w.values.get("link.connected").and_then(|v| v.as_bool()) == Some(true);
+            if w.values.is_empty() {
+                w.state = 1;
+                w.msg = "Add VerseMFD's VerseGuide module in VerseMFD".into();
+            } else if !linked {
+                // Every value empty. VerseMFD gives VerseGuide's values to a module that can use the
+                // network only once VerseGuide has reviewed it (mfd.verseguide.com/#/modules/verseguide),
+                // and empties them too while VerseGuide Desktop's Local API is off.
+                w.state = 1;
+                w.msg = "VerseMFD isn't passing VerseGuide on yet: StarPanel's module awaits VerseGuide's review (and VerseGuide Desktop's Local API must be on)".into();
+            } else {
+                w.msg.clear();
+            }
+            // For bridge.log (this PC only): the values that have something, each time that set
+            // changes (not every update).
+            let mut names: Vec<&String> = w.values.iter().filter(|(_, v)| !v.is_null()).map(|(k, _)| k).collect();
+            names.sort();
+            let key = format!("{}|{}", w.values.len(), names.iter().map(|k| k.as_str()).collect::<Vec<_>>().join(","));
             static SEEN: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
             let mut seen = SEEN.lock().expect("seen");
             if *seen != key {
                 *seen = key;
-                let mut list: Vec<String> = w.values.iter().map(|(k, v)| format!("{k}={}", crate::wire::truncate_utf8(&v.to_string(), 60))).collect();
+                let mut list: Vec<String> = w.values.iter().filter(|(_, v)| !v.is_null()).map(|(k, v)| format!("{k}={}", crate::wire::truncate_utf8(&v.to_string(), 60))).collect();
                 list.sort();
-                tracing::info!("VerseGuide values from VerseMFD ({}): {}", list.len(), list.join(" | "));
+                if list.is_empty() {
+                    tracing::info!("VerseGuide values from VerseMFD: {} names, all empty ({})", w.values.len(), if linked { "linked" } else { "VerseMFD's VerseGuide module isn't connected to VerseGuide Desktop" });
+                } else {
+                    tracing::info!("VerseGuide values from VerseMFD ({} of {}): {}", list.len(), w.values.len(), list.join(" | "));
+                }
             }
         }
         _ => {}
@@ -190,11 +209,24 @@ mod tests {
     fn forwarded_values_reach_the_panel_fields() {
         let vg = Arc::new(Mutex::new(Vg::default()));
         absorb(&json!({"t": "hello"}), &vg);
-        absorb(&json!({"t": "vg", "snapshot": true, "values": {"spot_active": true, "spot_body_name": "Daymar", "guide/state": "steer", "guide/instruction": "ON COURSE"}}), &vg);
+        absorb(&json!({"t": "vg", "snapshot": true, "values": {"link.connected": true, "spot_active": true, "spot_body_name": "Daymar", "guide/state": "steer", "guide/instruction": "ON COURSE"}}), &vg);
         let mut s = Snapshot::empty();
         publish(&vg.lock().unwrap(), &mut s);
         assert!(matches!(s.get(id::VG_STATE), Value::U8(3)));
         assert!(matches!(s.get(id::VG_BODY), Value::Str(b) if b == "Daymar"));
         assert!(matches!(s.get(id::VG_GUIDE_INSTR), Value::Str(b) if b == "ON COURSE"));
+    }
+
+    /// What a PC sent when VerseMFD's VerseGuide module couldn't reach VerseGuide Desktop: every
+    /// value empty. Not online: the panels say to turn on the Local API.
+    #[test]
+    fn empty_values_mean_verseguide_desktop_is_not_reached() {
+        let vg = Arc::new(Mutex::new(Vg::default()));
+        absorb(&json!({"t": "hello"}), &vg);
+        absorb(&json!({"t": "vg", "snapshot": true, "values": {"link.connected": null, "route.active": null, "spot.lat_deg": null}}), &vg);
+        let mut s = Snapshot::empty();
+        publish(&vg.lock().unwrap(), &mut s);
+        assert!(matches!(s.get(id::VG_STATE), Value::U8(1)));
+        assert!(vg.lock().unwrap().msg.contains("review"));
     }
 }

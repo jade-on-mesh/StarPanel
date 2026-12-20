@@ -1638,7 +1638,7 @@ static void update_nav(void) {
     ui_set_text(W.n_body, vb && *vb ? vb : place ? place : body ? body : "");
     if (route) { snprintf(b, sizeof b, "%s %s", LV_SYMBOL_RIGHT, to); ui_set_text(W.g_route, b); }
     else ui_set_text(W.g_route, "");
-    ui_set_text(W.g_src, on ? ui_up(ui_planet_has_map() ? "VerseGuide · PlanetFab map" : "VerseGuide") : "");
+    ui_set_text(W.g_src, "");
 }
 
 // ---- PERF -----------------------------------------------------------------------------------------
