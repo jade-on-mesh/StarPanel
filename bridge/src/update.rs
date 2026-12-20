@@ -452,6 +452,7 @@ pub mod flash {
     use espflash::connection::{Connection, ResetAfterOperation, ResetBeforeOperation};
     pub use espflash::flasher::Flasher;
     pub use espflash::target::Chip;
+    use espflash::image_format::Segment;
     use espflash::target::ProgressCallbacks;
     use serialport::{SerialPortType, UsbPortInfo};
 
@@ -509,14 +510,66 @@ pub mod flash {
         Ok(())
     }
 
+    /// Progress over several pieces written in one go, as one bar in bytes (espflash counts each
+    /// piece's compressed chunks, known only as the piece starts).
+    struct Pieces<F: FnMut(usize, usize)> {
+        sizes: Vec<usize>,
+        piece: usize,
+        chunks: usize,
+        f: F,
+    }
+
+    impl<F: FnMut(usize, usize)> Pieces<F> {
+        fn report(&mut self, cur: usize) {
+            let total: usize = self.sizes.iter().sum();
+            let before: usize = self.sizes.iter().take(self.piece).sum();
+            let this = self.sizes.get(self.piece).copied().unwrap_or(0);
+            let done = before + if self.chunks > 0 { this * cur.min(self.chunks) / self.chunks } else { 0 };
+            (self.f)(done.min(total), total.max(1));
+        }
+    }
+
+    impl<F: FnMut(usize, usize)> ProgressCallbacks for Pieces<F> {
+        fn init(&mut self, _addr: u32, chunks: usize) {
+            self.chunks = chunks;
+            self.report(0);
+        }
+        fn update(&mut self, current: usize) {
+            self.report(current);
+        }
+        fn verifying(&mut self) {}
+        fn finish(&mut self, _skipped: bool) {
+            let c = self.chunks;
+            self.report(c);
+            self.piece += 1;
+            self.chunks = 0;
+        }
+    }
+
+    /// Writes pieces of a full image (merged from 0x0), each at its own offset, in one session, and
+    /// restarts the board.
+    fn write_pieces(mut flasher: Flasher, image: &[u8], ranges: &[(usize, usize)], progress: impl FnMut(usize, usize)) -> Result<()> {
+        let chip = flasher.chip();
+        let segments: Vec<Segment> = ranges
+            .iter()
+            .map(|&(a, b)| {
+                let mut d = image[a..b].to_vec();
+                while d.len() % 4 != 0 {
+                    d.push(0xFF);
+                }
+                Segment { addr: a as u32, data: std::borrow::Cow::Owned(d) }
+            })
+            .collect();
+        let mut p = Pieces { sizes: ranges.iter().map(|&(a, b)| b - a).collect(), piece: 0, chunks: 0, f: progress };
+        flasher.write_bins_to_flash(&segments, &mut p).map_err(|e| anyhow!("writing the firmware: {e}"))?;
+        flasher.connection().reset_after(true, chip).map_err(|e| anyhow!("restarting the board: {e}"))?;
+        Ok(())
+    }
+
     /// Writes a full image (merged from 0x0) but leaves the settings (nvs, 0x9000-0xDFFF) as they
-    /// are: bootloader and partition table first, then otadata and the app.
-    pub fn write_keeping_settings(mut flasher: Flasher, image: &[u8], progress: impl FnMut(usize, usize)) -> Result<()> {
-        let mut none = Progress { total: 0, f: |_, _| {} };
-        flasher
-            .write_bin_to_flash(0, &image[..NVS_OFFSET], &mut none)
-            .map_err(|e| anyhow!("writing the bootloader and partition table: {e}"))?;
-        write(flasher, OTADATA_OFFSET as u32, &image[OTADATA_OFFSET..], progress)
+    /// are: bootloader and partition table, then otadata and the app, in one session.
+    pub fn write_keeping_settings(flasher: Flasher, image: &[u8], progress: impl FnMut(usize, usize)) -> Result<()> {
+        write_pieces(flasher, image, &[(0, NVS_OFFSET), (OTADATA_OFFSET, image.len())], progress)
     }
 
     /// Where the settings start, the same on every supported board.
@@ -531,11 +584,8 @@ pub mod flash {
     /// in one run. Clearing otadata makes the board start this app even if a Wi-Fi update last
     /// put it on the other slot.
     pub fn write_update(port: &str, image: &[u8], progress: impl FnMut(usize, usize)) -> Result<()> {
-        let mut f = connect(port)?;
-        let mut none = Progress { total: 0, f: |_, _| {} };
-        f.write_bin_to_flash(TABLE_OFFSET as u32, &image[TABLE_OFFSET..TABLE_OFFSET + 0x1000], &mut none)
-            .map_err(|e| anyhow!("writing the partition table: {e}"))?;
-        write(f, OTADATA_OFFSET as u32, &image[OTADATA_OFFSET..], progress)
+        let f = connect(port)?;
+        write_pieces(f, image, &[(TABLE_OFFSET, TABLE_OFFSET + 0x1000), (OTADATA_OFFSET, image.len())], progress)
     }
 }
 
