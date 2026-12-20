@@ -136,12 +136,43 @@ pub fn rows_from_routes(routes: &[serde_json::Value], scu: Option<i32>) -> Vec<S
             };
             let dist = num(r, "distance");
             let cut = |s: &str, n: usize| crate::wire::truncate_utf8(&s.replace('|', "/"), n).to_owned();
-            (profit, format!("{}|{}|{:.0}|{:.0}|{:.1}", cut(text(r, "commodity_name"), 18), cut(dest, 22), margin, profit, dist))
+            let commodity = cut(text(r, "commodity_name"), 18);
+            let nums = format!("{margin:.0}|{profit:.0}|{dist:.1}");
+            // The destination gets what's left of the 63 bytes a string may take on the wire.
+            let room = 63usize.saturating_sub(commodity.len() + nums.len() + 2);
+            (profit, format!("{commodity}|{}|{nums}", fit_name(&dest.replace('|', "/"), room)))
         })
         .filter(|(p, _)| *p > 0.0)
         .collect();
     v.sort_by(|a, b| b.0.total_cmp(&a.0));
     v.into_iter().take(6).map(|x| x.1).collect()
+}
+
+/// A place's name in at most `n` bytes, still telling it apart from its neighbours: leading words
+/// become initials first ("People's Service Station Theta" -> "PSS Theta"), the last word stays
+/// whole, and only then is it cut.
+pub fn fit_name(s: &str, n: usize) -> String {
+    if s.len() <= n {
+        return s.to_owned();
+    }
+    // The short names players already use.
+    for (long, short) in [("People's Service Station", "PSS"), ("People’s Service Station", "PSS")] {
+        if s.contains(long) {
+            let t = s.replace(long, short);
+            if t.len() <= n {
+                return t;
+            }
+        }
+    }
+    let words: Vec<&str> = s.split_whitespace().collect();
+    for k in 1..words.len() {
+        let initials: String = words[..k].iter().filter_map(|w| w.chars().find(|c| c.is_alphanumeric())).collect();
+        let t = format!("{initials} {}", words[k..].join(" "));
+        if t.len() <= n {
+            return t;
+        }
+    }
+    crate::wire::truncate_utf8(s, n).to_owned()
 }
 
 fn get(url: &str) -> anyhow::Result<Vec<serde_json::Value>> {
@@ -343,6 +374,14 @@ pub fn demo_info(place: &str) -> TradeInfo {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn long_places_keep_what_tells_them_apart() {
+        assert_eq!(fit_name("Levski", 22), "Levski");
+        assert_eq!(fit_name("People's Service Station Theta", 22), "PSS Theta");
+        assert_eq!(fit_name("People's Service Station Theta", 30), "People's Service Station Theta");
+        assert_eq!(fit_name("Seraphim Station", 14), "S Station");
+    }
     use serde_json::json;
 
     #[test]
