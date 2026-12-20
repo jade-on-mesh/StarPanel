@@ -2099,7 +2099,11 @@ static void upd_card_tick(void) {
         const char *m = vmfd_get_s(VF_UPD_MSG);
         char mine[48];
         snprintf(mine, sizeof mine, "StarPanel-%s.bin", vmfd_board_id());
-        if (m && strstr(m, mine)) {
+        const char *newest = vmfd_get_s(VF_UPD_LATEST);
+        // A panel already on the newest release isn't the one being updated (an older bridge left
+        // its download state behind after flashing it).
+        bool have_it = newest && !strcmp(newest, VMFD_FW_VERSION);
+        if (m && strstr(m, mine) && !have_it) {
             show = true;
             const char *latest = vmfd_get_s(VF_UPD_LATEST);
             snprintf(title, sizeof title, "Downloading %s", latest && *latest ? latest : "update");

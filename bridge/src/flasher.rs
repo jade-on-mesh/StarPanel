@@ -57,7 +57,7 @@ pub fn image_for(id: &str, updater: &crate::update::Updater, say: impl Fn(&str))
         }
         let version = updater.latest().map(|r| r.version).unwrap_or_default();
         say(&format!("Downloading StarPanel {version} for this panel from GitHub"));
-        Ok((updater.download(&name)?, version))
+        Ok((updater.download_aside(&name)?, version))
     })();
     let data = match from_github {
         Ok((data, version)) => {

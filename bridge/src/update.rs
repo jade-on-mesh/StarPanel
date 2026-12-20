@@ -219,6 +219,18 @@ impl Updater {
     }
 
     /// Downloads one asset of the newest release and checks it against SHA256SUMS.
+    /// As `download`, for Flash a panel: the updater's state (which panels show) is put back as it
+    /// was afterwards, so a freshly flashed panel isn't told a download is still running.
+    pub fn download_aside(&self, name: &str) -> Result<Vec<u8>> {
+        let (state, msg, pct) = {
+            let i = self.inner.lock().expect("update");
+            (i.state, i.msg.clone(), i.pct)
+        };
+        let r = self.download(name);
+        self.set(state, msg, pct);
+        r
+    }
+
     pub fn download(&self, name: &str) -> Result<Vec<u8>> {
         let rel = self.latest().ok_or_else(|| anyhow!("check for updates first"))?;
         let url = rel.assets.get(name).ok_or_else(|| anyhow!("release {} has no {name}", rel.version))?;
