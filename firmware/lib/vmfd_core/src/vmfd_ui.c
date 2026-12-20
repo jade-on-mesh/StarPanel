@@ -4613,6 +4613,10 @@ void ui_rebuild(void) {
     lv_obj_set_style_text_color(scr, C(T->text), 0);
     s_root = scr;
     s_content = s_rail = s_actions = s_top_name = s_top_badge = s_top_page = s_top_link = s_top_clock = NULL;
+    // StarTrip's big page title belongs to the screen just cleared: a theme without it must not
+    // write to it (the 7" crashed going from StarTrip on foot to the ship maker's theme).
+    s_trip_title = NULL;
+    s_title_w = 0;
     s_caps = s_origin_title = s_origin_hdg = s_origin_spd = s_picker = s_std_band = NULL;
     memset(s_strip_lamps, 0, sizeof s_strip_lamps);
     lv_obj_set_style_bg_grad_dir(scr, LV_GRAD_DIR_NONE, 0);
