@@ -410,18 +410,30 @@ LordSkippy (VerseGuide), which reads them from your own copy of the game. The ma
 the bridge reads your exports on your PC and sends only a small picture to your panels over USB or
 your Wi-Fi. They're never uploaded or included with StarPanel, and you mustn't share them.
 
-PlanetFab needs Windows, Python 3.10–3.12 and a DirectX 12 graphics card; follow its README to set
-it up. StarPanel needs the **equirectangular** projection (PlanetFab's default is Eckert IV, which
-StarPanel skips). In PlanetFab's folder:
+**The easy way:** in the StarPanel app, open **Options → Planet maps**:
+
+1. **Set up PlanetFab** downloads PlanetFab from LordSkippy's GitLab into StarPanel's data folder
+   and installs its Python libraries. It needs Python 3.10, 3.11 or 3.12 (3.11 is best); if none is
+   found, **Install Python 3.11** opens a window that installs it with winget.
+2. **Export maps** runs PlanetFab on every planet and moon in your game files, with the settings
+   the panels need (equirectangular, hill-shaded colour), into `Documents\PlanetFab`. Pick
+   **Sharp** (8192 wide, about 1–2 GB) or **Smaller files** (4096 wide, about 300 MB).
+3. The panels use the maps the next time you're on a body; no restart needed. After a game patch,
+   **Update PlanetFab** and export again.
+
+PlanetFab needs a DirectX 12 graphics card. It reads the game from the usual install folders, or
+from the folder set under **Game folder** in Options.
+
+**By hand:** set PlanetFab up as its README says, then export in the **equirectangular**
+projection (PlanetFab's default is Eckert IV, which StarPanel skips). In PlanetFab's folder:
 
 ```
-.venv\Scripts\python -m planetfab export daymar --projection equirectangular
+.venv\Scripts\python -m planetfab export all --projection equirectangular --layers color_shaded
 ```
 
-Repeat for each body you want (`hurston`, `cellin`, `microtech`, and so on). The maps go to
-`Documents\PlanetFab`, where the bridge looks; if you keep them elsewhere, set **PlanetFab maps** in
-Options (or `--planetfab-dir`). The bridge uses the `color_shaded` map if there is one, otherwise
-`color`. Restart the app after exporting new bodies.
+The maps go to `Documents\PlanetFab`, where the bridge looks; if you keep them elsewhere, set
+**PlanetFab maps** in Options (or `--planetfab-dir`). The bridge uses the `color_shaded` map if
+there is one, otherwise `color`.
 
 ## VerseGuide (development builds only)
 

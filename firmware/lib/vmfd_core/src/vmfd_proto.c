@@ -519,6 +519,31 @@ void vmfd_send_trade_refresh(void) {
     send_payload(p, 2);
 }
 
+// A model or picture arrives in chunks, and a set with a chunk missing is dropped (getting into a
+// ship rebuilds the screen just as the ship's model arrives, and serial input can overflow then).
+// The bridge sends a set only once, so when what we hold stays behind what the bridge says is
+// current, ask it to send the models again.
+void vmfd_models_check(void) {
+    static uint32_t s_behind_since, s_asked;
+    int32_t want;
+    bool behind = vmfd_get_i(VF_SHAPE_REV, &want) && want != 0 && want != s_shape_ready_rev;
+    if (s_kind == 1) {
+        if (vmfd_get_i(VF_TGT_REV, &want) && want != 0 && want != s_models[1].ready_rev) behind = true;
+#ifndef VMFD_LV_BUILTIN_MEM
+        for (int k = 0; k < 2; k++)
+            if (vmfd_get_i(k ? VF_PLANET_CLOSE_REV : VF_PLANET_GLOBE_REV, &want) && want != 0 && want != s_planet[k].ready.rev) behind = true;
+#endif
+    }
+    uint32_t now = vmfd_millis();
+    if (!behind || vmfd_link() != VMFD_LINK_LIVE) { s_behind_since = 0; return; }
+    if (!s_behind_since) { s_behind_since = now | 1; return; }
+    // Give a set in flight time to finish; then ask, at most every 8 s.
+    if (now - s_behind_since < 3000 || (s_asked && now - s_asked < 8000)) return;
+    s_asked = now | 1;
+    uint8_t p[2] = {0x0B, 6};
+    send_payload(p, 2);
+}
+
 int vmfd_shape(const int8_t (**segs)[6], int32_t *rev) {
     if (segs) *segs = (const int8_t (*)[6])s_shape;
     if (rev) *rev = s_shape_ready_rev;

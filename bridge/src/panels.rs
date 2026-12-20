@@ -310,6 +310,14 @@ fn run_session_inner(
                     }
                 }
                 Some(FromPanel::Ping) => {}
+                Some(FromPanel::Cmd(wire::PanelCmd::ResendModels)) => {
+                    tracing::info!(port, panel = panel_name, "panel missed part of a model: sending them again");
+                    shape_sent = 0;
+                    faces_sent = 0;
+                    target_sent = 0;
+                    planet_sent = [0, 0];
+                    planet_queue.iter_mut().for_each(|q| q.clear());
+                }
                 Some(FromPanel::Cmd(wire::PanelCmd::PageShown(page))) => {
                     if let Some(id) = *coord_id {
                         shared.coord.lock().expect("coord").shown(id, &page);

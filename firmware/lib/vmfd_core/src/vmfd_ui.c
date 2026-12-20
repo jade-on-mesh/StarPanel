@@ -4819,6 +4819,7 @@ void vmfd_ui_tick(void) {
         ui_rebuild();
     }
     fx_tick();
+    vmfd_models_check();
     uint32_t now = vmfd_millis();
     if (now - s_last_update < 33) return;  // 30 updates a second, as often as the bridge sends
     s_last_update = now;

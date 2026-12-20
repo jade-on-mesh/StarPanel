@@ -178,7 +178,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <label class="sw"><input type="checkbox" data-k="versemfd"><span><b>VerseGuide through VerseMFD</b><span class="dim">Directions, a heading tape and the planet you're on, on the NAV page and star map. Needs VerseMFD with VerseGuide Desktop, and StarPanel's module added in VerseMFD.</span></span></label>
       <div class="fields">
         <label>Module port <input type="text" data-t="versemfd_port" placeholder="2955"></label>
-        <label>PlanetFab maps <input type="text" data-t="planetfab_dir" placeholder="Documents\PlanetFab"><span class="dim">Optional. Planets and moons you've exported with PlanetFab (by LordSkippy) in the equirectangular projection show on NAV and the star map. They're read from this PC and never shared. Without them, StarPanel draws its own.</span></label>
+        <label>PlanetFab maps <input type="text" data-t="planetfab_dir" placeholder="Documents\PlanetFab"><span class="dim">Optional: where the maps from <b>Planet maps</b> below (or your own PlanetFab equirectangular exports) are kept. They're read from this PC and never shared. Without them, StarPanel draws each body its own way.</span></label>
       </div>
       <label class="sw"><input type="checkbox" data-k="starglance"><span><b>Starglance wing</b><span class="dim">Your Starglance wingmates' ship, place, hull and shields on the WING page and map. Starglance must be running on this PC.</span></span></label>
       <div class="fields">
@@ -194,6 +194,22 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
         <label>Wing name <input type="text" data-t="wing_name" placeholder="Wing"></label>
         <label>Run a relay on this PC <input type="text" data-t="wing_relay" placeholder="Off (or e.g. 0.0.0.0:7741)"></label>
       </div>
+    </div>
+
+    <div class="card win-only" id="pf-card"><h2>Planet maps</h2>
+      <p class="dim">The real surface of each planet and moon on NAV and the star map, made by <a href="https://gitlab.com/LordSkippy/PlanetFab" target="_blank" rel="noopener">PlanetFab</a> (by LordSkippy) from your own copy of the game. StarPanel downloads PlanetFab from LordSkippy's GitLab when you click Set up, and runs it with the settings the panels need. The maps are CIG's data: they stay on this PC and must not be shared. Needs a DirectX 12 graphics card.</p>
+      <p id="pf-state"></p>
+      <div class="row" style="flex-wrap:wrap;gap:8px">
+        <button class="btn" type="button" id="pf-setup">Set up PlanetFab</button>
+        <button class="btn" type="button" id="pf-export">Export maps</button>
+        <label style="margin:0">Detail <select id="pf-width"><option value="8192">Sharp (8192 wide, about 1–2 GB)</option><option value="4096">Smaller files (4096 wide, about 300 MB)</option></select></label>
+        <button class="btn ghost" type="button" id="pf-stop">Stop</button>
+        <button class="btn ghost" type="button" id="pf-python">Install Python 3.11</button>
+        <button class="btn ghost" type="button" id="pf-open">Open maps folder</button>
+      </div>
+      <div class="bar hide" id="pf-bar-wrap" style="margin-top:12px"><div id="pf-bar"></div></div>
+      <p id="pf-msg" class="dim"></p>
+      <details><summary class="dim">PlanetFab's output</summary><pre id="pf-log" style="max-height:220px;overflow:auto;white-space:pre-wrap"></pre></details>
     </div>
 
     <div class="card"><h2>Wi-Fi panels</h2>
@@ -317,6 +333,26 @@ async function refresh() {
   $("m-bar-wrap").classList.toggle("hide", m.state !== "running");
   $("m-bar").style.width = m.total ? `${100 * m.done / m.total}%` : "0";
   $("b-models").disabled = m.state === "running";
+  const pf = S.planetfab;
+  if (pf) {
+    const busy = pf.state === "setup" || pf.state === "exporting";
+    $("pf-state").innerHTML = pf.ready
+      ? `<span class="ok">PlanetFab${pf.version ? " " + esc(pf.version) : ""} is set up.</span> <span class="dim">${pf.maps} planets and moons in ${esc(pf.out)}.</span>`
+      : '<span class="dim">PlanetFab isn\'t set up yet. It needs Python 3.10, 3.11 or 3.12 (3.11 is best).</span>';
+    $("pf-setup").textContent = pf.ready ? "Update PlanetFab" : "Set up PlanetFab";
+    $("pf-setup").disabled = busy;
+    $("pf-export").disabled = busy || !pf.ready;
+    $("pf-width").disabled = busy;
+    $("pf-stop").classList.toggle("hide", !busy);
+    $("pf-python").classList.toggle("hide", pf.python !== false);
+    $("pf-bar-wrap").classList.toggle("hide", !busy);
+    $("pf-bar").style.width = busy ? (pf.state === "exporting" && pf.maps ? `${Math.min(100, 100 * pf.written / Math.max(pf.maps, 1))}%` : "100%") : "0";
+    const head = pf.state === "exporting" ? `${pf.written} written · ` : "";
+    $("pf-msg").textContent = pf.state ? head + (pf.msg || "") : "";
+    $("pf-msg").className = pf.state === "failed" ? "warn" : pf.state === "done" ? "ok" : "dim";
+    const log = (pf.log || []).join("\n");
+    if ($("pf-log").textContent !== log) { const el = $("pf-log"); const end = el.scrollTop + el.clientHeight >= el.scrollHeight - 8; el.textContent = log; if (end) el.scrollTop = el.scrollHeight; }
+  }
   if (!settingsLoaded) {
     settingsLoaded = true;
     document.querySelectorAll("#options [data-k]").forEach((i) => i.checked = !!S.settings[i.dataset.k]);
@@ -391,6 +427,11 @@ $("b-save").onclick = async () => {
   setTimeout(() => location.reload(), 2500);
 };
 $("b-models").onclick = () => api("/api/models", {});
+$("pf-setup").onclick = () => api("/api/planetfab", { op: "setup" }).then(refresh);
+$("pf-export").onclick = () => api("/api/planetfab", { op: "export", width: parseInt($("pf-width").value, 10) }).then(refresh);
+$("pf-stop").onclick = () => api("/api/planetfab", { op: "stop" }).then(refresh);
+$("pf-python").onclick = async () => { const r = await api("/api/planetfab", { op: "python" }); if (r.ok === false) alert(r.error); };
+$("pf-open").onclick = () => api("/api/planetfab", { op: "open" });
 $("b-wifi-code").onclick = async () => { if (confirm("Make a new pairing code? Devices already paired keep working.")) { await api("/api/wifi", { op: "new_code" }); refresh(); } };
 $("wifi-devices").onclick = async (e) => {
   const id = e.target.dataset.forget;

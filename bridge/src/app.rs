@@ -221,7 +221,9 @@ pub fn args_for(s: &Settings) -> Vec<String> {
     }
     if s.versemfd {
         opt("--versemfd-port", &s.versemfd_port);
-        opt("--planetfab-dir", &s.planetfab_dir);
+        // Always the real folder: Windows' Documents may be moved or in OneDrive.
+        let pf = crate::planetfab::out_dir(&s.planetfab_dir).display().to_string();
+        opt("--planetfab-dir", &pf);
     }
     if s.starglance {
         opt("--starglance-show", &s.starglance_show);
@@ -616,6 +618,7 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 "panels": PANELS.lock().expect("panels").values().cloned().collect::<Vec<_>>(),
                 "flash": *JOB.lock().expect("job"),
                 "models": *MODELS.lock().expect("models"),
+                "planetfab": crate::planetfab::status(&load_settings().planetfab_dir),
                 "settings": load_settings(),
                 "log": LOG.lock().expect("log").iter().rev().take(150).rev().cloned().collect::<Vec<_>>(),
             });
@@ -738,6 +741,22 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                         crate::wifi::forget(id);
                     }
                 }
+                _ => {}
+            }
+            json_ok(&stream, &json!({"ok": true}))
+        }
+        ("POST", "/api/planetfab") => {
+            let s = load_settings();
+            match body["op"].as_str() {
+                Some("setup") => crate::planetfab::start_setup(),
+                Some("export") => crate::planetfab::start_export(s.planetfab_dir.clone(), s.game_dir.clone(), body["width"].as_u64().unwrap_or(8192) as u32),
+                Some("stop") => crate::planetfab::stop(),
+                Some("python") => {
+                    if let Err(e) = crate::planetfab::install_python() {
+                        return json_ok(&stream, &json!({"ok": false, "error": format!("{e:#}")}));
+                    }
+                }
+                Some("open") => crate::planetfab::open_out(&s.planetfab_dir),
                 _ => {}
             }
             json_ok(&stream, &json!({"ok": true}))

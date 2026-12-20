@@ -29,6 +29,7 @@ mod wifi;
 mod wing;
 mod update;
 mod app;
+mod planetfab;
 mod flasher;
 mod starglance;
 // VerseGuide's card on the MSN page. Its data reaches StarPanel through VerseMFD's reviewed
@@ -677,7 +678,7 @@ async fn main() -> Result<()> {
                 wire::PanelCmd::Update(op) => {
                     let _ = upd_tx.send(op);
                 }
-                wire::PanelCmd::PageShown(_) => {}
+                wire::PanelCmd::PageShown(_) | wire::PanelCmd::ResendModels => {}
             }
         }
 

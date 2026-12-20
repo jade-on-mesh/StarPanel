@@ -3,7 +3,7 @@
 #pragma once
 
 // This firmware's version; releases on GitHub are tagged v<this>.
-#define VMFD_FW_VERSION "0.3.18"
+#define VMFD_FW_VERSION "0.3.19"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -128,6 +128,8 @@ void vmfd_send_page_shown(const char *page);
 void vmfd_send_recorder(uint8_t op, uint8_t arg, float pos);
 void vmfd_send_wing_ping(const char *handle);
 void vmfd_send_trade_refresh(void);
+// Asks the bridge to send the ship, target and planet models again if one came in incomplete.
+void vmfd_models_check(void);
 // Updates: 1 check now, 2 update the bridge, 3 update this panel (the bridge flashes it over USB),
 // 4 check unless checked lately.
 void vmfd_send_update(uint8_t op);

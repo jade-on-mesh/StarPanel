@@ -427,6 +427,8 @@ pub enum PanelCmd {
     /// Updates: 1 check now, 2 update the bridge, 3 update this panel's firmware, 4 check unless
     /// checked lately (a panel sends this when it starts).
     Update(u8),
+    /// A model or picture arrived incomplete on the panel: send them all again.
+    ResendModels,
 }
 
 pub mod cmd {
@@ -435,6 +437,7 @@ pub mod cmd {
     pub const WING_PING: u8 = 3;
     pub const TRADE_REFRESH: u8 = 4;
     pub const UPDATE: u8 = 5;
+    pub const RESEND_MODELS: u8 = 6;
 }
 
 pub fn page(name: &str) -> Vec<u8> {
@@ -489,6 +492,7 @@ pub fn parse_from_panel(payload: &[u8]) -> Option<FromPanel> {
                 cmd::WING_PING => PanelCmd::WingPing(r.str().unwrap_or_default()),
                 cmd::TRADE_REFRESH => PanelCmd::TradeRefresh,
                 cmd::UPDATE => PanelCmd::Update(r.u8()?),
+                cmd::RESEND_MODELS => PanelCmd::ResendModels,
                 _ => return None,
             };
             Some(FromPanel::Cmd(c))
@@ -499,6 +503,11 @@ pub fn parse_from_panel(payload: &[u8]) -> Option<FromPanel> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn panel_asks_for_the_models_again() {
+        assert_eq!(super::parse_from_panel(&[0x0B, 6]), Some(super::FromPanel::Cmd(super::PanelCmd::ResendModels)));
+    }
+
     use super::*;
 
     #[test]
