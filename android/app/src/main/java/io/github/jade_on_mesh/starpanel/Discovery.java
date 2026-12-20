@@ -1,4 +1,4 @@
-package org.cascadiamesh.starpanel;
+package io.github.jade_on_mesh.starpanel;
 
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;

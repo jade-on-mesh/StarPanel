@@ -1,4 +1,4 @@
-package org.cascadiamesh.starpanel;
+package io.github.jade_on_mesh.starpanel;
 
 /**
  * The panel thread: keeps the connection to the bridge (reconnecting when it drops) and runs the

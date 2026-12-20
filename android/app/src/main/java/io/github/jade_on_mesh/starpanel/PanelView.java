@@ -1,4 +1,4 @@
-package org.cascadiamesh.starpanel;
+package io.github.jade_on_mesh.starpanel;
 
 import android.content.Context;
 import android.graphics.PixelFormat;

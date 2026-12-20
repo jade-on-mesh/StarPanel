@@ -8,11 +8,11 @@ plugins {
 def ks = System.getenv('SP_KEYSTORE')
 
 android {
-    namespace 'org.cascadiamesh.starpanel'
+    namespace 'io.github.jade_on_mesh.starpanel'
     compileSdk 35
 
     defaultConfig {
-        applicationId 'org.cascadiamesh.starpanel'
+        applicationId 'io.github.jade_on_mesh.starpanel'
         minSdk 26
         targetSdk 35
         // Keep in step with VMFD_FW_VERSION and bridge/Cargo.toml (the release job checks).

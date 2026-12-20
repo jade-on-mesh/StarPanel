@@ -1,4 +1,4 @@
-package org.cascadiamesh.starpanel;
+package io.github.jade_on_mesh.starpanel;
 
 /** The panel core (C, the same code the ESP32 panels run). Every call but setSurface and touch must come from the panel thread. */
 public final class Native {

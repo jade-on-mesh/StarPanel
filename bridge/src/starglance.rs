@@ -388,7 +388,7 @@ mod tests {
     #[test]
     fn wing_view_from_roster() {
         let mut f = Fleet::default();
-        f.absorb(&json!({"type": "hello", "me": {"id": "u1", "name": "Jade"}, "org": "CascadiaMesh"}));
+        f.absorb(&json!({"type": "hello", "me": {"id": "u1", "name": "Jade"}, "org": "Test Wing"}));
         f.absorb(&json!({"type": "wings", "wings": [{"id": 7, "name": "Red Wing", "tag": "RED"}]}));
         f.absorb(&json!({"type": "roster", "members": {
             "u1": {"id": "u1", "name": "Jade", "wing": 7, "presence": "live"},

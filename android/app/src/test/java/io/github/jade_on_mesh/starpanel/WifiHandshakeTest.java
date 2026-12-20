@@ -1,4 +1,4 @@
-package org.cascadiamesh.starpanel;
+package io.github.jade_on_mesh.starpanel;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;

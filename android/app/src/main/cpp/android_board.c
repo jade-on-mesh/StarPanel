@@ -192,7 +192,7 @@ static void audio_start(void) {
 }
 
 // ---- JNI ---------------------------------------------------------------------------------
-#define JFN(name) Java_org_cascadiamesh_starpanel_Native_##name
+#define JFN(name) Java_io_github_jade_1on_1mesh_starpanel_Native_##name
 
 JNIEXPORT void JNICALL JFN(init)(JNIEnv *env, jclass cls, jstring dir, jint layout, jint w, jint h, jstring name) {
     (void)cls;
