@@ -31,14 +31,21 @@ impl VerseMfdLink {
         let v = Arc::clone(&vg);
         tracing::info!("listening for VerseMFD's StarPanel module on 127.0.0.1:{port}");
         std::thread::spawn(move || {
-            for stream in listener.incoming().flatten() {
-                let v = Arc::clone(&v);
+            // Each connection gets a number; only the newest may put the card back to waiting, so
+            // an old connection ending doesn't hide a module that has already reconnected.
+            let newest = Arc::new(std::sync::atomic::AtomicU64::new(0));
+            for (n, stream) in listener.incoming().flatten().enumerate() {
+                let n = n as u64 + 1;
+                newest.store(n, std::sync::atomic::Ordering::SeqCst);
+                let (v, newest) = (Arc::clone(&v), Arc::clone(&newest));
                 std::thread::spawn(move || {
                     if let Err(e) = serve(stream, &v, version) {
                         tracing::info!("versemfd link: {e:#}");
                     }
-                    let mut w = v.lock().expect("vg");
-                    *w = Vg { state: 1, msg: "Waiting for VerseMFD's StarPanel module".into(), ..Default::default() };
+                    if newest.load(std::sync::atomic::Ordering::SeqCst) == n {
+                        let mut w = v.lock().expect("vg");
+                        *w = Vg { state: 1, msg: "Waiting for VerseMFD's StarPanel module".into(), ..Default::default() };
+                    }
                 });
             }
         });
@@ -88,9 +95,25 @@ fn serve(stream: TcpStream, out: &Arc<Mutex<Vg>>, version: &str) -> Result<()> {
         Ok(resp)
     };
     let mut ws = tungstenite::accept_hdr(stream, check).map_err(|e| anyhow!("handshake: {e}"))?;
-    ws.get_ref().set_read_timeout(Some(Duration::from_secs(30)))?;
+    // The module only writes when VerseGuide's values change: a quiet link is pinged, not dropped.
+    // It ends when a ping goes unanswered for a minute or VerseMFD closes it.
+    ws.get_ref().set_read_timeout(Some(Duration::from_secs(15)))?;
+    let mut last_heard = std::time::Instant::now();
     loop {
-        let msg = ws.read().map_err(|e| anyhow!("VerseMFD closed the link: {e}"))?;
+        let msg = match ws.read() {
+            Ok(m) => {
+                last_heard = std::time::Instant::now();
+                m
+            }
+            Err(tungstenite::Error::Io(e)) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {
+                if last_heard.elapsed() > Duration::from_secs(60) {
+                    return Err(anyhow!("VerseMFD stopped answering"));
+                }
+                ws.send(tungstenite::Message::Ping(Vec::new().into())).map_err(|e| anyhow!("VerseMFD closed the link: {e}"))?;
+                continue;
+            }
+            Err(e) => return Err(anyhow!("VerseMFD closed the link: {e}")),
+        };
         let text = match msg {
             tungstenite::Message::Text(t) => t,
             tungstenite::Message::Close(_) => return Ok(()),
