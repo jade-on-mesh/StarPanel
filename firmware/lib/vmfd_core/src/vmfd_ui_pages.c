@@ -2035,8 +2035,93 @@ static void settings_update(void) {
     if (U.l_panel) ui_set_text(U.l_panel, b);
 }
 
+// While this panel's update downloads (over Wi-Fi, or the bridge fetching its image), a card over
+// whatever page is showing: what it's getting, a big progress bar and the percentage.
+static struct { lv_obj_t *veil, *title, *bar, *pct, *msg; } UC;
+
+static void upd_card_build(void) {
+    UC.veil = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(UC.veil);
+    lv_obj_set_size(UC.veil, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_style_bg_color(UC.veil, lv_color_hex(0x000000), 0);
+    lv_obj_set_style_bg_opa(UC.veil, LV_OPA_70, 0);
+    lv_obj_add_flag(UC.veil, LV_OBJ_FLAG_CLICKABLE);  // nothing underneath is pressed meanwhile
+    lv_obj_t *card = lv_obj_create(UC.veil);
+    lv_obj_remove_style_all(card);
+    int w = lv_display_get_horizontal_resolution(NULL), h = lv_display_get_vertical_resolution(NULL);
+    lv_obj_set_size(card, w * 8 / 10, LV_SIZE_CONTENT);
+    lv_obj_center(card);
+    lv_obj_set_style_bg_color(card, C(T->panel), 0);
+    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(card, C(T->accent), 0);
+    lv_obj_set_style_border_width(card, 2, 0);
+    lv_obj_set_style_radius(card, T->radius ? 10 : 0, 0);
+    int pad = h < 340 ? 10 : 18;
+    lv_obj_set_style_pad_all(card, pad, 0);
+    lv_obj_set_style_pad_row(card, pad / 2 + 2, 0);
+    lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(card, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    UC.title = ui_label(card, F.value, T->accent, "");
+    UC.pct = ui_label(card, F.big, T->text, "");
+    UC.bar = lv_bar_create(card);
+    lv_obj_set_size(UC.bar, LV_PCT(100), h < 340 ? 16 : 26);
+    lv_bar_set_range(UC.bar, 0, 100);
+    lv_obj_set_style_bg_color(UC.bar, C(T->panel2), 0);
+    lv_obj_set_style_bg_opa(UC.bar, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(UC.bar, C(T->accent), LV_PART_INDICATOR);
+    lv_obj_set_style_radius(UC.bar, T->radius ? 6 : 0, 0);
+    lv_obj_set_style_radius(UC.bar, T->radius ? 6 : 0, LV_PART_INDICATOR);
+    UC.msg = ui_label(card, F.small, T->dim, "");
+    lv_label_set_long_mode(UC.msg, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(UC.msg, LV_PCT(100));
+    lv_obj_set_style_text_align(UC.msg, LV_TEXT_ALIGN_CENTER, 0);
+}
+
+static void upd_card_tick(void) {
+    char wm[96], wl[24], title[64] = "", msg[96] = "";
+    int pct = 0;
+    bool show = false;
+    if (wifi_on()) {
+        int ws = vmfd_board_wifi_status(wm, sizeof wm, &pct, wl, sizeof wl);
+        if (ws == 4 || ws == 5) {
+            show = true;
+            snprintf(title, sizeof title, ws == 5 ? "Installing %s" : "Downloading %s", *wl ? wl : "update");
+            if (ws == 5) pct = 100;
+            snprintf(msg, sizeof msg, "%s", ws == 5 ? "Restarting in a moment." : "Over Wi-Fi. Keep the panel powered.");
+        }
+    }
+    if (!show && vmfd_i(VF_UPD_STATE, 0) == 4) {
+        // The bridge fetching this panel's image, before it flashes it over USB.
+        const char *m = vmfd_get_s(VF_UPD_MSG);
+        char mine[48];
+        snprintf(mine, sizeof mine, "StarPanel-%s.bin", vmfd_board_id());
+        if (m && strstr(m, mine)) {
+            show = true;
+            const char *latest = vmfd_get_s(VF_UPD_LATEST);
+            snprintf(title, sizeof title, "Downloading %s", latest && *latest ? latest : "update");
+            pct = (int)vmfd_f(VF_UPD_PCT, 0);
+            snprintf(msg, sizeof msg, "Through the PC. The screen goes dark while it's flashed: don't unplug it.");
+        }
+    }
+    if (UC.veil && !lv_obj_is_valid(UC.veil)) UC.veil = NULL;  // a theme change cleared the top layer
+    if (!show) {
+        if (UC.veil) { lv_obj_delete(UC.veil); UC.veil = NULL; }
+        return;
+    }
+    if (!UC.veil) upd_card_build();
+    if (pct < 0) pct = 0;
+    if (pct > 100) pct = 100;
+    char p[8];
+    snprintf(p, sizeof p, "%d%%", pct);
+    ui_set_text(UC.title, ui_up(title));
+    ui_set_text(UC.pct, p);
+    ui_set_text(UC.msg, msg);
+    lv_bar_set_value(UC.bar, pct, LV_ANIM_OFF);
+}
+
 // Once per boot: say so when there's a newer release (from any page).
 void ui_updates_tick(void) {
+    upd_card_tick();
     static bool told;
     if (told || vmfd_i(VF_UPD_STATE, 0) != 3) return;
     const char *latest = vmfd_get_s(VF_UPD_LATEST);
