@@ -47,6 +47,10 @@ static lv_obj_t *s_strip_lamps[10];
 static lv_obj_t *s_overlay, *s_overlay_title, *s_overlay_text, *s_dead_tint, *s_toast;
 static lv_timer_t *s_toast_timer;
 static int s_top_h, s_rail_w, s_act_w, s_strip_h;
+// Out of a vehicle the annunciators (PWR, WPN, THR...) mean nothing: the screen is built without
+// them while on foot, and rebuilt with them once you're in a vehicle for a moment.
+static bool s_on_foot;
+static uint32_t s_foot_since;
 static int s_crus_side;  // Crusader toggle tags: 0 = bar right of the name, 1 = left
 
 // ---- Fonts and theme --------------------------------------------------------------------------
@@ -2339,7 +2343,7 @@ static void build_mfd(lv_obj_t *scr) {
     s_top_h = g_compact ? 28 : 40;
     s_rail_w = g_compact ? 70 : 100;
     s_act_w = g_compact ? 84 : 120;
-    s_strip_h = g_compact ? 22 : 30;
+    s_strip_h = s_on_foot ? 0 : (g_compact ? 22 : 30);
     bool elbow = T->frame == VT_FRAME_ELBOW;
     s_trip_title = s_trip_bar = s_trip_row = s_trip_cap = NULL;
     s_title_w = elbow ? (g_compact ? 120 : 230) : 0;
@@ -2421,7 +2425,8 @@ static void build_mfd(lv_obj_t *scr) {
     lv_obj_add_flag(s_actions, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scrollbar_mode(s_actions, LV_SCROLLBAR_MODE_OFF);
 
-    // Annunciator strip.
+    // Annunciator strip (not on foot: the page gets the room).
+    if (!s_on_foot) {
     lv_obj_t *strip = ui_box(scr);
     lv_obj_set_pos(strip, UI_PAD, g_h - s_strip_h);
     lv_obj_set_size(strip, g_w - UI_PAD * 2, s_strip_h - 3);
@@ -2430,6 +2435,7 @@ static void build_mfd(lv_obj_t *scr) {
     static const char *names[10] = {"PWR", "WPN", "THR", "SHLD", "COOL", "QDRV", "RADR", "PROX", "HIT", "MISL"};
     int lw = (g_w - UI_PAD * 2 - 9 * 4) / 10;
     for (int i = 0; i < 10; i++) s_strip_lamps[i] = ui_lamp(strip, names[i], (uint16_t)(VF_ANN_PWR + i), lw, s_strip_h - 5);
+    }
 
     build_rail();
     build_page();
@@ -4648,12 +4654,17 @@ void ui_rebuild(void) {
     s_title_w = 0;
     s_caps = s_origin_title = s_origin_hdg = s_origin_spd = s_picker = s_std_band = NULL;
     memset(s_strip_lamps, 0, sizeof s_strip_lamps);
+    s_on_foot = !vmfd_b(VF_VEH_PRESENT);
     lv_obj_set_style_bg_grad_dir(scr, LV_GRAD_DIR_NONE, 0);
     if (g_layout == VMFD_LAYOUT_MFD && T->chrome == VT_CHROME_ORIGIN) build_mfd_origin(scr);
     else if (g_layout == VMFD_LAYOUT_MFD && T->chrome == VT_CHROME_STD) build_mfd_std(scr);
     else if (g_layout == VMFD_LAYOUT_MFD) build_mfd(scr);
     else if (g_layout == VMFD_LAYOUT_GAUGE) gauge_build(scr);
     else panel_build(scr);
+    // A ship maker's frame keeps its shape on foot, but its lamps go dark and blank.
+    if (s_on_foot)
+        for (int i = 0; i < 10; i++)
+            if (s_strip_lamps[i]) lv_obj_add_flag(s_strip_lamps[i], LV_OBJ_FLAG_HIDDEN);
     squeeze_caps();
     if (T->flags & VT_FLAG_SCAN) scanlines(scr);
     build_overlays();
@@ -4795,8 +4806,16 @@ static uint32_t s_last_update;
 
 void vmfd_ui_tick(void) {
     int want = desired_theme();
-    if (want != s_theme) {
+    // Getting in or out of a vehicle: rebuild once it has held for 1.5 s, so a seat change
+    // or a moment's gap in telemetry doesn't rebuild the screen over and over.
+    bool foot = !vmfd_b(VF_VEH_PRESENT), refoot = false;
+    if (foot != s_on_foot) {
+        if (!s_foot_since) s_foot_since = vmfd_millis() | 1;
+        else if (vmfd_millis() - s_foot_since > 1500) refoot = true;
+    } else s_foot_since = 0;
+    if (want != s_theme || refoot) {
         s_theme = want;
+        s_foot_since = 0;
         ui_rebuild();
     }
     fx_tick();
