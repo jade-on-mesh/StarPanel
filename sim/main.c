@@ -327,6 +327,15 @@ static bool play_until(wire_t *w, double t) {
     return false;
 }
 
+// A finger for --drag: pressed at one point, moved to another, held for a picture, let go.
+static int s_ptr_x, s_ptr_y, s_ptr_down;
+static void ptr_read(lv_indev_t *in, lv_indev_data_t *d) {
+    (void)in;
+    d->point.x = s_ptr_x;
+    d->point.y = s_ptr_y;
+    d->state = s_ptr_down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+}
+
 static void settle(int frames) {
     for (int i = 0; i < frames; i++) {
         s_now += 60;
@@ -342,6 +351,7 @@ int main(int argc, char **argv) {
     double t = 50;
     int w = 800, h = 480, link_test = 0, dead = 0, check_only = 0, map_view = 0;
     float hyaw = 0, hpitch = 52, hzoom = 1, mrot = 0, mtilt = 0.42f, mzoom = 1;
+    int drag[4] = {0}, dragging = 0;
     int fx_which = 0, effects = 0;
     const char *bridge_page = NULL;
     int vgqr = 0;
@@ -365,6 +375,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--map-view") && i + 1 < argc) map_view = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--holo") && i + 3 < argc) { hyaw = atof(argv[++i]); hpitch = atof(argv[++i]); hzoom = atof(argv[++i]); }
         else if (!strcmp(argv[i], "--map-camera") && i + 3 < argc) { mrot = atof(argv[++i]); mtilt = atof(argv[++i]); mzoom = atof(argv[++i]); }
+        else if (!strcmp(argv[i], "--drag") && i + 4 < argc) { for (int k = 0; k < 4; k++) drag[k] = atoi(argv[++i]); dragging = 1; }
         else if (!strcmp(argv[i], "--check")) check_only = 1;
         else if (!strcmp(argv[i], "--overflow")) s_overflow = 1;
         else if (!strcmp(argv[i], "--ellipsis")) s_overflow = 2;
@@ -529,6 +540,27 @@ int main(int argc, char **argv) {
             if (wifi_setup) { vmfd_ui_test_wifi_setup(wifi_setup - 1); settle(8); }
             if (fx_which) { vmfd_ui_fx_freeze(fx_which, fx_p); lv_obj_invalidate(lv_screen_active()); lv_refr_now(NULL); }
             char path[512];
+            if (dragging) {
+                // Press, move in 12 steps, a picture while still held (_DRAG), then let go.
+                static lv_indev_t *ptr;
+                if (!ptr) { ptr = lv_indev_create(); lv_indev_set_type(ptr, LV_INDEV_TYPE_POINTER); lv_indev_set_read_cb(ptr, ptr_read); }
+                s_ptr_x = drag[0]; s_ptr_y = drag[1]; s_ptr_down = 1;
+                for (int k = 0; k < 3; k++) { s_now += 20; lv_indev_read(ptr); lv_timer_handler(); }
+                for (int k = 1; k <= 12; k++) {
+                    s_ptr_x = drag[0] + (drag[2] - drag[0]) * k / 12;
+                    s_ptr_y = drag[1] + (drag[3] - drag[1]) * k / 12;
+                    s_now += 60;
+                    lv_indev_read(ptr);
+                    vmfd_core_tick();
+                    lv_timer_handler();
+                }
+                lv_refr_now(NULL);
+                snprintf(path, sizeof path, "%s/%s%s_%s_DRAG.ppm", out, prefix, strcmp(theme, "auto") ? vmfd_theme_code(ti) : "AUTO", pi >= 0 ? vmfd_ui_page_name(pi) : "CURRENT");
+                write_ppm(path);
+                s_ptr_down = 0;
+                for (int k = 0; k < 3; k++) { s_now += 20; lv_indev_read(ptr); lv_timer_handler(); }
+                settle(4);
+            }
             snprintf(path, sizeof path, "%s/%s%s_%s.ppm", out, prefix, strcmp(theme, "auto") ? vmfd_theme_code(ti) : "AUTO", gauge ? "GAUGE" : panel ? "PANEL" : pi >= 0 ? vmfd_ui_page_name(pi) : "CURRENT");
             write_ppm(path);
             if (s_overflow) {

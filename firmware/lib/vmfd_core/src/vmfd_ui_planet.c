@@ -191,6 +191,10 @@ typedef struct {
     char dest[40];
     // The close-up box when the picture is one.
     vmfd_planet_t box;
+    // Turned by hand: the centre the player dragged it to, until a tap brings it back.
+    bool turned, dragged, pressed;
+    float vlat, vlon;
+    uint32_t drawn_at;        // when it was last drawn while dragging
 } planet_t;
 
 static void planet_del_cb(lv_event_t *e) {
@@ -218,7 +222,7 @@ static bool project(const planet_t *st, float lat, float lon, float *px, float *
     return z > 0;
 }
 
-static void render(planet_t *st, const vmfd_planet_t *tex, bool have_tex) {
+static void render(planet_t *st, const vmfd_planet_t *tex, bool have_tex, int step) {
     int S = st->size;
     uint16_t *rgb = (uint16_t *)st->buf;
     uint8_t *alpha = st->buf + (size_t)S * S * 2;
@@ -240,13 +244,19 @@ static void render(planet_t *st, const vmfd_planet_t *tex, bool have_tex) {
     // Sunlight in view space: up and to the left by day; from behind and to the right at night, so
     // where you are is dark with a lit rim.
     float lx = st->day ? -0.48f : 0.82f, ly = st->day ? 0.52f : 0.22f, lz = st->day ? 0.70f : -0.52f;
-    for (int y = 0; y < S; y++) {
-        float Y = (r - (y + 0.5f)) / r;
-        for (int x = 0; x < S; x++) {
-            float X = (x + 0.5f - r) / r;
+    // step > 1 while the globe is being turned: one colour per step×step block, so it keeps up.
+    if (step < 1) step = 1;
+    for (int y = 0; y < S; y += step) {
+        float Y = (r - (y + step * 0.5f)) / r;
+        for (int x = 0; x < S; x += step) {
+            float X = (x + step * 0.5f - r) / r;
             float rho2 = X * X + Y * Y;
             int i = y * S + x;
-            if (rho2 >= 1.0f) { alpha[i] = 0; rgb[i] = 0; continue; }
+            if (rho2 >= 1.0f) {
+                for (int yy = y; yy < y + step && yy < S; yy++)
+                    for (int xx = x; xx < x + step && xx < S; xx++) { alpha[yy * S + xx] = 0; rgb[yy * S + xx] = 0; }
+                continue;
+            }
             float Z = sqrtf(1.0f - rho2);
             // View → body frame (z north): rotate by the centre latitude, then longitude.
             float by = Y * cp0 + Z * sp0;                 // sin(lat)
@@ -257,9 +267,19 @@ static void render(planet_t *st, const vmfd_planet_t *tex, bool have_tex) {
             else c = drawn_color(L, bx, bz, by, oct);
             float lit = X * lx + Y * ly + Z * lz;
             float k = 0.12f + 0.98f * (lit > 0 ? lit : 0) * (0.75f + 0.25f * Z);
-            rgb[i] = to565(c, k);
-            float edge = (1.0f - sqrtf(rho2)) * r;
-            alpha[i] = edge >= 1.0f ? 255 : (uint8_t)(edge * 255);
+            uint16_t px = to565(c, k);
+            if (step == 1) {
+                rgb[i] = px;
+                float edge = (1.0f - sqrtf(rho2)) * r;
+                alpha[i] = edge >= 1.0f ? 255 : (uint8_t)(edge * 255);
+                continue;
+            }
+            for (int yy = y; yy < y + step && yy < S; yy++)
+                for (int xx = x; xx < x + step && xx < S; xx++) {
+                    float XX = (xx + 0.5f - r) / r, YY = (r - (yy + 0.5f)) / r, q = XX * XX + YY * YY;
+                    rgb[yy * S + xx] = px;
+                    alpha[yy * S + xx] = q < 1.0f ? 255 : 0;
+                }
         }
     }
     st->drawn = true;
@@ -394,12 +414,60 @@ static void planet_draw_cb(lv_event_t *e) {
     }
 }
 
-// A tap switches between the globe and the ground around you (when there's a close-up to show).
+// A tap on a globe turned by hand brings it back to where you are; otherwise it switches between
+// the globe and the ground around you (when there's a close-up to show).
 static void planet_click_cb(lv_event_t *e) {
     planet_t *st = lv_event_get_user_data(e);
-    st->mode ^= 1;
+    if (st->dragged) return;   // the end of a drag, not a tap
+    if (st->turned) st->turned = false;
+    else st->mode ^= 1;
     st->drawn = false;
     ui_planet_update(lv_event_get_target(e));
+}
+
+// A finger dragged across the globe turns it: left and right in longitude, up and down in
+// latitude, as if the globe were under the finger. While it moves the globe is drawn in 3-pixel
+// blocks, at most every 50 ms; on release, in full.
+static void planet_drag_cb(lv_event_t *e) {
+    lv_obj_t *o = lv_event_get_target(e);
+    planet_t *st = lv_event_get_user_data(e);
+    lv_event_code_t code = lv_event_get_code(e);
+    if (code == LV_EVENT_PRESSED) { st->dragged = false; st->pressed = true; return; }
+    if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
+        st->pressed = false;
+        if (st->dragged && st->buf) {
+            st->drawn = false;   // drawn again in full
+            ui_planet_update(o);
+        }
+        return;
+    }
+    if (code != LV_EVENT_PRESSING || st->closeup || !st->buf) return;
+    lv_indev_t *in = lv_indev_active();
+    if (!in) return;
+    lv_point_t v;
+    lv_indev_get_vect(in, &v);
+    if (!v.x && !v.y) return;
+    if (!st->turned) {
+        st->turned = true;
+        st->vlat = isnan(st->clat) ? 0 : st->clat;
+        st->vlon = isnan(st->clon) ? 0 : st->clon;
+    }
+    st->dragged = true;
+    float r = st->size / 2.0f, k = 1.0f / (r * DEG);   // degrees per pixel at the middle
+    st->vlon -= v.x * k / fmaxf(0.2f, cosf(st->vlat * DEG));
+    st->vlat += v.y * k;
+    if (st->vlat > 89.0f) st->vlat = 89.0f;
+    if (st->vlat < -89.0f) st->vlat = -89.0f;
+    st->vlon = fmodf(st->vlon + 540.0f, 360.0f) - 180.0f;
+    uint32_t now = vmfd_millis();
+    if (now - st->drawn_at < 50) return;
+    st->drawn_at = now;
+    vmfd_planet_t globe = {0};
+    bool hg = vmfd_planet(0, &globe);
+    st->clat = st->vlat;
+    st->clon = st->vlon;
+    render(st, &globe, hg, st->size > 160 ? 3 : 2);
+    lv_obj_invalidate(o);
 }
 
 lv_obj_t *ui_planet(lv_obj_t *parent, int size, int mode) {
@@ -428,6 +496,12 @@ lv_obj_t *ui_planet(lv_obj_t *parent, int size, int mode) {
     lv_obj_add_event_cb(o, planet_del_cb, LV_EVENT_DELETE, st);
     lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(o, planet_click_cb, LV_EVENT_CLICKED, st);
+    lv_obj_add_event_cb(o, planet_drag_cb, LV_EVENT_PRESSED, st);
+    lv_obj_add_event_cb(o, planet_drag_cb, LV_EVENT_PRESSING, st);
+    lv_obj_add_event_cb(o, planet_drag_cb, LV_EVENT_RELEASED, st);
+    lv_obj_add_event_cb(o, planet_drag_cb, LV_EVENT_PRESS_LOST, st);
+    // A drag here turns the globe: it doesn't scroll what's around it or swipe the page.
+    lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLL_CHAIN_HOR | LV_OBJ_FLAG_SCROLL_CHAIN_VER | LV_OBJ_FLAG_GESTURE_BUBBLE);
     return o;
 }
 
@@ -447,13 +521,17 @@ void ui_planet_update(lv_obj_t *o) {
     vmfd_planet_t globe = {0}, close = {0};
     bool hg = vmfd_planet(0, &globe), hc = st->mode == 1 && vmfd_planet(1, &close);
     float clat = isnan(ylat) ? 0 : ylat, clon = isnan(ylon) ? 0 : ylon;
+    if (st->turned && !hc) { clat = st->vlat; clon = st->vlon; }
     uint32_t gen = hc ? close.gen + 0x10000u : hg ? globe.gen : 0;
     bool redraw = !st->drawn || strncmp(st->body, body ? body : "", sizeof st->body) || st->day != day || st->tex_gen != gen ||
-                  st->closeup != (int)hc || (!hc && (fabsf(clat - st->clat) > 1.0f || fabsf(clon - st->clon) > 1.0f));
+                  st->closeup != (int)hc ||
+                  (!hc && (st->turned ? (clat != st->clat || clon != st->clon) : (fabsf(clat - st->clat) > 1.0f || fabsf(clon - st->clon) > 1.0f)));
     bool moved = !(st->ylat == ylat || (isnan(st->ylat) && isnan(ylat))) || !(st->ylon == ylon || (isnan(st->ylon) && isnan(ylon))) ||
                  !(st->dlat == dlat || (isnan(st->dlat) && isnan(dlat))) || !(st->dlon == dlon || (isnan(st->dlon) && isnan(dlon)));
     st->ylat = ylat; st->ylon = ylon; st->dlat = dlat; st->dlon = dlon;
     snprintf(st->dest, sizeof st->dest, "%s", to ? to : "");
+    // While a finger turns it, the drag draws it (coarsely); in full once it lets go.
+    if (st->pressed && st->turned) redraw = false;
     if (redraw && st->buf) {
         snprintf(st->body, sizeof st->body, "%s", body ? body : "");
         st->day = day;
@@ -462,7 +540,7 @@ void ui_planet_update(lv_obj_t *o) {
         st->clat = clat;
         st->clon = clon;
         if (hc) st->box = close;
-        render(st, hc ? &close : &globe, hc || hg);
+        render(st, hc ? &close : &globe, hc || hg, 1);
     } else if (redraw) {
         snprintf(st->body, sizeof st->body, "%s", body ? body : "");
     }
