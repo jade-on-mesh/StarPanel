@@ -611,10 +611,21 @@ static void veil(void) {
     int page = ui_current_page();
     bool live = vmfd_link() == VMFD_LINK_LIVE && vmfd_b(VF_VEH_PRESENT) && fx_on();
     bool b;
+    // Some ships never report a weapons or sensors switch, and the game then sends "off" for it:
+    // a system counts as offline only once it has been seen on in this ship.
+    static char ship[48];
+    static bool wpn_seen, sens_seen;
+    const char *name = vmfd_get_s(VF_VEH_NAME);
+    if (strncmp(name ? name : "", ship, sizeof ship - 1)) {
+        snprintf(ship, sizeof ship, "%s", name ? name : "");
+        wpn_seen = sens_seen = false;
+    }
+    if (vmfd_get_b(VF_PWR_WEAPONS, &b) && b) wpn_seen = true;
+    if (vmfd_get_b(VF_PWR_SENSORS, &b) && b) sens_seen = true;
     if (live) {
-        if (page == PG_WPN && vmfd_get_b(VF_PWR_WEAPONS, &b) && !b) msg = "Weapons offline";
+        if (page == PG_WPN && wpn_seen && vmfd_get_b(VF_PWR_WEAPONS, &b) && !b) msg = "Weapons offline";
         else if (page == PG_QT && vmfd_i(VF_QT_STATE, 0) == 1) msg = "Quantum drive offline";
-        else if ((page == PG_CMBT || page == PG_SHIP) && vmfd_get_b(VF_PWR_SENSORS, &b) && !b) msg = "Sensors offline";
+        else if ((page == PG_CMBT || page == PG_SHIP) && sens_seen && vmfd_get_b(VF_PWR_SENSORS, &b) && !b) msg = "Sensors offline";
     }
     if (!msg || !s_content_ref || s_mode == M_OFF || s_mode == M_EMP) {
         lv_obj_add_flag(s_veil, LV_OBJ_FLAG_HIDDEN);
