@@ -152,6 +152,18 @@ pub fn absorb(j: &J, out: &Arc<Mutex<Vg>>) {
                 }
             }
             w.msg = if w.values.is_empty() { "VerseGuide module not running in VerseMFD".into() } else { String::new() };
+            // Each new set of names goes to bridge.log once, with their values (this PC only), so a
+            // name StarPanel doesn't know yet can be seen.
+            let names: Vec<&String> = w.values.keys().collect();
+            let key = names.iter().map(|k| k.as_str()).collect::<Vec<_>>().join(",");
+            static SEEN: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+            let mut seen = SEEN.lock().expect("seen");
+            if *seen != key {
+                *seen = key;
+                let mut list: Vec<String> = w.values.iter().map(|(k, v)| format!("{k}={}", crate::wire::truncate_utf8(&v.to_string(), 60))).collect();
+                list.sort();
+                tracing::info!("VerseGuide values from VerseMFD ({}): {}", list.len(), list.join(" | "));
+            }
         }
         _ => {}
     }

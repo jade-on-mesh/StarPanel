@@ -13,7 +13,7 @@
 
 #define DEG (3.14159265f / 180.0f)
 
-typedef enum { ST_ROCK, ST_DUNES, ST_ICE, ST_GAS, ST_CITY, ST_LAVA, ST_GREEN } style_t;
+typedef enum { ST_ROCK, ST_DUNES, ST_ICE, ST_GAS, ST_CITY, ST_LAVA, ST_GREEN, ST_OCEAN } style_t;
 typedef struct { const char *name; uint32_t dark, mid, light; style_t style; } body_look_t;
 
 // How each body looks from orbit, as we draw it.
@@ -46,7 +46,7 @@ static const body_look_t LOOKS[] = {
     {"fuego", 0x2E1610, 0x763422, 0xEA7034, ST_LAVA},
     {"vuur", 0x4A4038, 0x7C6C5C, 0xB4A08A, ST_ROCK},
     {"terminus", 0x7A8A9E, 0xBCC8D6, 0xF2F6FA, ST_ICE},
-    {"nyxi", 0x4A3C34, 0x7E6A58, 0xB89E84, ST_ROCK},
+    {"nyxi", 0x4E6236, 0xA89060, 0xEEF0F2, ST_OCEAN},   // seas, tan and green land, snowy peaks
     {"nyxii", 0x3C3A44, 0x6C6878, 0xA6A2B4, ST_ROCK},
     {"nyxiii", 0x7088A0, 0xB0C2D4, 0xEAF0F8, ST_ICE},
     {"delamar", 0x3A3430, 0x6A625A, 0xA0968A, ST_ROCK},
@@ -132,6 +132,16 @@ static uint32_t drawn_color(const body_look_t *L, float x, float y, float z, int
             float wet = fbm(x * 4 + 3, y * 4, z * 4, oct, 8);
             uint32_t c = mix3(L->dark, L->mid, n * 1.5f - 0.2f);
             return mix3(c, L->light, wet * 1.2f - 0.5f);
+        }
+        case ST_OCEAN: {
+            // Seas with lighter shallows; land from green lowlands to tan, snow on the heights and poles.
+            float h = fbm(x * 2.2f + 5, y * 2.2f + 1, z * 2.2f + 9, oct, 4);
+            const float sea = 0.52f;
+            if (h < sea) return mix3(0x163E66, 0x2F6E9C, (h - (sea - 0.16f)) / 0.16f);
+            float up = (h - sea) / (1.0f - sea);
+            float polar = fabsf(z);
+            if (up > 0.55f - polar * 0.35f || polar > 0.9f) return mix3(L->mid, L->light, (up - 0.4f) * 3.0f + (polar - 0.8f) * 4.0f);
+            return mix3(L->dark, L->mid, up * 1.8f + (n - 0.5f) * 0.8f);
         }
         default: {
             // Rock: mottled, with darker crater floors where a coarse cell's noise dips.
