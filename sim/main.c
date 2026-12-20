@@ -352,6 +352,7 @@ int main(int argc, char **argv) {
     int w = 800, h = 480, link_test = 0, dead = 0, check_only = 0, map_view = 0;
     float hyaw = 0, hpitch = 52, hzoom = 1, mrot = 0, mtilt = 0.42f, mzoom = 1;
     int drag[4] = {0}, dragging = 0;
+    const char *place_pic = NULL; int pic_w = 0, pic_h = 0;
     int fx_which = 0, effects = 0;
     const char *bridge_page = NULL;
     int vgqr = 0;
@@ -376,6 +377,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--holo") && i + 3 < argc) { hyaw = atof(argv[++i]); hpitch = atof(argv[++i]); hzoom = atof(argv[++i]); }
         else if (!strcmp(argv[i], "--map-camera") && i + 3 < argc) { mrot = atof(argv[++i]); mtilt = atof(argv[++i]); mzoom = atof(argv[++i]); }
         else if (!strcmp(argv[i], "--drag") && i + 4 < argc) { for (int k = 0; k < 4; k++) drag[k] = atoi(argv[++i]); dragging = 1; }
+        else if (!strcmp(argv[i], "--place-pic") && i + 3 < argc) { place_pic = argv[++i]; pic_w = atoi(argv[++i]); pic_h = atoi(argv[++i]); }
         else if (!strcmp(argv[i], "--check")) check_only = 1;
         else if (!strcmp(argv[i], "--overflow")) s_overflow = 1;
         else if (!strcmp(argv[i], "--ellipsis")) s_overflow = 2;
@@ -428,6 +430,30 @@ int main(int argc, char **argv) {
         printf("at demo t=%.2f s, ship %s\n", demo_t(), vmfd_get_s(VF_VEH_NAME) ? vmfd_get_s(VF_VEH_NAME) : "(none)");
     }
     // --set 0x0908=s:Nyx / u:4 / f:9.5 / b:1 / i:3: a real STATE frame, as the bridge would send.
+    if (place_pic) {
+        // A picture of where you are, as the bridge sends it: PLANET (0x0D) kind 2, rev 1, in
+        // 480-byte chunks of a 20-byte header and RGB565 pixels (a raw .565 file).
+        FILE *f = fopen(place_pic, "rb");
+        size_t npx = (size_t)pic_w * pic_h, total = 20 + npx * 2;
+        uint8_t *data = calloc(1, total);
+        uint16_t w16 = (uint16_t)pic_w, h16 = (uint16_t)pic_h;
+        memcpy(data, &w16, 2); memcpy(data + 2, &h16, 2);
+        if (f) { size_t got = fread(data + 20, 1, npx * 2, f); (void)got; fclose(f); }
+        uint16_t chunks = (uint16_t)((total + 479) / 480);
+        for (uint16_t c = 0; c < chunks; c++) {
+            uint8_t p[520], fr[1100];
+            size_t n = 0, off = (size_t)c * 480, len = total - off > 480 ? 480 : total - off;
+            int32_t rev = 1;
+            p[n++] = 0x0D; p[n++] = 2;
+            memcpy(p + n, &rev, 4); n += 4;
+            memcpy(p + n, &c, 2); n += 2;
+            memcpy(p + n, &chunks, 2); n += 2;
+            memcpy(p + n, data + off, len); n += len;
+            size_t fl = vmfd_frame_encode(p, n, fr, sizeof fr);
+            vmfd_core_rx(fr, fl);
+        }
+        free(data);
+    }
     for (int k = 0; k < nsets; k++) {
         uint8_t p[96] = {0x03, 2, 1}, fr[200];
         unsigned id = 0;

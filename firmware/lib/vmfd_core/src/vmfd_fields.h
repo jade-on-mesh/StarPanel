@@ -293,6 +293,8 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_VG_RADIUS_KM           0x1517  /* f32: Radius of the body you are on, km */
 #define VF_PLANET_GLOBE_REV       0x1518  /* i32: PlanetFab globe picture the panels should show (its rev); absent: none, draw the body */
 #define VF_PLANET_CLOSE_REV       0x1519  /* i32: PlanetFab close-up picture the panels should show (its rev); absent: none */
+#define VF_PLACE_PIC_REV          0x151A  /* i32: Revision of the picture of where you are (from the Star Citizen Wiki), sent as a PLANET message of kind 2 */
+#define VF_PLACE_PIC_CREDIT       0x151B  /* str: Who took that picture, its licence and where it's from */
 
-#define VMFD_FIELD_COUNT 287
+#define VMFD_FIELD_COUNT 289
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

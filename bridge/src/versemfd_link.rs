@@ -162,7 +162,8 @@ pub fn absorb(j: &J, out: &Arc<Mutex<Vg>>) {
                 // network only once VerseGuide has reviewed it (mfd.verseguide.com/#/modules/verseguide),
                 // and empties them too while VerseGuide Desktop's Local API is off.
                 w.state = 1;
-                w.msg = "VerseMFD isn't passing VerseGuide on yet: StarPanel's module awaits VerseGuide's review (and VerseGuide Desktop's Local API must be on)".into();
+                // Panels show up to 64 characters.
+                w.msg = "No VerseGuide data until VerseGuide approves StarPanel's module".into();
             } else {
                 w.msg.clear();
             }
@@ -227,6 +228,7 @@ mod tests {
         let mut s = Snapshot::empty();
         publish(&vg.lock().unwrap(), &mut s);
         assert!(matches!(s.get(id::VG_STATE), Value::U8(1)));
-        assert!(vg.lock().unwrap().msg.contains("review"));
+        assert!(vg.lock().unwrap().msg.contains("approves"));
+        assert!(vg.lock().unwrap().msg.len() <= 64);
     }
 }

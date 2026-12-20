@@ -289,4 +289,6 @@ const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT] = {
     {0x1517, "vg_radius_km", 4},
     {0x1518, "planet_globe_rev", 3},
     {0x1519, "planet_close_rev", 3},
+    {0x151A, "place_pic_rev", 3},
+    {0x151B, "place_pic_credit", 6},
 };

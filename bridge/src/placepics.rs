@@ -1,0 +1,367 @@
+//! A picture of where you are, from the Star Citizen Wiki (starcitizen.tools).
+//!
+//! When the game says you're somewhere new, a worker looks the place up on the wiki (and, if the
+//! place has no picture, the planet or moon), takes the first picture under a Creative Commons
+//! licence (never CIG's own images, icons or placeholders), downloads a 480-pixel copy once and
+//! keeps it in StarPanel's data folder with who took it and its licence. The panels show it with
+//! that credit. Nothing is uploaded; the wiki only sees which page is asked for.
+
+use anyhow::{anyhow, Context, Result};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::path::PathBuf;
+use std::sync::{mpsc, Arc, Mutex};
+use std::time::{Duration, SystemTime};
+
+const API: &str = "https://starcitizen.tools/api.php";
+/// The picture sent to panels: at most this size, kept to its own shape.
+pub const MAX_W: u32 = 320;
+pub const MAX_H: u32 = 180;
+/// How long a place without a usable picture is left before it's looked up again.
+const RETRY_NONE: Duration = Duration::from_secs(7 * 24 * 3600);
+
+/// The picture for a place, as the panels get it.
+#[derive(Clone)]
+pub struct PlacePic {
+    pub rev: i32,
+    pub w: u16,
+    pub h: u16,
+    pub px: Arc<Vec<u16>>,
+    /// "VixTheFae, CC BY 4.0, Star Citizen Wiki"
+    pub credit: String,
+}
+
+#[derive(Default)]
+pub struct Shown {
+    pub pic: Option<Arc<PlacePic>>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Default)]
+struct Entry {
+    /// The wiki's file, or empty when nothing usable was found.
+    file: String,
+    artist: String,
+    license: String,
+    w: u32,
+    h: u32,
+    /// Seconds since 1970 when it was looked up.
+    at: u64,
+}
+
+fn dir() -> PathBuf {
+    crate::paths::data_dir().join("places")
+}
+
+fn key(name: &str) -> String {
+    name.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase()
+}
+
+fn now() -> u64 {
+    SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+fn agent() -> ureq::Agent {
+    ureq::AgentBuilder::new()
+        .timeout(Duration::from_secs(20))
+        .user_agent(concat!("StarPanel/", env!("CARGO_PKG_VERSION"), " (https://github.com/jade-on-mesh/StarPanel)"))
+        .build()
+}
+
+fn api(a: &ureq::Agent, params: &[(&str, &str)]) -> Result<Value> {
+    let mut r = a.get(API).query("format", "json").query("formatversion", "2");
+    for (k, v) in params {
+        r = r.query(k, v);
+    }
+    Ok(r.call().context("the wiki didn't answer")?.into_json()?)
+}
+
+/// Strips the wiki's HTML from an artist line: `<a href="/User:X">X</a>` -> `X`.
+fn plain(s: &str) -> String {
+    let mut out = String::new();
+    let mut tag = false;
+    for c in s.chars() {
+        match c {
+            '<' => tag = true,
+            '>' => tag = false,
+            _ if !tag => out.push(c),
+            _ => {}
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// A licence the panels may show the picture under: Creative Commons, not "no derivatives" (the
+/// picture is made smaller to fit).
+pub fn usable_license(l: &str) -> bool {
+    let l = l.to_ascii_uppercase();
+    let nd = l.split(|c: char| !c.is_ascii_alphanumeric()).any(|w| w == "ND");
+    (l.starts_with("CC BY") || l.starts_with("CC0") || l.contains("PUBLIC DOMAIN")) && !nd
+}
+
+/// The wiki page for a place: an exact title first, else the search's first hit with the same
+/// name. None when the wiki has no page of that name.
+fn page_for(a: &ureq::Agent, name: &str) -> Result<Option<String>> {
+    let j = api(a, &[("action", "query"), ("titles", name), ("redirects", "1")])?;
+    if let Some(p) = j["query"]["pages"].as_array().and_then(|p| p.first()) {
+        if p["missing"].as_bool() != Some(true) {
+            if let Some(t) = p["title"].as_str() {
+                return Ok(Some(t.to_owned()));
+            }
+        }
+    }
+    let j = api(a, &[("action", "query"), ("list", "search"), ("srsearch", name), ("srlimit", "5"), ("srnamespace", "0")])?;
+    let want = key(name);
+    Ok(j["query"]["search"].as_array().into_iter().flatten().filter_map(|h| h["title"].as_str()).find(|t| key(t) == want).map(str::to_owned))
+}
+
+/// The page's own picture, then its gallery category ("<page> images"). Not every picture on the
+/// page: those include the navigation boxes' pictures of other places.
+fn candidates(a: &ureq::Agent, page: &str) -> Result<Vec<String>> {
+    let mut out: Vec<String> = Vec::new();
+    let j = api(a, &[("action", "query"), ("titles", page), ("redirects", "1"), ("prop", "pageimages"), ("piprop", "name")])?;
+    if let Some(p) = j["query"]["pages"].as_array().and_then(|p| p.first()) {
+        if let Some(n) = p["pageimage"].as_str() {
+            out.push(format!("File:{}", n.replace('_', " ")));
+        }
+    }
+    let j = api(a, &[("action", "query"), ("list", "categorymembers"), ("cmtitle", &format!("Category:{page} images")), ("cmtype", "file"), ("cmlimit", "30")])?;
+    for m in j["query"]["categorymembers"].as_array().into_iter().flatten() {
+        if let Some(t) = m["title"].as_str() {
+            out.push(t.to_owned());
+        }
+    }
+    let mut seen = std::collections::HashSet::new();
+    out.retain(|t| seen.insert(t.clone()));
+    // Not icons, logos, maps or placeholders.
+    out.retain(|t| {
+        let l = t.to_lowercase();
+        !["icon", "logo", "placeholder", "map", "symbol", "badge", ".svg", ".gif"].iter().any(|w| l.contains(w))
+    });
+    out.truncate(40);
+    Ok(out)
+}
+
+/// The first candidate that's a real picture (landscape, at least 640 wide) under a licence we may
+/// show; its 480-wide copy's address, the artist and licence.
+fn choose(a: &ureq::Agent, files: &[String]) -> Result<Option<(String, String, String, String, u32, u32)>> {
+    if files.is_empty() {
+        return Ok(None);
+    }
+    let titles = files.join("|");
+    let j = api(
+        a,
+        &[
+            ("action", "query"),
+            ("titles", &titles),
+            ("prop", "imageinfo"),
+            ("iiprop", "url|size|extmetadata"),
+            ("iiurlwidth", "480"),
+            ("iiextmetadatafilter", "LicenseShortName|Artist"),
+        ],
+    )?;
+    let pages = j["query"]["pages"].as_array().cloned().unwrap_or_default();
+    for f in files {
+        let Some(p) = pages.iter().find(|p| p["title"].as_str().map(|t| t.replace('_', " ")) == Some(f.replace('_', " "))) else { continue };
+        let Some(ii) = p["imageinfo"].as_array().and_then(|i| i.first()) else { continue };
+        let (w, h) = (ii["width"].as_u64().unwrap_or(0) as u32, ii["height"].as_u64().unwrap_or(0) as u32);
+        if w < 640 || h == 0 || !(1.2..=2.6).contains(&(w as f32 / h as f32)) {
+            continue;
+        }
+        let lic = ii["extmetadata"]["LicenseShortName"]["value"].as_str().unwrap_or("");
+        if !usable_license(lic) {
+            continue;
+        }
+        let Some(url) = ii["thumburl"].as_str() else { continue };
+        let artist = plain(ii["extmetadata"]["Artist"]["value"].as_str().unwrap_or(""));
+        return Ok(Some((f.clone(), url.to_owned(), artist, lic.to_owned(), w, h)));
+    }
+    Ok(None)
+}
+
+/// Decodes the downloaded copy (WebP from the wiki's thumbnails, or PNG) into RGB565, fitted
+/// within MAX_W × MAX_H.
+pub fn to_rgb565(bytes: &[u8]) -> Result<(u16, u16, Vec<u16>)> {
+    let (w, h, rgb) = if bytes.starts_with(b"RIFF") {
+        let mut d = image_webp::WebPDecoder::new(std::io::Cursor::new(bytes)).map_err(|e| anyhow!("webp: {e}"))?;
+        let (w, h) = d.dimensions();
+        let alpha = d.has_alpha();
+        let mut buf = vec![0u8; d.output_buffer_size().ok_or_else(|| anyhow!("webp too large"))?];
+        d.read_image(&mut buf).map_err(|e| anyhow!("webp: {e}"))?;
+        let rgb: Vec<u8> = if alpha { buf.chunks(4).flat_map(|p| [p[0], p[1], p[2]]).collect() } else { buf };
+        (w, h, rgb)
+    } else {
+        let mut dec = png::Decoder::new(std::io::Cursor::new(bytes));
+        dec.set_transformations(png::Transformations::normalize_to_color8() | png::Transformations::STRIP_16);
+        let mut r = dec.read_info()?;
+        let mut buf = vec![0u8; r.output_buffer_size()];
+        let info = r.next_frame(&mut buf)?;
+        let ch = info.color_type.samples();
+        let rgb: Vec<u8> = buf[..info.buffer_size()].chunks(ch).flat_map(|p| if ch >= 3 { [p[0], p[1], p[2]] } else { [p[0], p[0], p[0]] }).collect();
+        (info.width, info.height, rgb)
+    };
+    if w == 0 || h == 0 {
+        return Err(anyhow!("empty picture"));
+    }
+    let s = (MAX_W as f32 / w as f32).min(MAX_H as f32 / h as f32).min(1.0);
+    let (ow, oh) = (((w as f32 * s).round() as u32).max(1), ((h as f32 * s).round() as u32).max(1));
+    // Box average over the source pixels each output pixel covers.
+    let mut px = Vec::with_capacity((ow * oh) as usize);
+    for oy in 0..oh {
+        let y0 = (oy * h / oh) as usize;
+        let y1 = (((oy + 1) * h / oh) as usize).max(y0 + 1);
+        for ox in 0..ow {
+            let x0 = (ox * w / ow) as usize;
+            let x1 = (((ox + 1) * w / ow) as usize).max(x0 + 1);
+            let (mut r, mut g, mut b, mut n) = (0u32, 0u32, 0u32, 0u32);
+            for y in y0..y1.min(h as usize) {
+                for x in x0..x1.min(w as usize) {
+                    let i = (y * w as usize + x) * 3;
+                    r += rgb[i] as u32;
+                    g += rgb[i + 1] as u32;
+                    b += rgb[i + 2] as u32;
+                    n += 1;
+                }
+            }
+            let n = n.max(1);
+            let (r, g, b) = ((r / n) as u16, (g / n) as u16, (b / n) as u16);
+            px.push(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
+        }
+    }
+    Ok((ow as u16, oh as u16, px))
+}
+
+/// The picture for one name, from the cache or the wiki. None: the wiki has nothing usable.
+fn picture_of(a: &ureq::Agent, name: &str) -> Result<Option<(Entry, Vec<u8>)>> {
+    let d = dir();
+    let k = key(name);
+    if k.is_empty() {
+        return Ok(None);
+    }
+    let meta = d.join(format!("{k}.json"));
+    let img = d.join(format!("{k}.img"));
+    if let Ok(s) = std::fs::read_to_string(&meta) {
+        if let Ok(e) = serde_json::from_str::<Entry>(&s) {
+            if e.file.is_empty() {
+                if now().saturating_sub(e.at) < RETRY_NONE.as_secs() {
+                    return Ok(None);
+                }
+            } else if let Ok(b) = std::fs::read(&img) {
+                return Ok(Some((e, b)));
+            }
+        }
+    }
+    std::fs::create_dir_all(&d)?;
+    let found = match page_for(a, name)? {
+        Some(page) => choose(a, &candidates(a, &page)?)?,
+        None => None,
+    };
+    let Some((file, url, artist, license, w, h)) = found else {
+        let e = Entry { at: now(), ..Default::default() };
+        let _ = std::fs::write(&meta, serde_json::to_string(&e)?);
+        tracing::info!("no picture of {name} on the Star Citizen Wiki under a Creative Commons licence");
+        return Ok(None);
+    };
+    let mut bytes = Vec::new();
+    use std::io::Read;
+    a.get(&url).call().with_context(|| format!("couldn't download {file}"))?.into_reader().take(8 << 20).read_to_end(&mut bytes)?;
+    std::fs::write(&img, &bytes)?;
+    let e = Entry { file, artist, license, w, h, at: now() };
+    std::fs::write(&meta, serde_json::to_string(&e)?)?;
+    tracing::info!("picture of {name} from the Star Citizen Wiki: {} ({}, {})", e.file, if e.artist.is_empty() { "?" } else { &e.artist }, e.license);
+    Ok(Some((e, bytes)))
+}
+
+/// Starts the worker. Send it the place and the body (planet or moon) you're at; it publishes the
+/// place's picture, else the body's, else none.
+pub fn start() -> (mpsc::Sender<(String, String)>, Arc<Mutex<Shown>>) {
+    let (tx, rx) = mpsc::channel::<(String, String)>();
+    let shown = Arc::new(Mutex::new(Shown::default()));
+    let out = shown.clone();
+    std::thread::Builder::new()
+        .name("placepics".into())
+        .spawn(move || {
+            let a = agent();
+            let mut rev = 0i32;
+            while let Ok(mut want) = rx.recv() {
+                // Only the newest place matters.
+                while let Ok(w) = rx.try_recv() {
+                    want = w;
+                }
+                let (place, body) = want;
+                let mut pic = None;
+                for name in [place.as_str(), body.as_str()] {
+                    if name.trim().is_empty() {
+                        continue;
+                    }
+                    match picture_of(&a, name) {
+                        Ok(Some((e, bytes))) => match to_rgb565(&bytes) {
+                            Ok((w, h, px)) => {
+                                rev = rev.wrapping_add(1).max(1);
+                                // Panels show up to 64 characters, in fonts without "·".
+                                let who = if e.artist.is_empty() { String::new() } else { format!("{}, ", e.artist) };
+                                let credit = crate::wire::truncate_utf8(&format!("{who}{}, Star Citizen Wiki", e.license), 64).to_owned();
+                                pic = Some(Arc::new(PlacePic { rev, w, h, px: Arc::new(px), credit }));
+                                break;
+                            }
+                            Err(err) => tracing::warn!("the picture of {name} couldn't be read: {err:#}"),
+                        },
+                        Ok(None) => {}
+                        Err(err) => {
+                            tracing::info!("couldn't look up a picture of {name}: {err:#}");
+                            break; // the wiki isn't reachable: try again at the next place
+                        }
+                    }
+                }
+                out.lock().expect("places").pic = pic;
+            }
+        })
+        .expect("placepics thread");
+    (tx, shown)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_creative_commons_without_no_derivatives() {
+        assert!(usable_license("CC BY 4.0"));
+        assert!(usable_license("CC BY-SA 4.0"));
+        assert!(usable_license("CC BY-NC 2.0"));
+        assert!(!usable_license("CC BY-ND 4.0"));
+        assert!(usable_license("CC BY NC SA 2.0"));   // as the wiki writes them
+        assert!(!usable_license("CC BY NC ND 3.0"));
+        assert!(!usable_license("Copyright Cloud Imperium Games"));
+        assert!(!usable_license(""));
+    }
+
+    #[test]
+    fn artist_html_is_made_plain() {
+        assert_eq!(plain(r#"<a href="/User:VixTheFae" title="User:VixTheFae">VixTheFae</a>"#), "VixTheFae");
+    }
+
+    #[test]
+    fn a_webp_from_the_wiki_decodes() {
+        let p = std::env::temp_dir().join("sp-test.webp");
+        if std::process::Command::new("python3").args(["-c", &format!("from PIL import Image; Image.new('RGB',(480,270),(30,90,160)).save('{}','WEBP')", p.display())]).status().map(|s| s.success()).unwrap_or(false) {
+            let (w, h, px) = to_rgb565(&std::fs::read(&p).unwrap()).unwrap();
+            assert_eq!((w, h), (320, 180));
+            let c = px[px.len() / 2];
+            assert!((c >> 11) < 8 && (c & 31) > 15, "{c:04x}");   // still blue
+        }
+    }
+
+    #[test]
+    fn a_picture_is_fitted_and_kept_in_shape() {
+        // A 640×360 grey PNG becomes 320×180.
+        let mut png_bytes = Vec::new();
+        {
+            let mut e = png::Encoder::new(&mut png_bytes, 640, 360);
+            e.set_color(png::ColorType::Rgb);
+            e.write_header().unwrap().write_image_data(&vec![128u8; 640 * 360 * 3]).unwrap();
+        }
+        let (w, h, px) = to_rgb565(&png_bytes).unwrap();
+        assert_eq!((w, h), (320, 180));
+        assert_eq!(px.len(), 320 * 180);
+    }
+}

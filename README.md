@@ -534,6 +534,10 @@ On the SHIP page, drag the hologram to turn it (left and right) and tilt it (up 
 - [UEX](https://uexcorp.space) for community trade prices (with `--trade`).
 - The [Star Citizen Wiki](https://starcitizen.tools)'s [scunpacked-data](https://github.com/StarCitizenWiki/scunpacked-data)
   for ship weapons' in-game names (the game's telemetry sends their class names for now).
+- The [Star Citizen Wiki](https://starcitizen.tools) for pictures of where you are on the NAV page:
+  only files its contributors share under a Creative Commons licence (never CIG's own images),
+  shown with who took them and the licence. The bridge downloads one small copy per place to your
+  PC when you get there.
 - [PlanetFab](https://gitlab.com/LordSkippy/PlanetFab) by LordSkippy (Simon Barke), PolyForm
   Noncommercial, for the planet and moon maps players export themselves. StarPanel doesn't include
   PlanetFab or its maps.

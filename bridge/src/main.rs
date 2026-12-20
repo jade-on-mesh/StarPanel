@@ -30,6 +30,7 @@ mod wing;
 mod update;
 mod app;
 mod planetfab;
+mod placepics;
 mod weapons;
 mod flasher;
 mod starglance;
@@ -571,6 +572,9 @@ async fn main() -> Result<()> {
     }
     let (planet_tx, planet_maps) = planet::start(args.planetfab_dir.clone());
     let mut planet_asked: Option<(planet::Want, Instant)> = None;
+    // Pictures of where you are, from the Star Citizen Wiki (Creative Commons ones only).
+    let (place_tx, place_shown) = placepics::start();
+    let mut place_asked = (String::new(), String::new());
     let vmfd_link = if args.versemfd { Some(versemfd_link::VerseMfdLink::start(args.versemfd_port, VERSION)?) } else { None };
     #[cfg(feature = "verseguide-dev")]
     let vg = args.verseguide.then(|| verseguide::VerseGuide::start(args.verseguide_port));
@@ -869,7 +873,8 @@ async fn main() -> Result<()> {
                     dest = Some(p);
                 }
             }
-            published.planet = [maps.globe.clone(), maps.close.clone()];
+            published.planet[0] = maps.globe.clone();
+            published.planet[1] = maps.close.clone();
             drop(maps);
             for (k, fid) in [(0, id::PLANET_GLOBE_REV), (1, id::PLANET_CLOSE_REV)] {
                 snap.put(fid, published.planet[k].as_ref().map_or(wire::Value::Absent, |t| wire::Value::I32(t.rev)));
@@ -883,9 +888,36 @@ async fn main() -> Result<()> {
                     planet_asked = Some((want, Instant::now()));
                 }
             } else {
-                published.planet = [None, None];
+                published.planet[0] = None;
+                published.planet[1] = None;
                 snap.put(id::PLANET_GLOBE_REV, wire::Value::Absent);
                 snap.put(id::PLANET_CLOSE_REV, wire::Value::Absent);
+            }
+        }
+        {
+            use fields_gen::id;
+            let place = match snap.get(id::LOC_PLACE) { wire::Value::Str(v) => v.clone(), _ => String::new() };
+            let body = match snap.get(id::LOC_BODY) { wire::Value::Str(v) => v.clone(), _ => String::new() };
+            if (place.clone(), body.clone()) != place_asked && !(place.is_empty() && body.is_empty()) {
+                let _ = place_tx.send((place.clone(), body.clone()));
+                place_asked = (place, body);
+            }
+            let pic = place_shown.lock().expect("places").pic.clone();
+            match pic {
+                Some(p) => {
+                    if published.planet[2].as_ref().is_none_or(|t| t.rev != p.rev) {
+                        published.planet[2] = Some(Arc::new(planet::PlanetTex {
+                            kind: 2, rev: p.rev, w: p.w, h: p.h, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: p.px.clone(),
+                        }));
+                    }
+                    snap.put(id::PLACE_PIC_REV, wire::Value::I32(p.rev));
+                    snap.put(id::PLACE_PIC_CREDIT, wire::Value::Str(p.credit.clone()));
+                }
+                None => {
+                    published.planet[2] = None;
+                    snap.put(id::PLACE_PIC_REV, wire::Value::Absent);
+                    snap.put(id::PLACE_PIC_CREDIT, wire::Value::Absent);
+                }
             }
         }
         if voice.is_some() {

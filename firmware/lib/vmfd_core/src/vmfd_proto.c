@@ -373,6 +373,7 @@ static void apply_model(const uint8_t *p, size_t len) {
 // kind:u8 ‖ rev:i32 ‖ chunk:u16 ‖ chunks:u16 ‖ data; the data of all chunks: w:u16 h:u16
 // lat0 lon0 dlat dlon:f32, then w×h RGB565 pixels. Kind 0 the globe, 1 the close-up.
 #define VMFD_PLANET_MAXPX (256 * 160)
+#define VMFD_PLACE_MAXPX (320 * 180)   // kind 2: the picture of where you are
 typedef struct {
     uint8_t *buf;     // header + pixels, as they arrive
     size_t cap, got;
@@ -382,13 +383,16 @@ typedef struct {
     uint8_t *ready_buf;
     int32_t refused;   // a picture with no room for it
 } planet_slot_t;
-static planet_slot_t s_planet[2];
+static planet_slot_t s_planet[3];   // the globe, the close-up, the picture of where you are
+static uint16_t planet_rev_field(int kind) {
+    return kind == 0 ? VF_PLANET_GLOBE_REV : kind == 1 ? VF_PLANET_CLOSE_REV : VF_PLACE_PIC_REV;
+}
 
 static void apply_planet(const uint8_t *p, size_t len) {
 #ifdef VMFD_LV_BUILTIN_MEM
     (void)p; (void)len;  // no room for pictures: the panel draws the bodies itself
 #else
-    if (len < 11 || p[1] > 1) return;
+    if (len < 11 || p[1] > 2) return;
     planet_slot_t *s = &s_planet[p[1]];
     int32_t rev = (int32_t)(p[2] | (p[3] << 8) | (p[4] << 16) | ((uint32_t)p[5] << 24));
     uint16_t chunk = (uint16_t)(p[6] | (p[7] << 8)), chunks = (uint16_t)(p[8] | (p[9] << 8));
@@ -397,7 +401,7 @@ static void apply_planet(const uint8_t *p, size_t len) {
     if (chunk == 0) {
         if (n < 20) return;
         uint16_t w = (uint16_t)(d[0] | (d[1] << 8)), h = (uint16_t)(d[2] | (d[3] << 8));
-        if (w == 0 || h == 0 || (size_t)w * h > VMFD_PLANET_MAXPX) return;
+        if (w == 0 || h == 0 || (size_t)w * h > (p[1] == 2 ? VMFD_PLACE_MAXPX : VMFD_PLANET_MAXPX)) return;
         size_t need = 20 + (size_t)w * h * 2;
         if (s->cap < need) {
             free(s->buf);
@@ -439,16 +443,16 @@ static void apply_planet(const uint8_t *p, size_t len) {
 }
 
 bool vmfd_planet(int kind, vmfd_planet_t *out) {
-    if (kind < 0 || kind > 1 || !s_planet[kind].ready_buf) return false;
+    if (kind < 0 || kind > 2 || !s_planet[kind].ready_buf) return false;
     // Only the picture the bridge says is current (another body's must never show).
     int32_t want;
-    if (!vmfd_get_i(kind ? VF_PLANET_CLOSE_REV : VF_PLANET_GLOBE_REV, &want) || want != s_planet[kind].ready.rev) return false;
+    if (!vmfd_get_i(planet_rev_field(kind), &want) || want != s_planet[kind].ready.rev) return false;
     if (out) *out = s_planet[kind].ready;
     return true;
 }
 
 void vmfd_planet_forget(void) {
-    for (int k = 0; k < 2; k++) {
+    for (int k = 0; k < 3; k++) {
         free(s_planet[k].ready_buf);
         s_planet[k].ready_buf = NULL;
         s_planet[k].ready.gen++;
@@ -533,8 +537,8 @@ void vmfd_models_check(void) {
     if (s_kind == 1) {
         if (vmfd_get_i(VF_TGT_REV, &want) && want != 0 && want != s_models[1].ready_rev) behind = true;
 #ifndef VMFD_LV_BUILTIN_MEM
-        for (int k = 0; k < 2; k++)
-            if (vmfd_get_i(k ? VF_PLANET_CLOSE_REV : VF_PLANET_GLOBE_REV, &want) && want != 0 && want != s_planet[k].ready.rev &&
+        for (int k = 0; k < 3; k++)
+            if (vmfd_get_i(planet_rev_field(k), &want) && want != 0 && want != s_planet[k].ready.rev &&
                 want != s_planet[k].refused)
                 behind = true;
 #endif

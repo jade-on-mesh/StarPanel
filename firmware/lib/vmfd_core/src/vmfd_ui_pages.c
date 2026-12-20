@@ -28,7 +28,7 @@ static struct {
     lv_obj_t *v_bars[4], *v_hr, *v_temp, *v_intox, *v_ext, *v_rad, *v_press, *v_grav, *v_breath, *v_arm;
     lv_obj_t *n_sys, *n_body, *n_place, *n_juris, *n_arm, *n_cs, *n_uec, *c_title, *c_giver, *c_obj, *c_prog, *c_time, *c_none;
     lv_obj_t *g_tape, *g_arrow, *g_instr, *g_to, *g_dist, *g_eta, *g_hdg, *g_msg, *g_steer, *g_planet, *g_lat, *g_lon, *g_alt, *g_sun,
-        *g_route, *g_src;
+        *g_route, *g_src, *g_pic, *g_credit;
     lv_obj_t *p_fps, *p_frame, *p_gpu, *p_main, *p_render, *p_ping, *p_loss, *p_srv, *p_vram, *p_shard, *p_off;
     lv_obj_t *h_mode1, *h_mode2, *h_spd_bar, *h_spd, *h_g, *h_ab, *h_h, *h_ab_bar, *h_decoy, *h_noise, *h_dsq, *h_nsq;
     lv_obj_t *f_h2_arc, *f_qt_arc, *f_h2_val, *f_qt_val, *t_scale, *t_val, *t_unit;
@@ -1570,6 +1570,18 @@ static void build_nav(void) {
     lv_label_set_long_mode(W.g_route, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(W.g_route, LV_PCT(100));
     W.g_src = ui_label(lp, F.small, T->dim, "");
+    // A picture of where you are, from the Star Citizen Wiki, fitted into the space left, with
+    // who took it and its licence under it. Not on small screens.
+    W.g_pic = lv_image_create(lp);
+    lv_obj_set_width(W.g_pic, LV_PCT(100));
+    lv_obj_set_flex_grow(W.g_pic, 1);
+    lv_image_set_inner_align(W.g_pic, LV_IMAGE_ALIGN_CENTER);   // scaled to fit in update_nav
+    lv_obj_add_flag(W.g_pic, LV_OBJ_FLAG_HIDDEN);
+    W.g_credit = ui_label(lp, &lv_font_montserrat_12, T->dim, "");
+    lv_label_set_long_mode(W.g_credit, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(W.g_credit, LV_PCT(100));
+    lv_obj_set_height(W.g_credit, 2 * lv_font_get_line_height(&lv_font_montserrat_12));   // two lines at most
+    lv_obj_add_flag(W.g_credit, LV_OBJ_FLAG_HIDDEN);
     (void)cw;
 
     ui_action_btn(s_rail, "QT mode", "v_set_quantum_mode", NULL, BTN_TAP);
@@ -1638,7 +1650,45 @@ static void update_nav(void) {
     ui_set_text(W.n_body, vb && *vb ? vb : place ? place : body ? body : "");
     if (route) { snprintf(b, sizeof b, "%s %s", LV_SYMBOL_RIGHT, to); ui_set_text(W.g_route, b); }
     else ui_set_text(W.g_route, "");
-    ui_set_text(W.g_src, "");
+    show(W.g_route, route);   // an empty line would still take a line's height
+    show(W.g_src, false);
+
+    // The picture of where you are.
+    static lv_image_dsc_t pic;
+    static uint32_t pic_gen = UINT32_MAX;
+    static int32_t pic_rev;
+    vmfd_planet_t pp;
+    bool has = !g_compact && vmfd_planet(2, &pp);
+    if (has && (pp.gen != pic_gen || pp.rev != pic_rev || lv_image_get_src(W.g_pic) != &pic)) {
+        pic_gen = pp.gen;
+        pic_rev = pp.rev;
+        memset(&pic, 0, sizeof pic);
+        pic.header.magic = LV_IMAGE_HEADER_MAGIC;
+        pic.header.cf = LV_COLOR_FORMAT_RGB565;
+        pic.header.w = (uint32_t)pp.w;
+        pic.header.h = (uint32_t)pp.h;
+        pic.header.stride = (uint32_t)pp.w * 2;
+        pic.data = (const uint8_t *)pp.px;
+        pic.data_size = (uint32_t)pp.w * pp.h * 2;
+        lv_image_cache_drop(&pic);
+        lv_image_set_src(W.g_pic, &pic);
+    }
+    show(W.g_pic, has);
+    // With a picture the place's name is set smaller, to leave it room.
+    const lv_font_t *nf = has ? F.body : F.value;
+    if (lv_obj_get_style_text_font(W.n_body, 0) != nf) lv_obj_set_style_text_font(W.n_body, nf, 0);
+    if (has) {
+        // Fit the space the panel leaves it, keeping its shape (LVGL 9.2 has no "contain").
+        int aw = lv_obj_get_content_width(W.g_pic), ah = lv_obj_get_content_height(W.g_pic);
+        if (aw > 8 && ah > 8 && pp.w > 0 && pp.h > 0) {
+            uint32_t sc = (uint32_t)LV_MIN(256L * aw / pp.w, 256L * ah / pp.h);
+            if (sc < 32) sc = 32;
+            if (lv_image_get_scale(W.g_pic) != (int32_t)sc) lv_image_set_scale(W.g_pic, sc);
+        }
+    }
+    const char *credit = vmfd_get_s(VF_PLACE_PIC_CREDIT);
+    if (has && credit) { snprintf(b, sizeof b, "Photo: %s", credit); ui_set_text(W.g_credit, b); }
+    show(W.g_credit, has && credit);
 }
 
 // ---- PERF -----------------------------------------------------------------------------------------

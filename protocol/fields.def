@@ -336,3 +336,5 @@
 0x1517  vg_radius_km         f32     Radius of the body you are on, km
 0x1518  planet_globe_rev     i32     PlanetFab globe picture the panels should show (its rev); absent: none, draw the body
 0x1519  planet_close_rev     i32     PlanetFab close-up picture the panels should show (its rev); absent: none
+0x151A  place_pic_rev        i32     Revision of the picture of where you are (from the Star Citizen Wiki), sent as a PLANET message of kind 2
+0x151B  place_pic_credit     str     Who took that picture, its licence and where it's from

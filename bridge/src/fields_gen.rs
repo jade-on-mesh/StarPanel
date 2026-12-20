@@ -579,6 +579,10 @@ pub mod id {
     pub const PLANET_GLOBE_REV: u16 = 0x1518;
     /// PlanetFab close-up picture the panels should show (its rev); absent: none
     pub const PLANET_CLOSE_REV: u16 = 0x1519;
+    /// Revision of the picture of where you are (from the Star Citizen Wiki), sent as a PLANET message of kind 2
+    pub const PLACE_PIC_REV: u16 = 0x151A;
+    /// Who took that picture, its licence and where it's from
+    pub const PLACE_PIC_CREDIT: u16 = 0x151B;
 }
 
 pub const FIELDS: &[(u16, &str, Ty)] = &[
@@ -869,4 +873,6 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1517, "vg_radius_km", Ty::F32),
     (0x1518, "planet_globe_rev", Ty::I32),
     (0x1519, "planet_close_rev", Ty::I32),
+    (0x151A, "place_pic_rev", Ty::I32),
+    (0x151B, "place_pic_credit", Ty::Str),
 ];
