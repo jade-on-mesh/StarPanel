@@ -863,7 +863,16 @@ fn job(port: &str, board: Option<&str>, updater: &Updater) -> Result<String> {
     let chip = f.chip();
     set_job(|j| j.chip = flasher::chip_name(chip).to_owned());
     if chip != b.chip {
-        return Err(anyhow!("{} needs an {}, but the board on {port} is an {}", b.name, flasher::chip_name(b.chip), flasher::chip_name(chip)));
+        // The wrong board picked (often one left over from an earlier flash): when only one board
+        // StarPanel supports has this chip, it's that one.
+        let fits: Vec<&flasher::Board> = flasher::BOARDS.iter().filter(|x| x.chip == chip).collect();
+        if let [only] = fits[..] {
+            drop(f);
+            set_job(|j| j.msg = format!("This board is an {}: flashing it as the {}", flasher::chip_name(chip), only.name));
+            std::thread::sleep(std::time::Duration::from_millis(1500));
+            return job(port, Some(only.id), updater);
+        }
+        return Err(anyhow!("{} needs an {}, but the board on {port} is an {}: pick an {} board", b.name, flasher::chip_name(b.chip), flasher::chip_name(chip), flasher::chip_name(chip)));
     }
     set_job(|j| j.msg = format!("Writing StarPanel to the {}", b.name));
     flash::write(f, 0x0, &image, |done, total| set_job(|j| j.pct = 100.0 * done as f32 / total.max(1) as f32))?;

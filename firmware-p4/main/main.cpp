@@ -123,11 +123,11 @@ static void touch_cb(lv_indev_t *, lv_indev_data_t *data) {
     if (st == cpp_bus_driver::TouchReadStatus::kSuccess) {
         down = f.contact_count > 0;
         if (down) {
-            // Glass coordinates to the landscape screen: the inverse of LVGL 9.2's 90 degree turn
-            // (lv_display_rotate_area puts landscape (x, y) on the glass at (y, H - 1 - x)).
+            // The glass's own coordinates, less the inset the picture is drawn at: LVGL turns them
+            // to the landscape screen itself (lv_indev.c, for a rotated display).
             int gx = f.contacts[0].x - INSET_Y, gy = f.contacts[0].y - INSET_X;
-            last.x = LV_CLAMP(0, s_nat_h - 1 - gy, s_nat_h - 1);
-            last.y = LV_CLAMP(0, gx, s_nat_w - 1);
+            last.x = LV_CLAMP(0, gx, s_nat_w - 1);
+            last.y = LV_CLAMP(0, gy, s_nat_h - 1);
         }
     } else if (st != cpp_bus_driver::TouchReadStatus::kNoData) {
         down = false;
