@@ -19,9 +19,11 @@ or to other players. The module runs no game actions and presses no keys.
    the module's settings).
 
 The module asks for: telemetry limited to `plugins.verseguide` (the VerseGuide module's values),
-the network address `127.0.0.1:2955`, and publish (its own `connected` value).
+the network address `127.0.0.1:2955`. It publishes nothing: VerseMFD shows its status line.
 
 ## Status
 
-Waiting on VerseGuide: its data is under the verseguide.com terms, so this module isn't shared on
-VerseMFD's Marketplace until VerseGuide says yes.
+VerseGuide (LordSkippy) has said VerseGuide's data may reach StarPanel through this module, reviewed
+on VerseMFD's Marketplace, limited to `plugins.verseguide` and `127.0.0.1:2955`. Share it at
+mfd.verseguide.com/#/marketplace/share for review. VerseGuide's maps are made from CIG's game data
+and aren't to be shared: StarPanel draws its own chart and only links to verseguide.com.

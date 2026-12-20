@@ -60,16 +60,14 @@ vmfd.onWs(function (e) {
   if (e.id !== ws) return;
   if (e.type === "open") {
     connecting = false;
-    send({ t: "hello", app: "VerseMFD module starpanel", version: "0.1.0" });
+    send({ t: "hello", app: "VerseMFD module starpanel", version: "0.1.1" });
     send({ t: "vg", snapshot: true, values: full });
-    vmfd.publish({ connected: true });
     vmfd.status(paths.length ? "Sending VerseGuide to StarPanel" : "Connected; waiting for the VerseGuide module");
   } else if (e.type === "message") {
     // The bridge only says welcome; nothing it sends is acted on.
   } else if (e.type === "close") {
     ws = null;
     connecting = false;
-    vmfd.publish({ connected: false });
     vmfd.status("StarPanel bridge not running (start it with --versemfd)");
     retryAt = ticks + 30;
   }
@@ -108,7 +106,6 @@ vmfd.onShutdown(function () {
   if (ws !== null) vmfd.ws.close(ws);
 });
 
-vmfd.publish({ connected: false });
 vmfd.status("Starting");
 follow();
 connect();

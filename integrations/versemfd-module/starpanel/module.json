@@ -1,7 +1,7 @@
 {
   "id": "starpanel",
   "name": "StarPanel touchscreens",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "author": "Jade (CascadiaMesh)",
   "author_url": "https://github.com/jade-on-mesh",
   "license": "MIT",
@@ -10,19 +10,35 @@
   "website": "https://github.com/jade-on-mesh/StarPanel",
   "contact": "https://github.com/jade-on-mesh/StarPanel/issues",
   "credits": [
-    { "name": "StarPanel", "by": "Jade", "url": "https://github.com/jade-on-mesh/StarPanel", "license": "MIT", "what": "The bridge and the touchscreen firmware this module talks to" }
+    {
+      "name": "StarPanel",
+      "by": "Jade",
+      "url": "https://github.com/jade-on-mesh/StarPanel",
+      "license": "MIT",
+      "what": "The bridge and the touchscreen firmware this module talks to"
+    }
   ],
   "api": 1,
-  "run": { "script": "main.js" },
+  "run": {
+    "script": "main.js"
+  },
   "permissions": {
-    "telemetry": ["plugins.verseguide"],
-    "network": ["127.0.0.1:2955"],
-    "publish": true
+    "telemetry": [
+      "plugins.verseguide"
+    ],
+    "network": [
+      "127.0.0.1:2955"
+    ]
   },
   "settings": [
-    { "key": "port", "type": "number", "label": "StarPanel bridge port", "hint": "2955 unless you started the bridge with another --versemfd-port", "min": 1024, "max": 65535, "default": 2955 }
-  ],
-  "values": [
-    { "path": "connected", "type": "bool", "label": "StarPanel bridge connected" }
+    {
+      "key": "port",
+      "type": "number",
+      "label": "StarPanel bridge port",
+      "hint": "2955 unless you started the bridge with another --versemfd-port",
+      "min": 1024,
+      "max": 65535,
+      "default": 2955
+    }
   ]
 }

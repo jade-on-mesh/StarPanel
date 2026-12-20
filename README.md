@@ -502,8 +502,9 @@ On the SHIP page, drag the hologram to turn it (left and right) and tilt it (up 
 - The bridge uses the Star Citizen SDK crates under the **Star Citizen Developer Terms and
   Licence**: free, non-commercial Star Citizen projects only; the player starts every action;
   telemetry stays on the player's devices. The crates are fetched by Cargo, not copied here.
-- Keep the tools free. Selling panels or kits that bundle this software needs RSI's prior
-  written agreement (section 2 of the Developer Terms).
+- **StarPanel stays non-commercial: no selling panels, kits, firmware or access.** CIG's
+  Telemetry licence allows free, non-commercial projects only (section 2 of the Developer Terms);
+  anything else would need RSI's prior written agreement.
 - No Star Citizen artwork, icons or fonts are used or may be added (section 3).
 - A display may update itself from telemetry, but it must never send an action on its own. Every
   action in StarPanel comes from the player: a touch on a panel, or a voice command (an accessible
