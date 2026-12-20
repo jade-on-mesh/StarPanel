@@ -14,6 +14,8 @@ static void squeeze_caps(void);
 // StarTrip's console colours, in the order blocks and buttons take them: lavender, periwinkle,
 // peach, salmon, gold, ice blue, rose. Orange stays the theme's accent (the elbow, the page shown).
 static lv_obj_t *s_trip_title;  // StarTrip: the page's name in big letters at the top right
+static lv_obj_t *s_trip_bar, *s_trip_row;  // StarTrip: the orange top bar and the row on it
+static void trip_fit_title(const char *name);
 static int s_title_w;
 static int s_trip_panel;  // panels built on this page so far (each takes the next colour)
 static uint32_t trip_color(int i) {
@@ -2256,10 +2258,28 @@ static void build_page(void) {
     }
     if (g_h < 400) squeeze_col(s_actions);  // a page's buttons beside it, on short screens
     ui_set_text(s_top_page, ui_up(PAGE_NAMES[s_page]));
-    if (s_trip_title) ui_set_text(s_trip_title, ui_up(PAGE_TITLES[s_page]));
+    if (s_trip_title) trip_fit_title(ui_up(PAGE_TITLES[s_page]));
     if (T->chrome == VT_CHROME_ORIGIN || T->chrome == VT_CHROME_STD) origin_after_page();
     ui_fit_all(s_root);
     fit_hdg_spd();
+}
+
+// StarTrip: the page's name takes the width it needs at the top right (at most 45 % of the screen),
+// and the orange bar, with the ship, LIVE and the clock on it, runs up to it.
+static void trip_fit_title(const char *name) {
+    int cap = g_compact ? 14 : 22, gap = g_compact ? 6 : 10;
+    const lv_font_t *f = lv_obj_get_style_text_font(s_trip_title, 0);
+    lv_point_t sz;
+    lv_text_get_size(&sz, name, f, lv_obj_get_style_text_letter_space(s_trip_title, 0), 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    int tw = sz.x + 2;
+    if (tw > g_w * 45 / 100) tw = g_w * 45 / 100;
+    s_title_w = tw;
+    ui_set_text(s_trip_title, name);
+    lv_obj_set_width(s_trip_title, tw);
+    lv_obj_set_x(s_trip_title, g_w - cap - 4 - tw);
+    int bar_end = g_w - cap - 4 - tw - gap;
+    if (s_trip_bar) lv_obj_set_width(s_trip_bar, bar_end - s_rail_w / 2);
+    if (s_trip_row) lv_obj_set_width(s_trip_row, bar_end - (s_rail_w + 4));
 }
 
 static void elbow_chrome(lv_obj_t *scr) {
@@ -2278,6 +2298,7 @@ static void elbow_chrome(lv_obj_t *scr) {
     // letters, closed by a small rounded cap.
     int cap = g_compact ? 14 : 22;
     lv_obj_t *top = ui_box(scr);
+    s_trip_bar = top;
     lv_obj_set_pos(top, s_rail_w / 2, 0);
     lv_obj_set_size(top, g_w - s_rail_w / 2 - s_title_w - cap - 8, s_top_h - 6);
     lv_obj_set_style_bg_color(top, C(T->accent), 0);
@@ -2313,12 +2334,13 @@ static void build_mfd(lv_obj_t *scr) {
     s_act_w = g_compact ? 84 : 120;
     s_strip_h = g_compact ? 22 : 30;
     bool elbow = T->frame == VT_FRAME_ELBOW;
-    s_trip_title = NULL;
+    s_trip_title = s_trip_bar = s_trip_row = NULL;
     s_title_w = elbow ? (g_compact ? 120 : 230) : 0;
     if (elbow) elbow_chrome(scr);
 
     // Top bar.
     lv_obj_t *top = ui_box(scr);
+    if (elbow) s_trip_row = top;
     lv_obj_set_pos(top, elbow ? s_rail_w + 4 : 0, 0);
     lv_obj_set_size(top, elbow ? g_w - s_rail_w - 8 - s_title_w - (g_compact ? 14 : 22) - 8 : g_w, elbow ? s_top_h - 6 : s_top_h);
     lv_obj_set_flex_flow(top, LV_FLEX_FLOW_ROW);
@@ -4615,7 +4637,7 @@ void ui_rebuild(void) {
     s_content = s_rail = s_actions = s_top_name = s_top_badge = s_top_page = s_top_link = s_top_clock = NULL;
     // StarTrip's big page title belongs to the screen just cleared: a theme without it must not
     // write to it (the 7" crashed going from StarTrip on foot to the ship maker's theme).
-    s_trip_title = NULL;
+    s_trip_title = s_trip_bar = s_trip_row = NULL;
     s_title_w = 0;
     s_caps = s_origin_title = s_origin_hdg = s_origin_spd = s_picker = s_std_band = NULL;
     memset(s_strip_lamps, 0, sizeof s_strip_lamps);
