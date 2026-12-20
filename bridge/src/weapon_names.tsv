@@ -1,0 +1,324 @@
+# Ship weapon class -> in-game name, from the Star Citizen Wiki's scunpacked-data (game 4.10.3-LIVE.13165946).
+# The telemetry's weapon name is meant to be the display name, but the game sends the class name for now.
+aegs_emp_device_s4	REP-8 EMP Generator
+aegs_emp_sentinel_s4	REP-VS EMP Generator
+amrs_aagun_cc_s3	PyroBurst Scattergun
+amrs_lasercannon_s1	Omnisky III Cannon
+amrs_lasercannon_s2	Omnisky VI Cannon
+amrs_lasercannon_s3	Omnisky IX Cannon
+amrs_lasercannon_s4	Omnisky XII Cannon
+amrs_lasercannon_s5	Omnisky XV Cannon
+amrs_lasercannon_s6	Omnisky XVIII Cannon
+amrs_scattergun_s3	PyroBurst Scattergun
+anvl_ballisticgatling_bespoke	Revenant Gatling
+anvl_hawk_emp_device_s2	TroMag Burst Generator
+apar_ballisticgatling_s4	Revenant Gatling
+apar_ballisticgatling_s4_lowpoly	Revenant Gatling
+apar_ballisticgatling_s6	Draugar Gatling
+apar_ballisticscattergun_s1	Havoc Scattergun
+apar_ballisticscattergun_s1_shark	Havoc Scattergun Sharkmouth Edition
+apar_ballisticscattergun_s2	Hellion Scattergun
+apar_ballisticscattergun_s2_shark	Hellion Scattergun Sharkmouth Edition
+apar_ballisticscattergun_s3	Predator Scattergun
+apar_ballisticscattergun_s3_shark	Predator Scattergun Sharkmouth Edition
+apar_massdriver_s2	Strife Mass Driver Cannon
+argo_atls_tractorbeam_s1	Durus Tractor Beam
+asad_distortionrepeater_s1	DR Model-XJ1 Repeater
+asad_distortionrepeater_s2	DR Model-XJ2 Repeater
+asad_distortionrepeater_s3	DR Model-XJ3 Repeater
+banu_tachyoncannon_s1	Singe Cannon (S1)
+banu_tachyoncannon_s2	Singe Cannon (S2)
+banu_tachyoncannon_s3	Singe Cannon (S3)
+behr_ballisticcannon_s4	C-788 Cannon
+behr_ballisticcannon_s7_idris	Conqueror-7
+behr_ballisticcannon_s7_tiburon	C-07T Cannon
+behr_ballisticcannon_vng_s2	CVSA Cannon
+behr_ballisticgatling_hornet_bespoke	TMSB-5 Gatling
+behr_ballisticgatling_pdc_s1	MRX "Torrent"
+behr_ballisticgatling_s4	AD4B Ballistic Gatling
+behr_ballisticgatling_s5	AD5B Ballistic Gatling
+behr_ballisticgatling_s6	AD6B Ballistic Gatling
+behr_ballisticgatling_s7	SF7B Gatling
+behr_ballisticgatling_s7_collector	SF7B Gatling
+behr_ballisticrepeater_s1	SW16BR1 “Buzzsaw” Repeater
+behr_ballisticrepeater_s2	SW16BR2 “Sawbuck” Repeater
+behr_ballisticrepeater_s3	SW16BR3 “Shredder” Repeater
+behr_ballisticrepeater_vng_s2	BRVS Repeater
+behr_distortioncannon_vng_s2	EVSD Cannon
+behr_distortionrepeater_vng_s2	ATVS Repeater
+behr_javelinballisticcannon_s7	M9A Cannon
+behr_javelinballisticcannon_s7_dummy	M9A Cannon
+behr_javelinballisticcannon_s7_lowpoly	M9A Cannon
+behr_lasercannon_s1	M3A Cannon
+behr_lasercannon_s1_cleanair	M3A Cannon Defense Division
+behr_lasercannon_s1_mr02	M3A Cannon Raider Camo
+behr_lasercannon_s2	M4A Cannon
+behr_lasercannon_s2_cleanair	M4A Cannon Defense Division
+behr_lasercannon_s2_mr02	M4A Cannon Raider Camo
+behr_lasercannon_s3	M5A Cannon
+behr_lasercannon_s3_cleanair	M5A Cannon Defense Division
+behr_lasercannon_s3_mr02	M5A Cannon Raider Camo
+behr_lasercannon_s4	M6A Cannon
+behr_lasercannon_s5	M7A Cannon
+behr_lasercannon_s6	M8A Cannon
+behr_lasercannon_s6_securitynetwork	M8A Cannon
+behr_lasercannon_s6_turret	M8A Cannon
+behr_lasercannon_s7	M9A Cannon
+behr_lasercannon_s7_idris_m	M9A Cannon
+behr_lasercannon_s7_idris_m_dummy	M9A Cannon
+behr_lasercannon_s7_lowpoly	M9A Cannon
+behr_lasercannon_s7_turret	M9A Cannon
+behr_lasercannon_s8	M9A Cannon
+behr_lasercannon_s9	M9A Cannon
+behr_lasercannon_s9_lowpoly	M9A Cannon
+behr_lasercannon_sf7e_s7	SF7E Cannon
+behr_lasercannon_sf7e_s7_collector	SF7E Cannon
+behr_lasercannon_vng_s2	MVSA Cannon
+behr_laserrepeater_pdc_s1	M2C "Swarm"
+behr_laserrepeater_s10	GVSR Repeater
+behr_laserrepeater_s10_securitynetwork	GVSR Repeater
+behr_laserrepeater_s10_securitynetwork_weak	GVSR Repeater
+behr_laserrepeater_vng_s2	GVSR Repeater
+behr_massdriver_s12	M9A Cannon
+behr_nova_ballisticgatling_s5	NV57 Ballistic Gatling
+bengal_ballisticcannon_s7	Tarantula GT-870 Mark 3 Cannon
+bengal_ballisticcannon_s8	Tarantula GT-870 Mark 3 Cannon
+bengal_ballisticgatling_s6	Revenant Gatling
+bengal_turret_ballisticcannon_s8	Slayer Cannon
+bomb_s03_fski_thunderball	Thunderball Bomb
+bomb_s05_fski	Stormburst Bomb
+bomb_s10_fski_colossus	Colossus Bomb
+espr_ballisticcannon_s1	Deadbolt I Cannon
+espr_ballisticcannon_s2	Deadbolt II Cannon
+espr_ballisticcannon_s3	Deadbolt III Cannon
+espr_ballisticcannon_s4	Deadbolt IV Cannon
+espr_ballisticcannon_s5	Deadbolt V Cannon
+espr_ballisticcannon_s6	Deadbolt VI Cannon
+espr_lasercannon_s1	Lightstrike I Cannon
+espr_lasercannon_s2	Lightstrike II Cannon
+espr_lasercannon_s3	Lightstrike III Cannon
+espr_lasercannon_s4	Lightstrike IV Cannon
+espr_lasercannon_s5	Lightstrike V Cannon
+espr_lasercannon_s6	Lightstrike VI Cannon
+gats_ballisticcannon_s1	Tarantula GT-870 Mark 1 Cannon
+gats_ballisticcannon_s2	Tarantula GT-870 Mark 2 Cannon
+gats_ballisticcannon_s3	Tarantula GT-870 Mark 3 Cannon
+gats_ballisticgatling_mounted_s1	YellowJacket GT-210 Gatling
+gats_ballisticgatling_mounted_s1_drak_cutlass_steel	YellowJacket GT-210 Gatling
+gats_ballisticgatling_mounted_s1_fakehologram	YellowJacket GT-210 Gatling
+gats_ballisticgatling_mounted_s1_fps_balance	YellowJacket GT-210 Gatling
+gats_ballisticgatling_s1	YellowJacket GT-210 Gatling
+gats_ballisticgatling_s2	Scorpion GT-215 Gatling
+gats_ballisticgatling_s3	Mantis GT-220 Gatling
+glsn_ballisticgatling_s2	Deathroll S2 Gatling
+glsn_ballisticgatling_s4	Breakneck S4 Gatling
+glsn_laserrepeater_s2	Snapper S2 Repeater
+glsn_laserrepeater_s3	Tormenter S3 Repeater
+gmisl_s01_cs_fski_spark	Spark I-G Missile
+gmisl_s01_em_behr_pioneer	Pioneer I-G Missile
+gmisl_s01_em_thcn_taskforce	TaskForce I-G Missile
+gmisl_s01_ir_behr_marksman	Marksman I-G Missile
+gmisl_s02_cs_fski_tempest	Tempest II-G Missile
+gmisl_s02_cs_thcn_strikeforce	StrikeForce II-G Missile
+gmisl_s02_em_taln_dominator	Dominator II-G Missile
+gmisl_s02_ir_fski_ignite	Ignite II-G Missile
+gmisl_s03_cs_fski_arrester	Argos IX-G Torpedo
+gmisl_s03_em_fski_thunderbolt	Thunderbolt III-G Missile
+gmisl_s03_ir_novp_viper	Viper III-G Missile
+gmisl_s04_cs_taln_assailant	Assailant IV-G Missile
+gmisl_s04_ir_behr_pathfinder	Pathfinder IV-G Missile
+gmisl_s05_cs_taln_stalker	Stalker V-G Missile
+gmisl_s05_em_taln_reaper	Reaper V-G Missile
+gmisl_s05_em_taln_scimitar	Scimitar V-G Missile
+gmisl_s05_ir_taln_valkyrie	Valkyrie V-G Missile
+gmisl_s07_ir_taln_hellion	Hellion VII-G Missile
+gmisl_s09_cs_taln_argos	Argos IX-G Torpedo
+gmisl_s09_em_taln_seeker	Seeker IX-G Torpedo
+gmisl_s09_ir_taln_typhoon	Typhoon IX-G Torpedo
+grin_tractorbeam_s1	SureGrip S1 Tractor Beam
+grin_tractorbeam_s2	SureGrip S2 Tractor Beam
+grin_tractorbeam_s3	SureGrip S3 Tractor Beam
+hrst_laserbeam_bespoke	Exodus-10 Laser Beam
+hrst_laserbeam_tiburon	Supremacy-10T Laser Beam
+hrst_laserrepeater_s1	Attrition-1 Repeater
+hrst_laserrepeater_s2	Attrition-2 Repeater
+hrst_laserrepeater_s3	Attrition-3 Repeater
+hrst_laserrepeater_s4	Attrition-4 Repeater
+hrst_laserrepeater_s4_turret	Attrition-4 Repeater
+hrst_laserrepeater_s5	Attrition-5 Repeater
+hrst_laserrepeater_s6	Attrition-6 Repeater
+hrst_laserscattergun_s1	Dominance-1 Scattergun
+hrst_laserscattergun_s2	Dominance-2 Scattergun
+hrst_laserscattergun_s3	Dominance-3 Scattergun
+hrst_nova_ballisticcannon_s5	Slayer Cannon
+hrst_storm_laserrepeater_s3	Reign-3 Repeater
+jokr_distortioncannon_s1	Suckerpunch Cannon
+jokr_distortioncannon_s2	Suckerpunch-L Cannon
+jokr_distortioncannon_s3	Suckerpunch-XL Cannon
+kbar_ballisticcannon_s1	9-Series Longsword Cannon
+kbar_ballisticcannon_s2	10-Series Greatsword Cannon
+kbar_ballisticcannon_s3	11-Series Broadsword Cannon
+klwe_laserrepeater_pdc_s2	CF-227 Badger Repeater
+klwe_laserrepeater_s1	CF-117 Bulldog Repeater
+klwe_laserrepeater_s1_atls	CF-117 Bulldog Repeater
+klwe_laserrepeater_s1_atls_ntls	CF-999 "Akuma" Repeater
+klwe_laserrepeater_s1_mr01	CF-117 Bulldog "Hazard-Zone" Repeater
+klwe_laserrepeater_s2	CF-227 Badger Repeater
+klwe_laserrepeater_s2_mr01	CF-227 Badger "Hazard-Zone" Repeater
+klwe_laserrepeater_s3	CF-337 Panther Repeater
+klwe_laserrepeater_s3_mr01	CF-337 Panther "Hazard-Zone" Repeater
+klwe_laserrepeater_s4	CF-447 Rhino Repeater
+klwe_laserrepeater_s4_lowpoly	CF-447 Rhino Repeater
+klwe_laserrepeater_s5	CF-557 Galdereen Repeater
+klwe_laserrepeater_s5_idris_m	CF-557 Galdereen Repeater
+klwe_laserrepeater_s5_lowpoly	CF-557 Galdereen Repeater
+klwe_laserrepeater_s5_turret	CF-557 Galdereen Repeater
+klwe_laserrepeater_s6	CF-667 Mammoth Repeater
+klwe_laserrepeater_s6_lowpoly	CF-667 Mammoth Repeater
+klwe_massdriver_s1	Sledge I Mass Driver Cannon
+klwe_massdriver_s10	Destroyer Mass Driver Cannon
+klwe_massdriver_s10_lowpoly	Destroyer Mass Driver Cannon
+klwe_massdriver_s2	Sledge II Mass Driver Cannon
+klwe_massdriver_s3	Sledge III Mass Driver Cannon
+krig_ballisticgatling_bespoke_s4	Relentless L-21 Gatling
+krig_ballisticgatling_s2	Tigerstrike T-19P
+krig_lasercannon_s3	Quarreler Cannon
+krig_laserrepeater_bespoke_s2	Whiptail STR-E2 Repeater
+krig_laserrepeater_bespoke_s4	Axiom L-22 Repeater
+kron_lasercannon_s1	FL-11 Cannon
+kron_lasercannon_s2	FL-22 Cannon
+kron_lasercannon_s3	FL-33 Cannon
+mining_laser_drak_golem_s1	Pitman Mining Laser
+mining_laser_grin_arbor_s0	Arbor MHV Mining Laser
+mining_laser_grin_arbor_s1	Arbor MH1 Mining Laser
+mining_laser_grin_arbor_s1_test_active_1	Arbor MH1 Mining Laser
+mining_laser_grin_arbor_s2	Arbor MH2 Mining Laser
+mining_laser_grin_lancet_s1	Lancet MH1 Mining Laser
+mining_laser_grin_lancet_s2	Lancet MH2 Mining Laser
+mining_laser_mpuv_arm	Arbor MH1 Mining Laser
+mining_laser_s0_template	Arbor MHV Mining Laser
+mining_laser_s1_template	Arbor MH1 Mining Laser
+mining_laser_shin_hofstede_s0	S00 Hofstede
+mining_laser_shin_hofstede_s1	Hofstede-S1 Mining Laser
+mining_laser_shin_hofstede_s2	Hofstede-S2 Mining Laser
+mining_laser_shin_klein_s0	Lawson Mining Laser
+mining_laser_shin_klein_s1	Klein-S1 Mining Laser
+mining_laser_shin_klein_s2	Klein-S2 Mining Laser
+mining_laser_test	Impact II Mining Laser
+mining_laser_test_best	Impact II Mining Laser
+mining_laser_thcn_helix_s0	S0 Helix
+mining_laser_thcn_helix_s1	Helix I Mining Laser
+mining_laser_thcn_helix_s2	Helix II Mining Laser
+mining_laser_thcn_impact_s1	Impact I Mining Laser
+mining_laser_thcn_impact_s2	Impact II Mining Laser
+misl_s01_cs_fski_spark	Spark I Missile
+misl_s01_em_behr_pioneer	Pioneer I Missile
+misl_s01_em_thcn_taskforce	TaskForce I Missile
+misl_s01_ir_behr_marksman	Marksman I Missile
+misl_s01_ir_vncl_arrow	'Arrow' I Missile
+misl_s02_cs_fski_tempest	Tempest II Missile
+misl_s02_cs_fski_tempest_citcon	Tempest II Missile
+misl_s02_cs_thcn_strikeforce	StrikeForce II Missile
+misl_s02_em_taln_dominator	Dominator II Missile
+misl_s02_ir_fski_ignite	Ignite II Missile
+misl_s02_ir_novp_rattler	Rattler II Missile
+misl_s02_ir_vncl_bullet	'Bullet' II Missile
+misl_s03_cs_fski_arrester	Arrester III Missile
+misl_s03_em_fski_thunderbolt	Thunderbolt III Missile
+misl_s03_ir_novp_viper	Viper III Missile
+misl_s03_ir_vncl_chaos	'Chaos' III Missile
+misl_s04_cs_taln_assailant	Assailant IV Missile
+misl_s04_em_taln_raptor	Raptor IV Missile
+misl_s04_ir_behr_pathfinder	Pathfinder IV Missile
+misl_s04_ir_vncl_dragon	'Dragon' IV Missile
+misl_s05_cs_taln_stalker	Stalker V Missile
+misl_s05_em_taln_reaper	Reaper V Missile
+misl_s05_em_taln_scimitar	Scimitar V Missile
+misl_s05_ir_taln_valkyrie	Valkyrie V Missile
+misl_s07_ir_taln_hellion	Hellion VII Missile
+misl_s09_cs_taln_argos	Argos IX Torpedo
+misl_s09_em_taln_seeker	Seeker IX Torpedo
+misl_s09_ir_taln_typhoon	Typhoon IX Torpedo
+misl_s10_cs_behr_executor	EX-T10-CS "Executor" Torpedo
+misl_s10_cs_taln_vanquisher	Vanquisher X-CS Torpedo
+misl_s10_em_behr_executor	EX-T10-EM "Executor" Torpedo
+misl_s10_em_taln_vanquisher	Vanquisher X-EM Torpedo
+misl_s10_ir_behr_executor	EX-T10-IR "Executor" Torpedo
+misl_s10_ir_behr_torpedo	VT-T10 "Veritas" Torpedo
+misl_s10_ir_taln_vanquisher	Vanquisher X-IR Torpedo
+misl_s10_ir_vncl_cleaver	Vanduul Cleaver
+misl_s10_template	Argos IX Torpedo
+misl_s12_cs_behr_executor	EX-T12-CS "Executor" Torpedo
+misl_s12_cs_taln_calamity	Calamity XII-CS Torpedo
+misl_s12_em_behr_executor	EX-T12-EM "Executor" Torpedo
+misl_s12_em_taln_calamity	Calamity XII-EM Torpedo
+misl_s12_ir_behr_executor	EX-T12-IR "Executor" Torpedo
+misl_s12_ir_taln_calamity	Calamity XII-IR Torpedo
+misl_s12_template	Argos IX Torpedo
+mxox_emp_device_s2	TroMag Burst Generator
+mxox_neutroncannon_s1	NN-13 Cannon
+mxox_neutroncannon_s2	NN-14 Cannon
+mxox_neutroncannon_s3	NN-15 Cannon
+mxox_neutronrepeater_s1	NDB-26 Repeater
+mxox_neutronrepeater_s2	NDB-28 Repeater
+mxox_neutronrepeater_s3	NDB-30 Repeater
+none_laserrepeater_s1	Ardor-1 Salvaged Repeater
+none_laserrepeater_s2	Ardor-2 Salvaged Repeater
+none_laserrepeater_s3	Ardor-3 Salvaged Repeater
+novp_rocket_venom_s1_strike_tl_ir	Nova Pyrotechnica Venom Rocket
+prar_distortionscattergun_s4	Salvation Distortion Scattergun
+prar_distortionscattergun_s5	Absolution Distortion Scattergun
+prar_distortionscattergun_s6	Condemnation Distortion Scattergun
+qdmp_rsi_s03_captor	Captor QD
+qdmp_wetk_s01_burke	Burke QD
+qdmp_wetk_s02_raven_x	Vertine QD
+qed_rsi_s03_scorpius	Tidelock QD
+qed_wetk_s03_reynie	Reynie QED
+rpod_s1_fski_3x_s3	Yebira I
+rpod_s1_hrst_6x_s1	Jericho
+rpod_s1_thcn_4x_s2	Liberator
+rpod_s2_fski_6x_s3	Yebira II
+rpod_s2_hrst_12x_s1	Jericho X
+rpod_s2_thcn_8x_s2	Liberator Prime
+rpod_s3_fski_9x_s3	Jericho XL
+rpod_s3_hrst_18x_s1	Jericho XL
+rpod_s3_thcn_12x_s2	Liberator Ultra
+rsi_ballisticcannon_s5_meteor_bespoke	Leonids Cannon
+rsi_bespoke_ballisticcannon_a	Maris Cannon
+rsi_constellation_taurus_tractor_beam	SureGrip TH2 Tractor Beam
+rsi_mantis_emp_device	TroMag Burst Generator
+rsi_meteor_laserrepeater_s5	Echion Repeater
+rsi_perseus_ballisticcannon_b_s8	RSI Medusa Cannon
+rsi_scorpius_emp_device	Magstrand EMP Generator
+salvage_head_salvation	Salvation Salvage Head
+salvage_head_standard	Baler Salvage Head
+tmbl_emp_device_s1	TroMag Burst Generator
+toag_lasergatling_s2	Thlilye Laser Gatling
+toag_laserrepeater_s3	Yeng’tu Repeater
+vanduul_laserbeam_s12_tsg	Exodus-10 Laser Beam
+vncl_gen2_laserbeam_s9	Vanduul Mauler 'IGNITER' Beam
+vncl_gen2_laserrepeater_s6	Vanduul Mauler 'STRIKER' Repeater
+vncl_gen2_plasmacannon_s5	'WRATH' Cannon
+vncl_gen2_plasmacannon_s8	Vanduul Mauler 'RAGE' Cannon
+vncl_gen2_tachyonbeam_s10	Vanduul Mauler 'ANNIHILATOR' Cannon
+vncl_gen2_tachyoncannon_s7	Vanduul Mauler 'ERADICATOR' Cannon
+vncl_lasercannon_s1	'WEAK' Repeater
+vncl_lasercannon_s2	'WASP' Repeater
+vncl_neutroncannon_s5	'WAR' Cannon
+vncl_plasmacannon_s2	'WHIP' Cannon
+vncl_plasmacannon_s3	'WARLORD' Cannon
+vncl_plasmacannon_s5	'WRATH' Cannon
+wep_towingbeam_s3_template	SureGrip TH3 Tractor Beam
+wep_tractorbeam_s1_military_1	ViseLock S1 Tractor Beam
+wep_tractorbeam_s1_template	SureGrip TH1 Tractor Beam
+wep_tractorbeam_s1_utility_1	SureGrip HV-S1 Tractor Beam
+wep_tractorbeam_s1_utility_2	SureGrip PR-S1 Tractor Beam
+wep_tractorbeam_s2_military_1	ViseLock S2 Tractor Beam
+wep_tractorbeam_s2_template	SureGrip TH2 Tractor Beam
+wep_tractorbeam_s2_utility_1	SureGrip HV-S2 Tractor Beam
+wep_tractorbeam_s2_utility_2	SureGrip PR-S2 Tractor Beam
+wep_tractorbeam_s3_military_1	ViseLock S3 Tractor Beam
+wep_tractorbeam_s3_template	SureGrip TH3 Tractor Beam
+wep_tractorbeam_s3_utility_1	SureGrip HV-S3 Tractor Beam
+wep_tractorbeam_s3_utility_2	SureGrip PR-S3 Tractor Beam
+wep_tractorbeam_s4_template	SureGrip TH4 Tractor Beam

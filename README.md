@@ -532,6 +532,8 @@ On the SHIP page, drag the hologram to turn it (left and right) and tilt it (up 
 - [FleetYards.net](https://fleetyards.net) for its public ship data and 3D models (with
   `--ship-models`). The models stay FleetYards'; the bridge keeps a cache on your PC only.
 - [UEX](https://uexcorp.space) for community trade prices (with `--trade`).
+- The [Star Citizen Wiki](https://starcitizen.tools)'s [scunpacked-data](https://github.com/StarCitizenWiki/scunpacked-data)
+  for ship weapons' in-game names (the game's telemetry sends their class names for now).
 - [PlanetFab](https://gitlab.com/LordSkippy/PlanetFab) by LordSkippy (Simon Barke), PolyForm
   Noncommercial, for the planet and moon maps players export themselves. StarPanel doesn't include
   PlanetFab or its maps.

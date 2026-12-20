@@ -74,14 +74,9 @@ pub fn tidy_name(s: &str) -> String {
     parts.join(" ")
 }
 
-/// Short weapon name: "KLWE_LaserRepeater_S3_123" -> "LaserRepeater S3".
+/// Weapon name as the game shows it: "KLWE_LaserRepeater_S3_123" -> "CF-337 Panther Repeater".
 pub fn tidy_weapon(s: &str) -> String {
-    let t = tidy_name(s);
-    let mut it = t.split(' ');
-    match (it.next(), it.clone().next()) {
-        (Some(maker), Some(_)) if maker.len() == 4 && maker.chars().all(|c| c.is_ascii_uppercase()) => it.collect::<Vec<_>>().join(" "),
-        _ => t,
-    }
+    crate::weapons::display(s)
 }
 
 /// Turns an event into a combat log entry (kind, text) from the player's point of view.
@@ -185,7 +180,7 @@ mod tests {
     #[test]
     fn a_kill_by_the_player() {
         let e = parse_line(DEATH).unwrap();
-        assert_eq!(describe(&e, "Jade"), Some(('K', "Killed NPC (LaserRepeater S3)".to_owned())));
+        assert_eq!(describe(&e, "Jade"), Some(('K', "Killed NPC (CF-337 Panther Repeater)".to_owned())));
         assert_eq!(describe(&e, "Someone"), None);
         assert!(matches!(e, LogEvent::ActorDeath { utc_ms, .. } if utc_ms > 1_700_000_000_000));
     }

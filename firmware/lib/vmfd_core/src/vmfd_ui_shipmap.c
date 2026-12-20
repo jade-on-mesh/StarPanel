@@ -1009,22 +1009,33 @@ void shipmap_build_ship(lv_obj_t *content, lv_obj_t *rail) {
 }
 
 void ui_weapon_short(char *out, size_t n, const char *name) {
-    // "CF-337 Panther Repeater" -> "PANTHER": the word the cockpit shows. Use the longest word
-    // that isn't a model number or a weapon class.
-    const char *best = name;
-    size_t bl = 0;
+    // "CF-337 Panther Repeater" -> "Panther": the word the cockpit shows. The longest word before
+    // the kind of gun that isn't a model number, too short or a quoted edition ("Bulldog", not
+    // "Hazard-Zone"); with none, the longest word before it ("M5A Cannon Defense Division" ->
+    // "M5A", "DR Model-XJ1 Repeater" -> "Model-XJ1").
+    static const char *kinds[] = {"Cannon", "Repeater", "Scattergun", "Gatling", "Mass", "Driver", "Laser", "Missile",
+                                  "Torpedo", "Mining", "Tractor", "Beam", "EMP", "Generator", NULL};
+    const char *best = NULL, *any = NULL;
+    size_t bl = 0, al = 0;
     const char *p = name;
     while (*p) {
         while (*p == ' ') p++;
+        if (!*p) break;
         const char *s = p;
         while (*p && *p != ' ') p++;
         size_t l = (size_t)(p - s);
+        bool kind = false;
+        for (int k = 0; kinds[k]; k++) if (strlen(kinds[k]) == l && !strncmp(s, kinds[k], l)) kind = true;
+        if (kind && any) break;   // what follows is an edition's name
+        if (kind) continue;
+        if (l > al && *s != '"') { any = s; al = l; }
         bool digits = false;
         for (const char *q = s; q < p; q++) if (isdigit((unsigned char)*q)) digits = true;
-        bool generic = (l == 7 && !strncmp(s, "Cannon", 6)) || !strncmp(s, "Repeater", l) || !strncmp(s, "Scattergun", l) || !strncmp(s, "Gatling", l);
-        if (!digits && !generic && l > bl) { best = s; bl = l; }
+        if (!digits && *s != '"' && l >= 3 && l > bl) { best = s; bl = l; }
     }
-    if (!bl) { best = name; bl = strlen(name); }
+    if (!best) { best = any ? any : name; bl = any ? al : strlen(name); }
+    while (bl && (*best == '\'' || *best == '"')) { best++; bl--; }
+    while (bl && (best[bl - 1] == '\'' || best[bl - 1] == '"')) bl--;
     if (bl >= n) bl = n - 1;
     memcpy(out, best, bl);
     out[bl] = 0;

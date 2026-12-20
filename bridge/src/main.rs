@@ -30,6 +30,7 @@ mod wing;
 mod update;
 mod app;
 mod planetfab;
+mod weapons;
 mod flasher;
 mod starglance;
 // VerseGuide's card on the MSN page. Its data reaches StarPanel through VerseMFD's reviewed

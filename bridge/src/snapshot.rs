@@ -295,7 +295,7 @@ pub fn build(frame: &TelemetryStreamResponse, contract: Option<&TrackedContract>
         }
         for (i, weapon) in w.weapons.iter().take(8).enumerate() {
             let i = i as u16;
-            b.s(id::WPN0_NAME + i, &weapon.name);
+            b.s(id::WPN0_NAME + i, &crate::weapons::display(&weapon.name));
             let flags = u8::from(weapon.is_powered) | (u8::from(weapon.ready_to_fire) << 1) | (u8::from(weapon.contained_in_preset) << 2);
             b.set(id::WPN0_FLAGS + i, Value::U8(flags));
         }
