@@ -14,7 +14,7 @@ static void squeeze_caps(void);
 // StarTrip's console colours, in the order blocks and buttons take them: lavender, periwinkle,
 // peach, salmon, gold, ice blue, rose. Orange stays the theme's accent (the elbow, the page shown).
 static lv_obj_t *s_trip_title;  // StarTrip: the page's name in big letters at the top right
-static lv_obj_t *s_trip_bar, *s_trip_row;  // StarTrip: the orange top bar and the row on it
+static lv_obj_t *s_trip_bar, *s_trip_row, *s_trip_cap;  // StarTrip: the orange top bar, the row on it, the end cap
 static void trip_fit_title(const char *name);
 static int s_title_w;
 static int s_trip_panel;  // panels built on this page so far (each takes the next colour)
@@ -2264,22 +2264,28 @@ static void build_page(void) {
     fit_hdg_spd();
 }
 
-// StarTrip: the page's name takes the width it needs at the top right (at most 45 % of the screen),
-// and the orange bar, with the ship, LIVE and the clock on it, runs up to it.
+// StarTrip: the orange bar (ship, LIVE, clock), then the page's name in big letters right after it,
+// then the lilac end cap, which takes whatever width is left so nothing leaves a gap. The title is
+// measured as LVGL lays it out, at the size it's drawn.
 static void trip_fit_title(const char *name) {
-    int cap = g_compact ? 14 : 22, gap = g_compact ? 6 : 10;
-    const lv_font_t *f = lv_obj_get_style_text_font(s_trip_title, 0);
-    lv_point_t sz;
-    lv_text_get_size(&sz, name, f, lv_obj_get_style_text_letter_space(s_trip_title, 0), 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-    int tw = sz.x + 2;
-    if (tw > g_w * 45 / 100) tw = g_w * 45 / 100;
-    s_title_w = tw;
+    int cap_min = g_compact ? 24 : 40, gap = g_compact ? 6 : 10;
     ui_set_text(s_trip_title, name);
-    lv_obj_set_width(s_trip_title, tw);
-    lv_obj_set_x(s_trip_title, g_w - cap - 4 - tw);
-    int bar_end = g_w - cap - 4 - tw - gap;
+    lv_label_set_long_mode(s_trip_title, LV_LABEL_LONG_CLIP);
+    lv_obj_set_width(s_trip_title, LV_SIZE_CONTENT);
+    lv_obj_update_layout(s_trip_title);
+    int tw = lv_obj_get_width(s_trip_title);
+    int most = g_w * 45 / 100;
+    if (tw > most) { tw = most; lv_obj_set_width(s_trip_title, tw); lv_label_set_long_mode(s_trip_title, LV_LABEL_LONG_DOT); }
+    s_title_w = tw;
+    int bar_end = g_w - cap_min - gap - tw - gap;
+    int tx = bar_end + gap;
+    lv_obj_set_x(s_trip_title, tx);
     if (s_trip_bar) lv_obj_set_width(s_trip_bar, bar_end - s_rail_w / 2);
     if (s_trip_row) lv_obj_set_width(s_trip_row, bar_end - (s_rail_w + 4));
+    if (s_trip_cap) {
+        lv_obj_set_x(s_trip_cap, tx + tw + gap);
+        lv_obj_set_width(s_trip_cap, g_w - (tx + tw + gap));
+    }
 }
 
 static void elbow_chrome(lv_obj_t *scr) {
@@ -2305,14 +2311,15 @@ static void elbow_chrome(lv_obj_t *scr) {
     lv_obj_set_style_bg_opa(top, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(top, 0, 0);
     lv_obj_t *endcap = ui_box(scr);
+    s_trip_cap = endcap;
     lv_obj_set_pos(endcap, g_w - cap, 0);
     lv_obj_set_size(endcap, cap, s_top_h - 6);
     lv_obj_set_style_bg_color(endcap, C(trip_color(0)), 0);
     lv_obj_set_style_bg_opa(endcap, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(endcap, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_radius(endcap, (s_top_h - 6) / 2, 0);
     s_trip_title = ui_label(scr, ui_font_px(g_compact ? 20 : 32), T->accent, "");
     lv_obj_set_width(s_trip_title, s_title_w);
-    lv_obj_set_style_text_align(s_trip_title, LV_TEXT_ALIGN_RIGHT, 0);
+    lv_obj_set_style_text_align(s_trip_title, LV_TEXT_ALIGN_LEFT, 0);
     lv_label_set_long_mode(s_trip_title, LV_LABEL_LONG_DOT);
     lv_obj_set_pos(s_trip_title, g_w - cap - 4 - s_title_w, (s_top_h - 6 - lv_font_get_line_height(lv_obj_get_style_text_font(s_trip_title, 0))) / 2);
     lv_obj_t *fill = ui_box(scr);
@@ -2334,7 +2341,7 @@ static void build_mfd(lv_obj_t *scr) {
     s_act_w = g_compact ? 84 : 120;
     s_strip_h = g_compact ? 22 : 30;
     bool elbow = T->frame == VT_FRAME_ELBOW;
-    s_trip_title = s_trip_bar = s_trip_row = NULL;
+    s_trip_title = s_trip_bar = s_trip_row = s_trip_cap = NULL;
     s_title_w = elbow ? (g_compact ? 120 : 230) : 0;
     if (elbow) elbow_chrome(scr);
 
@@ -4637,7 +4644,7 @@ void ui_rebuild(void) {
     s_content = s_rail = s_actions = s_top_name = s_top_badge = s_top_page = s_top_link = s_top_clock = NULL;
     // StarTrip's big page title belongs to the screen just cleared: a theme without it must not
     // write to it (the 7" crashed going from StarTrip on foot to the ship maker's theme).
-    s_trip_title = s_trip_bar = s_trip_row = NULL;
+    s_trip_title = s_trip_bar = s_trip_row = s_trip_cap = NULL;
     s_title_w = 0;
     s_caps = s_origin_title = s_origin_hdg = s_origin_spd = s_picker = s_std_band = NULL;
     memset(s_strip_lamps, 0, sizeof s_strip_lamps);
