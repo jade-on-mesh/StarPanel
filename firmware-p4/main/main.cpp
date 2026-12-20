@@ -114,23 +114,32 @@ static void touch_cb(lv_indev_t *, lv_indev_data_t *data) {
     auto &d = DeviceDriver::GetInstance();
     cpp_bus_driver::TouchFrame f;
     cpp_bus_driver::TouchReadStatus st = cpp_bus_driver::TouchReadStatus::kNoData;
-    if (d.screen_type() == board::device::ScreenType::kHi8561 && d.chip().hi8561_touch != nullptr)
+    bool hi8561 = false;
+    if (d.screen_type() == board::device::ScreenType::kHi8561 && d.chip().hi8561_touch != nullptr) {
         st = d.chip().hi8561_touch->ReadTouchFrame(&f);
-    else if (d.screen_type() == board::device::ScreenType::kRm69a10 && d.chip().gt9895 != nullptr)
+        hi8561 = true;
+    } else if (d.screen_type() == board::device::ScreenType::kRm69a10 && d.chip().gt9895 != nullptr)
         st = d.chip().gt9895->ReadTouchFrame(&f);
     static bool down;
     static lv_point_t last;
-    if (st == cpp_bus_driver::TouchReadStatus::kSuccess) {
-        down = f.contact_count > 0;
-        if (down) {
-            // The glass's own coordinates, less the inset the picture is drawn at: LVGL turns them
-            // to the landscape screen itself (lv_indev.c, for a rotated display).
-            int gx = f.contacts[0].x - INSET_Y, gy = f.contacts[0].y - INSET_X;
-            last.x = LV_CLAMP(0, gx, s_nat_w - 1);
-            last.y = LV_CLAMP(0, gy, s_nat_h - 1);
-        }
-    } else if (st != cpp_bus_driver::TouchReadStatus::kNoData) {
-        down = false;
+    static uint32_t seen;  // when the finger was last reported
+    uint32_t now = vmfd_millis();
+    if (st == cpp_bus_driver::TouchReadStatus::kSuccess && f.contact_count > 0) {
+        down = true;
+        seen = now;
+        // The glass's own coordinates, less the inset the picture is drawn at: LVGL turns them
+        // to the landscape screen itself (lv_indev.c, for a rotated display).
+        int gx = f.contacts[0].x - INSET_Y, gy = f.contacts[0].y - INSET_X;
+        last.x = LV_CLAMP(0, gx, s_nat_w - 1);
+        last.y = LV_CLAMP(0, gy, s_nat_h - 1);
+    } else if (st == cpp_bus_driver::TouchReadStatus::kNoData) {
+        // The finger lifted. The HI8561 is read as it is now: no contacts is no finger. The GT9895
+        // reports events: an event with no contacts is the lift, and no event at all only means
+        // nothing new, so a held finger stays down (it reports again within a few scans).
+        if (hi8561 || f.event_flags != 0 || now - seen > 150) down = false;
+    } else {
+        // A gesture-only frame, a bad report or a bus error: don't leave a press stuck.
+        if (now - seen > 150) down = false;
     }
     data->point = last;
     data->state = down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
