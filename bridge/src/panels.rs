@@ -219,6 +219,7 @@ fn run_session_inner(
     let port = link.name();
     let mut board = String::new();
     let mut decoder = wire::Decoder::default();
+    let mut text_lines = wire::TextLines::default();
     let mut subs: Option<Vec<usize>> = None; // None until HELLO
     let mut panel_name = String::from("?");
     let mut last_sent: Vec<Option<Value>> = vec![None; FIELDS.len()];
@@ -253,6 +254,9 @@ fn run_session_inner(
             pending_in.drain(..n);
             n
         };
+        for line in text_lines.push(&buf[..n]) {
+            tracing::info!(port, "panel says: {line}");
+        }
         for payload in decoder.push(&buf[..n]) {
             last_rx = Instant::now();
             match wire::parse_from_panel(&payload) {

@@ -10,6 +10,16 @@
 #include "src/widgets/label/lv_label_private.h"
 #include "src/misc/lv_text_private.h"
 static void squeeze_caps(void);
+
+// StarTrip's console colours, in the order blocks and buttons take them: lavender, periwinkle,
+// peach, salmon, gold, ice blue, rose. Orange stays the theme's accent (the elbow, the page shown).
+static lv_obj_t *s_trip_title;  // StarTrip: the page's name in big letters at the top right
+static int s_title_w;
+static int s_trip_panel;  // panels built on this page so far (each takes the next colour)
+static uint32_t trip_color(int i) {
+    static const uint32_t c[] = {0xCC99CC, 0x9999FF, 0xFF9966, 0xCC6666, 0xFFCC66, 0x99CCFF, 0xCC6699};
+    return c[((i % 7) + 7) % 7];
+}
 static void squeeze_col(lv_obj_t *col);
 #ifndef LV_LABEL_DOT_END_INV
 #define LV_LABEL_DOT_END_INV 0xFFFFFFFF  /* as in lv_label.c */
@@ -761,13 +771,19 @@ void ui_frame_decorate(lv_obj_t *panel) {
             lv_obj_set_style_border_width(panel, 0, 0);
             bracket_lines(panel);
             break;
-        case VT_FRAME_ELBOW:
-            lv_obj_set_style_border_width(panel, 0, 0);
-            lv_obj_set_style_border_side(panel, LV_BORDER_SIDE_LEFT, 0);
+        case VT_FRAME_ELBOW: {
+            // A bracket: a bar down the left that curves into a bar along the top, in the next of the
+            // console colours (panels on a page take them in turn).
+            uint32_t col = trip_color(s_trip_panel++);
+            lv_obj_set_style_border_side(panel, LV_BORDER_SIDE_LEFT | LV_BORDER_SIDE_TOP, 0);
             lv_obj_set_style_border_width(panel, g_compact ? 4 : 6, 0);
-            lv_obj_set_style_border_color(panel, C(T->accent2), 0);
-            lv_obj_set_style_radius(panel, 0, 0);
+            lv_obj_set_style_border_color(panel, C(col), 0);
+            lv_obj_set_style_radius(panel, g_compact ? 12 : 18, 0);
+            lv_obj_set_style_pad_left(panel, UI_PAD + (g_compact ? 4 : 6), 0);
+            lv_obj_set_style_pad_top(panel, UI_PAD + (g_compact ? 2 : 3), 0);
+            lv_obj_set_user_data(panel, (void *)(uintptr_t)col);
             break;
+        }
         case VT_FRAME_BEZEL:
             lv_obj_set_style_outline_width(panel, 1, 0);
             lv_obj_set_style_outline_color(panel, C(T->accent), 0);
@@ -833,14 +849,10 @@ lv_obj_t *ui_panel(lv_obj_t *parent, const char *title) {
     } else if (title) {
         lv_obj_t *head = ui_row(p, 6);
         if (T->frame == VT_FRAME_STRIPE) stripes(head, g_compact ? 8 : 10);
-        if (T->frame == VT_FRAME_ELBOW) {
-            lv_obj_t *pill = ui_box(head);
-            lv_obj_set_size(pill, g_compact ? 14 : 22, g_compact ? 8 : 12);
-            lv_obj_set_style_radius(pill, LV_RADIUS_CIRCLE, 0);
-            lv_obj_set_style_bg_color(pill, C(T->accent), 0);
-            lv_obj_set_style_bg_opa(pill, LV_OPA_COVER, 0);
-        }
-        lv_obj_t *tl = ui_label(head, F.label, T->dim, ui_up(title));
+        // StarTrip: the title sits at the right, in its bracket's colour.
+        bool trip = T->frame == VT_FRAME_ELBOW;
+        lv_obj_t *tl = ui_label(head, F.label, trip ? (uint32_t)(uintptr_t)lv_obj_get_user_data(p) : T->dim, ui_up(title));
+        if (trip) lv_obj_set_style_text_align(tl, LV_TEXT_ALIGN_RIGHT, 0);
         lv_obj_set_flex_grow(tl, 1);
         lv_obj_set_width(tl, 1);
         lv_label_set_long_mode(tl, LV_LABEL_LONG_DOT);
@@ -1681,7 +1693,7 @@ lv_obj_t *ui_lamp(lv_obj_t *parent, const char *text, uint16_t field, int w, int
     lv_obj_set_size(l, w, h);
     lv_obj_set_user_data(l, d);
     lv_obj_add_event_cb(l, free_user_data_cb, LV_EVENT_DELETE, d);
-    lv_obj_set_style_radius(l, T->frame == VT_FRAME_ELBOW ? LV_RADIUS_CIRCLE : (T->radius ? 3 : 0), 0);
+    lv_obj_set_style_radius(l, T->frame == VT_FRAME_ELBOW ? 0 : (T->radius ? 3 : 0), 0);  // StarTrip: square blocks
     lv_obj_set_style_bg_opa(l, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(l, 1, 0);
     lv_obj_t *lab = ui_label(l, h < 24 ? F.small : F.body, T->lamp_off_text, text);
@@ -1862,6 +1874,7 @@ typedef struct {
     uint32_t pressed_at;
     uint32_t armed_at;
     char text[24];
+    uint32_t idle_bg;  // StarTrip: the console colour this button wears when it isn't lit
 } btn_t;
 
 static void click_sound_cb(lv_event_t *e) {
@@ -1935,6 +1948,13 @@ lv_obj_t *ui_action_btn(lv_obj_t *parent, const char *text, const char *action, 
     lv_obj_set_width(l, LV_PCT(100));
     lv_obj_set_height(l, lv_font_get_line_height(bf));
     lv_obj_center(l);
+    if (T->frame == VT_FRAME_ELBOW) {
+        // A lozenge in the next console colour down the column, its name at the lower right.
+        d->idle_bg = trip_color((int)lv_obj_get_index(b) + 1);
+        lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_RIGHT, 0);
+        lv_obj_set_style_pad_right(b, g_compact ? 10 : 16, 0);
+        lv_obj_align(l, LV_ALIGN_BOTTOM_RIGHT, 0, -(g_compact ? 3 : 5));
+    }
     lv_obj_add_event_cb(b, action_btn_cb, LV_EVENT_CLICKED, NULL);
     lv_obj_add_event_cb(b, action_btn_cb, LV_EVENT_PRESSED, NULL);
     lv_obj_add_event_cb(b, action_btn_cb, LV_EVENT_RELEASED, NULL);
@@ -1950,7 +1970,7 @@ void ui_action_btn_update(lv_obj_t *b) {
     uint32_t bg = T->panel2, fg = T->text, border = T->line;
     lv_opa_t opa = (T->flags & VT_FLAG_OUTLINE) ? LV_OPA_TRANSP : LV_OPA_COVER;
     if (T->frame == VT_FRAME_GLASS) { bg = T->lamp_off; border = T->accent2; }
-    if (T->frame == VT_FRAME_ELBOW) { bg = T->accent2; fg = T->on_accent; }
+    if (T->frame == VT_FRAME_ELBOW) { bg = d->idle_bg ? d->idle_bg : T->accent2; fg = T->on_accent; }
     if (s == -1 && T->frame == VT_FRAME_GLASS && d->state) fg = T->dim;
     if (s == 1) { bg = T->accent; fg = T->on_accent; border = T->accent; opa = LV_OPA_COVER; }
     if (s == 2) { border = T->caution; fg = (T->frame == VT_FRAME_ELBOW) ? T->on_caution : T->caution; if (T->frame == VT_FRAME_ELBOW) bg = T->caution; }
@@ -2147,6 +2167,30 @@ static lv_obj_t *s_caps, *s_origin_title, *s_origin_hdg, *s_origin_spd, *s_picke
 static void origin_after_page(void);
 static void fit_hdg_spd(void);
 
+// StarTrip's page rail: square-cornered blocks in the console colours, the name at the bottom right
+// and a small code number at the top left (decoration, as on the consoles it borrows from). The page
+// shown is the theme's orange.
+static lv_obj_t *trip_rail_block(lv_obj_t *parent, int i, bool selected, int h) {
+    lv_obj_t *b = lv_button_create(parent);
+    lv_obj_remove_style_all(b);
+    lv_obj_set_size(b, LV_PCT(100), h);
+    lv_obj_set_style_bg_color(b, C(selected ? T->accent : trip_color(i)), 0);
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(b, C(0xFFFFFF), LV_STATE_PRESSED);
+    lv_obj_set_style_pad_right(b, g_compact ? 4 : 6, 0);
+    lv_obj_set_style_pad_bottom(b, 1, 0);
+    lv_obj_t *l = ui_label(b, F.label, 0x000000, ui_up(PAGE_NAMES[i]));
+    lv_obj_align(l, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
+    if (h >= (g_compact ? 26 : 30)) {
+        char code[12];
+        snprintf(code, sizeof code, "%02d-%04d", i + 1, (i * 7919 + 1031) % 10000);
+        lv_obj_t *c = ui_label(b, ui_font_px(12), 0x000000, code);
+        lv_obj_align(c, LV_ALIGN_TOP_LEFT, g_compact ? 3 : 5, 1);
+    }
+    lv_obj_add_event_cb(b, nav_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+    return b;
+}
+
 static void build_rail(void) {
     if (!s_rail) return;
     lv_obj_clean(s_rail);
@@ -2159,6 +2203,11 @@ static void build_rail(void) {
     if (h < min_h) h = min_h;
     lv_obj_t *sel = NULL;
     for (int i = 0; i < PG_COUNT; i++) {
+        if (T->frame == VT_FRAME_ELBOW) {
+            lv_obj_t *b = trip_rail_block(s_rail, i, i == s_page, h > 44 ? 44 : h);
+            if (i == s_page) sel = b;
+            continue;
+        }
         lv_obj_t *b = ui_nav_btn(s_rail, PAGE_NAMES[i], nav_cb, (void *)(intptr_t)i, i == s_page);
         if (h < (g_compact ? 30 : 40)) lv_obj_set_height(b, h);
         if (i == s_page) sel = b;
@@ -2170,11 +2219,13 @@ static void build_rail(void) {
 }
 
 static void build_page(void) {
+    s_trip_panel = 1;  // the first panel takes periwinkle
     lv_obj_clean(s_content);
     lv_obj_clean(s_actions);
     pages_build(s_page, s_content, s_actions);
     if (g_h < 400) squeeze_col(s_actions);  // a page's buttons beside it, on short screens
     ui_set_text(s_top_page, ui_up(PAGE_NAMES[s_page]));
+    if (s_trip_title) ui_set_text(s_trip_title, ui_up(PAGE_TITLES[s_page]));
     if (T->chrome == VT_CHROME_ORIGIN || T->chrome == VT_CHROME_STD) origin_after_page();
     ui_fit_all(s_root);
     fit_hdg_spd();
@@ -2183,20 +2234,35 @@ static void build_page(void) {
 static void elbow_chrome(lv_obj_t *scr) {
     // Elbow: an accent bar runs down the left and along the top, joined by a curved corner.
     int r = g_compact ? 16 : 26;
+    // The side bar only runs down to the page rail: below that the rail's coloured blocks are the bar.
     lv_obj_t *side = ui_box(scr);
     lv_obj_set_pos(side, 0, 0);
-    lv_obj_set_size(side, s_rail_w, g_h - s_strip_h - 4);
+    lv_obj_set_size(side, s_rail_w, s_top_h + (g_compact ? 10 : 16) + r);
     lv_obj_set_style_bg_color(side, C(T->accent), 0);
     lv_obj_set_style_bg_opa(side, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(side, r, 0);
     // The top bar starts halfway across the side bar: its rounded left end sits on solid orange and
     // its square part covers the side bar's rounded top-right corner, so the join has no gap.
+    // The top bar stops short of the right edge: the page's name stands in the gap in big orange
+    // letters, closed by a small rounded cap.
+    int cap = g_compact ? 14 : 22;
     lv_obj_t *top = ui_box(scr);
     lv_obj_set_pos(top, s_rail_w / 2, 0);
-    lv_obj_set_size(top, g_w - s_rail_w / 2, s_top_h - 6);
+    lv_obj_set_size(top, g_w - s_rail_w / 2 - s_title_w - cap - 8, s_top_h - 6);
     lv_obj_set_style_bg_color(top, C(T->accent), 0);
     lv_obj_set_style_bg_opa(top, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(top, (s_top_h - 6) / 2, 0);
+    lv_obj_set_style_radius(top, 0, 0);
+    lv_obj_t *endcap = ui_box(scr);
+    lv_obj_set_pos(endcap, g_w - cap, 0);
+    lv_obj_set_size(endcap, cap, s_top_h - 6);
+    lv_obj_set_style_bg_color(endcap, C(trip_color(0)), 0);
+    lv_obj_set_style_bg_opa(endcap, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(endcap, LV_RADIUS_CIRCLE, 0);
+    s_trip_title = ui_label(scr, ui_font_px(g_compact ? 20 : 32), T->accent, "");
+    lv_obj_set_width(s_trip_title, s_title_w);
+    lv_obj_set_style_text_align(s_trip_title, LV_TEXT_ALIGN_RIGHT, 0);
+    lv_label_set_long_mode(s_trip_title, LV_LABEL_LONG_DOT);
+    lv_obj_set_pos(s_trip_title, g_w - cap - 4 - s_title_w, (s_top_h - 6 - lv_font_get_line_height(lv_obj_get_style_text_font(s_trip_title, 0))) / 2);
     lv_obj_t *fill = ui_box(scr);
     lv_obj_set_pos(fill, s_rail_w, s_top_h - 6);
     lv_obj_set_size(fill, r, r);
@@ -2216,12 +2282,14 @@ static void build_mfd(lv_obj_t *scr) {
     s_act_w = g_compact ? 84 : 120;
     s_strip_h = g_compact ? 22 : 30;
     bool elbow = T->frame == VT_FRAME_ELBOW;
+    s_trip_title = NULL;
+    s_title_w = elbow ? (g_compact ? 120 : 230) : 0;
     if (elbow) elbow_chrome(scr);
 
     // Top bar.
     lv_obj_t *top = ui_box(scr);
     lv_obj_set_pos(top, elbow ? s_rail_w + 4 : 0, 0);
-    lv_obj_set_size(top, elbow ? g_w - s_rail_w - 8 : g_w, elbow ? s_top_h - 6 : s_top_h);
+    lv_obj_set_size(top, elbow ? g_w - s_rail_w - 8 - s_title_w - (g_compact ? 14 : 22) - 8 : g_w, elbow ? s_top_h - 6 : s_top_h);
     lv_obj_set_flex_flow(top, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(top, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_hor(top, UI_PAD * 2, 0);
@@ -2247,6 +2315,7 @@ static void build_mfd(lv_obj_t *scr) {
     lv_obj_set_flex_grow(s_top_name, 1);
     lv_label_set_long_mode(s_top_name, LV_LABEL_LONG_DOT);
     s_top_page = ui_label(top, F.label, top_dim, "");
+    if (elbow) lv_obj_add_flag(s_top_page, LV_OBJ_FLAG_HIDDEN);  // the big title says it
     s_top_link = ui_chip(top, "LINK");
     s_top_clock = ui_label(top, F.body, top_text, "--:--:--");
     {
@@ -2266,10 +2335,12 @@ static void build_mfd(lv_obj_t *scr) {
 
     // Page rail.
     s_rail = ui_box(scr);
-    lv_obj_set_pos(s_rail, elbow ? 6 : UI_PAD, s_top_h + UI_PAD + (elbow ? g_compact ? 10 : 16 : 0));
-    lv_obj_set_size(s_rail, s_rail_w - (elbow ? 12 : UI_PAD * 2), g_h - s_top_h - s_strip_h - UI_PAD * 2 - (elbow ? g_compact ? 10 : 16 : 0));
+    // StarTrip: the rail's blocks are the elbow's vertical bar, edge to edge, split by thin black gaps.
+    int rail_y = s_top_h + UI_PAD + (elbow ? (g_compact ? 10 : 16) + (g_compact ? 16 : 26) + 3 : 0);
+    lv_obj_set_pos(s_rail, elbow ? 0 : UI_PAD, rail_y);
+    lv_obj_set_size(s_rail, s_rail_w - (elbow ? 0 : UI_PAD * 2), g_h - s_strip_h - 4 - rail_y);
     lv_obj_set_flex_flow(s_rail, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(s_rail, g_compact ? 3 : 4, 0);
+    lv_obj_set_style_pad_row(s_rail, elbow ? 3 : (g_compact ? 3 : 4), 0);
     lv_obj_add_flag(s_rail, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scrollbar_mode(s_rail, LV_SCROLLBAR_MODE_OFF);
 

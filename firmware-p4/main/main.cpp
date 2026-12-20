@@ -56,7 +56,7 @@ extern "C" void vmfd_board_set_brightness(uint8_t pct) {
     if (pct < 10) pct = 10;
     auto &d = DeviceDriver::GetInstance();
     if (d.screen_type() == board::device::ScreenType::kHi8561 && d.chip().pt4103 != nullptr)
-        d.chip().pt4103->SetDuty({.value = pct, .scale = 100});
+        d.chip().pt4103->FadeTo({.value = pct, .scale = 100}, 200, cpp_bus_driver::Pwm::FadeMode::kNoWait);
     else if (d.screen_type() == board::device::ScreenType::kRm69a10 && d.chip().rm69a10 != nullptr)
         d.chip().rm69a10->SetBrightness((uint8_t)(pct * 255 / 100));
 }
@@ -136,6 +136,7 @@ static void ui_task(void *) {
     size_t rot_bytes = (size_t)lv_draw_buf_width_to_stride(si.height, LV_COLOR_FORMAT_RGB565) * si.width;
     void *buf = heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT | MALLOC_CAP_DMA);
     s_rot_buf = (uint8_t *)heap_caps_malloc(rot_bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT | MALLOC_CAP_DMA);
+    if (!buf || !s_rot_buf) printf("starpanel: out of memory for the draw buffers (%u + %u bytes)\n", (unsigned)bytes, (unsigned)rot_bytes);
     lv_display_set_buffers(s_disp, buf, NULL, bytes, LV_DISPLAY_RENDER_MODE_PARTIAL);
     lv_display_set_flush_cb(s_disp, flush_cb);
     if (d.bus().screen_mipi_bus != nullptr && d.bus().screen_mipi_bus->device_handle() != nullptr) {
@@ -151,8 +152,12 @@ static void ui_task(void *) {
     lv_indev_set_read_cb(indev, touch_cb);
 
     int w = lv_display_get_horizontal_resolution(s_disp), h = lv_display_get_vertical_resolution(s_disp);
+    printf("starpanel: %s screen %dx%d, drawing %dx%d, DPI callbacks %s\n", si.name ? si.name : "?", si.width, si.height, w, h,
+           s_dpi_ready ? "on" : "off");
     vmfd_core_init(VMFD_LAYOUT_MFD, w, h, PANEL_NAME);
+    printf("starpanel: core started\n");
     lv_refr_now(s_disp);
+    printf("starpanel: first frame drawn\n");
     vmfd_board_set_brightness(vmfd_core_settings()->brightness ? vmfd_core_settings()->brightness : 80);
 
     uint8_t rx[512];
@@ -178,11 +183,12 @@ extern "C" void app_main(void) {
     usb.tx_buffer_size = 4096;
     usb_serial_jtag_driver_install(&usb);
 
+    printf("starpanel: %s starting\n", VMFD_FW_VERSION);
     auto &d = DeviceDriver::GetInstance();
-    if (!d.InitMinimal()) printf("minimal init failed\n");
-    if (!d.InitScreen()) printf("screen init failed\n");
-    if (!d.InitTouch()) printf("touch init failed\n");
-    if (!d.InitScreenBacklight()) printf("backlight init failed\n");
+    printf("starpanel: board init %s\n", d.InitMinimal() ? "ok" : "FAILED");
+    printf("starpanel: screen init %s\n", d.InitScreen() ? "ok" : "FAILED");
+    printf("starpanel: touch init %s\n", d.InitTouch() ? "ok" : "FAILED");
+    printf("starpanel: backlight init %s\n", d.InitScreenBacklight() ? "ok" : "FAILED");
     if (d.screen_type() == board::device::ScreenType::kHi8561 && d.chip().hi8561 != nullptr) {
         d.chip().hi8561->SetSleep(false);
         d.chip().hi8561->SetScreenOff(false);

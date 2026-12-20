@@ -217,6 +217,66 @@ fn cobs_decode(input: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// Splits a byte stream into checked payloads.
+/// Picks plain-text log lines out of a panel's byte stream (between and beside the protocol's
+/// frames): start-up progress, ESP-IDF log lines, the boot ROM's messages and crash reports. Only
+/// lines that start the way those do are kept, so frame bytes that happen to look like text aren't.
+#[derive(Default)]
+pub struct TextLines {
+    line: Vec<u8>,
+}
+
+impl TextLines {
+    const STARTS: &'static [&'static str] = &[
+        "starpanel:", "E (", "W (", "I (", "Guru Meditation", "Backtrace", "abort()", "assert failed",
+        "rst:", "ESP-ROM", "Core ", "MEPC", "MCAUSE", "MTVAL", "Stack dump", "***ERROR***", "Rebooting",
+        "boot:", "load:", "entry ", "panic",
+    ];
+
+    pub fn push(&mut self, bytes: &[u8]) -> Vec<String> {
+        let mut out = Vec::new();
+        for &b in bytes {
+            match b {
+                b'\n' | b'\r' | 0 => {
+                    if let Ok(t) = std::str::from_utf8(&self.line) {
+                        let t = t.trim();
+                        // ESP-IDF colours its log lines: drop the escape codes first.
+                        let clean: String = strip_ansi(t);
+                        let c = clean.trim();
+                        if c.len() >= 4 && Self::STARTS.iter().any(|p| c.starts_with(p)) {
+                            out.push(c.to_owned());
+                        }
+                    }
+                    self.line.clear();
+                }
+                0x1B | 0x20..=0x7E | b'\t' => {
+                    if self.line.len() < 240 {
+                        self.line.push(b);
+                    }
+                }
+                _ => self.line.clear(),  // not text: whatever this was isn't a log line
+            }
+        }
+        out
+    }
+}
+
+fn strip_ansi(t: &str) -> String {
+    let mut out = String::with_capacity(t.len());
+    let mut esc = false;
+    for ch in t.chars() {
+        if esc {
+            if ch.is_ascii_alphabetic() {
+                esc = false;
+            }
+        } else if ch == '\u{1b}' {
+            esc = true;
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
 #[derive(Default)]
 pub struct Decoder {
     buf: Vec<u8>,
@@ -472,6 +532,24 @@ mod tests {
         let total: usize = payloads.iter().map(|p| p[2] as usize).sum();
         assert_eq!(total, 40);
         assert!(payloads.iter().all(|p| p.len() + 2 <= MAX_FRAME));
+    }
+
+    #[test]
+    fn log_lines_come_out_and_frames_do_not() {
+        let mut t = TextLines::default();
+        let mut bytes = b"ESP-ROM:esp32p4-eco2\r\n".to_vec();
+        bytes.extend(frame(&event(2)));
+        bytes.extend(b"\x1b[0;31mE (123) lcd: init failed\x1b[0m\n");
+        bytes.extend(b"starpanel: screen ok\n");
+        bytes.extend(b"Guru Meditation Error: Core  1 panic'ed (Load access fault)\r\n");
+        bytes.extend(b"random text that is not a log line\n");
+        let lines = t.push(&bytes);
+        assert_eq!(lines, vec![
+            "ESP-ROM:esp32p4-eco2".to_owned(),
+            "E (123) lcd: init failed".to_owned(),
+            "starpanel: screen ok".to_owned(),
+            "Guru Meditation Error: Core  1 panic'ed (Load access fault)".to_owned(),
+        ]);
     }
 
     #[test]
