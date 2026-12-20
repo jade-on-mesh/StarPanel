@@ -302,6 +302,10 @@ extern "C" esp_err_t esp_crt_bundle_attach(void *conf);
 #define REPO_URL "https://github.com/jade-on-mesh/StarPanel"
 #include "esp_ota_ops.h"
 
+// LVGL runs in Arduino's loop task. Its default 8 KB was too little for the star map's globe and
+// labels (a stack overflow on the 7" CrowPanel in 0.3.19): 16 KB, from internal RAM.
+SET_LOOP_TASK_STACK_SIZE(16 * 1024);
+
 // A Wi-Fi update starts on probation: Arduino would accept it before setup() even runs, so it is
 // accepted here instead, after 15 s of running. If it crashes or hangs before then, the bootloader
 // goes back to the firmware that was there before.

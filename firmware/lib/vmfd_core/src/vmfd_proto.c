@@ -380,6 +380,7 @@ typedef struct {
     uint16_t next;
     vmfd_planet_t ready;
     uint8_t *ready_buf;
+    int32_t refused;   // a picture with no room for it
 } planet_slot_t;
 static planet_slot_t s_planet[2];
 
@@ -403,7 +404,7 @@ static void apply_planet(const uint8_t *p, size_t len) {
             s->buf = malloc(need);
             s->cap = s->buf ? need : 0;
         }
-        if (!s->buf) return;
+        if (!s->buf) { s->refused = rev; return; }   // no room: don't ask for it again
         s->rev = rev;
         s->got = 0;
         s->next = 0;
@@ -525,21 +526,32 @@ void vmfd_send_trade_refresh(void) {
 // current, ask it to send the models again.
 void vmfd_models_check(void) {
     static uint32_t s_behind_since, s_asked;
+    static int s_tries;        // asks for the set wanted now; three at most
+    static int32_t s_tries_for;
     int32_t want;
     bool behind = vmfd_get_i(VF_SHAPE_REV, &want) && want != 0 && want != s_shape_ready_rev;
     if (s_kind == 1) {
         if (vmfd_get_i(VF_TGT_REV, &want) && want != 0 && want != s_models[1].ready_rev) behind = true;
 #ifndef VMFD_LV_BUILTIN_MEM
         for (int k = 0; k < 2; k++)
-            if (vmfd_get_i(k ? VF_PLANET_CLOSE_REV : VF_PLANET_GLOBE_REV, &want) && want != 0 && want != s_planet[k].ready.rev) behind = true;
+            if (vmfd_get_i(k ? VF_PLANET_CLOSE_REV : VF_PLANET_GLOBE_REV, &want) && want != 0 && want != s_planet[k].ready.rev &&
+                want != s_planet[k].refused)
+                behind = true;
 #endif
     }
     uint32_t now = vmfd_millis();
     if (!behind || vmfd_link() != VMFD_LINK_LIVE) { s_behind_since = 0; return; }
+    // Three asks for the same revisions; a new ship, target or picture starts the count again.
+    int32_t a = 0, b = 0, c = 0, d = 0;
+    vmfd_get_i(VF_SHAPE_REV, &a); vmfd_get_i(VF_TGT_REV, &b); vmfd_get_i(VF_PLANET_GLOBE_REV, &c); vmfd_get_i(VF_PLANET_CLOSE_REV, &d);
+    int32_t key = a * 31 + b * 17 + c * 7 + d;
+    if (key != s_tries_for) { s_tries_for = key; s_tries = 0; }
+    if (s_tries >= 3) return;
     if (!s_behind_since) { s_behind_since = now | 1; return; }
     // Give a set in flight time to finish; then ask, at most every 8 s.
     if (now - s_behind_since < 3000 || (s_asked && now - s_asked < 8000)) return;
     s_asked = now | 1;
+    s_tries++;
     uint8_t p[2] = {0x0B, 6};
     send_payload(p, 2);
 }

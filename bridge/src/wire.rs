@@ -232,7 +232,7 @@ impl TextLines {
     const STARTS: &'static [&'static str] = &[
         "starpanel:", "E (", "W (", "I (", "Guru Meditation", "Backtrace", "abort()", "assert failed",
         "rst:", "ESP-ROM", "Core ", "MEPC", "MCAUSE", "MTVAL", "Stack dump", "***ERROR***", "Rebooting",
-        "boot:", "load:", "entry ", "panic",
+        "boot:", "load:", "entry ", "panic", "Debug exception", "Stack canary", "***ERROR*** A stack overflow",
     ];
 
     pub fn push(&mut self, bytes: &[u8]) -> Vec<String> {
@@ -252,7 +252,8 @@ impl TextLines {
                     self.line.clear();
                 }
                 0x1B | 0x20..=0x7E | b'\t' => {
-                    if self.line.len() < 240 {
+                    // Long enough for a whole backtrace.
+                    if self.line.len() < 1200 {
                         self.line.push(b);
                     }
                 }

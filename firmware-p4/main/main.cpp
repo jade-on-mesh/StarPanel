@@ -110,38 +110,98 @@ static bool IRAM_ATTR trans_done_cb(esp_lcd_panel_handle_t, esp_lcd_dpi_panel_ev
     return false;
 }
 
-static void touch_cb(lv_indev_t *, lv_indev_data_t *data) {
+// ---- Touch ---------------------------------------------------------------------------------------
+// The touch chip is read every 10 ms in a task of its own, not only between frames: a big screen
+// redrawn in software can take long enough for a whole tap to happen between two reads, and the
+// chip keeps only its latest report (the lift), so the tap was lost. Each press is counted, and
+// the screen is given every new press, then its release.
+//
+// A held finger keeps reporting with a new frame number; a report that repeats exactly (same frame
+// number and place) is stale and doesn't keep a press alive, so a press can't get stuck down.
+
+static portMUX_TYPE s_touch_lock = portMUX_INITIALIZER_UNLOCKED;
+static volatile bool s_touch_down;
+static volatile int16_t s_touch_x, s_touch_y;   // where the latest press is (the glass's pixels)
+static volatile uint32_t s_touch_presses;       // presses seen so far
+static volatile int s_touch_note;               // for the log: 1 down, 2 up (lift), 3 up (quiet), 4 up (stale)
+
+static void touch_task(void *) {
     auto &d = DeviceDriver::GetInstance();
-    cpp_bus_driver::TouchFrame f;
-    cpp_bus_driver::TouchReadStatus st = cpp_bus_driver::TouchReadStatus::kNoData;
-    bool hi8561 = false;
-    if (d.screen_type() == board::device::ScreenType::kHi8561 && d.chip().hi8561_touch != nullptr) {
-        st = d.chip().hi8561_touch->ReadTouchFrame(&f);
-        hi8561 = true;
-    } else if (d.screen_type() == board::device::ScreenType::kRm69a10 && d.chip().gt9895 != nullptr)
-        st = d.chip().gt9895->ReadTouchFrame(&f);
-    static bool down;
-    static lv_point_t last;
-    static uint32_t seen;  // when the finger was last reported
-    uint32_t now = vmfd_millis();
-    if (st == cpp_bus_driver::TouchReadStatus::kSuccess && f.contact_count > 0) {
-        down = true;
-        seen = now;
-        // The glass's own coordinates, less the inset the picture is drawn at: LVGL turns them
-        // to the landscape screen itself (lv_indev.c, for a rotated display).
-        int gx = f.contacts[0].x - INSET_Y, gy = f.contacts[0].y - INSET_X;
-        last.x = LV_CLAMP(0, gx, s_nat_w - 1);
-        last.y = LV_CLAMP(0, gy, s_nat_h - 1);
-    } else if (st == cpp_bus_driver::TouchReadStatus::kNoData) {
-        // The finger lifted. The HI8561 is read as it is now: no contacts is no finger. The GT9895
-        // reports events: an event with no contacts is the lift, and no event at all only means
-        // nothing new, so a held finger stays down (it reports again within a few scans).
-        if (hi8561 || f.event_flags != 0 || now - seen > 150) down = false;
-    } else {
-        // A gesture-only frame, a bad report or a bus error: don't leave a press stuck.
-        if (now - seen > 150) down = false;
+    bool down = false;
+    uint32_t seen = 0;          // when a fresh report last said a finger is on the glass
+    int last_seq = -1, last_x = -1, last_y = -1, last_p = -1;
+    uint32_t still_since = 0;   // when the contact last moved or changed pressure
+    bool shut = false;          // the repeating report was let go: ignore it until something changes
+    for (;;) {
+        cpp_bus_driver::TouchFrame f;
+        cpp_bus_driver::TouchReadStatus st = cpp_bus_driver::TouchReadStatus::kNoData;
+        bool hi8561 = false;
+        if (d.screen_type() == board::device::ScreenType::kHi8561 && d.chip().hi8561_touch != nullptr) {
+            st = d.chip().hi8561_touch->ReadTouchFrame(&f);
+            hi8561 = true;
+        } else if (d.screen_type() == board::device::ScreenType::kRm69a10 && d.chip().gt9895 != nullptr)
+            st = d.chip().gt9895->ReadTouchFrame(&f);
+        uint32_t now = vmfd_millis();
+        bool was = down;
+        int why = 0;
+        if (st == cpp_bus_driver::TouchReadStatus::kSuccess && f.contact_count > 0) {
+            int x = f.contacts[0].x - INSET_Y, y = f.contacts[0].y - INSET_X;
+            int pr = f.contacts[0].pressure;
+            bool moved = x != last_x || y != last_y || pr != last_p;
+            if (moved) shut = false;
+            if (moved || !down) still_since = now;
+            // A real finger never stays exactly still: the same spot and pressure for 0.6 s is a
+            // report the chip keeps repeating after the lift.
+            bool frozen = !hi8561 && !moved && now - still_since > 600;
+            bool fresh = !frozen && !shut && (hi8561 || f.sequence != last_seq || moved);
+            last_seq = f.sequence; last_x = x; last_y = y; last_p = pr;
+            if (fresh) {
+                seen = now;
+                taskENTER_CRITICAL(&s_touch_lock);
+                s_touch_x = (int16_t)LV_CLAMP(0, x, s_nat_w - 1);
+                s_touch_y = (int16_t)LV_CLAMP(0, y, s_nat_h - 1);
+                taskEXIT_CRITICAL(&s_touch_lock);
+                down = true;
+            } else if (down && (frozen || now - seen > 150)) {
+                down = false;
+                shut = true;
+                why = 4;
+            }
+        } else if (st == cpp_bus_driver::TouchReadStatus::kNoData) {
+            // The HI8561 is read as it is now: no contacts is no finger. The GT9895 reports events:
+            // an event with no contacts is the lift; no event only means nothing new.
+            if (hi8561 || f.event_flags != 0) { down = false; shut = false; why = 2; }
+            else if (now - seen > 150) { down = false; why = 3; }
+        } else if (now - seen > 150) {
+            // A gesture-only frame, a bad report or a bus error: don't leave a press stuck.
+            down = false;
+            why = 3;
+        }
+        if (down != was) {
+            taskENTER_CRITICAL(&s_touch_lock);
+            if (down) s_touch_presses++;
+            s_touch_down = down;
+            s_touch_note = down ? 1 : why;
+            taskEXIT_CRITICAL(&s_touch_lock);
+        }
+        vTaskDelay(pdMS_TO_TICKS(10));
     }
-    data->point = last;
+}
+
+static void touch_cb(lv_indev_t *, lv_indev_data_t *data) {
+    static uint32_t given;  // presses already given to the screen
+    taskENTER_CRITICAL(&s_touch_lock);
+    bool down = s_touch_down;
+    uint32_t presses = s_touch_presses;
+    lv_point_t p = {s_touch_x, s_touch_y};
+    taskEXIT_CRITICAL(&s_touch_lock);
+    // A press since the last read is given even if it has already ended; its release comes next.
+    if (presses != given) {
+        given = presses;
+        down = true;
+    }
+    // The glass's own coordinates, less the inset: LVGL turns them to the landscape screen itself.
+    data->point = p;
     data->state = down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
 }
 
@@ -194,6 +254,9 @@ static void ui_task(void *) {
     lv_indev_t *indev = lv_indev_create();
     lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(indev, touch_cb);
+    // Read 60 times a second (LVGL's default is 30).
+    lv_timer_set_period(lv_indev_get_read_timer(indev), 16);
+    xTaskCreatePinnedToCore(touch_task, "touch", 4096, NULL, 4, NULL, 0);
 
     int w = lv_display_get_horizontal_resolution(s_disp), h = lv_display_get_vertical_resolution(s_disp);
     printf("starpanel: %s screen %dx%d, drawing %dx%d, DPI callbacks %s\n", si.name ? si.name : "?", si.width, si.height, w, h,
@@ -210,7 +273,23 @@ static void ui_task(void *) {
         while ((n = uart_read_bytes(UART_NUM_0, rx, sizeof rx, 0)) > 0) vmfd_core_rx(rx, (size_t)n);
         while ((n = usb_serial_jtag_read_bytes(rx, sizeof rx, 0)) > 0) vmfd_core_rx(rx, (size_t)n);
         vmfd_core_tick();
+        uint32_t t0 = vmfd_millis();
         lv_timer_handler();
+        uint32_t took = vmfd_millis() - t0;
+        // For the bridge's log: each touch, and a screen that takes long to draw.
+        static uint32_t slowest, slow_at;
+        if (took > slowest) slowest = took;
+        if (vmfd_millis() - slow_at > 10000) {
+            if (slowest > 200) printf("starpanel: slowest screen update in 10 s: %u ms\n", (unsigned)slowest);
+            slowest = 0;
+            slow_at = vmfd_millis();
+        }
+        int note = s_touch_note;
+        if (note) {
+            s_touch_note = 0;
+            static const char *what[] = {"", "down", "up (lifted)", "up (no reports)", "up (stale report)"};
+            printf("starpanel: touch %s at %d,%d\n", what[note], s_touch_x, s_touch_y);
+        }
         vTaskDelay(1);
     }
 }
