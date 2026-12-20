@@ -673,7 +673,7 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             v["update"] = json!({
                 "state": match snap.get(id::UPD_STATE) { crate::wire::Value::U8(x) => *x, _ => 0 },
                 "latest": s(id::UPD_LATEST), "bridge": s(id::UPD_BRIDGE), "msg": s(id::UPD_MSG),
-                "boards": s(id::UPD_BOARDS), "title": s(id::UPD_TITLE),
+                "boards": crate::update::BOARDS.lock().expect("boards").clone(), "title": s(id::UPD_TITLE),
                 "pct": match snap.get(id::UPD_PCT) { crate::wire::Value::F32(x) => *x, _ => 0.0 },
             });
             json_ok(&stream, &v)

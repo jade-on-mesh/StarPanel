@@ -364,9 +364,10 @@ fn run_session_inner(
             if full {
                 last_full = Instant::now();
             }
+            let mine = Value::Str(crate::update::boards_for(&board));
             let mut entries: Vec<(u16, &Value)> = Vec::new();
             for &i in indices {
-                let v = &pubd.snap.values[i];
+                let v = if FIELDS[i].0 == crate::fields_gen::id::UPD_BOARDS { &mine } else { &pubd.snap.values[i] };
                 let changed = last_sent[i].as_ref().is_none_or(|old| !old.same(v));
                 if full || changed {
                     entries.push((FIELDS[i].0, v));

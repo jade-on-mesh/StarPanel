@@ -341,8 +341,24 @@ impl Updater {
         if let Some(r) = &i.latest {
             snap.put(id::UPD_LATEST, Value::Str(r.version.clone()));
             snap.put(id::UPD_TITLE, Value::Str(r.title.chars().take(63).collect()));
-            snap.put(id::UPD_BOARDS, Value::Str(r.boards().join(",").chars().take(63).collect()));
+            let all = r.boards().join(",");
+            // Panels get only their own board (see panels.rs): the whole list is too long for a field.
+            *BOARDS.lock().expect("boards") = all.clone();
+            snap.put(id::UPD_BOARDS, Value::Str(all.chars().take(63).collect()));
         }
+    }
+}
+
+/// Every board with firmware in the newest release, comma separated.
+pub static BOARDS: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+/// What a panel of `board` is told: its own board if the newest release has firmware for it.
+pub fn boards_for(board: &str) -> String {
+    let all = BOARDS.lock().expect("boards");
+    if !board.is_empty() && all.split(',').any(|b| b == board) {
+        board.to_owned()
+    } else {
+        String::new()
     }
 }
 
