@@ -1580,6 +1580,8 @@ static void theme_pick_cb(lv_event_t *e) {
     lv_async_call(rebuild_settings, NULL);  // after this click has been handled
 }
 
+#define VMFD_THEME_MAX 48  // as many as g_settings.maker_theme has room for
+
 static bool theme_is_generic(int i) {
     // Generic themes are not tied to a maker or a ship class.
     return i >= 0 && i < VMFD_THEME_COUNT && !VMFD_THEMES[i].makers[0] && VMFD_THEMES[i].variant == VT_VAR_NONE;
@@ -1600,9 +1602,11 @@ static void maker_clear_cb(lv_event_t *e) {
     lv_async_call(rebuild_settings, NULL);  // after this click has been handled
 }
 
+static uint8_t s_fallback_order[VMFD_THEME_MAX];  // drop-down row -> theme
+
 static void fallback_cb(lv_event_t *e) {
-    (void)e;
-    g_settings.fallback = (uint8_t)((g_settings.fallback + 1) % VMFD_THEME_COUNT);
+    uint32_t row = lv_dropdown_get_selected(lv_event_get_target(e));
+    if (row < VMFD_THEME_MAX) g_settings.fallback = s_fallback_order[row];
     ui_save_settings();
     lv_async_call(rebuild_settings, NULL);  // after this click has been handled
 }
@@ -2210,10 +2214,45 @@ void settings_build(lv_obj_t *content) {
     lv_obj_set_flex_flow(opts, LV_FLEX_FLOW_ROW_WRAP);
     lv_obj_set_style_pad_row(opts, 6, 0);
     lv_obj_set_style_pad_top(opts, 6, 0);
-    char fb[64];
-    snprintf(fb, sizeof fb, "On foot and unknown ships: %s", VMFD_THEMES[g_settings.fallback % VMFD_THEME_COUNT].name);
-    lv_obj_t *fbb = ui_nav_btn(opts, fb, fallback_cb, NULL, false);
-    lv_obj_set_width(fbb, LV_PCT(100));
+    // On foot and unknown ships: a drop-down of every theme, the general ones first.
+    lv_obj_t *fr = ui_row(opts, 8);
+    lv_obj_set_width(fr, LV_PCT(100));
+    lv_obj_set_flex_align(fr, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    ui_label(fr, F.body, T->text, ui_up("On foot and unknown ships:"));
+    static char opts_txt[VMFD_THEME_MAX * 24];
+    int n = 0, sel = 0;
+    opts_txt[0] = 0;
+    for (int pass = 0; pass < 2; pass++)
+        for (int i = 0; i < VMFD_THEME_COUNT && n < VMFD_THEME_MAX; i++) {
+            if (theme_is_generic(i) != (pass == 0)) continue;
+            if (i == g_settings.fallback % VMFD_THEME_COUNT) sel = n;
+            s_fallback_order[n++] = (uint8_t)i;
+            if (opts_txt[0]) strncat(opts_txt, "\n", sizeof opts_txt - strlen(opts_txt) - 1);
+            strncat(opts_txt, VMFD_THEMES[i].name, sizeof opts_txt - strlen(opts_txt) - 1);
+        }
+    lv_obj_t *dd = lv_dropdown_create(fr);
+    lv_dropdown_set_options(dd, opts_txt);
+    lv_dropdown_set_selected(dd, (uint32_t)sel);
+    lv_obj_set_flex_grow(dd, 1);
+    lv_obj_set_style_text_font(dd, F.body, 0);
+    lv_obj_set_style_text_color(dd, C(T->text), 0);
+    lv_obj_set_style_bg_color(dd, C(T->panel2), 0);
+    lv_obj_set_style_bg_opa(dd, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(dd, C(T->accent), 0);
+    lv_obj_set_style_border_width(dd, 1, 0);
+    lv_obj_set_style_radius(dd, T->radius ? 6 : 0, 0);
+    lv_obj_set_style_pad_ver(dd, g_compact ? 4 : 8, 0);
+    lv_obj_t *ddl = lv_dropdown_get_list(dd);
+    lv_obj_set_style_text_font(ddl, F.body, 0);
+    lv_obj_set_style_text_color(ddl, C(T->text), 0);
+    lv_obj_set_style_bg_color(ddl, C(T->panel), 0);
+    lv_obj_set_style_bg_opa(ddl, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(ddl, C(T->accent), 0);
+    lv_obj_set_style_bg_color(ddl, C(T->accent), LV_PART_SELECTED | LV_STATE_CHECKED);
+    lv_obj_set_style_text_color(ddl, C(T->bg), LV_PART_SELECTED | LV_STATE_CHECKED);
+    lv_obj_set_style_bg_color(ddl, C(T->panel2), LV_PART_SELECTED | LV_STATE_PRESSED);
+    lv_obj_set_style_max_height(ddl, g_h * 2 / 3, 0);
+    lv_obj_add_event_cb(dd, fallback_cb, LV_EVENT_VALUE_CHANGED, NULL);
     struct { const char *name; uint8_t *flag; } toggles[3] = {{"Night red with night vision", &g_settings.night_auto}, {"Follow the situation", &g_settings.auto_page},
                                                               {"Screen effects (power-up, page changes, damage)", &g_settings.effects}};
     for (int i = 0; i < 3; i++) {

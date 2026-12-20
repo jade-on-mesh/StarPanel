@@ -875,7 +875,13 @@ fn job(port: &str, board: Option<&str>, updater: &Updater) -> Result<String> {
         return Err(anyhow!("{} needs an {}, but the board on {port} is an {}: pick an {} board", b.name, flasher::chip_name(b.chip), flasher::chip_name(chip), flasher::chip_name(chip)));
     }
     set_job(|j| j.msg = format!("Writing StarPanel to the {}", b.name));
-    flash::write(f, 0x0, &image, |done, total| set_job(|j| j.pct = 100.0 * done as f32 / total.max(1) as f32))?;
+    let pct = |done: usize, total: usize| set_job(|j| j.pct = 100.0 * done as f32 / total.max(1) as f32);
+    // A full image keeps the board's settings (Wi-Fi, theme, pages); a bare app is written as it is.
+    if image.len() > flash::OTADATA_OFFSET && image[flash::TABLE_OFFSET] == 0xAA {
+        flash::write_keeping_settings(f, &image, pct)?;
+    } else {
+        flash::write(f, 0x0, &image, pct)?;
+    }
     let _ = panels::PANELS.lock().map(|mut p| p.remove(port));
     Ok(format!("{} flashed. It restarts and connects by itself.", b.name))
 }

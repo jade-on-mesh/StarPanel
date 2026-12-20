@@ -509,6 +509,19 @@ pub mod flash {
         Ok(())
     }
 
+    /// Writes a full image (merged from 0x0) but leaves the settings (nvs, 0x9000-0xDFFF) as they
+    /// are: bootloader and partition table first, then otadata and the app.
+    pub fn write_keeping_settings(mut flasher: Flasher, image: &[u8], progress: impl FnMut(usize, usize)) -> Result<()> {
+        let mut none = Progress { total: 0, f: |_, _| {} };
+        flasher
+            .write_bin_to_flash(0, &image[..NVS_OFFSET], &mut none)
+            .map_err(|e| anyhow!("writing the bootloader and partition table: {e}"))?;
+        write(flasher, OTADATA_OFFSET as u32, &image[OTADATA_OFFSET..], progress)
+    }
+
+    /// Where the settings start, the same on every supported board.
+    pub const NVS_OFFSET: usize = 0x9000;
+
     /// Partition table and boot slot choice (otadata), the same on every supported board.
     pub const TABLE_OFFSET: usize = 0x8000;
     pub const OTADATA_OFFSET: usize = 0xE000;

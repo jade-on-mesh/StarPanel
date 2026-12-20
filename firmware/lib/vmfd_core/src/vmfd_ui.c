@@ -2237,11 +2237,23 @@ static void build_rail(void) {
     }
 }
 
+static int s_content_w0;  // the content's width beside a column of page buttons (0: no such column)
+
 static void build_page(void) {
     s_trip_panel = 1;  // the first panel takes periwinkle
     lv_obj_clean(s_content);
     lv_obj_clean(s_actions);
+    if (s_content_w0) { lv_obj_set_width(s_content, s_content_w0); lv_obj_remove_flag(s_actions, LV_OBJ_FLAG_HIDDEN); }
     pages_build(s_page, s_content, s_actions);
+    if (s_content_w0 && lv_obj_get_child_count(s_actions) == 0) {
+        // A page without buttons of its own (TRADE) gets their column too: built again, wider.
+        lv_obj_clean(s_content);
+        lv_obj_add_flag(s_actions, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_width(s_content, s_content_w0 + s_act_w);
+        lv_obj_update_layout(s_content);
+        s_trip_panel = 1;
+        pages_build(s_page, s_content, s_actions);
+    }
     if (g_h < 400) squeeze_col(s_actions);  // a page's buttons beside it, on short screens
     ui_set_text(s_top_page, ui_up(PAGE_NAMES[s_page]));
     if (s_trip_title) ui_set_text(s_trip_title, ui_up(PAGE_TITLES[s_page]));
@@ -2369,6 +2381,7 @@ static void build_mfd(lv_obj_t *scr) {
     s_content = ui_box(scr);
     lv_obj_set_pos(s_content, cx, s_top_h + UI_PAD);
     lv_obj_set_size(s_content, cw, g_h - s_top_h - s_strip_h - UI_PAD * 2);
+    s_content_w0 = cw;
 
     // Action rail.
     s_actions = ui_box(scr);
@@ -4589,6 +4602,7 @@ static void build_overlays(void) {
 
 void ui_rebuild(void) {
     T = &VMFD_THEMES[s_theme];
+    s_content_w0 = 0;  // set again by a layout with a column of page buttons
     pick_fonts();
     if (s_toast_timer) { lv_timer_delete(s_toast_timer); s_toast_timer = NULL; }
     lv_obj_t *scr = lv_screen_active();
