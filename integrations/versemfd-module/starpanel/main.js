@@ -1,11 +1,23 @@
 // StarPanel touchscreens: forwards the VerseGuide module's values to the StarPanel bridge on this
 // PC, which shows them on StarPanel's ESP32 touchscreens (the MSN page's VerseGuide card).
 //
-// What it reads: only values published by VerseMFD's VerseGuide module (plugins.verseguide.*).
+// What it reads: only values published by VerseMFD's VerseGuide module (plugins.verseguide.*), and of
+// those only the location, directions, heading guide, sun and connection.
 // Where they go: ws://127.0.0.1:<port> on this PC, nowhere else. It keeps nothing.
 // It runs no game actions and presses no keys.
 
 var PREFIX = "plugins.verseguide.";
+// Only what the panels show: your location, directions, the heading guide, the sun, and whether
+// VerseGuide Desktop is connected. Not the overlays or VerseGuide's events.
+var GROUPS = ["spot", "route", "guide", "sun", "link"];
+
+function wanted(rest) {
+  for (var i = 0; i < GROUPS.length; i++) {
+    var g = GROUPS[i], c = rest.charAt(g.length);
+    if (rest.indexOf(g) === 0 && (c === "." || c === "_" || c === "/")) return true;
+  }
+  return false;
+}
 var ws = null;          // the WebSocket id while open
 var connecting = false;
 var retryAt = 0;        // tick count for the next try
@@ -27,7 +39,7 @@ function findPaths() {
   var out = [];
   for (var i = 0; i < list.length; i++) {
     var v = list[i];
-    if (v && typeof v.path === "string" && v.path.indexOf(PREFIX) === 0) out.push(v.path);
+    if (v && typeof v.path === "string" && v.path.indexOf(PREFIX) === 0 && wanted(v.path.slice(PREFIX.length))) out.push(v.path);
   }
   out.sort();
   return out;
