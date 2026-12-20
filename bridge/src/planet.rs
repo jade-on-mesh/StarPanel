@@ -173,7 +173,8 @@ pub fn find_export(dir: &Path, body: &str) -> Option<PathBuf> {
             };
             // The body's name as its own part of the file name: "stanton2b_daymar_..." or
             // "stanton_crusader_daymar_...", never "daymar" inside another word.
-            let stem_parts: Vec<String> = name.trim_end_matches(".png").split(['_', '-', ' ']).map(norm).collect();
+            // PlanetFab's folders: "<code>_<name>", the name with hyphens ("nyx1_nyx-i", "pyro4_pyro-iv").
+            let stem_parts: Vec<String> = name.trim_end_matches(".png").split(['_', ' ']).map(norm).collect();
             if !stem_parts.iter().any(|s| *s == want) {
                 continue;
             }
@@ -340,6 +341,8 @@ pub struct Want {
     pub lat: f64,
     pub lon: f64,
     pub dest: Option<(f64, f64)>,
+    /// The player's position is known (from VerseGuide). Without it only the globe is made.
+    pub located: bool,
 }
 
 /// The planet worker's results, read by the main loop each tick.
@@ -401,6 +404,13 @@ pub fn start(dir: Option<PathBuf>) -> (std::sync::mpsc::Sender<Want>, Arc<std::s
                 }
             }
             let Some(s) = &surface else { continue };
+            if !want.located {
+                // Where on the body is unknown: no close-up.
+                if last_close.take().is_some() {
+                    out.lock().expect("maps").close = None;
+                }
+                continue;
+            }
             let Some(radius) = s.radius_km.or_else(|| known_radius_km(&body)) else { continue };
             // The close-up: wide enough for the way to the destination, at least 12 km; made again
             // when the player leaves its middle third or the destination changes.
@@ -459,6 +469,32 @@ mod tests {
         assert!(la.abs() < 1e-6 && (lo - 10.0).abs() < 1e-6, "{la} {lo}");
     }
 
+    /// A real export: `PF_REAL=<folder> cargo test -- --ignored real_export`.
+    #[test]
+    #[ignore]
+    fn real_export() {
+        let dir = PathBuf::from(std::env::var("PF_REAL").expect("PF_REAL"));
+        let f = find_export(&dir, "Nyx I").expect("found");
+        println!("{} radius {:?}", f.display(), radius_from_metadata(&f));
+        let t = std::time::Instant::now();
+        let s = Surface::load(&f).expect("loads");
+        println!("loaded {}x{} in {:?}", s.w, s.h, t.elapsed());
+        let g = s.globe(1);
+        println!("globe {}x{} first px {:04x} mid px {:04x}", g.w, g.h, g.px[0], g.px[g.px.len() / 2]);
+        let c = s.close_up(2, 4.03, 45.26, 40.0, 1000.0);
+        println!("close {}x{} mid px {:04x}", c.w, c.h, c.px[c.px.len() / 2]);
+        let png = |name: &str, w: usize, h: usize, px: &[u16]| {
+            let mut out = Vec::new();
+            for p in px { let p = *p as u32; out.extend([((p >> 11) << 3) as u8, (((p >> 5) & 63) << 2) as u8, ((p & 31) << 3) as u8]); }
+            let file = std::fs::File::create(format!("/tmp/{name}.png")).unwrap();
+            let mut e = png::Encoder::new(file, w as u32, h as u32);
+            e.set_color(png::ColorType::Rgb);
+            e.write_header().unwrap().write_image_data(&out).unwrap();
+        };
+        png("pf_globe", g.w as usize, g.h as usize, &g.px);
+        png("pf_close", c.w as usize, c.h as usize, &c.px);
+    }
+
     #[test]
     fn exports_are_found_by_body_and_projection() {
         let dir = std::env::temp_dir().join(format!("pf-test-{}", std::process::id()));
@@ -468,6 +504,16 @@ mod tests {
             std::fs::write(d.join(n), b"x").unwrap();
         }
         std::fs::write(d.join("stanton2b_daymar_8192x4096.json"), br#"{"planet": {"name": "Daymar", "radius_km": 295.0}}"#).unwrap();
+        // Names with hyphens, as PlanetFab writes them (seen on a real export).
+        for (folder, body) in [("nyx1_nyx-i", "Nyx I"), ("pyro4_pyro-iv", "Pyro IV")] {
+            let nd = dir.join(folder);
+            std::fs::create_dir_all(&nd).unwrap();
+            std::fs::write(nd.join(format!("{folder}_8192x4096_color_shaded.png")), b"x").unwrap();
+            assert!(find_export(&dir, body).is_some_and(|p| p.to_string_lossy().contains(folder)), "{body}");
+        }
+        std::fs::write(dir.join("nyx1_nyx-i").join("nyx1_nyx-i_8192x4096.json"), br#"{"planet": {"name": "Nyx I", "radius_m": 1000000.0}}"#).unwrap();
+        assert_eq!(radius_from_metadata(&dir.join("nyx1_nyx-i").join("nyx1_nyx-i_8192x4096_color_shaded.png")), Some(1000.0));
+        assert!(find_export(&dir, "Nyx").is_none(), "Nyx alone isn't Nyx I");
         let f = find_export(&dir, "Daymar").unwrap();
         assert!(f.ends_with("stanton2b_daymar_8192x4096_color_shaded.png"), "{f:?}");
         assert_eq!(find_export(&dir, "Yela"), None);

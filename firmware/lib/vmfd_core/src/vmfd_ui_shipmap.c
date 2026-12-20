@@ -563,6 +563,7 @@ static void map_draw_cb(lv_event_t *e) {
         // VerseGuide knows where you are on a body: the globe (its own object) shows it; here only
         // its name.
         const char *vb = vmfd_get_s(VF_VG_BODY);
+        if (!vb || !*vb) vb = vmfd_get_s(VF_LOC_BODY);
         draw_text(layer, a.x1 + 6, a.y1 + (g_compact ? 10 : 16), vb ? vb : "", g_compact ? F.body : F.value, label, LV_OPA_COVER, false);
     } else {
         // Local view: the planet you're at, its moons, and you.
@@ -903,8 +904,9 @@ void shipmap_update_map(void) {
         ui_set_color(lbl, on ? T->accent : T->text);
     }
     float vlat = vmfd_f(VF_VG_LAT, NAN);
-    const char *vb = vmfd_get_s(VF_VG_BODY);
-    bool on = s_globe && s_map_view == 1 && vb && *vb && !isnan(vlat);
+    const char *vb = vmfd_get_s(VF_VG_BODY), *lb = vmfd_get_s(VF_LOC_BODY);
+    // The globe: where VerseGuide places you, or the body you're at when there's a PlanetFab map of it.
+    bool on = s_globe && s_map_view == 1 && ((vb && *vb && !isnan(vlat)) || (lb && *lb && ui_planet_has_map()));
     if (on != s_globe_on) {
         s_globe_on = on;
         if (on) lv_obj_remove_flag(s_globe, LV_OBJ_FLAG_HIDDEN);

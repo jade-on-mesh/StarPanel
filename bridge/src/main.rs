@@ -848,7 +848,8 @@ async fn main() -> Result<()> {
                 match snap.get(i) { wire::Value::F32(v) => Some(*v as f64), _ => None }
             }
             let maps = planet_maps.lock().expect("maps");
-            let body = s(&snap, id::VG_BODY);
+            // The body VerseGuide places you on, else the one the game says you're at.
+            let body = s(&snap, id::VG_BODY).or_else(|| s(&snap, id::LOC_BODY)).filter(|b| !b.is_empty());
             let radius = maps.radius_km.or_else(|| body.as_deref().and_then(planet::known_radius_km));
             if let Some(r) = radius {
                 snap.put(id::VG_RADIUS_KM, wire::Value::F32(r as f32));
@@ -873,8 +874,9 @@ async fn main() -> Result<()> {
             for (k, fid) in [(0, id::PLANET_GLOBE_REV), (1, id::PLANET_CLOSE_REV)] {
                 snap.put(fid, published.planet[k].as_ref().map_or(wire::Value::Absent, |t| wire::Value::I32(t.rev)));
             }
-            if let (Some(b), Some(la), Some(lo)) = (body, lat, lon) {
-                let want = planet::Want { body: b, lat: la, lon: lo, dest };
+            if let Some(b) = body {
+                let located = lat.is_some() && lon.is_some();
+                let want = planet::Want { body: b, lat: lat.unwrap_or(0.0), lon: lon.unwrap_or(0.0), dest: dest.filter(|_| located), located };
                 let due = planet_asked.as_ref().is_none_or(|(w, t)| *w != want && t.elapsed() > Duration::from_secs(1));
                 if due {
                     let _ = planet_tx.send(want.clone());
