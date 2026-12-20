@@ -14,12 +14,12 @@ or to other players. The module runs no game actions and presses no keys.
 1. Copy the `starpanel` folder into VerseMFD's modules folder (the **Your modules folder** button on
    VerseMFD's Add-ons tab opens it), then restart VerseMFD.
 2. On the Add-ons tab, click **Review** on "StarPanel touchscreens" and **Allow and start**.
-3. Start a development build of the bridge (`--features verseguide-dev`, or
-   `starpanel-bridge-verseguide-dev.exe`) with `--versemfd` (and `--versemfd-port` if 2955 is taken; set the same port in
-   the module's settings).
+3. In StarPanel (0.3.9 or newer), open **Options**, turn on **VerseGuide through VerseMFD** and
+   click **Save** (or start the bridge with `--versemfd`). If port 2955 is taken, set another in
+   **Module port** and the same one in the module's settings.
 
 The module asks for: telemetry limited to `plugins.verseguide` (the VerseGuide module's values),
-the network address `127.0.0.1:2955`. It publishes nothing: VerseMFD shows its status line.
+the network address `127.0.0.1:2955`. It publishes nothing; its status line in VerseMFD says what it's doing.
 
 ## Status
 

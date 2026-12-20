@@ -63,6 +63,11 @@ pub struct Settings {
     pub mic: String,
     #[serde(default = "yes")]
     pub situation: bool,
+    // VerseGuide's card, through VerseMFD's StarPanel module
+    #[serde(default)]
+    pub versemfd: bool,
+    #[serde(default)]
+    pub versemfd_port: String,
     // Starglance
     pub starglance: bool,
     pub starglance_show: String,
@@ -114,6 +119,8 @@ impl Default for Settings {
             tts_voice: String::new(),
             mic: String::new(),
             situation: true,
+            versemfd: false,
+            versemfd_port: String::new(),
             starglance: false,
             starglance_show: "wing".into(),
             starglance_hub: String::new(),
@@ -179,6 +186,7 @@ pub fn args_for(s: &Settings) -> Vec<String> {
     flag(s.voice, "--voice");
     flag(s.speech && !s.voice, "--speech");
     flag(s.starglance, "--starglance");
+    flag(s.versemfd, "--versemfd");
     flag(!s.update_check, "--no-update-check");
     let mut opt = |f: &str, v: &str| {
         let v = v.trim();
@@ -206,6 +214,9 @@ pub fn args_for(s: &Settings) -> Vec<String> {
         if s.voice {
             opt("--mic", &s.mic);
         }
+    }
+    if s.versemfd {
+        opt("--versemfd-port", &s.versemfd_port);
     }
     if s.starglance {
         opt("--starglance-show", &s.starglance_show);

@@ -28,9 +28,11 @@ mod update;
 mod app;
 mod flasher;
 mod starglance;
-#[cfg(feature = "verseguide-dev")]
+// VerseGuide's card on the MSN page. Its data reaches StarPanel through VerseMFD's reviewed
+// "StarPanel touchscreens" module (VerseGuide's terms); reading VerseGuide Desktop directly is
+// development-only.
+#[cfg_attr(not(feature = "verseguide-dev"), allow(dead_code))]
 mod verseguide;
-#[cfg(feature = "verseguide-dev")]
 mod versemfd_link;
 mod wire;
 
@@ -228,12 +230,9 @@ struct Args {
 
     /// Take VerseGuide's location card, directions, heading guide and sun from VerseMFD, through
     /// its "StarPanel touchscreens" module (integrations/versemfd-module), for the MSN page.
-    /// Development builds only until VerseGuide gives permission for its data.
-    #[cfg(feature = "verseguide-dev")]
     #[arg(long)]
     versemfd: bool,
     /// The port the VerseMFD module connects to (127.0.0.1 only).
-    #[cfg(feature = "verseguide-dev")]
     #[arg(long, value_name = "PORT", default_value_t = 2955)]
     versemfd_port: u16,
 
@@ -561,7 +560,6 @@ async fn main() -> Result<()> {
             }
         });
     }
-    #[cfg(feature = "verseguide-dev")]
     let vmfd_link = if args.versemfd { Some(versemfd_link::VerseMfdLink::start(args.versemfd_port, VERSION)?) } else { None };
     #[cfg(feature = "verseguide-dev")]
     let vg = args.verseguide.then(|| verseguide::VerseGuide::start(args.verseguide_port));
@@ -822,7 +820,6 @@ async fn main() -> Result<()> {
         if let Some(g) = &sg {
             g.publish(&mut snap);
         }
-        #[cfg(feature = "verseguide-dev")]
         if let Some(l) = &vmfd_link {
             l.publish(&mut snap);
         }

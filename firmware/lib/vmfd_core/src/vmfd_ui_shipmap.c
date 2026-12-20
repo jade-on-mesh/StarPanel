@@ -847,7 +847,7 @@ void shipmap_build_map(lv_obj_t *content, lv_obj_t *rail) {
     lv_obj_set_flex_grow(s_crumb, 1);
     lv_obj_set_height(s_crumb, lv_font_get_line_height(F.body));
     s_map_note = NULL;
-    ui_action_btn(rail, "QT", "v_toggle_qdrive_engagement", st_qt, BTN_HOLD);
+    ui_action_btn(rail, "Quantum", "v_toggle_qdrive_engagement", st_qt, BTN_HOLD);
     ui_action_btn(rail, "Lights", "v_lights", st_lights, BTN_TAP);
     ui_action_btn(rail, "Gear", "v_toggle_landing_system", st_gear, BTN_TAP);
     lv_obj_set_user_data(s_map, (void *)(uintptr_t)0);

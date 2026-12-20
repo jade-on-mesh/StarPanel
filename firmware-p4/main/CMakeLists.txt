@@ -4,7 +4,7 @@ file(GLOB CORE_SRCS "${CMAKE_CURRENT_LIST_DIR}/../../firmware/lib/vmfd_core/src/
 idf_component_register(
     SRCS "main.cpp" ${CORE_SRCS}
     INCLUDE_DIRS "." "../../firmware/lib/vmfd_core/src"
-    REQUIRES lvgl lilygo_device_driver cpp_bus_driver esp_driver_usb_serial_jtag nvs_flash esp_timer esp_lcd
+    REQUIRES lvgl lilygo_device_driver cpp_bus_driver esp_driver_usb_serial_jtag esp_driver_uart nvs_flash esp_timer esp_lcd
 )
 # The core's fast paths (vmfd_lvfast.c) wrap these LVGL calls, as on the other boards.
 target_link_options(${COMPONENT_LIB} INTERFACE

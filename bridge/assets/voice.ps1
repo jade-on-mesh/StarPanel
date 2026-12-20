@@ -90,6 +90,36 @@ public static class SpMic {
     }
 }
 
+// The acknowledgement chime: a short, soft two-note blip, made once and played from memory.
+public static class SpChime {
+    static System.Media.SoundPlayer player;
+    public static void Play() {
+        try {
+            if (player == null) {
+                const int rate = 22050;
+                int n1 = rate * 45 / 1000, n2 = rate * 60 / 1000, n = n1 + n2;
+                var ms = new MemoryStream();
+                var w = new BinaryWriter(ms);
+                w.Write(new char[] { 'R', 'I', 'F', 'F' }); w.Write(36 + n * 2);
+                w.Write(new char[] { 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ' }); w.Write(16);
+                w.Write((short)1); w.Write((short)1); w.Write(rate); w.Write(rate * 2); w.Write((short)2); w.Write((short)16);
+                w.Write(new char[] { 'd', 'a', 't', 'a' }); w.Write(n * 2);
+                for (int i = 0; i < n; i++) {
+                    bool first = i < n1;
+                    int k = first ? i : i - n1, len = first ? n1 : n2;
+                    double f = first ? 1320.0 : 1760.0;
+                    double env = Math.Min(1.0, Math.Min(k / (rate * 0.004), (len - k) / (rate * 0.012)));
+                    w.Write((short)(Math.Sin(2 * Math.PI * f * k / rate) * env * 6500));
+                }
+                ms.Position = 0;
+                player = new System.Media.SoundPlayer(ms);
+                player.Load();
+            }
+            player.Play();  // returns at once; the sound plays on its own
+        } catch { }
+    }
+}
+
 // A stream the recogniser reads from: blocks until sound arrives, never ends.
 public class MicStream : Stream {
     readonly Queue<byte[]> q = new Queue<byte[]>();
@@ -153,6 +183,13 @@ function Start-Recognizer($line) {
             $r.SetInputToDefaultAudioDevice()
         }
         Register-ObjectEvent -InputObject $r -EventName SpeechRecognized -SourceIdentifier Heard | Out-Null
+        if ($wake -ne '') {
+            # The chime as soon as the wake word is heard, before the command: the recogniser's guesses
+            # while you're still talking, once per sentence.
+            $script:wakeLower = $wake.ToLowerInvariant()
+            Register-ObjectEvent -InputObject $r -EventName SpeechHypothesized -SourceIdentifier Guess | Out-Null
+            Register-ObjectEvent -InputObject $r -EventName SpeechRecognitionRejected -SourceIdentifier Rejected | Out-Null
+        }
         $r.RecognizeAsync([System.Speech.Recognition.RecognizeMode]::Multiple)
         [Console]::Out.WriteLine('READY')
         return $r
@@ -162,10 +199,12 @@ function Start-Recognizer($line) {
     }
 }
 
+$script:wakeLower = ''
+$chimed = $false
 $stdin = [Console]::In
 $pending = $stdin.ReadLineAsync()
 while ($true) {
-    if ($pending.Wait(100)) {
+    if ($pending.Wait(25)) {
         $line = $pending.Result
         if ($null -eq $line) { break }
         if ($line.StartsWith('MIC ')) { $mic = $line.Substring(4).Trim() }
@@ -178,7 +217,17 @@ while ($true) {
         }
         $pending = $stdin.ReadLineAsync()
     }
+    $g = Get-Event -SourceIdentifier Guess -ErrorAction SilentlyContinue
+    foreach ($x in $g) {
+        if (-not $chimed -and $x.SourceEventArgs.Result.Text.ToLowerInvariant().StartsWith($script:wakeLower)) {
+            [SpChime]::Play(); $chimed = $true
+        }
+        Remove-Event -EventIdentifier $x.EventIdentifier
+    }
+    $j = Get-Event -SourceIdentifier Rejected -ErrorAction SilentlyContinue
+    foreach ($x in $j) { $chimed = $false; Remove-Event -EventIdentifier $x.EventIdentifier }
     $e = Get-Event -SourceIdentifier Heard -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($e) { $chimed = $false }
     while ($e) {
         $res = $e.SourceEventArgs.Result
         [Console]::Out.WriteLine("HEARD $($res.Text)|$([math]::Round($res.Confidence, 2))")

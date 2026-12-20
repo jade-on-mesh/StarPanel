@@ -1,6 +1,8 @@
 // StarPanel on the LILYGO T-Display-P4 (ESP32-P4): its MIPI-DSI screen (4.05" TFT, HI8561, or
 // 4.1" AMOLED, RM69A10; the driver finds which) shown landscape as a full MFD, touch, and the
-// bridge over the P4.U USB-C port (the P4's USB Serial/JTAG).
+// bridge over the P4.U USB-C port. That port reaches the P4's UART0 through a USB-serial chip (as
+// LilyGo's PC-facing examples use it); the P4's own USB Serial/JTAG is served too, so either
+// wiring works.
 //
 // LilyGo's lilygo_device_driver powers up and starts the screen and touch (GPL-3.0, fetched by
 // fetch_drivers.sh); everything else is StarPanel's own core, shared with the other panels.
@@ -10,6 +12,8 @@
 
 #include "driver/usb_serial_jtag.h"
 #include "driver/usb_serial_jtag_vfs.h"
+#include "driver/uart.h"
+#include "driver/uart_vfs.h"
 #include "esp_heap_caps.h"
 #include "esp_lcd_mipi_dsi.h"
 #include "esp_timer.h"
@@ -44,8 +48,11 @@ static lv_display_t *s_disp;
 
 // ---- Hooks for the core ---------------------------------------------------------------------------
 
+#define LINK_BAUD 921600  // as every StarPanel board
+
 extern "C" void vmfd_port_write(const uint8_t *data, size_t len) {
-    usb_serial_jtag_write_bytes(data, len, 0);  // never block the screen when no PC listens
+    uart_write_bytes(UART_NUM_0, data, len);     // P4.U (queued in the driver's buffer)
+    usb_serial_jtag_write_bytes(data, len, 0);   // the built-in USB, if a board wires it out
 }
 
 extern "C" uint32_t vmfd_millis(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
@@ -191,6 +198,7 @@ static void ui_task(void *) {
     uint8_t rx[512];
     for (;;) {
         int n;
+        while ((n = uart_read_bytes(UART_NUM_0, rx, sizeof rx, 0)) > 0) vmfd_core_rx(rx, (size_t)n);
         while ((n = usb_serial_jtag_read_bytes(rx, sizeof rx, 0)) > 0) vmfd_core_rx(rx, (size_t)n);
         vmfd_core_tick();
         lv_timer_handler();
@@ -210,9 +218,19 @@ extern "C" void app_main(void) {
     usb.rx_buffer_size = 4096;
     usb.tx_buffer_size = 4096;
     usb_serial_jtag_driver_install(&usb);
-    // printf through the same driver as the bridge's messages, so log text never lands in the
-    // middle of one (the console otherwise writes to the port directly, alongside the driver).
-    usb_serial_jtag_vfs_use_driver();
+
+    // UART0 (P4.U), at the bridge's speed. printf goes through the same driver as the bridge's
+    // messages, so log text never lands in the middle of one.
+    uart_config_t uc = {};
+    uc.baud_rate = LINK_BAUD;
+    uc.data_bits = UART_DATA_8_BITS;
+    uc.parity = UART_PARITY_DISABLE;
+    uc.stop_bits = UART_STOP_BITS_1;
+    uc.flow_ctrl = UART_HW_FLOWCTRL_DISABLE;
+    uc.source_clk = UART_SCLK_DEFAULT;
+    uart_driver_install(UART_NUM_0, 8192, 8192, 0, NULL, 0);
+    uart_param_config(UART_NUM_0, &uc);
+    uart_vfs_dev_use_driver(UART_NUM_0);
 
     printf("starpanel: %s starting\n", VMFD_FW_VERSION);
     auto &d = DeviceDriver::GetInstance();

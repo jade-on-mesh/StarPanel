@@ -400,7 +400,9 @@ static void fit_label(lv_obj_t *l, bool dots) {
     if (sz.x <= room_w + 1 && sz.y <= room_h + 2) return;
     // A name of two or more words that is too wide (a tile's "Power plants") goes onto two lines
     // first, when its box has the height to spare: only for text set once, as pages are built.
-    if (dots && content_w && sz.x > room_w + 1 && !strchr(txt, '\n') && strchr(txt, ' ') && strlen(txt) < sizeof whole) {
+    // (A button's name, sized to its button, counts too.)
+    bool btn_name = !content_w && lv_obj_check_type(p, &lv_button_class) && lv_obj_get_child_count(p) == 1;
+    if (dots && (content_w || btn_name) && sz.x > room_w + 1 && !strchr(txt, '\n') && strchr(txt, ' ') && strlen(txt) < sizeof whole) {
         int others = 0;
         for (uint32_t i = 0; i < lv_obj_get_child_count(p); i++) {
             lv_obj_t *c = lv_obj_get_child(p, (int32_t)i);
@@ -416,6 +418,7 @@ static void fit_label(lv_obj_t *l, bool dots) {
             two[best] = '\n';
             lv_label_set_text(l, two);
             lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+            if (btn_name) { lv_label_set_long_mode(l, LV_LABEL_LONG_CLIP); lv_obj_set_height(l, LV_SIZE_CONTENT); lv_obj_center(l); }
             snprintf(whole, sizeof whole, "%s", two);
             txt = whole;
             lv_text_get_size(&sz, txt, f, ls, lsp, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
@@ -1949,11 +1952,9 @@ lv_obj_t *ui_action_btn(lv_obj_t *parent, const char *text, const char *action, 
     lv_obj_set_height(l, lv_font_get_line_height(bf));
     lv_obj_center(l);
     if (T->frame == VT_FRAME_ELBOW) {
-        // A lozenge in the next console colour down the column, its name at the lower right.
+        // A lozenge in the next console colour down the column, its name centred on it.
         d->idle_bg = trip_color((int)lv_obj_get_index(b) + 1);
-        lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_RIGHT, 0);
-        lv_obj_set_style_pad_right(b, g_compact ? 10 : 16, 0);
-        lv_obj_align(l, LV_ALIGN_BOTTOM_RIGHT, 0, -(g_compact ? 3 : 5));
+        lv_obj_set_style_pad_hor(b, g_compact ? 8 : 12, 0);
     }
     lv_obj_add_event_cb(b, action_btn_cb, LV_EVENT_CLICKED, NULL);
     lv_obj_add_event_cb(b, action_btn_cb, LV_EVENT_PRESSED, NULL);
