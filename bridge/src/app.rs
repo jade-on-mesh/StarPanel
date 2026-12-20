@@ -434,6 +434,10 @@ pub fn new_key() -> String {
 
 pub fn open_window(key: &str) {
     let url = format!("http://127.0.0.1:{PORT}/?k={key}");
+    #[cfg(all(windows, feature = "app"))]
+    if crate::window::show(&url) {
+        return;
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

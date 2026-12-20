@@ -19,6 +19,8 @@ mod life;
 mod situation;
 #[cfg(windows)]
 mod tray;
+#[cfg(all(windows, feature = "app"))]
+mod window;
 mod snapshot;
 mod trade;
 mod voice;
