@@ -120,6 +120,8 @@ struct Here {
     alt_m: f64,
     radius_m: f64,
     estimated: bool,
+    /// Placed at a named place the game says you're at, not from /showlocation.
+    placed: Option<String>,
 }
 
 const LIST_ROWS: usize = 8;
@@ -151,6 +153,8 @@ pub struct Navigator {
     pts_rev: i32,
     values: HashMap<&'static str, Value>,
     vg: Vg,
+    /// The game's place name last used to place you (so each arrival places you once).
+    placed_for: String,
 }
 
 impl Navigator {
@@ -181,6 +185,7 @@ impl Navigator {
             pts_rev: 0,
             values: HashMap::new(),
             vg: Vg::default(),
+            placed_for: String::new(),
         }
     }
 
@@ -265,6 +270,7 @@ impl Navigator {
         if let Some(f) = new_fix.filter(|f| Some(f.seq) != self.last.map(|l| l.seq)) {
             self.take_fix(f, &data);
         }
+        self.place_by_name(live, now, &data);
         self.estimate(live, now, &data);
         self.values.clear();
         self.vg = Vg::default();
@@ -279,7 +285,7 @@ impl Navigator {
     fn take_fix(&mut self, f: Fix, data: &Data) {
         let bodies = data.bodies();
         let body = nc::body_at(&bodies, f.pos).cloned();
-        let mut h = Here { pos: f.pos, at: f.at, body: body.as_ref().map(|b| b.name.clone()), system: String::new(), lat: 0.0, lon: 0.0, alt_m: 0.0, radius_m: 0.0, estimated: false };
+        let mut h = Here { pos: f.pos, at: f.at, body: body.as_ref().map(|b| b.name.clone()), system: String::new(), lat: 0.0, lon: 0.0, alt_m: 0.0, radius_m: 0.0, estimated: false, placed: None };
         if let Some(b) = &body {
             h.system = b.system.clone();
             if b.is_surface() {
@@ -322,6 +328,46 @@ impl Navigator {
         self.visit(&h, data);
         self.prev = Some((f, h.body.clone()));
         self.last = Some(f);
+        self.est_from = None;
+        self.here = Some(h);
+        self.list_dirty = true;
+    }
+
+    /// When the game says you've arrived at a place StarMap knows, put you there (accurate to the
+    /// place's size, shown as placed by name). A /showlocation newer than the arrival wins.
+    fn place_by_name(&mut self, live: &Snapshot, now: f64, data: &Data) {
+        let Some(place) = s(live, id::LOC_PLACE) else {
+            self.placed_for.clear();
+            return;
+        };
+        let key = place.to_lowercase();
+        if key == self.placed_for {
+            return;
+        }
+        self.placed_for = key;
+        let body = s(live, id::LOC_BODY);
+        let Some(p) = match_place(data, &place, body.as_deref()) else { return };
+        // A fresh /showlocation already says where you are.
+        if self.last.is_some_and(|l| now - l.at < 30.0) {
+            return;
+        }
+        let Some(c) = data.container(&p.planet) else { return };
+        let r_km = c.body.radius_m / 1000.0 + p.height_m / 1000.0;
+        let pos = nc::to_system_m(&c.body, nc::local_km(p.lat, p.lon, r_km), now);
+        let h = Here {
+            pos,
+            at: now,
+            body: Some(c.body.name.clone()),
+            system: c.body.system.clone(),
+            lat: p.lat,
+            lon: p.lon,
+            alt_m: p.height_m,
+            radius_m: c.body.radius_m,
+            estimated: true,
+            placed: Some(p.name.clone()),
+        };
+        tracing::info!("placed at {} from the game's location (no /showlocation)", p.name);
+        self.visit(&h, data);
         self.est_from = None;
         self.here = Some(h);
         self.list_dirty = true;
@@ -775,7 +821,12 @@ impl Navigator {
             snap.put(id::NAV_SRC, Value::U8(2));
         } else {
             verseguide::publish(&self.vg, snap);
-            snap.put(id::NAV_SRC, Value::U8(if self.here.is_some() { 1 } else { 0 }));
+            let src = match &self.here {
+                Some(h) if h.placed.is_some() => 3,
+                Some(_) => 1,
+                None => 0,
+            };
+            snap.put(id::NAV_SRC, Value::U8(src));
         }
         let now = showloc::now_unix();
         snap.put(id::NAV_FIX_AGE, self.last.map_or(Value::Absent, |l| Value::I32((now - l.at).max(0.0) as i32)));
@@ -904,6 +955,37 @@ fn space_step(poi: &Option<Poi>, t: Target, data: &Data, h: &Here) -> String {
     format!("Quantum to {}", Navigator::name_of(t, data))
 }
 
+/// StarMap's place for a name the game shows, on the body the game names (if it does).
+fn match_place<'a>(data: &'a Data, place: &str, body: Option<&str>) -> Option<&'a Poi> {
+    let norm = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
+    let want = norm(place);
+    if want.len() < 4 {
+        return None;
+    }
+    let on_body = |p: &&Poi| body.is_none_or(|b| p.planet.eq_ignore_ascii_case(b));
+    let pool: Vec<&Poi> = match body {
+        Some(b) if data.by_body.contains_key(&b.to_lowercase()) => data.pois_on(b).collect(),
+        _ => data.pois.iter().filter(on_body).collect(),
+    };
+    if let Some(p) = pool.iter().find(|p| norm(&p.name) == want) {
+        return Some(p);
+    }
+    // One name inside the other ("Shubin SCD-1" / "Shubin Mining Facility SCD-1"): only when
+    // exactly one place fits, so a vague name never places you at the wrong one.
+    let close: Vec<&&Poi> = pool
+        .iter()
+        .filter(|p| {
+            let n = norm(&p.name);
+            want.len() >= 8 && n.len() >= 8 && (n.contains(&want) || want.contains(&n))
+        })
+        .collect();
+    if close.len() == 1 {
+        Some(close[0])
+    } else {
+        None
+    }
+}
+
 /// "Shubin Mining Facility SCD-1 at 126.6° for 1.8 km" → ("Shubin Mining Facility SCD-1", "127° for 1.8 km").
 fn split_next(s: &str) -> Option<(String, String)> {
     let (name, rest) = s.rsplit_once(" at ")?;
@@ -979,6 +1061,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn places_you_by_the_games_place_name() {
+        let data = sample();
+        assert_eq!(match_place(&data, "Derelict Outpost #001", Some("Daymar")).map(|p| p.id), Some(107));
+        assert_eq!(match_place(&data, "derelict outpost 001", None).map(|p| p.id), Some(107));
+        assert!(match_place(&data, "Derelict Outpost #001", Some("Hurston")).is_none());
+        assert!(match_place(&data, "Cave", Some("Daymar")).is_none(), "too vague");
+        let mut n = nav();
+        let mut live = Snapshot::empty();
+        live.put(id::LOC_PLACE, Value::Str("Derelict Outpost #001".into()));
+        live.put(id::LOC_BODY, Value::Str("Daymar".into()));
+        n.place_by_name(&live, 1_766_000_000.0, &data);
+        let h = n.here.clone().unwrap();
+        assert_eq!(h.placed.as_deref(), Some("Derelict Outpost #001"));
+        assert!((h.lat - 48.86847844).abs() < 1e-6 && h.estimated);
+        assert!(n.mine.visited.contains(&107));
+    }
+
+    #[test]
     fn next_beacon_text() {
         assert_eq!(split_next("Shubin Mining Facility SCD-1 at 126.6° for 1.8 km"), Some(("Shubin Mining Facility SCD-1".into(), "127° for 1.8 km".into())));
         assert_eq!(split_next("nothing useful"), None);
@@ -1036,6 +1136,7 @@ mod tests {
                 pts_rev: 0,
                 values: HashMap::new(),
                 vg: Vg::default(),
+                placed_for: String::new(),
             }
         }
     }

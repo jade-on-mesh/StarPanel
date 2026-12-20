@@ -399,7 +399,9 @@ StarPanel finds where you are and steers you anywhere, on its own: no other prog
 
 1. **Place yourself:** type `/showlocation` in the game's chat (or press **Locate** on the NAV
    page, in the app, or say "computer, locate"). The game copies your position to the clipboard;
-   the bridge reads that text and nothing else from the clipboard.
+   the bridge reads that text and nothing else from the clipboard. When the game says you've
+   arrived at a place StarMap knows (an outpost, a landing zone), StarPanel places you there by
+   itself, to within the place's size; a `/showlocation` sharpens it.
 2. **Pick a destination:** **Destination** on the NAV page lists places nearest first: near you,
    your mission's place or quantum target, outposts, caves, wrecks, other, favourites, and bodies.
    The app's **Navigation** page searches every place by name, kind, planet or what's there

@@ -1846,7 +1846,10 @@ static void update_nav(void) {
         int src = vmfd_i(VF_NAV_SRC, 0), spot = vmfd_i(VF_VG_SPOT_SRC, 0);
         int32_t age = 0;
         bool has_age = vmfd_get_i(VF_NAV_FIX_AGE, &age);
+        const char *pl = vmfd_get_s(VF_LOC_PLACE);
         if (src == 2) snprintf(b, sizeof b, "Position from VerseGuide");
+        else if (src == 3 && spot == 2 && vmfd_f(VF_SPEED, 0) > 5) snprintf(b, sizeof b, "Estimated from speed and heading");
+        else if (src == 3) snprintf(b, sizeof b, "At %s (type /showlocation for exact)", pl && *pl ? pl : "a known place");
         else if (src == 1 && spot == 2) snprintf(b, sizeof b, "Estimated from speed and heading");
         else if (src == 1 && has_age) {
             if (age < 60) snprintf(b, sizeof b, "/showlocation %d s ago", (int)age);
