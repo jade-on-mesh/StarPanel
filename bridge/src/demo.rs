@@ -462,7 +462,7 @@ pub fn frame_at(ship: &DemoShip, lap: usize, t: f32, seq: u64, time_ms: i64) -> 
     }
 }
 
-/// The actions the demo server accepts: the ones StarPanel panels use.
+/// The actions the demo server accepts: the ones StarScreen panels use.
 pub const DEMO_ACTIONS: &[(&str, &str)] = &[
     ("v_toggle_landing_system", "spaceship_movement"),
     ("v_lights", "lights_controller"),

@@ -8,16 +8,16 @@ plugins {
 def ks = System.getenv('SP_KEYSTORE')
 
 android {
-    namespace 'io.github.jade_on_mesh.starpanel'
+    namespace 'io.github.jade_on_mesh.starscreen'
     compileSdk 35
 
     defaultConfig {
-        applicationId 'io.github.jade_on_mesh.starpanel'
+        applicationId 'io.github.jade_on_mesh.starscreen'
         minSdk 26
         targetSdk 35
         // Keep in step with VMFD_FW_VERSION and bridge/Cargo.toml (the release job checks).
-        versionName '0.8.0'
-        versionCode 800
+        versionName '0.9.0'
+        versionCode 900
         ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' }
     }
 

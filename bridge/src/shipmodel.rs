@@ -515,12 +515,12 @@ impl FleetYards {
         std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
         let agent = ureq::AgentBuilder::new()
             .timeout(Duration::from_secs(30))
-            .user_agent(concat!("starpanel-bridge/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("starscreen-bridge/", env!("CARGO_PKG_VERSION")))
             .build();
         Ok(Self { dir, agent })
     }
 
-    /// Where the cache lives by default: StarPanel's data folder, under `models`.
+    /// Where the cache lives by default: StarScreen's data folder, under `models`.
     pub fn default_dir() -> PathBuf {
         crate::paths::data_dir()
             .join("models")
@@ -843,11 +843,11 @@ mod tests {
 
 #[cfg(test)]
 mod dump {
-    /// Writes a GLB's mesh as JSON for offline experiments: STARPANEL_GLB=in.glb STARPANEL_MESH_OUT=out.json
+    /// Writes a GLB's mesh as JSON for offline experiments: STARSCREEN_GLB=in.glb STARSCREEN_MESH_OUT=out.json
     #[test]
     #[ignore]
     fn dump_mesh() {
-        let (Ok(i), Ok(o)) = (std::env::var("STARPANEL_GLB"), std::env::var("STARPANEL_MESH_OUT")) else { return };
+        let (Ok(i), Ok(o)) = (std::env::var("STARSCREEN_GLB"), std::env::var("STARSCREEN_MESH_OUT")) else { return };
         let m = super::mesh_from_glb(&std::fs::read(i).unwrap()).unwrap();
         let f = super::faces_from_mesh(&m, 1);
         let ol = super::outline_from_mesh(&m, 1);

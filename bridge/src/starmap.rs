@@ -1,5 +1,5 @@
 //! StarMap (starmap.space, by Graupunkt and its community): the bodies of each system and the
-//! known places on and around them, for StarPanel's own navigation.
+//! known places on and around them, for StarScreen's own navigation.
 //!
 //! StarMap's API is free and needs no key; please be gentle with it (docs: starmap.space/api/docs.php).
 //! So the bridge asks for all bodies and all places at most once a day, with its own User-Agent,
@@ -20,7 +20,7 @@ pub const API: &str = "https://starmap.space/api/v4";
 const REFRESH: Duration = Duration::from_secs(24 * 3600);
 
 pub fn user_agent() -> String {
-    format!("StarPanel/{} (+https://github.com/jade-on-mesh/StarPanel)", env!("CARGO_PKG_VERSION"))
+    format!("StarScreen/{} (+https://github.com/jade-on-mesh/StarScreen)", env!("CARGO_PKG_VERSION"))
 }
 
 /// A body with what StarMap knows about its conditions.

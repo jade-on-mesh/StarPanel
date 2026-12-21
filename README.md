@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/starpanel-logo-dark.svg">
-    <img src="assets/brand/starpanel-logo-light.svg" alt="StarPanel" width="560">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/starscreen-logo-dark.svg">
+    <img src="assets/brand/starscreen-logo-light.svg" alt="StarScreen" width="560">
   </picture>
 </p>
 <p align="center"><em>Physical Cockpit Displays For Star Citizen</em></p>
@@ -19,7 +19,12 @@
 > Industries or Cloud Imperium Games. Star Citizen®, Squadron 42®, Roberts Space Industries® and
 > Cloud Imperium® are registered trademarks of Cloud Imperium Rights LLC. See [LEGAL.md](LEGAL.md).
 
-# StarPanel
+# StarScreen
+
+> **StarScreen was called StarPanel until 0.9.0.** It's the same project; only the name changed,
+> because other Star Citizen projects were already called StarPanel. Old links to
+> `github.com/jade-on-mesh/StarPanel` lead here, and StarPanel apps and panels update to StarScreen by
+> themselves (their settings, ship models and places move over the first time it starts).
 
 Multifunction displays for Star Citizen on cheap ESP32 touchscreens, driven by the game's
 official Telemetry SDK. Each panel shows live ship data and sends the game actions you touch.
@@ -27,10 +32,10 @@ Panels pick their visual theme from the manufacturer of the ship you sit in, or 
 generic themes.
 
 Telemetry stays on your PC and the panels plugged into it. Support and privacy questions:
-[GitHub issues](https://github.com/jade-on-mesh/StarPanel/issues).
+[GitHub issues](https://github.com/jade-on-mesh/StarScreen/issues).
 
 ```
- Star Citizen ──gRPC (localhost)──> starpanel-bridge.exe ──USB serial──> panels
+ Star Citizen ──gRPC (localhost)──> starscreen-bridge.exe ──USB serial──> panels
   (your PC)        Telemetry SDK          (your PC)          COBS + CRC   Waveshare 7", CYD 4.0", CrowPanel 3.5"
 ```
 
@@ -62,9 +67,9 @@ us how they do.
 
 ## Quick start (Windows 11)
 
-1. **Turn on telemetry in the game.** The StarPanel app checks this for you: if a game folder is
+1. **Turn on telemetry in the game.** The StarScreen app checks this for you: if a game folder is
    missing a setting, its Status page shows **Switch on telemetry**, which adds the lines below
-   (keeping your old file as `USER.cfg.starpanel.bak`). By hand: add to `user.cfg` in your game
+   (keeping your old file as `USER.cfg.starscreen.bak`). By hand: add to `user.cfg` in your game
    folder (for example
    `C:\Program Files\Roberts Space Industries\StarCitizen\LIVE\user.cfg`):
 
@@ -78,20 +83,20 @@ us how they do.
    set these in **Options › Comms, FOIP, VR & Head Tracking**. Leave **Local Services Access** on
    **Local Only**: the bridge runs on the same PC, so nothing needs to listen on your network.
 
-2. **Get StarPanel.** Download `StarPanel-windows.zip` from the
-   [releases](https://github.com/jade-on-mesh/StarPanel/releases), unzip it anywhere and
-   double-click **StarPanel.exe**. Its window has everything:
+2. **Get StarScreen.** Download `StarScreen-windows.zip` from the
+   [releases](https://github.com/jade-on-mesh/StarScreen/releases), unzip it anywhere and
+   double-click **StarScreen.exe**. Its window has everything:
 
    - **Status:** the game link and the panels connected.
    - **Flash a panel:** lists the USB ports with what's on them, checks the chip, and writes
-     StarPanel to a new board. No Python or esptool needed (the images come with the zip, or are
+     StarScreen to a new board. No Python or esptool needed (the images come with the zip, or are
      downloaded from the release).
    - **Options:** every bridge option as a switch or a box (ship models, trade, Game.log, voice,
      Starglance, wing relay, panel pages, demo...). Saving restarts the bridge.
    - **Updates:** updates the bridge and the panels from GitHub.
 
-   StarPanel keeps running after you close the window; start it again to reopen the window, or
-   pick **Start with Windows** in Options. Its log and settings are in `%LOCALAPPDATA%\StarPanel`.
+   StarScreen keeps running after you close the window; start it again to reopen the window, or
+   pick **Start with Windows** in Options. Its log and settings are in `%LOCALAPPDATA%\StarScreen`.
 
    The resistive CYD asks you to tap four corner arrows on first boot. Hold the screen while
    powering on to calibrate again.
@@ -99,18 +104,18 @@ us how they do.
 3. **Play.** Start the game. The panels show **WAITING FOR BRIDGE**, **NO GAME** or
    **CONNECTING** until data flows.
 
-**Command line.** `starpanel-bridge.exe` in the same zip is the same bridge with a console,
-for scripts and the options below. `starpanel-bridge.exe --flash` flashes a panel from the
+**Command line.** `starscreen-bridge.exe` in the same zip is the same bridge with a console,
+for scripts and the options below. `starscreen-bridge.exe --flash` flashes a panel from the
 command line. Prefer esptool? Every image goes at address 0:
-`esptool --chip esp32s3 --port COM5 write_flash 0x0 StarPanel-waveshare7.bin` (`esp32` for the
+`esptool --chip esp32s3 --port COM5 write_flash 0x0 StarScreen-waveshare7.bin` (`esp32` for the
 CYD).
 
 **Build it yourself:** VS Code with the PlatformIO extension, open `firmware` and pick an
 environment (`waveshare7`, `crow70`, `crow50`, `crow35`, `cyd40`). For the bridge:
 `winget install Rustlang.Rustup`, `winget install protobuf`, then in `bridge`:
-`cargo build --release` (command line) or `cargo build --release --features app` (StarPanel.exe).
+`cargo build --release` (command line) or `cargo build --release --features app` (StarScreen.exe).
 
-Try everything without the game: **Demo flight** in Options (or `starpanel-bridge.exe --demo`) flies a scripted 100-second lap
+Try everything without the game: **Demo flight** in Options (or `starscreen-bridge.exe --demo`) flies a scripted 100-second lap
 (board, power up, take off, quantum jump, combat, mining, land) in a different maker's ship
 each lap, through the SDK's own mock game server.
 
@@ -128,11 +133,11 @@ each lap, through the SDK's own mock game server.
 | `--record-wire FILE` | Record what a panel receives, for the simulator |
 | `--ship-models` | Draw your actual ship (and a target) on the hologram, from FleetYards.net models in the cache (see below). Off by default |
 | `--fetch-models SHIPS` | Download models into the cache and exit: `all`, or names, e.g. `"Cutlass Black,Gladius"` |
-| `--model-cache DIR` | Where the models are kept (default `%LOCALAPPDATA%\StarPanel\models`) |
+| `--model-cache DIR` | Where the models are kept (default `%LOCALAPPDATA%\StarScreen\models`) |
 | `--role COM5=FLT,NAV` | Give a panel its pages (repeatable). See **Several panels** |
 | `--mirror COM5,COM7` | These panels follow each other's page (repeatable) |
 | `--swap` | Picking a page another panel shows gives that panel your old page |
-| `--no-record` / `--flights DIR` | Don't record flights / where to keep them (default `%LOCALAPPDATA%\StarPanel\flights`) |
+| `--no-record` / `--flights DIR` | Don't record flights / where to keep them (default `%LOCALAPPDATA%\StarScreen\flights`) |
 | `--trade` | Trade prices from UEX for the TRADE page. See **Trade** |
 | `--game-log` | Read kills, deaths and destroyed ships from the game's Game.log for the combat log. See **Combat** |
 | `--voice` / `--speech` | Voice commands and spoken warnings / spoken warnings only. See **Voice** |
@@ -140,7 +145,7 @@ each lap, through the SDK's own mock game server.
 | `--wing HOST:PORT --wing-key PHRASE --wing-handle NAME` | Join a wing through a relay. See **Wing** |
 | `--wing-relay 0.0.0.0:7741` | Run the wing relay on this PC |
 | `--starglance` | Show your Starglance wing (ship, place, hull, shields) on the WING page. See **Wing** |
-| `--versemfd` | Take VerseGuide's values from VerseMFD's StarPanel module instead of StarPanel's own navigation (Options → Navigation). See **VerseMFD and VerseGuide** |
+| `--versemfd` | Take VerseGuide's values from VerseMFD's StarScreen module instead of StarScreen's own navigation (Options → Navigation). See **VerseMFD and VerseGuide** |
 | `--no-showlocation` | Don't read /showlocation positions from the clipboard |
 | `--no-locate-keys` | The Locate button doesn't type /showlocation into the game |
 | `--planetfab-dir DIR` | Where your PlanetFab exports are (default `Documents\PlanetFab`). See **Planets and moons** |
@@ -157,7 +162,7 @@ how exposed each spot is on the full model. It banks and climbs smoothly with yo
 and zoom it, and an area with a warning light glows amber or red with the same detail. Without
 `--ship-models` it's a generic ship of ours. For your real ships, download their models from
 [FleetYards.net](https://fleetyards.net), the community ship database, once:
-`starpanel-bridge --fetch-models "Cutlass Black,Gladius,Prospector"` (or `all`, a few hundred MB).
+`starscreen-bridge --fetch-models "Cutlass Black,Gladius,Prospector"` (or `all`, a few hundred MB).
 Then run with `--ship-models`: the bridge turns each model into points on your PC (a few seconds
 per ship, the first time; they're kept next to the model in the cache) and sends the panels only
 those. It never contacts FleetYards while you play, so which ship you fly stays on your PC.
@@ -176,7 +181,7 @@ The 2.8" and 4.0" CYDs have no PSRAM for the glow, so they keep the solid, outli
 | IFCS | 12 flight-control settings, tap to toggle. On Aegis and Anvil: the game's Configuration screen, FLIGHT / GUNNERY / HUD lists of switches | G reset, limiter ±, night vision, advanced HUD |
 | OPS | Context buttons for mining, salvage or scanning | Seat mode switches |
 | VIT | Vitals with a heart monitor trace, and environment | Helmet, torch, visor, mobiGlas, star map |
-| NAV | Navigation (StarPanel's own from /showlocation and StarMap, or VerseGuide's): a destination picker, a heading tape with your heading and the destination's, a turn arrow and instruction, distance, ETA, the planet or moon you're on with you, the destination and the route, latitude, longitude, altitude and sunrise/sunset, and where you are | Locate, Destination, QT mode, NAV/SCM, star map |
+| NAV | Navigation (StarScreen's own from /showlocation and StarMap, or VerseGuide's): a destination picker, a heading tape with your heading and the destination's, a turn arrow and instruction, distance, ETA, the planet or moon you're on with you, the destination and the route, latitude, longitude, altitude and sunrise/sunset, and where you are | Locate, Destination, QT mode, NAV/SCM, star map |
 | MAP | Star map in the mobiGlas's style: the system's star, planet orbits in order, belts and gateways, you on your planet or moon, the quantum destination, and your mission's waypoint. Tap MY LOCATION for your planet and its moons; with VerseGuide, the planet view shows the globe of the body you're on with you and the destination. Charted: Stanton, Pyro, Nyx | QT, lights, gear |
 | MSN | The tracked contract: title, giver, objectives done, time left, how long you've had it, the current objective, the place it names (with a jump to the map), and the objectives already done; where you are: location, jurisdiction, armistice, CrimeStat and UEC | mobiGlas, star map |
 | TRADE | What the terminal where you are buys and sells (price, stock), and the best runs from it for your ship's hold | Refresh |
@@ -395,26 +400,26 @@ it once when it boots. When there's one, the panel says so, and **Settings → U
 versions with buttons:
 
 - **Check for updates** asks GitHub now.
-- **Update bridge to x.y.z** downloads the bridge (or `StarPanel.exe` for the app) from the release,
+- **Update bridge to x.y.z** downloads the bridge (or `StarScreen.exe` for the app) from the release,
   checks it against the release's `SHA256SUMS`, swaps it in and restarts with the same options. If
-  StarPanel lives in a folder you can't write to, such as `C:\Program Files`, Windows asks for
-  permission once. A folder of your own, such as `%LOCALAPPDATA%\Programs\StarPanel`, needs no prompt.
+  StarScreen lives in a folder you can't write to, such as `C:\Program Files`, Windows asks for
+  permission once. A folder of your own, such as `%LOCALAPPDATA%\Programs\StarScreen`, needs no prompt.
 - **Update this panel to x.y.z** works two ways:
   - **Over Wi-Fi**, when the panel has a network set up (**Set up Wi-Fi** under Updates: pick your
     network and type its password on the panel). The panel downloads
-    `StarPanel-<board>-ota.bin` itself over HTTPS into its spare app slot and restarts into it. If
+    `StarScreen-<board>-ota.bin` itself over HTTPS into its spare app slot and restarts into it. If
     the new firmware doesn't start, the panel goes back to the old one. The CYD 4.0" has no spare
     slot, so it always updates through the PC.
   - **Through the PC** otherwise: the bridge closes the panel's connection, downloads the full
-    `StarPanel-<board>.bin`, checks it, and writes its partition table and app over the USB cable.
+    `StarScreen-<board>.bin`, checks it, and writes its partition table and app over the USB cable.
     The panel's settings and Wi-Fi network are kept. Keep the cable in; the panel restarts when
     it's done.
 
 From 0.3.2 the 8 MB panels use bigger app slots (`firmware/partitions_8mb_ota.csv`). Bridges older
 than 0.3.2 can't make that change, so update the bridge first, then the panels.
 
-On Windows, StarPanel keeps an icon in the notification area: click it to open the window,
-right-click for **Open data folder** and **Quit StarPanel**.
+On Windows, StarScreen keeps an icon in the notification area: click it to open the window,
+right-click for **Open data folder** and **Quit StarScreen**.
 
 Both buttons ask for a second tap. Nothing is installed without one. On the command line:
 `--update` updates the bridge now, `--no-update-check` turns the automatic check off, and
@@ -423,12 +428,12 @@ Both buttons ask for a second tap. Nothing is installed without one. On the comm
 
 ## Navigation
 
-StarPanel finds where you are and steers you anywhere, on its own: no other program to run.
+StarScreen finds where you are and steers you anywhere, on its own: no other program to run.
 
 1. **Place yourself:** type `/showlocation` in the game's chat (or press **Locate** on the NAV
    page, in the app, or say "computer, locate"). The game copies your position to the clipboard;
    the bridge reads that text and nothing else from the clipboard. When the game says you've
-   arrived at a place StarMap knows (an outpost, a landing zone), StarPanel places you there by
+   arrived at a place StarMap knows (an outpost, a landing zone), StarScreen places you there by
    itself, to within the place's size; a `/showlocation` sharpens it.
 2. **Pick a destination:** **Destination** on the NAV page lists places nearest first: near you,
    your mission's place or quantum target, outposts, caves, wrecks, other, favourites, and bodies.
@@ -460,7 +465,7 @@ press. Turn it off (**Options → Navigation**) if you'd rather type it, and tur
 ## Refinery and mining
 
 **Refinery orders:** the game's log doesn't say when you place an order, so add it in the app's
-**Mining** page (station, ores, time left). StarPanel counts down, lists the orders on the OPS page,
+**Mining** page (station, ores, time left). StarScreen counts down, lists the orders on the OPS page,
 says "Refinery order ready at …" (with spoken warnings on) and shows a note on every panel when
 one is ready. With **Combat log from Game.log** on, a log line saying an order finished marks it
 ready too. **Collected** on the OPS page (or the app) takes the ready ones away.
@@ -473,14 +478,14 @@ deposits and salvage are built in too; add your own in `mining.json` in the data
 `[{"name": "My rock", "rs": 1234}]`.
 
 **Rock calculator** (app, **Mining** page): pick your laser head, modules and gadget once; then type
-a rock's mass, resistance, instability and composition from the scan. StarPanel says whether it
+a rock's mass, resistance, instability and composition from the scan. StarScreen says whether it
 breaks (and with how many lasers or which gadget if not), your resistance and instability after
 modifiers, where the optimal charge window sits for the main mineral and how your gear widens it,
 the inert share, and what the rock is worth raw and refined at the best place, with the refinery
 whose yield bonuses suit this mix best (in the system you pick). The fracture maths is the community
 model, power ≥ mass ÷ (5 × (1 − resistance)); CIG never published theirs, so treat it as a guide.
 The game doesn't give a rock's SCU from mass, so type the real SCU once (from the scan or after
-extracting) and tick **learn**: StarPanel then estimates it for later rocks.
+extracting) and tick **learn**: StarScreen then estimates it for later rocks.
 
 **Materials**: every mineable material with its signature, tier, density, instability,
 resistance, charge window, typical rock composition, quality range, best raw and refined prices,
@@ -495,27 +500,27 @@ checked unchanged in 4.10.3; `tools/gen_mining_table.py` regenerates them.
 
 ## VerseMFD and VerseGuide (optional)
 
-[VerseMFD](https://mfd.verseguide.com) users can feed StarPanel's touchscreens through the module in
+[VerseMFD](https://mfd.verseguide.com) users can feed StarScreen's touchscreens through the module in
 `integrations/versemfd-module/`: it forwards VerseMFD's VerseGuide values (location card, directions,
 heading guide, sun) to the bridge. Turn it on in the app's **Options → Navigation** (**Use VerseGuide
 instead**), add the module in VerseMFD, and keep VerseGuide Desktop running: when VerseGuide gives a
-position, its card and directions replace StarPanel's own (the destination picker and the rest
-stay). The module is waiting for VerseGuide's review. Everything stays on your PC. This is the only route StarPanel uses for VerseGuide, as
+position, its card and directions replace StarScreen's own (the destination picker and the rest
+stay). The module is waiting for VerseGuide's review. Everything stays on your PC. This is the only route StarScreen uses for VerseGuide, as
 VerseGuide asked.
 
 ## Planets and moons
 
-The NAV page and the star map show the planet or moon you're on. By default StarPanel draws each
-body its own way (its colours and kind of ground), which is StarPanel's own art, not the game's.
+The NAV page and the star map show the planet or moon you're on. By default StarScreen draws each
+body its own way (its colours and kind of ground), which is StarScreen's own art, not the game's.
 
 For the real surface, export maps with **[PlanetFab](https://gitlab.com/LordSkippy/PlanetFab)** by
 LordSkippy (VerseGuide), which reads them from your own copy of the game. The maps are CIG's data:
 the bridge reads your exports on your PC and sends only a small picture to your panels over USB or
-your Wi-Fi. They're never uploaded or included with StarPanel, and you mustn't share them.
+your Wi-Fi. They're never uploaded or included with StarScreen, and you mustn't share them.
 
-**The easy way:** in the StarPanel app, open **Options → Planet maps**:
+**The easy way:** in the StarScreen app, open **Options → Planet maps**:
 
-1. **Set up PlanetFab** downloads PlanetFab from LordSkippy's GitLab into StarPanel's data folder
+1. **Set up PlanetFab** downloads PlanetFab from LordSkippy's GitLab into StarScreen's data folder
    and installs its Python libraries. It needs Python 3.10, 3.11 or 3.12 (3.11 is best); if none is
    found, **Install Python 3.11** opens a window that installs it with winget.
 2. **Export maps** runs PlanetFab on every planet and moon in your game files, with the settings
@@ -529,7 +534,7 @@ PlanetFab needs a DirectX 12 graphics card. It reads the game from the usual ins
 from the folder set under **Game folder** in Options.
 
 **By hand:** set PlanetFab up as its README says, then export in the **equirectangular**
-projection (PlanetFab's default is Eckert IV, which StarPanel skips). In PlanetFab's folder:
+projection (PlanetFab's default is Eckert IV, which StarScreen skips). In PlanetFab's folder:
 
 ```
 .venv\Scripts\python -m planetfab export all --projection equirectangular --layers color_shaded,biome_classes
@@ -545,7 +550,7 @@ layer and the biome you're in work too.
 [VerseGuide Desktop](https://gitlab.com/verseguide/VerseGuide-Desktop) has a Local API that serves
 its location card, directions, heading guide and sunrise/sunset. Its releases serve it only to
 VerseGuide's own MFD app, and VerseGuide's data stays under its terms (no reuse without written
-permission). So StarPanel's releases don't include it. For development and testing, build the
+permission). So StarScreen's releases don't include it. For development and testing, build the
 bridge with `cargo build --release --features verseguide-dev` and run it with `--verseguide`, next to a
 VerseGuide Desktop **developer build** (`cargo build --release --features dev-clients`, as its
 `docs/local-api.md` describes) with Settings → Local API on, then press Allow when it asks. The MSN
@@ -554,12 +559,12 @@ page then shows a VerseGuide card. A development bridge doesn't update itself.
 ## Data and privacy
 
 - Telemetry goes from the game to the bridge on your PC and to the panels on its USB ports, and
-  nowhere else. Flights are recorded in `%LOCALAPPDATA%\StarPanel\flights` on your PC.
+  nowhere else. Flights are recorded in `%LOCALAPPDATA%\StarScreen\flights` on your PC.
 - Nothing from the game leaves your PC. The network is used only when you ask: `--fetch-models`
   (FleetYards, ships you name, before you play), `--trade` (UEX, the whole market, on a timer),
   `--wing` (your handle and pings, encrypted). The mining helper downloads public game data
   (Star Citizen Wiki API) and prices (UEX); nothing about you is sent. Voice uses Windows' own speech engine, on your PC.
-- If you share builds of StarPanel with others, add your own support and privacy contact here, as
+- If you share builds of StarScreen with others, add your own support and privacy contact here, as
   the Developer Terms ask.
 
 ## Repository
@@ -577,7 +582,7 @@ page then shows a VerseGuide card. A development bridge doesn't update itself.
 ```
 git clone -b release/v9.2 https://github.com/lvgl/lvgl.git ../lvgl
 cmake -S sim -B build -DLVGL_DIR=../lvgl && cmake --build build -j
-starpanel-bridge --demo --demo-ship DRAK --no-scan --record-wire drak.wire --seconds 105
+starscreen-bridge --demo --demo-ship DRAK --no-scan --record-wire drak.wire --seconds 105
 ./build/vmfd_sim --wire drak.wire --t 68 --theme all --page all --out shots
 ./build/vmfd_sim --wire drak.wire --t 68 --layout panel --w 320 --h 480 --theme DRAK
 ./build/vmfd_sim --check     # contrast check only
@@ -652,7 +657,7 @@ On the SHIP page, drag the hologram to turn it (left and right) and tilt it (up 
   Copyright (c) 2026 Mallachi) for the per-mineral scan signatures and charge-window values built
   into `bridge/src/mining_table.rs`.
 - [WingRock](https://github.com/Sokren/wingrock) (MPL-2.0) for showing which Wiki API fields carry
-  mining gear; StarPanel's code is its own.
+  mining gear; StarScreen's code is its own.
 - The [Star Citizen Wiki](https://starcitizen.tools)'s [scunpacked-data](https://github.com/StarCitizenWiki/scunpacked-data)
   for ship weapons' in-game names (the game's telemetry sends their class names for now).
 - The [Star Citizen Wiki](https://starcitizen.tools) for pictures of where you are on the NAV page:
@@ -660,14 +665,14 @@ On the SHIP page, drag the hologram to turn it (left and right) and tilt it (up 
   shown with who took them and the licence. The bridge downloads one small copy per place to your
   PC when you get there.
 - [PlanetFab](https://gitlab.com/LordSkippy/PlanetFab) by LordSkippy (Simon Barke), PolyForm
-  Noncommercial, for the planet and moon maps players export themselves. StarPanel doesn't include
+  Noncommercial, for the planet and moon maps players export themselves. StarScreen doesn't include
   PlanetFab or its maps.
 - [StarMap](https://starmap.space) by Graupunkt and its contributors, for the bodies, places and
-  screenshots behind StarPanel's navigation (its free API, used as its docs ask: cached, at most
+  screenshots behind StarScreen's navigation (its free API, used as its docs ask: cached, at most
   daily, one screenshot at a time, uploaders credited).
 - [Project Jericho](https://github.com/Graupunkt/project-jericho) and
   [SC Org Navigator](https://github.com/ByteCollectiveIO/sc-nav), for working out how the game's
-  coordinates, body rotation and orbital markers fit together (StarPanel's code is its own).
+  coordinates, body rotation and orbital markers fit together (StarScreen's code is its own).
 - [VerseGuide](https://verseguide.com) and [VerseMFD](https://mfd.verseguide.com), also by
   LordSkippy, for the optional location, directions and sun through VerseMFD.
 - Fonts: Barlow Condensed, Saira Semi Condensed, Michroma, Chakra Petch, Orbitron, Exo 2, Titillium Web, Antonio, Audiowide, Kode Mono, Sofia Sans Condensed and Share Tech Mono, all SIL OFL 1.1 (see `firmware/lib/vmfd_core/src/fonts`). The Saira, Michroma, Audiowide and Share Tech Mono bitmaps are renamed because those names are Reserved Font Names.
@@ -677,12 +682,12 @@ On the SHIP page, drag the hologram to turn it (left and right) and tilt it (up 
 - The bridge uses the Star Citizen SDK crates under the **Star Citizen Developer Terms and
   Licence**: free, non-commercial Star Citizen projects only; the player starts every action;
   telemetry stays on the player's devices. The crates are fetched by Cargo, not copied here.
-- **StarPanel stays non-commercial: no selling panels, kits, firmware or access.** CIG's
+- **StarScreen stays non-commercial: no selling panels, kits, firmware or access.** CIG's
   Telemetry licence allows free, non-commercial projects only (section 2 of the Developer Terms);
   anything else would need RSI's prior written agreement.
 - No Star Citizen artwork, icons or fonts are used or may be added (section 3).
 - A display may update itself from telemetry, but it must never send an action on its own. Every
-  action in StarPanel comes from the player: a touch on a panel, or a voice command (an accessible
+  action in StarScreen comes from the player: a touch on a panel, or a voice command (an accessible
   input). Page changes between panels, spoken warnings and effects never send actions.
 - Telemetry stays on the player's devices (section 5): see **Data and privacy**. That's why wing
   mode shares no game data, trade prices are downloaded whole, and ship models are fetched

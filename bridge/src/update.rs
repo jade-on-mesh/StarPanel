@@ -2,12 +2,12 @@
 //! six hours), panels show what it found in Settings, and a person can update the bridge or a
 //! panel from there.
 //!
-//! - **The bridge** downloads its own file (`starpanel-bridge.exe`, `StarPanel.exe`, or on Linux
-//!   `starpanel-bridge-linux-x86_64`, `StarPanel-linux-x86_64`) from the release, checks it against the
+//! - **The bridge** downloads its own file (`starscreen-bridge.exe`, `StarScreen.exe`, or on Linux
+//!   `starscreen-bridge-linux-x86_64`, `StarScreen-linux-x86_64`) from the release, checks it against the
 //!   release's `SHA256SUMS`, puts it in place of the running copy (Windows lets a running exe be
 //!   renamed, not overwritten) and starts it again with the same options.
 //! - **A panel** is flashed over its USB cable: the bridge closes the panel's session, downloads
-//!   `StarPanel-<board>.bin`, checks it, and writes its partition table and app with espflash (the same way
+//!   `StarScreen-<board>.bin`, checks it, and writes its partition table and app with espflash (the same way
 //!   esptool does). Settings (nvs) and the bootloader are left alone, so the panel keeps its settings.
 //!
 //! Nothing is ever installed without a person pressing the button on a panel (or passing
@@ -24,19 +24,19 @@ use crate::fields_gen::id;
 use crate::snapshot::Snapshot;
 use crate::wire::Value;
 
-pub const DEFAULT_REPO: &str = "jade-on-mesh/StarPanel";
+pub const DEFAULT_REPO: &str = "jade-on-mesh/StarScreen";
 const EVERY: Duration = Duration::from_secs(6 * 3600);
 const STALE: Duration = Duration::from_secs(3600);
 const MIN_GAP: Duration = Duration::from_secs(20);
 // The release files each build updates itself from.
 #[cfg(windows)]
-const BRIDGE_ASSET: &str = "starpanel-bridge.exe";
+const BRIDGE_ASSET: &str = "starscreen-bridge.exe";
 #[cfg(windows)]
-const APP_ASSET: &str = "StarPanel.exe";
+const APP_ASSET: &str = "StarScreen.exe";
 #[cfg(not(windows))]
-const BRIDGE_ASSET: &str = "starpanel-bridge-linux-x86_64";
+const BRIDGE_ASSET: &str = "starscreen-bridge-linux-x86_64";
 #[cfg(not(windows))]
-const APP_ASSET: &str = "StarPanel-linux-x86_64";
+const APP_ASSET: &str = "StarScreen-linux-x86_64";
 const SUMS_ASSET: &str = "SHA256SUMS";
 /// Where every supported board keeps its app (default_8MB.csv and huge_app.csv alike).
 pub const APP_OFFSET: u32 = 0x10000;
@@ -65,7 +65,7 @@ impl Release {
         let mut b: Vec<String> = self
             .assets
             .keys()
-            .filter_map(|n| n.strip_prefix("StarPanel-")?.strip_suffix("-ota.bin").map(str::to_owned))
+            .filter_map(|n| n.strip_prefix("StarScreen-")?.strip_suffix("-ota.bin").map(str::to_owned))
             .collect();
         b.sort();
         b
@@ -185,7 +185,7 @@ impl Updater {
         let url = format!("https://api.github.com/repos/{}/releases/latest", self.repo);
         let result = agent()
             .get(&url)
-            .set("User-Agent", &format!("starpanel-bridge/{}", self.current))
+            .set("User-Agent", &format!("starscreen-bridge/{}", self.current))
             .set("Accept", "application/vnd.github+json")
             .call();
         let mut i = self.inner.lock().expect("update");
@@ -235,7 +235,7 @@ impl Updater {
         let rel = self.latest().ok_or_else(|| anyhow!("check for updates first"))?;
         let url = rel.assets.get(name).ok_or_else(|| anyhow!("release {} has no {name}", rel.version))?;
         let sums_url = rel.assets.get(SUMS_ASSET).ok_or_else(|| anyhow!("release {} has no {SUMS_ASSET}", rel.version))?;
-        let ua = format!("starpanel-bridge/{}", self.current);
+        let ua = format!("starscreen-bridge/{}", self.current);
         let sums = agent().get(sums_url).set("User-Agent", &ua).call().map_err(|e| anyhow!("downloading {SUMS_ASSET}: {e}"))?.into_string()?;
         let want = parse_sums(&sums).remove(name).ok_or_else(|| anyhow!("{SUMS_ASSET} doesn't list {name}"))?;
         let resp = agent().get(url).set("User-Agent", &ua).call().map_err(|e| anyhow!("downloading {name}: {e}"))?;
@@ -285,7 +285,7 @@ impl Updater {
             bail!("this bridge is already {}", self.current);
         }
         let exe = std::env::current_exe().context("finding this program")?;
-        // The app (StarPanel) updates from the app's file, the command-line bridge from its own.
+        // The app (StarScreen) updates from the app's file, the command-line bridge from its own.
         let asset = if cfg!(feature = "app") { APP_ASSET } else { BRIDGE_ASSET };
         self.set(State::Downloading, "Downloading the bridge", 0.0);
         let data = self.download(asset)?;
@@ -319,7 +319,7 @@ impl Updater {
         }
         // The full image: its partition table comes along, so a panel moves to the current layout
         // (0.3.2 made the app slots bigger) without losing its settings.
-        let name = format!("StarPanel-{board}.bin");
+        let name = format!("StarScreen-{board}.bin");
         self.set(State::Downloading, format!("Downloading {name}"), 0.0);
         let data = self.download(&name)?;
         if data.len() <= crate::update::APP_OFFSET as usize || data[crate::update::APP_OFFSET as usize] != 0xE9 || data[0x8000] != 0xAA {
@@ -407,7 +407,7 @@ pub fn worker(up: Updater, auto: bool, requests: std::sync::mpsc::Receiver<u8>) 
 /// Puts `data` in place of the running program `exe`.
 fn install_over(exe: &std::path::Path, data: &[u8]) -> Result<()> {
     let dir = exe.parent().ok_or_else(|| anyhow!("no folder for this program"))?;
-    let name = exe.file_name().and_then(|n| n.to_str()).unwrap_or("starpanel");
+    let name = exe.file_name().and_then(|n| n.to_str()).unwrap_or("starscreen");
     #[cfg(windows)]
     {
         // A running exe can't be overwritten, but it can be renamed.
@@ -425,8 +425,8 @@ fn install_over(exe: &std::path::Path, data: &[u8]) -> Result<()> {
             }
             Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
                 // Installed where only an administrator may write (C:\Program Files): stage the new
-                // exe in StarPanel's own folder and let Windows ask for permission just to swap the
-                // files. StarPanel itself restarts as you, not as administrator.
+                // exe in StarScreen's own folder and let Windows ask for permission just to swap the
+                // files. StarScreen itself restarts as you, not as administrator.
                 elevated_swap(exe, &old, data)?;
             }
             Err(e) => return Err(e).with_context(|| format!("writing {}", new.display())),
@@ -438,7 +438,7 @@ fn install_over(exe: &std::path::Path, data: &[u8]) -> Result<()> {
         // replace its name.
         use std::os::unix::fs::PermissionsExt;
         let new = dir.join(format!(".{name}.new"));
-        std::fs::write(&new, data).with_context(|| format!("writing {} (is StarPanel's folder writable?)", new.display()))?;
+        std::fs::write(&new, data).with_context(|| format!("writing {} (is StarScreen's folder writable?)", new.display()))?;
         std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o755)).context("making the new bridge runnable")?;
         if let Err(e) = std::fs::rename(&new, exe) {
             let _ = std::fs::remove_file(&new);
@@ -470,7 +470,7 @@ fn elevated_swap(exe: &std::path::Path, old: &std::path::Path, data: &[u8]) -> R
     let _ = std::fs::remove_file(&staged);
     let now = std::fs::read(exe).unwrap_or_default();
     if !status.success() || now != data {
-        bail!("Windows didn't give permission to replace StarPanel in {} (the prompt was declined)", exe.parent().map(|p| p.display().to_string()).unwrap_or_default());
+        bail!("Windows didn't give permission to replace StarScreen in {} (the prompt was declined)", exe.parent().map(|p| p.display().to_string()).unwrap_or_default());
     }
     Ok(())
 }
@@ -637,9 +637,9 @@ mod tests {
         let json = serde_json::json!({
             "tag_name": "v0.3.0", "name": "Wings",
             "assets": [
-                {"name": "starpanel-bridge.exe", "browser_download_url": "https://github.com/jade-on-mesh/StarPanel/releases/download/v0.3.0/starpanel-bridge.exe"},
-                {"name": "StarPanel-cyd40-ota.bin", "browser_download_url": "https://github.com/jade-on-mesh/StarPanel/releases/download/v0.3.0/StarPanel-cyd40-ota.bin"},
-                {"name": "StarPanel-waveshare7-ota.bin", "browser_download_url": "https://github.com/jade-on-mesh/StarPanel/releases/download/v0.3.0/StarPanel-waveshare7-ota.bin"},
+                {"name": "starscreen-bridge.exe", "browser_download_url": "https://github.com/jade-on-mesh/StarScreen/releases/download/v0.3.0/starscreen-bridge.exe"},
+                {"name": "StarScreen-cyd40-ota.bin", "browser_download_url": "https://github.com/jade-on-mesh/StarScreen/releases/download/v0.3.0/StarScreen-cyd40-ota.bin"},
+                {"name": "StarScreen-waveshare7-ota.bin", "browser_download_url": "https://github.com/jade-on-mesh/StarScreen/releases/download/v0.3.0/StarScreen-waveshare7-ota.bin"},
                 {"name": "evil.bin", "browser_download_url": "https://example.com/evil.bin"}
             ]
         });
@@ -650,8 +650,8 @@ mod tests {
         assert!(!r.assets.contains_key("evil.bin"));
         let h = sha256_hex(b"abc");
         assert_eq!(h, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
-        let sums = parse_sums(&format!("{h}  StarPanel-cyd40-ota.bin\n{h} *starpanel-bridge.exe\nnot a line\n"));
-        assert_eq!(sums.get("starpanel-bridge.exe"), Some(&h));
+        let sums = parse_sums(&format!("{h}  StarScreen-cyd40-ota.bin\n{h} *starscreen-bridge.exe\nnot a line\n"));
+        assert_eq!(sums.get("starscreen-bridge.exe"), Some(&h));
         assert_eq!(sums.len(), 2);
     }
 }

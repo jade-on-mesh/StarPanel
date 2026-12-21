@@ -2,7 +2,7 @@
 //! your lasers can break it, and what it is worth raw and refined.
 //!
 //! Sources, all fetched on the player's PC and kept in data_dir/mining (nothing CIG-owned ships
-//! with StarPanel):
+//! with StarScreen):
 //! - Built in: per-mineral scan signatures and each element's mining values (instability,
 //!   resistance, optimal charge window), from Mallachi's SC_Signature_Scanner (MIT licence),
 //!   checked unchanged in game version 4.10.3. See mining_table.rs.
@@ -798,7 +798,7 @@ pub fn assess(d: &Data, rock: &RockIn, gear: &GearIn, scu_per_mass: Option<f64>)
         a.refined_total = if a.scu.is_some() { total } else { 0.0 };
     }
     if a.scu.is_none() && !a.parts.is_empty() {
-        a.notes.push("Type the rock's SCU once (from the scan or after you've extracted it) and StarPanel estimates it for later rocks from their mass.".into());
+        a.notes.push("Type the rock's SCU once (from the scan or after you've extracted it) and StarScreen estimates it for later rocks from their mass.".into());
     }
     if a.instability_eff > 0.0 && a.instability_eff >= 500.0 {
         a.notes.push("Very unstable: charge slowly and keep in the window.".into());

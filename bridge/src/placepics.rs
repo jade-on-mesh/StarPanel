@@ -3,7 +3,7 @@
 //! When the game says you're somewhere new, a worker looks the place up on the wiki (and, if the
 //! place has no picture, the planet or moon), takes the first picture under a Creative Commons
 //! licence (never CIG's own images, icons or placeholders), downloads a 480-pixel copy once and
-//! keeps it in StarPanel's data folder with who took it and its licence. The panels show it with
+//! keeps it in StarScreen's data folder with who took it and its licence. The panels show it with
 //! that credit. Nothing is uploaded; the wiki only sees which page is asked for.
 
 use anyhow::{anyhow, Context, Result};
@@ -63,7 +63,7 @@ fn now() -> u64 {
 fn agent() -> ureq::Agent {
     ureq::AgentBuilder::new()
         .timeout(Duration::from_secs(20))
-        .user_agent(concat!("StarPanel/", env!("CARGO_PKG_VERSION"), " (https://github.com/jade-on-mesh/StarPanel)"))
+        .user_agent(concat!("StarScreen/", env!("CARGO_PKG_VERSION"), " (https://github.com/jade-on-mesh/StarScreen)"))
         .build()
 }
 

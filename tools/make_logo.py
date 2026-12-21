@@ -40,11 +40,11 @@ def mark(cx, cy, size, c1, c2, c3, rot=-45):
     p+=f'<circle cx="97" cy="50" r="2.4" fill="{c3}"/>'
     return f'<g transform="{t}">{p}</g>'
 
-def logo(name, star, panel, c2, c3, bg=None, tag=None, tagc=None):
+def logo(name, star, screen, c2, c3, bg=None, tag=None, tagc=None):
     size=92; base=size*0.80
     skew=math.tan(math.radians(12))
     d1,x1=text_path(ORB,800,'Star',size,0,base,spacing=size*0.01)
-    d2,x2=text_path(ORB,400,'Panel',size,x1+size*0.02,base,spacing=size*0.01)
+    d2,x2=text_path(ORB,400,'Screen',size,x1+size*0.02,base,spacing=size*0.01)
     gap=size*0.18; ms=size*1.25
     mcx=x2+gap+ms*0.42; mcy=base-size*0.38
     w_word=mcx+ms*0.5
@@ -57,33 +57,33 @@ def logo(name, star, panel, c2, c3, bg=None, tag=None, tagc=None):
     H=size*1.05+(52 if tag else 0)+pad*2
     W=inner+pad*2
     off=(inner-(w_word+shift*0.2))/2
-    body=f'<g transform="translate({pad+off+shift*0.6:.1f} {pad:.1f})"><g transform="matrix(1 0 {-skew:.4f} 1 0 0) translate({0:.1f} 0)"><path d="{d1}" fill="{star}"/><path d="{d2}" fill="{panel}"/></g>{mark(mcx-skew*mcy, mcy, ms, panel, c2, c3)}'
+    body=f'<g transform="translate({pad+off+shift*0.6:.1f} {pad:.1f})"><g transform="matrix(1 0 {-skew:.4f} 1 0 0) translate({0:.1f} 0)"><path d="{d1}" fill="{star}"/><path d="{d2}" fill="{screen}"/></g>{mark(mcx-skew*mcy, mcy, ms, screen, c2, c3)}'
     if tag:
         tx=(w_word+shift*0.2-xt)/2-shift*0.6
         body+=f'<path transform="translate({tx:.1f} {size*1.05+34:.1f})" d="{dt}" fill="{tagc}"/>'
     body+='</g>'
     bgr=f'<rect width="100%" height="100%" fill="{bg}"/>' if bg else ''
-    svg=f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W:.0f} {H:.0f}" width="{W:.0f}" height="{H:.0f}" role="img" aria-label="StarPanel">{bgr}{body}</svg>'
+    svg=f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W:.0f} {H:.0f}" width="{W:.0f}" height="{H:.0f}" role="img" aria-label="StarScreen">{bgr}{body}</svg>'
     open(OUT+name+'.svg','w').write(svg)
     cairosvg.svg2png(bytestring=svg.encode(),write_to=OUT+name+'.png',output_width=int(W*2))
     return W,H
 
 TAG='Physical Cockpit Displays For Star Citizen'
-print(logo('starpanel-logo-dark','#F2F6FF','#9FB4D6','#7F96BC','#FFFFFF'))
-print(logo('starpanel-logo-light','#0A1630','#3B5378','#2C4166','#0A1630'))
-print(logo('starpanel-logo-dark-tagline','#F2F6FF','#9FB4D6','#7F96BC','#FFFFFF',bg='#0A0F1C',tag=TAG,tagc='#7D8FB0'))
-print(logo('starpanel-logo-light-tagline','#0A1630','#3B5378','#2C4166','#0A1630',bg='#F4F7FC',tag=TAG,tagc='#5A6B88'))
+print(logo('starscreen-logo-dark','#F2F6FF','#9FB4D6','#7F96BC','#FFFFFF'))
+print(logo('starscreen-logo-light','#0A1630','#3B5378','#2C4166','#0A1630'))
+print(logo('starscreen-logo-dark-tagline','#F2F6FF','#9FB4D6','#7F96BC','#FFFFFF',bg='#0A0F1C',tag=TAG,tagc='#7D8FB0'))
+print(logo('starscreen-logo-light-tagline','#0A1630','#3B5378','#2C4166','#0A1630',bg='#F4F7FC',tag=TAG,tagc='#5A6B88'))
 
 # App icon
 S=512
-dS,xS=text_path(ORB,800,'S',96,0,0); dP,xP=text_path(ORB,400,'P',96,xS+2,0)
+dS,xS=text_path(ORB,800,'S',96,0,0); dP,xP=text_path(ORB,400,'S',96,xS+2,0)
 skew=math.tan(math.radians(12))
-icon=f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {S} {S}" width="{S}" height="{S}" role="img" aria-label="StarPanel icon">
+icon=f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {S} {S}" width="{S}" height="{S}" role="img" aria-label="StarScreen icon">
 <rect x="16" y="16" width="480" height="480" rx="108" fill="#111A2E" stroke="#1E2C48" stroke-width="4"/>
 {mark(272,232,350,'#9FB4D6','#7F96BC','#FFFFFF')}
 <g transform="translate(74 430) matrix(1 0 {-skew:.4f} 1 0 0)"><path d="{dS}" fill="#F2F6FF"/><path d="{dP}" fill="#9FB4D6"/></g>
 </svg>'''
-open(OUT+'starpanel-icon.svg','w').write(icon)
+open(OUT+'starscreen-icon.svg','w').write(icon)
 for n in (512,256,64):
-    cairosvg.svg2png(bytestring=icon.encode(),write_to=OUT+f'starpanel-icon-{n}.png',output_width=n,output_height=n)
+    cairosvg.svg2png(bytestring=icon.encode(),write_to=OUT+f'starscreen-icon-{n}.png',output_width=n,output_height=n)
 print('icon ok')

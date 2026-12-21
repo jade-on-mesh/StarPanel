@@ -1,4 +1,4 @@
-// StarPanel wire protocol v1 (see protocol/PROTOCOL.md) and the field value store.
+// StarScreen wire protocol v1 (see protocol/PROTOCOL.md) and the field value store.
 #include <stdlib.h>
 #include <string.h>
 

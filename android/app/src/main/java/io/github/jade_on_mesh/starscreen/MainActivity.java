@@ -1,4 +1,4 @@
-package io.github.jade_on_mesh.starpanel;
+package io.github.jade_on_mesh.starscreen;
 
 import android.app.Activity;
 import android.content.Context;
@@ -34,7 +34,7 @@ import android.widget.TextView;
 import java.util.List;
 
 /**
- * StarPanel for Android: a phone or tablet as a StarPanel MFD over Wi-Fi. The connect screen finds
+ * StarScreen for Android: a phone or tablet as a StarScreen MFD over Wi-Fi. The connect screen finds
  * bridges on the network and pairs with one; the panel screen runs the same panel software as the
  * ESP32 panels, full screen.
  */
@@ -42,7 +42,7 @@ public final class MainActivity extends Activity {
     // Colors: light text on dark backgrounds only, so everything stays readable.
     private static final int BG = 0xFF0A0F1C, CARD = 0xFF141D31, FIELD = 0xFF1C2842, TEXT = 0xFFE8EFFC, DIM = 0xFF9FB4D6,
             ACCENT = 0xFF9FB4D6, ACCENT_TEXT = 0xFF0A1630, WARN = 0xFFFFB4A0;
-    private static final String RELEASES = "https://github.com/jade-on-mesh/StarPanel/releases/latest";
+    private static final String RELEASES = "https://github.com/jade-on-mesh/StarScreen/releases/latest";
 
     private static int initedLayout;  // the panel core's layout in this process (fixed once started)
 
@@ -59,7 +59,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
-        prefs = getSharedPreferences("starpanel", MODE_PRIVATE);
+        prefs = getSharedPreferences("starscreen", MODE_PRIVATE);
         if (!prefs.contains("device_id")) prefs.edit().putString("device_id", "android-" + WifiHandshake.randomHex(8)).apply();
         getWindow().getDecorView().setBackgroundColor(BG);
         String host = prefs.getString("host", "");
@@ -138,12 +138,12 @@ public final class MainActivity extends Activity {
         LinearLayout titles = new LinearLayout(this);
         titles.setOrientation(LinearLayout.VERTICAL);
         titles.setPadding(dp(12), 0, 0, 0);
-        titles.addView(text("StarPanel", 26, TEXT, true));
+        titles.addView(text("StarScreen", 26, TEXT, true));
         titles.addView(text("Physical Cockpit Displays For Star Citizen", 13, DIM, false));
         head.addView(titles);
         col.addView(head);
 
-        col.addView(text("Use this device as a StarPanel display over Wi-Fi. On your PC, open StarPanel and turn on "
+        col.addView(text("Use this device as a StarScreen display over Wi-Fi. On your PC, open StarScreen and turn on "
                 + "Options > Wi-Fi panels. It shows a 6-digit code for pairing.", 15, TEXT, false), gap(16));
 
         status = text(message == null ? "" : message, 14, message == null ? DIM : WARN, false);
@@ -167,7 +167,7 @@ public final class MainActivity extends Activity {
         col.addView(addr, gap(4));
 
         col.addView(text("Pairing code (first time only)", 16, TEXT, true), gap(16));
-        codeField = field("6 digits from StarPanel on your PC", "", InputType.TYPE_CLASS_NUMBER);
+        codeField = field("6 digits from StarScreen on your PC", "", InputType.TYPE_CLASS_NUMBER);
         col.addView(codeField, gap(4));
 
         col.addView(text("Show as", 16, TEXT, true), gap(16));
@@ -198,10 +198,10 @@ public final class MainActivity extends Activity {
         });
         col.addView(go, gap(20));
 
-        TextView notice = text("StarPanel is an unofficial Star Citizen fan project, not affiliated with the Cloud Imperium group "
+        TextView notice = text("StarScreen is an unofficial Star Citizen fan project, not affiliated with the Cloud Imperium group "
                 + "of companies, and neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games. "
-                + "This app talks only to StarPanel on your own computer, on your local network. Version " + appVersion()
-                + " · github.com/jade-on-mesh/StarPanel", 12, DIM, false);
+                + "This app talks only to StarScreen on your own computer, on your local network. Version " + appVersion()
+                + " · github.com/jade-on-mesh/StarScreen", 12, DIM, false);
         col.addView(notice, gap(24));
 
         ScrollView sv = new ScrollView(this);
@@ -219,7 +219,7 @@ public final class MainActivity extends Activity {
         if (discovery != null) return;
         WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
         if (wm != null) {
-            mlock = wm.createMulticastLock("starpanel");
+            mlock = wm.createMulticastLock("starscreen");
             mlock.setReferenceCounted(false);
             mlock.acquire();
         }
@@ -238,7 +238,7 @@ public final class MainActivity extends Activity {
         if (foundList == null || panelShown) return;
         foundList.removeAllViews();
         if (list.isEmpty()) {
-            foundList.addView(text("None found yet. Check Wi-Fi panels is on in StarPanel, and that this device is on the same Wi-Fi.", 14, DIM, false));
+            foundList.addView(text("None found yet. Check Wi-Fi panels is on in StarScreen, and that this device is on the same Wi-Fi.", 14, DIM, false));
             return;
         }
         for (Discovery.Found f : list) {

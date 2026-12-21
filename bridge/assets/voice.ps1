@@ -1,4 +1,4 @@
-# StarPanel voice helper: Windows' built-in speech recognition and text-to-speech (System.Speech).
+# StarScreen voice helper: Windows' built-in speech recognition and text-to-speech (System.Speech).
 # Started by the bridge with --voice or --speech. Reads lines from the bridge on stdin:
 #   MIC <device name>                           (listen to this input instead of the default; send before PHRASES)
 #   PHRASES <wake>|<phrase 1>|<phrase 2>|...   (recognise "<wake> <phrase>")

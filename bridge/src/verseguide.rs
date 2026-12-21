@@ -6,7 +6,7 @@
 //! serves its Local API to VerseGuide's own MFD app only; a VerseGuide Desktop *developer build*
 //! (`cargo build --release --features dev-clients`, see its docs/local-api.md) lets unchecked
 //! programs pair after you press Allow. That's what this is for: developing and testing until
-//! VerseGuide agrees to trust StarPanel's releases. VerseGuide's data stays under its terms.
+//! VerseGuide agrees to trust StarScreen's releases. VerseGuide's data stays under its terms.
 //!
 //! Protocol (VerseGuide Local API, api 1): JSON text frames over ws://127.0.0.1:2950. Hello with a
 //! stable client id (and the token from an earlier pairing), wait for the person to press Allow in
@@ -113,7 +113,7 @@ fn run(port: u16, out: &Arc<Mutex<Vg>>) -> Result<()> {
     stream.set_read_timeout(Some(Duration::from_millis(500)))?;
     let mut hello = json!({
         "op": "hello", "api": 1,
-        "client": {"id": client_id, "name": "StarPanel (development build)", "version": env!("CARGO_PKG_VERSION")},
+        "client": {"id": client_id, "name": "StarScreen (development build)", "version": env!("CARGO_PKG_VERSION")},
         "scopes": ["read"],
     });
     if let Some(t) = &token {
@@ -163,7 +163,7 @@ fn run(port: u16, out: &Arc<Mutex<Vg>>) -> Result<()> {
                 bail!("{}", w.msg);
             }
             "error" => {
-                let m = j["message"].as_str().or(j["error"].as_str()).unwrap_or("VerseGuide refused StarPanel").to_owned();
+                let m = j["message"].as_str().or(j["error"].as_str()).unwrap_or("VerseGuide refused StarScreen").to_owned();
                 let mut w = out.lock().expect("vg");
                 w.state = 4;
                 w.msg = if m.contains("only") { "Needs a VerseGuide Desktop developer build".into() } else { truncate_utf8(&m, 60).to_owned() };

@@ -1,5 +1,5 @@
-// StarPanel touchscreens: forwards the VerseGuide module's values to the StarPanel bridge on this
-// PC, which shows them on StarPanel's ESP32 touchscreens (the MSN page's VerseGuide card).
+// StarScreen touchscreens: forwards the VerseGuide module's values to the StarScreen bridge on this
+// PC, which shows them on StarScreen's ESP32 touchscreens (the MSN page's VerseGuide card).
 //
 // What it reads: only values published by VerseMFD's VerseGuide module (plugins.verseguide.*), and of
 // those only the location, directions, heading guide, sun and connection.
@@ -72,15 +72,15 @@ vmfd.onWs(function (e) {
   if (e.id !== ws) return;
   if (e.type === "open") {
     connecting = false;
-    send({ t: "hello", app: "VerseMFD module starpanel", version: "0.1.2" });
+    send({ t: "hello", app: "VerseMFD module starscreen", version: "0.1.2" });
     send({ t: "vg", snapshot: true, values: full });
-    vmfd.status(paths.length ? "Sending VerseGuide to StarPanel" : "Connected; waiting for the VerseGuide module");
+    vmfd.status(paths.length ? "Sending VerseGuide to StarScreen" : "Connected; waiting for the VerseGuide module");
   } else if (e.type === "message") {
     // The bridge only says welcome; nothing it sends is acted on.
   } else if (e.type === "close") {
     ws = null;
     connecting = false;
-    vmfd.status("StarPanel isn't listening: in StarPanel's Options, turn on VerseGuide through VerseMFD and click Save");
+    vmfd.status("StarScreen isn't listening: in StarScreen's Options, turn on VerseGuide through VerseMFD and click Save");
     retryAt = ticks + 30;
   }
 });

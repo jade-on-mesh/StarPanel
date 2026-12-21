@@ -1,22 +1,39 @@
-//! Where things live on this computer. On Windows: StarPanel's own files go in
-//! %LOCALAPPDATA%\StarPanel, and the game is under C:\Program Files. On Linux: StarPanel's files go
-//! in ~/.local/share/StarPanel, and the game (and Starglance) run in a Wine prefix such as the LUG
+//! Where things live on this computer. On Windows: StarScreen's own files go in
+//! %LOCALAPPDATA%\StarScreen, and the game is under C:\Program Files. On Linux: StarScreen's files go
+//! in ~/.local/share/StarScreen, and the game (and Starglance) run in a Wine prefix such as the LUG
 //! helper's ~/Games/star-citizen, so the game's files are searched for in the usual prefixes.
 
 use std::path::{Path, PathBuf};
 
-/// StarPanel's own folder: settings, logs, flights, ship models, tokens.
+/// StarScreen's own folder: settings, logs, flights, ship models, tokens.
 pub fn data_dir() -> PathBuf {
-    if let Some(d) = std::env::var_os("STARPANEL_DATA_DIR").filter(|d| !d.is_empty()) {
-        return PathBuf::from(d);
+    // STARPANEL_DATA_DIR is the name from before the rename.
+    for var in ["STARSCREEN_DATA_DIR", "STARPANEL_DATA_DIR"] {
+        if let Some(d) = std::env::var_os(var).filter(|d| !d.is_empty()) {
+            return PathBuf::from(d);
+        }
     }
     #[cfg(windows)]
-    {
-        std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("StarPanel")
-    }
+    let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
     #[cfg(not(windows))]
-    {
-        xdg_data_home().unwrap_or_else(std::env::temp_dir).join("StarPanel")
+    let base = xdg_data_home().unwrap_or_else(std::env::temp_dir);
+    let dir = base.join("StarScreen");
+    static MOVED: std::sync::Once = std::sync::Once::new();
+    MOVED.call_once(|| move_old_folder(&base.join("StarPanel"), &dir));
+    dir
+}
+
+/// StarScreen was called StarPanel until 0.9.0: the first time it runs, it takes over the old
+/// folder (settings, ship models and their holograms, places, mining, flights) by renaming it, so
+/// nothing has to be set up or downloaded again. A folder that's in use or can't be renamed is
+/// left where it is and a new one starts.
+fn move_old_folder(old: &Path, new: &Path) {
+    if new.exists() || !old.is_dir() {
+        return;
+    }
+    match std::fs::rename(old, new) {
+        Ok(()) => eprintln!("Moved StarPanel's folder {} to {}", old.display(), new.display()),
+        Err(e) => eprintln!("Couldn't move StarPanel's folder {} to {}: {e}", old.display(), new.display()),
     }
 }
 
@@ -133,5 +150,23 @@ mod tests {
         assert_eq!(found, vec![prefix.clone(), t.join(".local/share/bottles/bottles/sc")]);
         assert!(game_in_prefix(&found[0]).join("LIVE").is_dir());
         let _ = std::fs::remove_dir_all(&t);
+    }
+}
+
+#[cfg(test)]
+mod rename_tests {
+    #[test]
+    fn the_old_folder_moves_to_the_new_name_once() {
+        let t = std::env::temp_dir().join(format!("ss-move-{}", std::process::id()));
+        let (old, new) = (t.join("StarPanel"), t.join("StarScreen"));
+        std::fs::create_dir_all(old.join("models")).unwrap();
+        std::fs::write(old.join("settings.json"), "{}").unwrap();
+        super::move_old_folder(&old, &new);
+        assert!(new.join("settings.json").is_file() && new.join("models").is_dir() && !old.exists());
+        // A StarPanel folder that turns up later doesn't replace the one in use.
+        std::fs::create_dir_all(&old).unwrap();
+        super::move_old_folder(&old, &new);
+        assert!(old.exists() && new.join("settings.json").is_file());
+        std::fs::remove_dir_all(&t).unwrap();
     }
 }

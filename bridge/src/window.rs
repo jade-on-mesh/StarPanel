@@ -1,4 +1,4 @@
-//! StarPanel's own window on Windows: a native window with the app's page in Microsoft's WebView2,
+//! StarScreen's own window on Windows: a native window with the app's page in Microsoft's WebView2,
 //! in this process. Closing it hides it (the bridge keeps feeding the panels, the tray icon stays);
 //! Quit, from the tray or the page, ends the process and the window with it.
 //!
@@ -27,7 +27,7 @@ static BROKEN: OnceLock<String> = OnceLock::new();
 /// runtime, or it failed to start): the caller opens the page some other way.
 pub fn show(url: &str) -> bool {
     if let Some(why) = BROKEN.get() {
-        tracing::warn!("no StarPanel window ({why}): opening it in Edge");
+        tracing::warn!("no StarScreen window ({why}): opening it in Edge");
         return false;
     }
     if let Some(p) = PROXY.get() {
@@ -43,7 +43,7 @@ pub fn show(url: &str) -> bool {
     match ready_rx.recv() {
         Ok(Ok(())) => true,
         Ok(Err(why)) => {
-            tracing::warn!("couldn't open StarPanel's window: {why}");
+            tracing::warn!("couldn't open StarScreen's window: {why}");
             let _ = BROKEN.set(why);
             false
         }
@@ -57,7 +57,7 @@ pub fn show(url: &str) -> bool {
 fn build(url: &str, el: &tao::event_loop::EventLoopWindowTarget<Cmd>) -> Result<(Window, WebView), String> {
     let icon = Icon::from_resource(1, None).ok();
     let window = WindowBuilder::new()
-        .with_title("StarPanel")
+        .with_title("StarScreen")
         .with_window_icon(icon.clone())
         .with_taskbar_icon(icon)
         .with_inner_size(tao::dpi::LogicalSize::new(1180.0, 800.0))
@@ -108,7 +108,7 @@ fn run(url: String, ready: mpsc::Sender<Result<(), String>>) {
                 }
             }
             Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => {
-                // Close hides: the bridge keeps running in the tray. Quit StarPanel ends it.
+                // Close hides: the bridge keeps running in the tray. Quit StarScreen ends it.
                 if let Some((w, _)) = &ui {
                     w.set_visible(false);
                 }

@@ -176,7 +176,7 @@ pub fn fit_name(s: &str, n: usize) -> String {
 }
 
 fn get(url: &str) -> anyhow::Result<Vec<serde_json::Value>> {
-    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(60)).user_agent("StarPanel-bridge").build();
+    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(60)).user_agent("StarScreen-bridge").build();
     let v: serde_json::Value = agent.get(url).call()?.into_json()?;
     Ok(v.get("data").and_then(|d| d.as_array()).cloned().unwrap_or_default())
 }

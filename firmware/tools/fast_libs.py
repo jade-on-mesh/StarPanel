@@ -7,4 +7,4 @@ FAST = ("lvgl", "vmfd_core")
 for lb in env.GetLibBuilders():
     if lb.name in FAST:
         lb.env.Append(CCFLAGS=["-O2"])
-        print("StarPanel: building %s with -O2" % lb.name)
+        print("StarScreen: building %s with -O2" % lb.name)

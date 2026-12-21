@@ -1,9 +1,9 @@
-//! Wi-Fi panels: phones and tablets running the StarPanel Android app join as panels over the
+//! Wi-Fi panels: phones and tablets running the StarScreen Android app join as panels over the
 //! local network, speaking the same protocol as a USB panel. Off unless `--wifi`.
 //!
 //! - **Finding the PC.** The bridge announces itself on UDP port 2963 every two seconds
-//!   (`STARPANEL-WIFI 1 <tcp port> <name>`) and answers a `STARPANEL-WIFI? 1` query the same way.
-//! - **Pairing.** A new device proves it knows the 6-digit code shown in StarPanel (Options > Wi-Fi
+//!   (`STARSCREEN-WIFI 1 <tcp port> <name>`) and answers a `STARSCREEN-WIFI? 1` query the same way.
+//! - **Pairing.** A new device proves it knows the 6-digit code shown in StarScreen (Options > Wi-Fi
 //!   panels) and is given a key of its own; after that it signs in with its key. Wrong codes are
 //!   rate-limited per address and overall. Devices can be forgotten in the app.
 //! - **Local only.** Connections and queries from addresses outside the local network (private,
@@ -11,9 +11,9 @@
 //!
 //! Handshake (text lines), then the usual panel frames both ways:
 //! ```text
-//! bridge:  STARPANEL-WIFI 1 <bridge nonce, 32 hex> <bridge name>
-//! device:  PAIR <id> <device nonce> <hex HMAC-SHA256(code,  "starpanel pair\n{bn}\n{dn}\n{id}")> <name>
-//!      or  AUTH <id> <device nonce> <hex HMAC-SHA256(key,   "starpanel auth\n{bn}\n{dn}\n{id}")> <name>
+//! bridge:  STARSCREEN-WIFI 1 <bridge nonce, 32 hex> <bridge name>
+//! device:  PAIR <id> <device nonce> <hex HMAC-SHA256(code,  "starscreen pair\n{bn}\n{dn}\n{id}")> <name>
+//!      or  AUTH <id> <device nonce> <hex HMAC-SHA256(key,   "starscreen auth\n{bn}\n{dn}\n{id}")> <name>
 //! bridge:  OK <key>   (after PAIR)  |  OK  (after AUTH)  |  NO <reason>
 //! ```
 
@@ -34,7 +34,7 @@ use crate::panels::{ActionRequest, PanelLink, Published, Shared};
 
 pub const DEFAULT_PORT: u16 = 2962;
 pub const BEACON_PORT: u16 = 2963;
-const MAGIC: &str = "STARPANEL-WIFI";
+const MAGIC: &str = "STARSCREEN-WIFI";
 
 #[derive(Clone, Serialize, Deserialize, Default)]
 pub struct Device {
@@ -119,7 +119,7 @@ pub fn host_name() -> String {
         .ok()
         .or_else(|| std::fs::read_to_string("/proc/sys/kernel/hostname").ok())
         .or_else(|| std::env::var("HOSTNAME").ok())
-        .unwrap_or_else(|| "StarPanel".into());
+        .unwrap_or_else(|| "StarScreen".into());
     clean_name(&n)
 }
 
@@ -196,7 +196,7 @@ pub fn check(store: &mut Store, bridge_nonce: &str, line: &str) -> Verdict {
     }
     match kind {
         "PAIR" => {
-            if !mac_ok(&store.code, &["starpanel pair", bridge_nonce, dn, id], m) {
+            if !mac_ok(&store.code, &["starscreen pair", bridge_nonce, dn, id], m) {
                 return Verdict::Refused("wrong pairing code".into());
             }
             let key = random_hex(32);
@@ -205,7 +205,7 @@ pub fn check(store: &mut Store, bridge_nonce: &str, line: &str) -> Verdict {
             Verdict::Paired { name, key }
         }
         "AUTH" => match store.devices.iter_mut().find(|d| d.id == id) {
-            Some(d) if mac_ok(&d.key, &["starpanel auth", bridge_nonce, dn, id], m) => {
+            Some(d) if mac_ok(&d.key, &["starscreen auth", bridge_nonce, dn, id], m) => {
                 d.name = name.clone();
                 Verdict::Known { name }
             }
@@ -252,7 +252,7 @@ pub fn start(port: u16, published: watch::Receiver<Published>, actions: mpsc::Se
     }
     let _ = load_store(); // make the pairing code
     tracing::info!(
-        "Wi-Fi panels: listening on port {port}{}; pair a phone with the code in StarPanel's Options",
+        "Wi-Fi panels: listening on port {port}{}; pair a phone with the code in StarScreen's Options",
         local_addr().map(|a| format!(" ({a})")).unwrap_or_default()
     );
     let limits = Arc::new(Mutex::new(Limits::default()));
@@ -297,7 +297,7 @@ fn serve(
     let mut line = String::new();
     reader.read_line(&mut line)?;
     if limits.lock().expect("limits").blocked(peer.ip()) {
-        writeln!(w, "NO too many wrong codes: wait ten minutes, or make a new code in StarPanel")?;
+        writeln!(w, "NO too many wrong codes: wait ten minutes, or make a new code in StarScreen")?;
         return Ok(());
     }
     let mut store = load_store();
@@ -376,10 +376,10 @@ mod tests {
         let mut s = Store { code: "123456".into(), devices: vec![] };
         let (bn, dn, id) = ("00112233445566778899aabbccddeeff", "ffeeddccbbaa99887766554433221100", "phone-1234abcd");
         // Wrong code.
-        let bad = mac("654321", &["starpanel pair", bn, dn, id]);
+        let bad = mac("654321", &["starscreen pair", bn, dn, id]);
         assert!(matches!(check(&mut s, bn, &format!("PAIR {id} {dn} {bad} Pixel 8")), Verdict::Refused(_)));
         // Right code: a key.
-        let good = mac("123456", &["starpanel pair", bn, dn, id]);
+        let good = mac("123456", &["starscreen pair", bn, dn, id]);
         let key = match check(&mut s, bn, &format!("PAIR {id} {dn} {good} Pixel 8\n")) {
             Verdict::Paired { key, name, .. } => {
                 assert_eq!(name, "Pixel 8");
@@ -389,12 +389,12 @@ mod tests {
         };
         assert_eq!(s.devices.len(), 1);
         // Signing in with the key, then with a wrong one.
-        let auth = mac(&key, &["starpanel auth", bn, dn, id]);
+        let auth = mac(&key, &["starscreen auth", bn, dn, id]);
         assert!(matches!(check(&mut s, bn, &format!("AUTH {id} {dn} {auth} Pixel 8")), Verdict::Known { .. }));
-        let wrong = mac("nope", &["starpanel auth", bn, dn, id]);
+        let wrong = mac("nope", &["starscreen auth", bn, dn, id]);
         assert!(matches!(check(&mut s, bn, &format!("AUTH {id} {dn} {wrong} Pixel 8")), Verdict::Refused(_)));
         // The same value is pinned in the Android app's handshake test (WifiHandshake.java).
-        assert_eq!(good, "223b3c238c640e7f584a8e1b22c78add8f30d4abceb2c82b730ca011e44d9494");
+        assert_eq!(good, "53a1bfdb8b34b74f91dac539deb48d92c1ed4cb5b3281182233cbc3431d9060a");
     }
 
     #[test]

@@ -495,7 +495,7 @@ pub mod id {
     pub const PING_SEQ: u16 = 0x1209;
     /// Who pinged (their handle)
     pub const PING_FROM: u16 = 0x120A;
-    /// Where the wing comes from: 0 none, 1 StarPanel relay, 2 Starglance
+    /// Where the wing comes from: 0 none, 1 StarScreen relay, 2 Starglance
     pub const WING_SRC: u16 = 0x120B;
     /// Wingmate details from Starglance: "ship|place|hull 0-1|shield 0-1|status|alarm|body"
     pub const WINGB0: u16 = 0x120C;
@@ -585,7 +585,7 @@ pub mod id {
     pub const PLACE_PIC_REV: u16 = 0x151A;
     /// Who took that picture, its licence and where it's from
     pub const PLACE_PIC_CREDIT: u16 = 0x151B;
-    /// Where the position and directions come from: 0 none yet, 1 StarPanel (/showlocation), 2 VerseGuide
+    /// Where the position and directions come from: 0 none yet, 1 StarScreen (/showlocation), 2 VerseGuide
     pub const NAV_SRC: u16 = 0x1600;
     /// Seconds since the last /showlocation position
     pub const NAV_FIX_AGE: u16 = 0x1601;

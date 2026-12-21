@@ -1,4 +1,4 @@
-package io.github.jade_on_mesh.starpanel;
+package io.github.jade_on_mesh.starscreen;
 
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
@@ -6,8 +6,8 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
- * The Wi-Fi panel handshake with the StarPanel bridge (bridge/src/wifi.rs). The bridge sends
- * {@code STARPANEL-WIFI 1 <nonce> <name>}; the device answers with PAIR (proving it knows the
+ * The Wi-Fi panel handshake with the StarScreen bridge (bridge/src/wifi.rs). The bridge sends
+ * {@code STARSCREEN-WIFI 1 <nonce> <name>}; the device answers with PAIR (proving it knows the
  * 6-digit code) or AUTH (with the key it was given when it paired).
  */
 public final class WifiHandshake {
@@ -22,9 +22,9 @@ public final class WifiHandshake {
     public static Greeting parseGreeting(String line) {
         if (line == null) return null;
         String[] p = line.trim().split(" ", 4);
-        if (p.length < 3 || !p[0].equals("STARPANEL-WIFI") || !p[1].equals("1")) return null;
+        if (p.length < 3 || !p[0].equals("STARSCREEN-WIFI") || !p[1].equals("1")) return null;
         if (!p[2].matches("[0-9a-f]{16,64}")) return null;
-        return new Greeting(p[2], p.length > 3 ? p[3] : "StarPanel");
+        return new Greeting(p[2], p.length > 3 ? p[3] : "StarScreen");
     }
 
     public static String hmacHex(String key, String msg) {
@@ -49,12 +49,12 @@ public final class WifiHandshake {
     }
 
     public static String pairLine(String code, String bridgeNonce, String deviceNonce, String id, String name) {
-        String mac = hmacHex(code, "starpanel pair\n" + bridgeNonce + "\n" + deviceNonce + "\n" + id);
+        String mac = hmacHex(code, "starscreen pair\n" + bridgeNonce + "\n" + deviceNonce + "\n" + id);
         return "PAIR " + id + " " + deviceNonce + " " + mac + " " + clean(name) + "\n";
     }
 
     public static String authLine(String key, String bridgeNonce, String deviceNonce, String id, String name) {
-        String mac = hmacHex(key, "starpanel auth\n" + bridgeNonce + "\n" + deviceNonce + "\n" + id);
+        String mac = hmacHex(key, "starscreen auth\n" + bridgeNonce + "\n" + deviceNonce + "\n" + id);
         return "AUTH " + id + " " + deviceNonce + " " + mac + " " + clean(name) + "\n";
     }
 

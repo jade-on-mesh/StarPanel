@@ -1,11 +1,11 @@
-// StarPanel on the LILYGO T-Display-P4 (ESP32-P4): its MIPI-DSI screen (4.05" TFT, HI8561, or
+// StarScreen on the LILYGO T-Display-P4 (ESP32-P4): its MIPI-DSI screen (4.05" TFT, HI8561, or
 // 4.1" AMOLED, RM69A10; the driver finds which) shown landscape as a full MFD, touch, and the
 // bridge over the P4.U USB-C port. That port reaches the P4's UART0 through a USB-serial chip (as
 // LilyGo's PC-facing examples use it); the P4's own USB Serial/JTAG is served too, so either
 // wiring works.
 //
 // LilyGo's lilygo_device_driver powers up and starts the screen and touch (GPL-3.0, fetched by
-// fetch_drivers.sh); everything else is StarPanel's own core, shared with the other panels.
+// fetch_drivers.sh); everything else is StarScreen's own core, shared with the other panels.
 // Unofficial and independent; not endorsed or supported by Cloud Imperium Games.
 #include <cstdio>
 #include <cstring>
@@ -48,7 +48,7 @@ static lv_display_t *s_disp;
 
 // ---- Hooks for the core ---------------------------------------------------------------------------
 
-#define LINK_BAUD 921600  // as every StarPanel board
+#define LINK_BAUD 921600  // as every StarScreen board
 
 extern "C" void vmfd_port_write(const uint8_t *data, size_t len) {
     uart_write_bytes(UART_NUM_0, data, len);     // P4.U (queued in the driver's buffer)
@@ -224,7 +224,7 @@ static void ui_task(void *) {
     size_t rot_bytes = (size_t)lv_draw_buf_width_to_stride(si.height, LV_COLOR_FORMAT_RGB565) * si.width;
     void *buf = heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT | MALLOC_CAP_DMA);
     s_rot_buf = (uint8_t *)heap_caps_malloc(rot_bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT | MALLOC_CAP_DMA);
-    if (!buf || !s_rot_buf) printf("starpanel: out of memory for the draw buffers (%u + %u bytes)\n", (unsigned)bytes, (unsigned)rot_bytes);
+    if (!buf || !s_rot_buf) printf("starscreen: out of memory for the draw buffers (%u + %u bytes)\n", (unsigned)bytes, (unsigned)rot_bytes);
     lv_display_set_buffers(s_disp, buf, NULL, bytes, LV_DISPLAY_RENDER_MODE_PARTIAL);
     lv_display_set_flush_cb(s_disp, flush_cb);
     // The margin stays black: clear the whole glass once, a band at a time, before the callbacks
@@ -259,12 +259,12 @@ static void ui_task(void *) {
     xTaskCreatePinnedToCore(touch_task, "touch", 4096, NULL, 4, NULL, 0);
 
     int w = lv_display_get_horizontal_resolution(s_disp), h = lv_display_get_vertical_resolution(s_disp);
-    printf("starpanel: %s screen %dx%d, drawing %dx%d, DPI callbacks %s\n", si.name ? si.name : "?", si.width, si.height, w, h,
+    printf("starscreen: %s screen %dx%d, drawing %dx%d, DPI callbacks %s\n", si.name ? si.name : "?", si.width, si.height, w, h,
            s_dpi_ready ? "on" : "off");
     vmfd_core_init(VMFD_LAYOUT_MFD, w, h, PANEL_NAME);
-    printf("starpanel: core started\n");
+    printf("starscreen: core started\n");
     lv_refr_now(s_disp);
-    printf("starpanel: first frame drawn\n");
+    printf("starscreen: first frame drawn\n");
     vmfd_board_set_brightness(vmfd_core_settings()->brightness ? vmfd_core_settings()->brightness : 80);
 
     uint8_t rx[512];
@@ -280,7 +280,7 @@ static void ui_task(void *) {
         static uint32_t slowest, slow_at;
         if (took > slowest) slowest = took;
         if (vmfd_millis() - slow_at > 10000) {
-            if (slowest > 200) printf("starpanel: slowest screen update in 10 s: %u ms\n", (unsigned)slowest);
+            if (slowest > 200) printf("starscreen: slowest screen update in 10 s: %u ms\n", (unsigned)slowest);
             slowest = 0;
             slow_at = vmfd_millis();
         }
@@ -288,7 +288,7 @@ static void ui_task(void *) {
         if (note) {
             s_touch_note = 0;
             static const char *what[] = {"", "down", "up (lifted)", "up (no reports)", "up (stale report)"};
-            printf("starpanel: touch %s at %d,%d\n", what[note], s_touch_x, s_touch_y);
+            printf("starscreen: touch %s at %d,%d\n", what[note], s_touch_x, s_touch_y);
         }
         vTaskDelay(1);
     }
@@ -320,12 +320,12 @@ extern "C" void app_main(void) {
     uart_param_config(UART_NUM_0, &uc);
     uart_vfs_dev_use_driver(UART_NUM_0);
 
-    printf("starpanel: %s starting\n", VMFD_FW_VERSION);
+    printf("starscreen: %s starting\n", VMFD_FW_VERSION);
     auto &d = DeviceDriver::GetInstance();
-    printf("starpanel: board init %s\n", d.InitMinimal() ? "ok" : "FAILED");
-    printf("starpanel: screen init %s\n", d.InitScreen() ? "ok" : "FAILED");
-    printf("starpanel: touch init %s\n", d.InitTouch() ? "ok" : "FAILED");
-    printf("starpanel: backlight init %s\n", d.InitScreenBacklight() ? "ok" : "FAILED");
+    printf("starscreen: board init %s\n", d.InitMinimal() ? "ok" : "FAILED");
+    printf("starscreen: screen init %s\n", d.InitScreen() ? "ok" : "FAILED");
+    printf("starscreen: touch init %s\n", d.InitTouch() ? "ok" : "FAILED");
+    printf("starscreen: backlight init %s\n", d.InitScreenBacklight() ? "ok" : "FAILED");
     if (d.screen_type() == board::device::ScreenType::kHi8561 && d.chip().hi8561 != nullptr) {
         d.chip().hi8561->SetSleep(false);
         d.chip().hi8561->SetScreenOff(false);

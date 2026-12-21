@@ -1,4 +1,4 @@
-//! VerseMFD link: receives VerseGuide's values from VerseMFD's "StarPanel touchscreens" module
+//! VerseMFD link: receives VerseGuide's values from VerseMFD's "StarScreen touchscreens" module
 //! (integrations/versemfd-module/starpanel) and shows them on the panels, as the MSN page's
 //! VerseGuide card.
 //!
@@ -27,9 +27,9 @@ pub struct VerseMfdLink {
 impl VerseMfdLink {
     pub fn start(port: u16, version: &'static str) -> Result<Self> {
         let listener = TcpListener::bind(("127.0.0.1", port)).map_err(|e| anyhow!("can't listen for VerseMFD on 127.0.0.1:{port}: {e}"))?;
-        let vg = Arc::new(Mutex::new(Vg { state: 1, msg: "Waiting for VerseMFD's StarPanel module".into(), ..Default::default() }));
+        let vg = Arc::new(Mutex::new(Vg { state: 1, msg: "Waiting for VerseMFD's StarScreen module".into(), ..Default::default() }));
         let v = Arc::clone(&vg);
-        tracing::info!("listening for VerseMFD's StarPanel module on 127.0.0.1:{port}");
+        tracing::info!("listening for VerseMFD's StarScreen module on 127.0.0.1:{port}");
         std::thread::spawn(move || {
             // Each connection gets a number; only the newest may put the card back to waiting, so
             // an old connection ending doesn't hide a module that has already reconnected.
@@ -44,7 +44,7 @@ impl VerseMfdLink {
                     }
                     if newest.load(std::sync::atomic::Ordering::SeqCst) == n {
                         let mut w = v.lock().expect("vg");
-                        *w = Vg { state: 1, msg: "Waiting for VerseMFD's StarPanel module".into(), ..Default::default() };
+                        *w = Vg { state: 1, msg: "Waiting for VerseMFD's StarScreen module".into(), ..Default::default() };
                     }
                 });
             }
@@ -125,7 +125,7 @@ fn serve(stream: TcpStream, out: &Arc<Mutex<Vg>>, version: &str) -> Result<()> {
         let Ok(j) = serde_json::from_str::<J>(&text) else { continue };
         absorb(&j, out);
         if j["t"].as_str() == Some("hello") {
-            tracing::info!("VerseMFD's StarPanel module connected ({})", j["version"].as_str().unwrap_or("?"));
+            tracing::info!("VerseMFD's StarScreen module connected ({})", j["version"].as_str().unwrap_or("?"));
             ws.send(tungstenite::Message::Text(json!({"t": "welcome", "bridge": version}).to_string()))?;
         }
     }
@@ -163,7 +163,7 @@ pub fn absorb(j: &J, out: &Arc<Mutex<Vg>>) {
                 // and empties them too while VerseGuide Desktop's Local API is off.
                 w.state = 1;
                 // Panels show up to 64 characters.
-                w.msg = "No VerseGuide data until VerseGuide approves StarPanel's module".into();
+                w.msg = "No VerseGuide data until VerseGuide approves StarScreen's module".into();
             } else {
                 w.msg.clear();
             }

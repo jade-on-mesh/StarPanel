@@ -1,7 +1,7 @@
 //! Planets and moons for the NAV page and the star map: where VerseGuide's destination is, and the
 //! body's real surface from PlanetFab (gitlab.com/LordSkippy/PlanetFab, by LordSkippy).
 //!
-//! PlanetFab exports a body's maps from the player's own game files, on their own PC. StarPanel
+//! PlanetFab exports a body's maps from the player's own game files, on their own PC. StarScreen
 //! never ships or shares those maps: the bridge reads the player's exports from their PlanetFab
 //! folder and sends their panels two small pictures made from them. Without PlanetFab the panels
 //! draw each body themselves.

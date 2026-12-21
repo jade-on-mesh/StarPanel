@@ -1,4 +1,4 @@
-# StarPanel's layout on the T-Display-P4's 16 MB: settings and the boot slot where every StarPanel
+# StarScreen's layout on the T-Display-P4's 16 MB: settings and the boot slot where every StarScreen
 # board keeps them (so the bridge's panel updates leave settings alone), then two app slots.
 # Name,   Type, SubType, Offset,   Size
 nvs,      data, nvs,     0x9000,   0x5000

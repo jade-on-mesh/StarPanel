@@ -1,4 +1,4 @@
-package io.github.jade_on_mesh.starpanel;
+package io.github.jade_on_mesh.starscreen;
 
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
@@ -11,7 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Finds StarPanel bridges on the local network: they announce themselves on UDP port 2963. */
+/** Finds StarScreen bridges on the local network: they announce themselves on UDP port 2963. */
 public final class Discovery {
     public static final int PORT = 2963;
 
@@ -29,10 +29,10 @@ public final class Discovery {
     private volatile boolean running;
     private Thread thread;
 
-    /** {@code STARPANEL-WIFI 1 <port> <name>} from {@code host}, or null. */
+    /** {@code STARSCREEN-WIFI 1 <port> <name>} from {@code host}, or null. */
     static Found parse(String msg, String host, long now) {
         String[] p = msg.trim().split(" ", 4);
-        if (p.length < 3 || !p[0].equals("STARPANEL-WIFI") || !p[1].equals("1")) return null;
+        if (p.length < 3 || !p[0].equals("STARSCREEN-WIFI") || !p[1].equals("1")) return null;
         try {
             int port = Integer.parseInt(p[2]);
             if (port < 1 || port > 65535) return null;
@@ -45,7 +45,7 @@ public final class Discovery {
     public void start(Listener l) {
         if (running) return;
         running = true;
-        thread = new Thread(() -> loop(l), "StarPanel discovery");
+        thread = new Thread(() -> loop(l), "StarScreen discovery");
         thread.setDaemon(true);
         thread.start();
     }
@@ -64,7 +64,7 @@ public final class Discovery {
                 s.bind(new InetSocketAddress(0));  // still gets answers to our queries
             }
             s.setSoTimeout(500);
-            byte[] q = "STARPANEL-WIFI? 1".getBytes(StandardCharsets.UTF_8);
+            byte[] q = "STARSCREEN-WIFI? 1".getBytes(StandardCharsets.UTF_8);
             byte[] buf = new byte[256];
             long lastQuery = 0;
             while (running) {

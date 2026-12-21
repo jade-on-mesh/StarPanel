@@ -1,4 +1,4 @@
-// StarPanel side panel (portrait 320x480): master caution, the ten caution lamps and switches.
+// StarScreen side panel (portrait 320x480): master caution, the ten caution lamps and switches.
 #include <stdio.h>
 #include <string.h>
 
@@ -102,7 +102,7 @@ static void build_tab(void) {
         lv_obj_add_flag(s_tab_area, LV_OBJ_FLAG_SCROLLABLE);
         int bh = 30;
         char v[64];
-        snprintf(v, sizeof v, "StarPanel %s  |  %s", VMFD_FW_VERSION, vmfd_board_id());
+        snprintf(v, sizeof v, "StarScreen %s  |  %s", VMFD_FW_VERSION, vmfd_board_id());
         lv_obj_t *ver = ui_label(s_tab_area, F.body, T->accent, v);
         lv_obj_set_width(ver, LV_PCT(100));
         lv_obj_t *a = ui_nav_btn(s_tab_area, "AUTO (by maker)", theme_cb, (void *)(intptr_t)0, g_settings.theme == 0);

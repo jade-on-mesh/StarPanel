@@ -1,8 +1,8 @@
-package io.github.jade_on_mesh.starpanel;
+package io.github.jade_on_mesh.starscreen;
 
 /** The panel core (C, the same code the ESP32 panels run). Every call but setSurface and touch must come from the panel thread. */
 public final class Native {
-    static { System.loadLibrary("starpanel"); }
+    static { System.loadLibrary("starscreen"); }
     private Native() {}
 
     public static final int LAYOUT_MFD = 1, LAYOUT_PANEL = 2;

@@ -1,7 +1,7 @@
 //! The game's telemetry settings in USER.cfg: which game channels (LIVE, PTU…) have them, and
 //! switching them on with one click (the old file is kept next to it first).
 //!
-//! The three settings StarPanel needs: telemetry itself, actions from the panels' buttons, and the
+//! The three settings StarScreen needs: telemetry itself, actions from the panels' buttons, and the
 //! performance numbers for the PERF page. The game reads USER.cfg when it starts.
 
 use std::path::{Path, PathBuf};
@@ -97,16 +97,16 @@ pub fn status(game_dir: Option<&Path>) -> Vec<Channel> {
         .collect()
 }
 
-/// Switches telemetry on in one channel's USER.cfg, keeping the old file as USER.cfg.starpanel.bak.
+/// Switches telemetry on in one channel's USER.cfg, keeping the old file as USER.cfg.starscreen.bak.
 pub fn switch_on(dir: &Path) -> Result<()> {
     let file = file_in(dir);
     let old = std::fs::read_to_string(&file).unwrap_or_default();
     if !old.is_empty() {
-        let bak = file.with_extension("cfg.starpanel.bak");
+        let bak = file.with_extension("cfg.starscreen.bak");
         std::fs::write(&bak, &old).with_context(|| format!("couldn't keep a copy as {}", bak.display()))?;
     }
     std::fs::write(&file, switched_on(&old)).with_context(|| {
-        format!("couldn't write {} (if Windows refuses, run StarPanel as administrator once, or add the lines by hand)", file.display())
+        format!("couldn't write {} (if Windows refuses, run StarScreen as administrator once, or add the lines by hand)", file.display())
     })?;
     tracing::info!("telemetry switched on in {}", file.display());
     Ok(())
@@ -136,7 +136,7 @@ mod tests {
         switch_on(&d).unwrap();
         let now = std::fs::read_to_string(d.join("user.cfg")).unwrap();
         assert!(missing_in(&now).is_empty() && now.contains("g_language = english"));
-        assert_eq!(std::fs::read_to_string(d.join("user.cfg.starpanel.bak")).unwrap(), "g_language = english\n");
+        assert_eq!(std::fs::read_to_string(d.join("user.cfg.starscreen.bak")).unwrap(), "g_language = english\n");
         let _ = std::fs::remove_dir_all(&d);
     }
 }

@@ -1,4 +1,4 @@
-# StarPanel, 8 MB boards: two 3.875 MB app slots so a panel can update itself over Wi-Fi.
+# StarScreen, 8 MB boards: two 3.875 MB app slots so a panel can update itself over Wi-Fi.
 # nvs and otadata stay where default_8MB.csv has them, so settings survive the change.
 # Name,   Type, SubType, Offset,   Size,     Flags
 nvs,      data, nvs,     0x9000,   0x5000,

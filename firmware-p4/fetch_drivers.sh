@@ -2,8 +2,8 @@
 # Fetches what the T-Display-P4 build needs into third_party/ (not kept in this repository):
 #  - LilyGo's T-Display-P4 board drivers (GPL-3.0), at a fixed commit, with the four driver
 #    libraries the screen and touch need;
-#  - LVGL 9.2.2, the version the rest of StarPanel uses, with a one-line lv_conf.h pointing at
-#    StarPanel's own (../firmware/include/lv_conf.h).
+#  - LVGL 9.2.2, the version the rest of StarScreen uses, with a one-line lv_conf.h pointing at
+#    StarScreen's own (../firmware/include/lv_conf.h).
 set -e
 cd "$(dirname "$0")"
 LILYGO_COMMIT=56d80c2912f7a09ce6f8398aaabe3a5db46d5d7c

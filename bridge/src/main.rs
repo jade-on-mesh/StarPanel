@@ -1,5 +1,5 @@
 #![cfg_attr(all(windows, feature = "app"), windows_subsystem = "windows")]
-//! StarPanel bridge: connects to the Star Citizen telemetry service on this PC and feeds
+//! StarScreen bridge: connects to the Star Citizen telemetry service on this PC and feeds
 //! ESP32 touchscreen panels over USB serial.
 //!
 //! Unofficial and independent. Not endorsed or supported by Cloud Imperium Games or Roberts
@@ -43,8 +43,8 @@ mod mining_table;
 mod weapons;
 mod flasher;
 mod starglance;
-// VerseGuide's card on the MSN page. Its data reaches StarPanel through VerseMFD's reviewed
-// "StarPanel touchscreens" module (VerseGuide's terms); reading VerseGuide Desktop directly is
+// VerseGuide's card on the MSN page. Its data reaches StarScreen through VerseMFD's reviewed
+// "StarScreen touchscreens" module (VerseGuide's terms); reading VerseGuide Desktop directly is
 // development-only.
 #[cfg_attr(not(feature = "verseguide-dev"), allow(dead_code))]
 mod verseguide;
@@ -66,12 +66,12 @@ use panels::{ActionRequest, Published};
 use wire::{status, LinkState};
 
 #[cfg(not(feature = "verseguide-dev"))]
-const VERSION: &str = concat!("starpanel-bridge ", env!("CARGO_PKG_VERSION"));
+const VERSION: &str = concat!("starscreen-bridge ", env!("CARGO_PKG_VERSION"));
 #[cfg(feature = "verseguide-dev")]
-const VERSION: &str = concat!("starpanel-bridge ", env!("CARGO_PKG_VERSION"), " (VerseGuide development build)");
+const VERSION: &str = concat!("starscreen-bridge ", env!("CARGO_PKG_VERSION"), " (VerseGuide development build)");
 
 #[derive(Parser, Debug)]
-#[command(name = "starpanel-bridge", version, about = "Feeds StarPanel touchscreen panels from the Star Citizen telemetry service on this PC.")]
+#[command(name = "starscreen-bridge", version, about = "Feeds StarScreen touchscreen panels from the Star Citizen telemetry service on this PC.")]
 struct Args {
     /// Run a scripted demo flight instead of connecting to the game.
     #[arg(long)]
@@ -110,7 +110,7 @@ struct Args {
     /// hundred MB) or names separated by commas, e.g. --fetch-models "Cutlass Black,Gladius".
     #[arg(long, value_name = "SHIPS")]
     fetch_models: Option<String>,
-    /// Where --ship-models keeps its files. Default: the models folder in StarPanel's data folder.
+    /// Where --ship-models keeps its files. Default: the models folder in StarScreen's data folder.
     #[arg(long, value_name = "DIR")]
     model_cache: Option<PathBuf>,
     /// Don't look for panels at all (useful with --record-wire).
@@ -122,8 +122,8 @@ struct Args {
     /// Record the byte stream a full panel would receive, for the desktop simulator.
     #[arg(long, value_name = "FILE")]
     record_wire: Option<PathBuf>,
-    /// Let phones and tablets running the StarPanel Android app join as panels over Wi-Fi (local
-    /// network only; pair them with the code in StarPanel's Options or `--wifi-code`).
+    /// Let phones and tablets running the StarScreen Android app join as panels over Wi-Fi (local
+    /// network only; pair them with the code in StarScreen's Options or `--wifi-code`).
     #[arg(long)]
     wifi: bool,
     /// The TCP port Wi-Fi panels connect to.
@@ -159,7 +159,7 @@ struct Args {
     /// Don't record flights.
     #[arg(long)]
     no_record: bool,
-    /// Where flights are recorded. Default: the flights folder in StarPanel's data folder.
+    /// Where flights are recorded. Default: the flights folder in StarScreen's data folder.
     #[arg(long, value_name = "DIR")]
     flights: Option<PathBuf>,
     /// Read kills, deaths and destroyed ships from the game's own Game.log for the combat log.
@@ -248,11 +248,11 @@ struct Args {
     starglance_show: String,
 
     /// Take VerseGuide's location card, directions, heading guide and sun from VerseMFD, through
-    /// its "StarPanel touchscreens" module (integrations/versemfd-module), instead of StarPanel's own
+    /// its "StarScreen touchscreens" module (integrations/versemfd-module), instead of StarScreen's own
     /// navigation (which stays on for the destination picker and the rest).
     #[arg(long)]
     versemfd: bool,
-    /// Don't watch the clipboard for /showlocation positions (StarPanel's own navigation).
+    /// Don't watch the clipboard for /showlocation positions (StarScreen's own navigation).
     #[arg(long)]
     no_showlocation: bool,
     /// The panels' Locate button doesn't type /showlocation into the game.
@@ -285,7 +285,7 @@ enum Source {
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    // StarPanel.exe (the app build) started with no options, from Windows' Run key (--background)
+    // StarScreen.exe (the app build) started with no options, from Windows' Run key (--background)
     // or after saving its settings (--app-restart): run with the options saved in its window.
     let raw: Vec<String> = std::env::args().skip(1).collect();
     let app_flags = ["--app", "--background", "--app-restart"];
@@ -365,7 +365,7 @@ async fn main() -> Result<()> {
         return Ok(());
     }
 
-    println!("{VERSION}: unofficial StarPanel bridge for Star Citizen telemetry.");
+    println!("{VERSION}: unofficial StarScreen bridge for Star Citizen telemetry.");
     println!("Not endorsed or supported by Cloud Imperium Games. Telemetry stays on this PC and your panels.");
 
     // Pick the source.
@@ -452,7 +452,7 @@ async fn main() -> Result<()> {
         if !background {
             app::open_window(&key);
         }
-        tracing::info!("StarPanel {} running with: {}", env!("CARGO_PKG_VERSION"), app::shown_args(&app::load_settings()));
+        tracing::info!("StarScreen {} running with: {}", env!("CARGO_PKG_VERSION"), app::shown_args(&app::load_settings()));
     }
     if !args.no_scan {
         let cfg = panels::DiscoveryConfig { explicit_ports: args.ports.clone(), scan_all: args.scan_all, baud: args.baud };
@@ -587,7 +587,7 @@ async fn main() -> Result<()> {
     let flights_dir = if args.no_record {
         None
     } else if is_demo && args.flights.is_none() {
-        let d = std::env::temp_dir().join("starpanel-demo-flights");
+        let d = std::env::temp_dir().join("starscreen-demo-flights");
         let _ = std::fs::remove_dir_all(&d);
         Some(d)
     } else {
@@ -610,7 +610,7 @@ async fn main() -> Result<()> {
     // Pictures of where you are, from the Star Citizen Wiki (Creative Commons ones only).
     let (place_tx, place_shown) = placepics::start();
     let mut place_asked = placepics::Ask::default();
-    // StarPanel's own navigation: /showlocation positions and StarMap's places.
+    // StarScreen's own navigation: /showlocation positions and StarMap's places.
     let mut refinery = refinery::Refinery::default();
     mining::start();
     let mut nav = navigator::Navigator::start(!args.no_showlocation && !is_demo);
@@ -907,7 +907,7 @@ async fn main() -> Result<()> {
             v.publish(&mut snap);
         }
         // VerseGuide gives the position and directions when it's on and has a position; otherwise
-        // StarPanel's own navigation does.
+        // StarScreen's own navigation does.
         nav.tick(&live);
         {
             let vg_live = matches!(snap.get(fields_gen::id::VG_STATE), wire::Value::U8(3)) && matches!(snap.get(fields_gen::id::VG_SPOT_SRC), wire::Value::U8(1..=2));

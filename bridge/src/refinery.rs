@@ -1,7 +1,7 @@
 //! Refinery orders and the rock signature helper.
 //!
 //! Orders: the game's log doesn't say when you place one, so you add them in the app (station,
-//! ores, time left); StarPanel counts down, shows them on the OPS page and says when each is ready.
+//! ores, time left); StarScreen counts down, shows them on the OPS page and says when each is ready.
 //! When Game.log mentions a finished refinery order, the soonest one there (or anywhere) is marked
 //! ready too.
 //!
@@ -63,7 +63,7 @@ fn now() -> i64 {
 impl Book {
     fn load() -> Self {
         let mut b: Book = std::fs::read(file()).ok().and_then(|x| serde_json::from_slice(&x).ok()).unwrap_or_default();
-        // Orders already done when StarPanel starts aren't announced again.
+        // Orders already done when StarScreen starts aren't announced again.
         let n = now();
         b.told = b.orders.iter().filter(|o| o.left(n) == 0).map(|o| o.id).collect();
         b
@@ -217,7 +217,7 @@ mod tests {
 
     #[test]
     fn orders_count_down_and_log_lines_finish_them() {
-        std::env::set_var("STARPANEL_DATA_DIR", std::env::temp_dir().join("starpanel-refinery-test"));
+        std::env::set_var("STARSCREEN_DATA_DIR", std::env::temp_dir().join("starscreen-refinery-test"));
         let mut b = Book::default();
         b.orders.push(Order { id: 1, station: "CRU-L1".into(), ores: "Quantanium".into(), note: String::new(), done_at: now() + 3600, ready: false });
         b.orders.push(Order { id: 2, station: "ARC-L1".into(), ores: "Gold".into(), note: String::new(), done_at: now() + 60, ready: false });

@@ -1,4 +1,4 @@
-package io.github.jade_on_mesh.starpanel;
+package io.github.jade_on_mesh.starscreen;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -44,12 +44,12 @@ public final class BridgeLink {
             InputStream in = s.getInputStream();
             OutputStream out = s.getOutputStream();
             WifiHandshake.Greeting g = WifiHandshake.parseGreeting(readLine(in));
-            if (g == null) { s.close(); return new Result(null, null, null, "That isn't a StarPanel bridge."); }
+            if (g == null) { s.close(); return new Result(null, null, null, "That isn't a StarScreen bridge."); }
             String dn = WifiHandshake.randomHex(16);
             boolean pairing = key == null || key.isEmpty();
             if (pairing && (code == null || !code.matches("\\d{6}"))) {
                 s.close();
-                return new Result(null, null, g.bridgeName, "Enter the 6-digit code shown in StarPanel on " + g.bridgeName + ".");
+                return new Result(null, null, g.bridgeName, "Enter the 6-digit code shown in StarScreen on " + g.bridgeName + ".");
             }
             String line = pairing ? WifiHandshake.pairLine(code, g.nonce, dn, deviceId, deviceName)
                                   : WifiHandshake.authLine(key, g.nonce, dn, deviceId, deviceName);
@@ -69,7 +69,7 @@ public final class BridgeLink {
         } catch (IOException e) {
             try { s.close(); } catch (IOException ignored) { }
             return new Result(null, null, null, "Can't reach " + host + ":" + port + " (" + e.getMessage() + "). "
-                    + "Is Wi-Fi panels on in StarPanel, and is this device on the same network?");
+                    + "Is Wi-Fi panels on in StarScreen, and is this device on the same network?");
         }
     }
 

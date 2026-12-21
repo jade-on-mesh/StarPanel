@@ -1,4 +1,4 @@
-package io.github.jade_on_mesh.starpanel;
+package io.github.jade_on_mesh.starscreen;
 
 /**
  * The panel thread: keeps the connection to the bridge (reconnecting when it drops) and runs the
@@ -31,7 +31,7 @@ public final class PanelLoop implements Runnable {
     public PanelLoop(Target t, Events e) { target = t; events = e; }
 
     public void start() {
-        thread = new Thread(this, "StarPanel panel");
+        thread = new Thread(this, "StarScreen panel");
         thread.start();
     }
 

@@ -2,7 +2,7 @@
 //! back to the panels with pause and seek, and keeps debrief statistics for each.
 //!
 //! A flight starts when the player takes a vehicle and ends when they've been out of it for a few
-//! seconds. Files go in StarPanel's data folder (`paths::data_dir()`), under `flights`: `<start> <ship>.vmfr` (the recording)
+//! seconds. Files go in StarScreen's data folder (`paths::data_dir()`), under `flights`: `<start> <ship>.vmfr` (the recording)
 //! and `.json` (the debrief).
 //!
 //! Recording format: `VMFR1\n`, one JSON header line, then frames
@@ -264,7 +264,7 @@ pub struct Playback {
 impl Playback {
     pub fn load(path: &Path) -> anyhow::Result<Playback> {
         let bytes = fs::read(path)?;
-        let rest = bytes.strip_prefix(b"VMFR1\n").ok_or_else(|| anyhow::anyhow!("not a StarPanel flight"))?;
+        let rest = bytes.strip_prefix(b"VMFR1\n").ok_or_else(|| anyhow::anyhow!("not a StarScreen flight"))?;
         let nl = rest.iter().position(|&b| b == b'\n').ok_or_else(|| anyhow::anyhow!("no header"))?;
         let header: serde_json::Value = serde_json::from_slice(&rest[..nl])?;
         let mut r = Reader::new(&rest[nl + 1..]);

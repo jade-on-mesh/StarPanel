@@ -1,13 +1,13 @@
 [package]
-name = "starpanel-bridge"
-version = "0.8.0"
+name = "starscreen-bridge"
+version = "0.9.0"
 edition = "2021"
 rust-version = "1.88"
-description = "Unofficial bridge from the Star Citizen telemetry service to StarPanel ESP32 touchscreen panels"
+description = "Unofficial bridge from the Star Citizen telemetry service to StarScreen ESP32 touchscreen panels"
 publish = false
 
 [[bin]]
-name = "starpanel-bridge"
+name = "starscreen-bridge"
 path = "src/main.rs"
 
 [dependencies]
@@ -40,14 +40,14 @@ embed-resource = "3"
 [target.'cfg(windows)'.dependencies]
 # The clipboard (/showlocation) and the Locate button's keys.
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse"] }
-# StarPanel.exe's own window (Microsoft WebView2), with the app feature.
+# StarScreen.exe's own window (Microsoft WebView2), with the app feature.
 wry = { version = "0.53", optional = true }
 tao = { version = "0.34", optional = true }
 
 [features]
 # Development only: read VerseGuide Desktop's Local API (needs a VerseGuide Desktop developer build).
 verseguide-dev = []
-# StarPanel.exe: no console window; with no options it runs as the app.
+# StarScreen.exe: no console window; with no options it runs as the app.
 app = ["dep:wry", "dep:tao"]
 
 [profile.release]

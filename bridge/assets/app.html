@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>StarPanel</title>
+<title>StarScreen</title>
 <link rel="icon" type="image/png" href="{{ICON}}">
 <link rel="apple-touch-icon" href="{{ICON}}">
 <style>
@@ -84,23 +84,23 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
   <button data-tab="options">Options</button>
   <button data-tab="updates">Updates</button>
   <button data-tab="log">Log</button>
-  <div class="foot"><img src="{{MBTC}}" alt="Made by the Community" width="64" height="64" style="display:block;margin:0 0 8px"><b>StarPanel {{VERSION}}</b><br>An unofficial Star Citizen fan project, not affiliated with the Cloud Imperium group of companies. <button class="linkish" data-tab="about">Notices</button></div>
+  <div class="foot"><img src="{{MBTC}}" alt="Made by the Community" width="64" height="64" style="display:block;margin:0 0 8px"><b>StarScreen {{VERSION}}</b><br>An unofficial Star Citizen fan project, not affiliated with the Cloud Imperium group of companies. <button class="linkish" data-tab="about">Notices</button></div>
 </nav>
 <main>
   <section id="home">
     <h1>Status</h1>
-    <p class="lead">StarPanel feeds your panels from Star Citizen. Leave this running while you play.</p>
+    <p class="lead">StarScreen feeds your panels from Star Citizen. Leave this running while you play.</p>
     <div class="card hide" id="intro">
       <h2>Before you start</h2>
-      <p>StarPanel shows Star Citizen's telemetry on ESP32 touchscreens plugged into this PC by USB, and sends the game actions you touch on them. It reads the game's telemetry on this PC only (turn on <b>Game Telemetry</b> in Star Citizen's options), and the game's Game.log only if you turn that option on. Your telemetry never leaves this PC and the panels connected to it. Optional features download trade prices, ship models and updates without sending any game data.</p>
+      <p>StarScreen shows Star Citizen's telemetry on ESP32 touchscreens plugged into this PC by USB, and sends the game actions you touch on them. It reads the game's telemetry on this PC only (turn on <b>Game Telemetry</b> in Star Citizen's options), and the game's Game.log only if you turn that option on. Your telemetry never leaves this PC and the panels connected to it. Optional features download trade prices, ship models and updates without sending any game data.</p>
       <p class="dim">Limits: it shows only what the game reports; hits and EMP are worked out from shield, hull and power changes; the game's telemetry has no targets. Flight recordings and the log stay in your data folder until you delete them.</p>
-      <p class="dim">Support and privacy questions: <a href="https://github.com/jade-on-mesh/StarPanel/issues" target="_blank" rel="noopener">github.com/jade-on-mesh/StarPanel/issues</a>. StarPanel is free; it has no ads and takes no donations.</p>
+      <p class="dim">Support and privacy questions: <a href="https://github.com/jade-on-mesh/StarScreen/issues" target="_blank" rel="noopener">github.com/jade-on-mesh/StarScreen/issues</a>. StarScreen is free; it has no ads and takes no donations.</p>
       <button class="btn" id="b-intro">Got it</button>
     </div>
     <div class="card"><div class="row"><div class="grow"><h2>Game</h2><div id="g-link" class="dim">…</div><div id="g-ship"></div></div>
       <button class="btn ghost" id="b-restart">Restart bridge</button></div></div>
     <div class="card hide" id="tcfg-card"><h2>Game telemetry</h2>
-      <p class="dim">StarPanel needs the game's telemetry switched on in its USER.cfg. This adds the three lines below (your old file is kept as USER.cfg.starpanel.bak); then restart the game.</p>
+      <p class="dim">StarScreen needs the game's telemetry switched on in its USER.cfg. This adds the three lines below (your old file is kept as USER.cfg.starscreen.bak); then restart the game.</p>
       <div id="tcfg-rows"></div>
       <p id="tcfg-msg" class="dim"></p>
     </div>
@@ -114,7 +114,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
 
   <section id="navigate" class="hide">
     <h1>Navigation</h1>
-    <p class="lead">Where you are and where you're going, on the panels' NAV page and star map. Type <b>/showlocation</b> in the game's chat (or press <b>Locate</b> here or on a panel) to place yourself; StarPanel picks it up from the clipboard.</p>
+    <p class="lead">Where you are and where you're going, on the panels' NAV page and star map. Type <b>/showlocation</b> in the game's chat (or press <b>Locate</b> here or on a panel) to place yourself; StarScreen picks it up from the clipboard.</p>
     <div class="card"><div class="row"><div class="grow"><h2>Now</h2>
       <div id="n-here" class="dim">Not placed yet.</div>
       <div id="n-dest"></div><div id="n-step" class="dim"></div><div id="n-data" class="dim" style="font-size:13px"></div></div>
@@ -131,7 +131,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
     <h1>Mining</h1>
     <p class="lead">Refinery orders counting down on your panels' OPS page, and what a scan signature could be.</p>
     <div class="card"><h2>Refinery orders</h2>
-      <p class="dim">The game's log doesn't say when you place an order, so add it here with the time the refinery terminal shows. StarPanel counts down, says when it's ready, and lists it on the OPS page. If Game.log says an order finished (with <b>Combat log from Game.log</b> on), that counts too.</p>
+      <p class="dim">The game's log doesn't say when you place an order, so add it here with the time the refinery terminal shows. StarScreen counts down, says when it's ready, and lists it on the OPS page. If Game.log says an order finished (with <b>Combat log from Game.log</b> on), that counts too.</p>
       <div id="r-list"></div>
       <div class="fields">
         <label>Station <input type="text" id="r-station" placeholder="CRU-L1"></label>
@@ -146,7 +146,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <div class="row"><input type="text" id="rs-in" placeholder="Scan signature, e.g. 7170" style="max-width:240px"> <span id="rs-out" class="grow"></span></div>
     </div>
     <div class="card"><h2>Rock calculator</h2>
-      <p class="dim">Type what the scan shows. StarPanel works out whether your lasers break it (the community model: power ≥ mass ÷ (5 × (1 − resistance)); CIG never published theirs), the charge window, and what it's worth. Your gear is remembered.</p>
+      <p class="dim">Type what the scan shows. StarScreen works out whether your lasers break it (the community model: power ≥ mass ÷ (5 × (1 − resistance)); CIG never published theirs), the charge window, and what it's worth. Your gear is remembered.</p>
       <div class="fields">
         <label>Laser head <select id="mc-laser"></select></label>
         <label>Modules <span class="row" style="gap:6px"><select id="mc-m1"></select><select id="mc-m2"></select><select id="mc-m3"></select></span></label>
@@ -175,19 +175,19 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
 
   <section id="flash" class="hide">
     <h1>Flash a panel</h1>
-    <p class="lead">Install StarPanel on a new board over USB. Nothing else to install: no Python, no esptool.</p>
-    <div class="steps"><div class="step on" id="s1"><b>1 · Port</b>Pick the board's USB port</div><div class="step" id="s2"><b>2 · Board</b>Check which board it is</div><div class="step" id="s3"><b>3 · Flash</b>Write StarPanel to it</div></div>
+    <p class="lead">Install StarScreen on a new board over USB. Nothing else to install: no Python, no esptool.</p>
+    <div class="steps"><div class="step on" id="s1"><b>1 · Port</b>Pick the board's USB port</div><div class="step" id="s2"><b>2 · Board</b>Check which board it is</div><div class="step" id="s3"><b>3 · Flash</b>Write StarScreen to it</div></div>
     <div class="card">
       <div class="row"><h2 class="grow">USB ports</h2><button class="btn ghost" id="b-scan">Refresh</button></div>
       <table><thead><tr><th>Port</th><th>What's on it</th><th></th></tr></thead><tbody id="ports"></tbody></table>
-      <p id="no-ports" class="dim hide">No serial ports. Plug the board in with a USB cable that carries data (some only charge).<span class="linux-only"> On Linux, a port you can't open needs the udev rule: run <code>sudo ./install.sh --udev</code> from StarPanel's folder, then plug the board in again.</span></p>
+      <p id="no-ports" class="dim hide">No serial ports. Plug the board in with a USB cable that carries data (some only charge).<span class="linux-only"> On Linux, a port you can't open needs the udev rule: run <code>sudo ./install.sh --udev</code> from StarScreen's folder, then plug the board in again.</span></p>
     </div>
     <div class="card">
       <h2>Board</h2>
       <div class="row"><div class="grow"><label for="board" class="dim">Which board is on <b id="pick-port">the port you pick</b>?</label>
         <select id="board"></select></div><button class="btn ghost" id="b-detect" disabled>Detect chip</button></div>
       <p id="chip-line" class="dim"></p>
-      <div class="row"><button class="btn" id="b-flash" disabled>Flash StarPanel</button><span class="dim">Replaces the firmware on the board. A StarPanel board keeps its settings.</span></div>
+      <div class="row"><button class="btn" id="b-flash" disabled>Flash StarScreen</button><span class="dim">Replaces the firmware on the board. A StarScreen board keeps its settings.</span></div>
       <label class="sw"><input type="checkbox" id="f-reset"><span><b>Also reset its settings</b><span class="dim">Wi-Fi, theme and pages back to new. Try this if a panel keeps restarting after a flash.</span></span></label>
     </div>
     <div class="card hide" id="job-card"><h2 id="job-title">Flashing</h2><div class="bar"><div id="job-bar"></div></div><p id="job-msg" class="dim"></p></div>
@@ -210,7 +210,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
     <div class="card"><h2>Panels</h2>
       <label class="sw"><input type="checkbox" data-k="situation"><span><b>Pages follow the situation</b><span class="dim">On foot: VIT, MSN, TRADE, MAP, NAV. Quantum: QT. Combat: CMBT. Mining: OPS. Spread across your panels, never the same page twice. A page you pick stays until what you're doing changes entirely (on foot, a firefight, another ship); each panel can opt out in its Settings.</span></span></label>
       <label class="sw"><input type="checkbox" data-k="swap"><span><b>Swap pages between panels</b><span class="dim">On: picking a page another panel shows gives that panel your old page. Off: the other panel keeps its page.</span></span></label>
-      <label class="sw"><input type="checkbox" data-k="scan_all"><span><b>Look on every serial port</b><span class="dim">Not only the USB chips StarPanel boards use.</span></span></label>
+      <label class="sw"><input type="checkbox" data-k="scan_all"><span><b>Look on every serial port</b><span class="dim">Not only the USB chips StarScreen boards use.</span></span></label>
       <div class="fields">
         <label>Only these ports <input type="text" data-t="ports" placeholder="All panels found (or e.g. COM5, COM7)"></label>
         <label>Pages for each panel <textarea data-t="roles" rows="3" placeholder="COM5=FLT,NAV&#10;COM7=SYS,WPN"></textarea><span class="dim">One panel a line: its port, then the pages it shows, the first at start.</span></label>
@@ -243,12 +243,12 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
     </div>
 
     <div class="card"><h2>Navigation</h2>
-      <label class="sw"><input type="checkbox" data-k="nav_showlocation"><span><b>Positions from /showlocation</b><span class="dim">StarPanel's own navigation: when you type /showlocation in the game's chat, the game copies your position to the clipboard and StarPanel reads it (only that text; nothing else on the clipboard is read or kept). Places and directions come from StarMap.</span></span></label>
+      <label class="sw"><input type="checkbox" data-k="nav_showlocation"><span><b>Positions from /showlocation</b><span class="dim">StarScreen's own navigation: when you type /showlocation in the game's chat, the game copies your position to the clipboard and StarScreen reads it (only that text; nothing else on the clipboard is read or kept). Places and directions come from StarMap.</span></span></label>
       <label class="sw"><input type="checkbox" data-k="nav_locate_keys"><span><b>Locate button types /showlocation</b><span class="dim">The Locate button (here and on the panels) presses Enter, types /showlocation, presses Enter and Esc in the game for you. Only when you press it.</span></span></label>
       <div class="fields">
-        <label>PlanetFab maps <input type="text" data-t="planetfab_dir" placeholder="Documents\PlanetFab"><span class="dim">Where the maps from <b>Planet maps</b> below (or your own PlanetFab equirectangular exports) are kept. They're read from this PC and never shared. Without them, StarPanel draws each body its own way.</span></label>
+        <label>PlanetFab maps <input type="text" data-t="planetfab_dir" placeholder="Documents\PlanetFab"><span class="dim">Where the maps from <b>Planet maps</b> below (or your own PlanetFab equirectangular exports) are kept. They're read from this PC and never shared. Without them, StarScreen draws each body its own way.</span></label>
       </div>
-      <label class="sw"><input type="checkbox" data-k="versemfd"><span><b>Use VerseGuide instead (through VerseMFD)</b><span class="dim">When VerseGuide gives a position, its location card, directions and heading guide replace StarPanel's own. Needs VerseMFD with VerseGuide Desktop, and StarPanel's module added in VerseMFD (waiting for VerseGuide's review).</span></span></label>
+      <label class="sw"><input type="checkbox" data-k="versemfd"><span><b>Use VerseGuide instead (through VerseMFD)</b><span class="dim">When VerseGuide gives a position, its location card, directions and heading guide replace StarScreen's own. Needs VerseMFD with VerseGuide Desktop, and StarScreen's module added in VerseMFD (waiting for VerseGuide's review).</span></span></label>
       <div class="fields">
         <label>Module port <input type="text" data-t="versemfd_port" placeholder="2955"></label>
       </div>
@@ -272,7 +272,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
     </div>
 
     <div class="card win-only" id="pf-card"><h2>Planet maps</h2>
-      <p class="dim">The real surface of each planet and moon on NAV and the star map, made by <a href="https://gitlab.com/LordSkippy/PlanetFab" target="_blank" rel="noopener">PlanetFab</a> (by LordSkippy) from your own copy of the game. StarPanel downloads PlanetFab from LordSkippy's GitLab when you click Set up, and runs it with the settings the panels need. The maps are CIG's data: they stay on this PC and must not be shared. Needs a DirectX 12 graphics card.</p>
+      <p class="dim">The real surface of each planet and moon on NAV and the star map, made by <a href="https://gitlab.com/LordSkippy/PlanetFab" target="_blank" rel="noopener">PlanetFab</a> (by LordSkippy) from your own copy of the game. StarScreen downloads PlanetFab from LordSkippy's GitLab when you click Set up, and runs it with the settings the panels need. The maps are CIG's data: they stay on this PC and must not be shared. Needs a DirectX 12 graphics card.</p>
       <p id="pf-state"></p>
       <div class="row" style="flex-wrap:wrap;gap:8px">
         <button class="btn" type="button" id="pf-setup">Set up PlanetFab</button>
@@ -288,11 +288,11 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
     </div>
 
     <div class="card"><h2>Wi-Fi panels</h2>
-      <label class="sw"><input type="checkbox" data-k="wifi"><span><b>Phones and tablets as panels</b><span class="dim">Run the StarPanel Android app on a device on this network. Only devices on your local network can connect, and each one pairs once with the code below.</span></span></label>
+      <label class="sw"><input type="checkbox" data-k="wifi"><span><b>Phones and tablets as panels</b><span class="dim">Run the StarScreen Android app on a device on this network. Only devices on your local network can connect, and each one pairs once with the code below.</span></span></label>
       <div id="wifi-box">
         <p>Pairing code <b id="wifi-code" style="font-size:1.4em;letter-spacing:.12em">------</b> <button id="b-wifi-code" class="btn ghost" type="button">New code</button></p>
         <p class="dim" id="wifi-addr"></p>
-        <p class="dim"><span class="win-only">The first time, Windows may ask whether StarPanel can use the network: allow it on private networks.</span><span class="linux-only">If this computer has a firewall (ufw, firewalld), allow TCP port 2962 and UDP port 2963 on your local network.</span></p>
+        <p class="dim"><span class="win-only">The first time, Windows may ask whether StarScreen can use the network: allow it on private networks.</span><span class="linux-only">If this computer has a firewall (ufw, firewalld), allow TCP port 2962 and UDP port 2963 on your local network.</span></p>
         <table><tbody id="wifi-devices"></tbody></table>
         <div class="fields"><label>Port <input type="text" data-t="wifi_port" inputmode="numeric" placeholder="2962"></label></div>
       </div>
@@ -300,15 +300,15 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
 
     <div class="card"><h2>App</h2>
       <label class="sw"><input type="checkbox" data-k="update_check"><span><b>Check for updates</b><span class="dim">Ask GitHub for a new release at start and every six hours.</span></span></label>
-      <label class="sw"><input type="checkbox" data-k="start_with_windows"><span><b><span class="win-only">Start with Windows</span><span class="linux-only">Start when I sign in</span></b><span class="dim">Run in the background when you sign in. Open this window from the StarPanel shortcut.</span></span></label>
+      <label class="sw"><input type="checkbox" data-k="start_with_windows"><span><b><span class="win-only">Start with Windows</span><span class="linux-only">Start when I sign in</span></b><span class="dim">Run in the background when you sign in. Open this window from the StarScreen shortcut.</span></span></label>
       <div class="fields"><label>More options <input type="text" data-t="extra" placeholder="As on the command line"></label></div>
     </div>
-    <div class="row"><button class="btn" id="b-save">Save and restart</button><button class="btn ghost" id="b-folder">Open data folder</button><button class="btn ghost" id="b-quit">Quit StarPanel</button></div>
+    <div class="row"><button class="btn" id="b-save">Save and restart</button><button class="btn ghost" id="b-folder">Open data folder</button><button class="btn ghost" id="b-quit">Quit StarScreen</button></div>
   </section>
 
   <section id="updates" class="hide">
     <h1>Updates</h1>
-    <p class="lead">StarPanel updates the bridge and your panels from its GitHub releases.</p>
+    <p class="lead">StarScreen updates the bridge and your panels from its GitHub releases.</p>
     <div class="card"><div class="row"><div class="grow"><h2>This bridge</h2><div id="u-ver" class="dim"></div><div id="u-msg"></div></div>
       <button class="btn ghost" id="b-check">Check now</button><button class="btn hide" id="b-upd">Update bridge</button></div>
       <div class="bar hide" id="u-bar-wrap" style="margin-top:12px"><div id="u-bar"></div></div></div>
@@ -324,8 +324,8 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <p>This project is unofficial and independent. It is neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games.</p>
       <p class="dim">Star Citizen®, Squadron 42®, Roberts Space Industries® and Cloud Imperium® are registered trademarks of Cloud Imperium Rights LLC. The Made by the Community logo is Cloud Imperium's fan logo, used unaltered under RSI's Fankit and Fandom FAQ.</p></div></div>
     </div>
-    <div class="card"><h2>Star Citizen SDK</h2><p class="dim">The bridge uses the Star Citizen SDK's telemetry crates under the Star Citizen Developer Terms and Licence. Its licence and notice are in the <code>licenses</code> folder next to <span class="win-only">StarPanel.exe</span><span class="linux-only">StarPanel</span>.</p></div>
-    <div class="card"><h2>StarPanel</h2><p class="dim">MIT licence. Source: <a href="https://github.com/jade-on-mesh/StarPanel" target="_blank" rel="noopener">github.com/jade-on-mesh/StarPanel</a>. Fonts under the SIL Open Font License; LVGL (MIT), LovyanGFX (FreeBSD), espflash (MIT/Apache-2.0). Trade data from UEX; ship models from FleetYards.net; weapon names and Creative Commons pictures of places from the Star Citizen Wiki. Places, bodies and screenshots from <a href="https://starmap.space" target="_blank" rel="noopener">StarMap</a> (by Graupunkt and its contributors); with thanks to Project Jericho and SC Org Navigator for working out the game's coordinates. Location and directions from VerseGuide through VerseMFD (optional), and planet maps you export with <a href="https://gitlab.com/LordSkippy/PlanetFab" target="_blank" rel="noopener">PlanetFab</a>, all by LordSkippy. Non-commercial: nothing in StarPanel is sold.</p></div>
+    <div class="card"><h2>Star Citizen SDK</h2><p class="dim">The bridge uses the Star Citizen SDK's telemetry crates under the Star Citizen Developer Terms and Licence. Its licence and notice are in the <code>licenses</code> folder next to <span class="win-only">StarScreen.exe</span><span class="linux-only">StarScreen</span>.</p></div>
+    <div class="card"><h2>StarScreen</h2><p class="dim">MIT licence. Source: <a href="https://github.com/jade-on-mesh/StarScreen" target="_blank" rel="noopener">github.com/jade-on-mesh/StarScreen</a>. Fonts under the SIL Open Font License; LVGL (MIT), LovyanGFX (FreeBSD), espflash (MIT/Apache-2.0). Trade data from UEX; ship models from FleetYards.net; weapon names and Creative Commons pictures of places from the Star Citizen Wiki. Places, bodies and screenshots from <a href="https://starmap.space" target="_blank" rel="noopener">StarMap</a> (by Graupunkt and its contributors); with thanks to Project Jericho and SC Org Navigator for working out the game's coordinates. Location and directions from VerseGuide through VerseMFD (optional), and planet maps you export with <a href="https://gitlab.com/LordSkippy/PlanetFab" target="_blank" rel="noopener">PlanetFab</a>, all by LordSkippy. Non-commercial: nothing in StarScreen is sold.</p></div>
   </section>
 
   <section id="log" class="hide">
@@ -354,7 +354,7 @@ document.querySelectorAll("nav button[data-tab]").forEach((b) => b.onclick = () 
 document.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => show(b.dataset.go));
 
 async function refresh() {
-  try { S = await api("/api/status"); } catch (e) { $("g-link").textContent = "StarPanel isn't running."; return; }
+  try { S = await api("/api/status"); } catch (e) { $("g-link").textContent = "StarScreen isn't running."; return; }
   if (!document.body.dataset.os) {
     document.body.dataset.os = S.os;
     document.body.classList.add("os-" + S.os);
@@ -484,7 +484,7 @@ async function scan() {
   const r = await api("/api/ports");
   ports = r.ports; boards = r.boards;
   if (!$("board").options.length) filterBoards(null);
-  $("ports").innerHTML = ports.map((p) => `<tr class="pick ${p.port === pickedPort ? "sel" : ""}" data-port="${esc(p.port)}" tabindex="0"><td><b>${esc(p.port)}</b></td><td>${esc(p.what)}${p.panel ? `<br><span class="ok">StarPanel ${esc(p.fw)}: ${esc(p.panel)}</span>` : ""}</td><td>${p.likely ? '<span class="pill ok">likely a panel</span>' : ""}</td></tr>`).join("");
+  $("ports").innerHTML = ports.map((p) => `<tr class="pick ${p.port === pickedPort ? "sel" : ""}" data-port="${esc(p.port)}" tabindex="0"><td><b>${esc(p.port)}</b></td><td>${esc(p.what)}${p.panel ? `<br><span class="ok">StarScreen ${esc(p.fw)}: ${esc(p.panel)}</span>` : ""}</td><td>${p.likely ? '<span class="pill ok">likely a panel</span>' : ""}</td></tr>`).join("");
   $("no-ports").classList.toggle("hide", ports.length > 0);
   document.querySelectorAll("#ports tr.pick").forEach((tr) => {
     const pick = () => { pickedPort = tr.dataset.port; $("pick-port").textContent = pickedPort; $("s1").classList.add("on");
@@ -499,7 +499,7 @@ $("board").onchange = () => $("s2").classList.toggle("on", !!$("board").value);
 $("b-detect").onclick = async () => { await api("/api/detect", { port: pickedPort }); refresh(); };
 $("b-flash").onclick = async () => {
   const b = boards.find((x) => x.id === $("board").value);
-  if (!confirm(`Flash StarPanel for the ${b.name} on ${pickedPort}?\n\nThis replaces what's on the board and resets its settings.`)) return;
+  if (!confirm(`Flash StarScreen for the ${b.name} on ${pickedPort}?\n\nThis replaces what's on the board and resets its settings.`)) return;
   const r = await api("/api/flash", { port: pickedPort, board: b.id, reset: $("f-reset").checked });
   if (!r.ok) alert(r.error || "Couldn't start.");
   refresh();
@@ -527,7 +527,7 @@ $("wifi-devices").onclick = async (e) => {
 };
 $("b-intro").onclick = async () => { await api("/api/intro", {}); $("intro").classList.add("hide"); };
 $("b-restart").onclick = async () => { await api("/api/restart", {}); setTimeout(() => location.reload(), 2500); };
-$("b-quit").onclick = async () => { if (confirm("Quit StarPanel? Your panels stop updating until you start it again.")) { await api("/api/quit", {}); document.body.innerHTML = '<main><h1>StarPanel has stopped.</h1><p class="lead">Start it again from its shortcut.</p></main>'; } };
+$("b-quit").onclick = async () => { if (confirm("Quit StarScreen? Your panels stop updating until you start it again.")) { await api("/api/quit", {}); document.body.innerHTML = '<main><h1>StarScreen has stopped.</h1><p class="lead">Start it again from its shortcut.</p></main>'; } };
 $("b-folder").onclick = () => api("/api/folder", {});
 $("b-check").onclick = () => api("/api/update", { op: 1 });
 $("b-upd").onclick = async () => { if (confirm("Update the bridge now? It restarts by itself.")) { await api("/api/update", { op: 2 }); } };

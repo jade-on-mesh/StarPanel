@@ -22,19 +22,19 @@ jobs:
       - name: Build the command-line bridge
         working-directory: bridge
         run: cargo build --release
-      - name: Build the app (StarPanel.exe)
+      - name: Build the app (StarScreen.exe)
         working-directory: bridge
         shell: bash
         run: |
-          cp target/release/starpanel-bridge.exe starpanel-bridge.exe
+          cp target/release/starscreen-bridge.exe starscreen-bridge.exe
           cargo build --release --features app
-          cp target/release/starpanel-bridge.exe StarPanel.exe
+          cp target/release/starscreen-bridge.exe StarScreen.exe
       - uses: actions/upload-artifact@v4
         with:
-          name: starpanel-bridge-windows
+          name: starscreen-bridge-windows
           path: |
-            bridge/starpanel-bridge.exe
-            bridge/StarPanel.exe
+            bridge/starscreen-bridge.exe
+            bridge/StarScreen.exe
 
   # Built on the oldest supported Ubuntu so the binaries run on older glibc too.
   bridge-linux:
@@ -52,15 +52,15 @@ jobs:
         working-directory: bridge
         run: |
           cargo build --release
-          cp target/release/starpanel-bridge starpanel-bridge-linux-x86_64
+          cp target/release/starscreen-bridge starscreen-bridge-linux-x86_64
           cargo build --release --features app
-          cp target/release/starpanel-bridge StarPanel-linux-x86_64
+          cp target/release/starscreen-bridge StarScreen-linux-x86_64
       - uses: actions/upload-artifact@v4
         with:
-          name: starpanel-bridge-linux
+          name: starscreen-bridge-linux
           path: |
-            bridge/starpanel-bridge-linux-x86_64
-            bridge/StarPanel-linux-x86_64
+            bridge/starscreen-bridge-linux-x86_64
+            bridge/StarScreen-linux-x86_64
 
   firmware:
     runs-on: ubuntu-latest
@@ -86,15 +86,15 @@ jobs:
             guition43) FS=4MB ;;
           esac
           BOOTAPP=$(find ~/.platformio/packages/framework-arduinoespressif32 -name boot_app0.bin | head -1)
-          python -m esptool --chip $CHIP merge_bin --flash_mode dio --flash_freq 80m --flash_size $FS -o $B/StarPanel-${{ matrix.env }}.bin \
+          python -m esptool --chip $CHIP merge_bin --flash_mode dio --flash_freq 80m --flash_size $FS -o $B/StarScreen-${{ matrix.env }}.bin \
             $BOOT $B/bootloader.bin 0x8000 $B/partitions.bin 0xe000 $BOOTAPP 0x10000 $B/firmware.bin
-          cp $B/firmware.bin $B/StarPanel-${{ matrix.env }}-ota.bin
+          cp $B/firmware.bin $B/StarScreen-${{ matrix.env }}-ota.bin
       - uses: actions/upload-artifact@v4
         with:
-          name: starpanel-firmware-${{ matrix.env }}
+          name: starscreen-firmware-${{ matrix.env }}
           path: |
-            firmware/.pio/build/${{ matrix.env }}/StarPanel-${{ matrix.env }}.bin
-            firmware/.pio/build/${{ matrix.env }}/StarPanel-${{ matrix.env }}-ota.bin
+            firmware/.pio/build/${{ matrix.env }}/StarScreen-${{ matrix.env }}.bin
+            firmware/.pio/build/${{ matrix.env }}/StarScreen-${{ matrix.env }}-ota.bin
 
   # The LILYGO T-Display-P4 (ESP32-P4) builds with ESP-IDF, not PlatformIO. LilyGo's board drivers
   # (GPL-3.0) are fetched at build time; the resulting firmware file is GPL-3.0 as a whole.
@@ -115,14 +115,14 @@ jobs:
           . $IDF_PATH/export.sh
           idf.py build
           cd build
-          python -m esptool --chip esp32p4 merge_bin -o StarPanel-tdisplayp4.bin @flash_args
-          cp starpanel-tdisplayp4.bin StarPanel-tdisplayp4-ota.bin
+          python -m esptool --chip esp32p4 merge_bin -o StarScreen-tdisplayp4.bin @flash_args
+          cp starscreen-tdisplayp4.bin StarScreen-tdisplayp4-ota.bin
       - uses: actions/upload-artifact@v4
         with:
-          name: starpanel-firmware-tdisplayp4
+          name: starscreen-firmware-tdisplayp4
           path: |
-            firmware-p4/build/StarPanel-tdisplayp4.bin
-            firmware-p4/build/StarPanel-tdisplayp4-ota.bin
+            firmware-p4/build/StarScreen-tdisplayp4.bin
+            firmware-p4/build/StarScreen-tdisplayp4-ota.bin
 
   # The Android app: the panel core (C) plus a small Java app. Signed with the repository's key when
   # the ANDROID_KEYSTORE_B64 secret (and its passwords) are set, else with a debug key.
@@ -143,8 +143,8 @@ jobs:
           KS: ${{ secrets.ANDROID_KEYSTORE_B64 }}
         run: |
           if [ -n "$KS" ]; then
-            echo "$KS" | base64 -d > "$RUNNER_TEMP/starpanel.jks"
-            echo "SP_KEYSTORE=$RUNNER_TEMP/starpanel.jks" >> "$GITHUB_ENV"
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/starscreen.jks"
+            echo "SP_KEYSTORE=$RUNNER_TEMP/starscreen.jks" >> "$GITHUB_ENV"
           else
             echo "No signing key: the APK is signed with a debug key."
           fi
@@ -156,11 +156,11 @@ jobs:
           SP_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           gradle --no-daemon testReleaseUnitTest assembleRelease
-          cp app/build/outputs/apk/release/app-release.apk ../StarPanel-android.apk
+          cp app/build/outputs/apk/release/app-release.apk ../StarScreen-android.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: starpanel-android
-          path: StarPanel-android.apk
+          name: starscreen-android
+          path: StarScreen-android.apk
 
   simulator:
     runs-on: ubuntu-latest
@@ -195,49 +195,61 @@ jobs:
           merge-multiple: true
       - name: The Windows bundle
         run: |
-          mkdir -p bundle/StarPanel/firmware bundle/StarPanel/licenses
-          cp dist/StarPanel.exe dist/starpanel-bridge.exe bundle/StarPanel/
-          cp dist/StarPanel-*.bin bundle/StarPanel/firmware/
-          rm -f bundle/StarPanel/firmware/*-ota.bin
-          cp -r licenses/* bundle/StarPanel/licenses/
-          cp LICENSE bundle/StarPanel/licenses/StarPanel-LICENSE.txt 2>/dev/null || true
-          cp LEGAL.md bundle/StarPanel/NOTICES.md
-          cp release/START-HERE.md bundle/StarPanel/
-          (cd bundle && zip -qr ../dist/StarPanel-windows.zip StarPanel)
+          mkdir -p bundle/StarScreen/firmware bundle/StarScreen/licenses
+          cp dist/StarScreen.exe dist/starscreen-bridge.exe bundle/StarScreen/
+          cp dist/StarScreen-*.bin bundle/StarScreen/firmware/
+          rm -f bundle/StarScreen/firmware/*-ota.bin
+          cp -r licenses/* bundle/StarScreen/licenses/
+          cp LICENSE bundle/StarScreen/licenses/StarScreen-LICENSE.txt 2>/dev/null || true
+          cp LEGAL.md bundle/StarScreen/NOTICES.md
+          cp release/START-HERE.md bundle/StarScreen/
+          (cd bundle && zip -qr ../dist/StarScreen-windows.zip StarScreen)
       - name: The Linux bundle
         run: |
-          L=bundle-linux/StarPanel
+          L=bundle-linux/StarScreen
           mkdir -p $L/firmware $L/licenses $L/icons
-          cp dist/StarPanel-linux-x86_64 $L/StarPanel
-          cp dist/starpanel-bridge-linux-x86_64 $L/starpanel-bridge
-          cp dist/StarPanel-*.bin $L/firmware/
+          cp dist/StarScreen-linux-x86_64 $L/StarScreen
+          cp dist/starscreen-bridge-linux-x86_64 $L/starscreen-bridge
+          cp dist/StarScreen-*.bin $L/firmware/
           rm -f $L/firmware/*-ota.bin
           cp -r licenses/* $L/licenses/
-          cp LICENSE $L/licenses/StarPanel-LICENSE.txt 2>/dev/null || true
+          cp LICENSE $L/licenses/StarScreen-LICENSE.txt 2>/dev/null || true
           cp LEGAL.md $L/NOTICES.md
           cp packaging/linux/* $L/
-          for s in 64 256 512; do cp assets/brand/starpanel-icon-$s.png $L/icons/starpanel-$s.png; done
-          chmod 755 $L/StarPanel $L/starpanel-bridge $L/install.sh
-          tar -C bundle-linux -czf dist/StarPanel-linux-x86_64.tar.gz StarPanel
+          for s in 64 256 512; do cp assets/brand/starscreen-icon-$s.png $L/icons/starscreen-$s.png; done
+          chmod 755 $L/StarScreen $L/starscreen-bridge $L/install.sh
+          tar -C bundle-linux -czf dist/StarScreen-linux-x86_64.tar.gz StarScreen
+      - name: Copies under the old names
+        # StarScreen was StarPanel until 0.9.0. Apps and panels from then look for StarPanel's file
+        # names when they update, so each release carries those too until 1.0.
+        working-directory: dist
+        run: |
+          cp starscreen-bridge.exe starpanel-bridge.exe
+          cp StarScreen.exe StarPanel.exe
+          cp starscreen-bridge-linux-x86_64 starpanel-bridge-linux-x86_64
+          cp StarScreen-linux-x86_64 StarPanel-linux-x86_64
+          for f in StarScreen-*.bin; do cp "$f" "StarPanel-${f#StarScreen-}"; done
       - name: Checksums
         working-directory: dist
         run: |
           ls -la
-          sha256sum StarPanel-*.bin starpanel-bridge.exe StarPanel.exe StarPanel-windows.zip \
-            starpanel-bridge-linux-x86_64 StarPanel-linux-x86_64 StarPanel-linux-x86_64.tar.gz StarPanel-android.apk > SHA256SUMS
+          sha256sum StarScreen-*.bin starscreen-bridge.exe StarScreen.exe StarScreen-windows.zip \
+            starscreen-bridge-linux-x86_64 StarScreen-linux-x86_64 StarScreen-linux-x86_64.tar.gz StarScreen-android.apk \
+            StarPanel-*.bin starpanel-bridge.exe StarPanel.exe starpanel-bridge-linux-x86_64 StarPanel-linux-x86_64 > SHA256SUMS
           cat SHA256SUMS
       - name: Publish the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          FILES="dist/StarPanel-windows.zip dist/StarPanel.exe dist/StarPanel-*.bin dist/starpanel-bridge.exe \
-            dist/StarPanel-linux-x86_64.tar.gz dist/StarPanel-linux-x86_64 dist/starpanel-bridge-linux-x86_64 \
-            dist/StarPanel-android.apk dist/SHA256SUMS"
+          FILES="dist/StarScreen-windows.zip dist/StarScreen.exe dist/StarScreen-*.bin dist/starscreen-bridge.exe \
+            dist/StarScreen-linux-x86_64.tar.gz dist/StarScreen-linux-x86_64 dist/starscreen-bridge-linux-x86_64 \
+            dist/StarScreen-android.apk dist/SHA256SUMS \
+            dist/StarPanel-*.bin dist/starpanel-bridge.exe dist/StarPanel.exe dist/starpanel-bridge-linux-x86_64 dist/StarPanel-linux-x86_64"
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             # A release made on GitHub's page first (which also made the tag): add the files to it.
             gh release upload "$GITHUB_REF_NAME" $FILES --clobber
           else
             PRE=""
             case "$GITHUB_REF_NAME" in *-*) PRE="--prerelease";; esac
-            gh release create "$GITHUB_REF_NAME" $PRE --title "StarPanel $GITHUB_REF_NAME" --generate-notes $FILES
+            gh release create "$GITHUB_REF_NAME" $PRE --title "StarScreen $GITHUB_REF_NAME" --generate-notes $FILES
           fi

@@ -1,4 +1,4 @@
-// StarPanel for Android: the panel core (the same code the ESP32 panels run) as a native library.
+// StarScreen for Android: the panel core (the same code the ESP32 panels run) as a native library.
 // Java owns the network and the window; this file is the "board": it draws LVGL into a frame,
 // shows the frame on the Surface, reads touches, plays the panel's sounds through AAudio and keeps
 // the panel's settings in a file.
@@ -21,7 +21,7 @@
 #include "vmfd_core.h"
 #include "vmfd_audio.h"
 
-#define TAG "StarPanel"
+#define TAG "StarScreen"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
 
 static int s_w, s_h;
@@ -85,7 +85,7 @@ const char *vmfd_board_aux_pin_name(void) { return NULL; }
 const char *vmfd_board_id(void) { return "android"; }
 bool vmfd_board_updates_itself(void) { return true; }
 void vmfd_board_update_self(void) { s_update_asked = 1; }
-const char *vmfd_board_link_hint(void) { return "Turn on Wi-Fi panels in StarPanel's Options on your PC. This device reconnects by itself."; }
+const char *vmfd_board_link_hint(void) { return "Turn on Wi-Fi panels in StarScreen's Options on your PC. This device reconnects by itself."; }
 
 // ---- Display -----------------------------------------------------------------------------
 static void present(void) {
@@ -192,7 +192,7 @@ static void audio_start(void) {
 }
 
 // ---- JNI ---------------------------------------------------------------------------------
-#define JFN(name) Java_io_github_jade_1on_1mesh_starpanel_Native_##name
+#define JFN(name) Java_io_github_jade_1on_1mesh_starscreen_Native_##name
 
 JNIEXPORT void JNICALL JFN(init)(JNIEnv *env, jclass cls, jstring dir, jint layout, jint w, jint h, jstring name) {
     (void)cls;

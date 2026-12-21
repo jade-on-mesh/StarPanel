@@ -1,20 +1,20 @@
-# StarPanel module for VerseMFD
+# StarScreen module for VerseMFD
 
-A [VerseMFD](https://mfd.verseguide.com) module that lets VerseMFD feed StarPanel's physical
+A [VerseMFD](https://mfd.verseguide.com) module that lets VerseMFD feed StarScreen's physical
 touchscreens. Today it forwards the values of VerseMFD's own **VerseGuide** module (location card,
-directions, heading guide, sunrise and sunset) to the StarPanel bridge, which shows them on the
+directions, heading guide, sunrise and sunset) to the StarScreen bridge, which shows them on the
 panels' MSN page as a VerseGuide card.
 
 How the data moves, all on your PC: VerseGuide Desktop → VerseMFD's VerseGuide module → this module
-→ `ws://127.0.0.1:2955` → the StarPanel bridge → the panels over USB. Nothing goes to the internet
+→ `ws://127.0.0.1:2955` → the StarScreen bridge → the panels over USB. Nothing goes to the internet
 or to other players. The module runs no game actions and presses no keys.
 
 ## Install
 
-1. Copy the `starpanel` folder into VerseMFD's modules folder (the **Your modules folder** button on
+1. Copy the `starscreen` folder into VerseMFD's modules folder (the **Your modules folder** button on
    VerseMFD's Add-ons tab opens it), then restart VerseMFD.
-2. On the Add-ons tab, click **Review** on "StarPanel touchscreens" and **Allow and start**.
-3. In StarPanel (0.3.9 or newer), open **Options**, turn on **VerseGuide through VerseMFD** and
+2. On the Add-ons tab, click **Review** on "StarScreen touchscreens" and **Allow and start**.
+3. In StarScreen (0.3.9 or newer), open **Options**, turn on **VerseGuide through VerseMFD** and
    click **Save** (or start the bridge with `--versemfd`). If port 2955 is taken, set another in
    **Module port** and the same one in the module's settings.
 
@@ -23,7 +23,7 @@ the network address `127.0.0.1:2955`. It publishes nothing; its status line in V
 
 ## Status
 
-VerseGuide (LordSkippy) has said VerseGuide's data may reach StarPanel through this module, reviewed
+VerseGuide (LordSkippy) has said VerseGuide's data may reach StarScreen through this module, reviewed
 on VerseMFD's Marketplace, limited to `plugins.verseguide` and `127.0.0.1:2955`. Share it at
 mfd.verseguide.com/#/marketplace/share for review. VerseGuide's maps are made from CIG's game data
-and aren't to be shared: StarPanel draws its own chart and only links to verseguide.com.
+and aren't to be shared: StarScreen draws its own chart and only links to verseguide.com.

@@ -251,7 +251,7 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_WING5                  0x1208  /* str: Wingmate */
 #define VF_PING_SEQ               0x1209  /* i32: Changes on every ping received */
 #define VF_PING_FROM              0x120A  /* str: Who pinged (their handle) */
-#define VF_WING_SRC               0x120B  /* u8: Where the wing comes from: 0 none, 1 StarPanel relay, 2 Starglance */
+#define VF_WING_SRC               0x120B  /* u8: Where the wing comes from: 0 none, 1 StarScreen relay, 2 Starglance */
 #define VF_WINGB0                 0x120C  /* str: Wingmate details from Starglance: "ship|place|hull 0-1|shield 0-1|status|alarm|body" */
 #define VF_WINGB1                 0x120D  /* str: Wingmate details */
 #define VF_WINGB2                 0x120E  /* str: Wingmate details */
@@ -296,7 +296,7 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_PLANET_CLOSE_REV       0x1519  /* i32: PlanetFab close-up picture the panels should show (its rev); absent: none */
 #define VF_PLACE_PIC_REV          0x151A  /* i32: Revision of the picture of where you are (from the Star Citizen Wiki), sent as a PLANET message of kind 2 */
 #define VF_PLACE_PIC_CREDIT       0x151B  /* str: Who took that picture, its licence and where it's from */
-#define VF_NAV_SRC                0x1600  /* u8: Where the position and directions come from: 0 none yet, 1 StarPanel (/showlocation), 2 VerseGuide */
+#define VF_NAV_SRC                0x1600  /* u8: Where the position and directions come from: 0 none yet, 1 StarScreen (/showlocation), 2 VerseGuide */
 #define VF_NAV_FIX_AGE            0x1601  /* i32: Seconds since the last /showlocation position */
 #define VF_NAV_NEAR               0x1602  /* str: Nearest known location, e.g. "Shubin SCD-1, 1.8 km" */
 #define VF_NAV_QT                 0x1603  /* str: Nearest quantum beacon, e.g. "Shubin SCD-1, 1.8 km" */

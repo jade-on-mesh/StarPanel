@@ -40,7 +40,7 @@ pub fn list_mics() -> Vec<String> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        let path = std::env::temp_dir().join("starpanel-voice.ps1");
+        let path = std::env::temp_dir().join("starscreen-voice.ps1");
         if std::fs::write(&path, SCRIPT).is_err() {
             return Vec::new();
         }
@@ -277,7 +277,7 @@ impl Voice {
     pub fn start(wake: &str, listen: bool, voice_name: Option<&str>, mic: Option<&str>) -> anyhow::Result<Voice> {
         #[cfg(windows)]
         let mut cmd = {
-            let path = std::env::temp_dir().join("starpanel-voice.ps1");
+            let path = std::env::temp_dir().join("starscreen-voice.ps1");
             std::fs::write(&path, SCRIPT)?;
             let mut c = Command::new("powershell.exe");
             c.args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File"]).arg(&path);
@@ -286,7 +286,7 @@ impl Voice {
         #[cfg(not(windows))]
         let mut cmd = {
             let mut c = Command::new("sh");
-            c.arg("-c").arg(SCRIPT).arg("starpanel-voice");
+            c.arg("-c").arg(SCRIPT).arg("starscreen-voice");
             c
         };
         cmd.stdin(Stdio::piped())
@@ -295,7 +295,7 @@ impl Voice {
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: no console pops up from StarPanel.exe
+            cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: no console pops up from StarScreen.exe
         }
         let mut child = cmd.spawn()?;
         let mut stdin = child.stdin.take().ok_or_else(|| anyhow::anyhow!("no stdin"))?;

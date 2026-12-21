@@ -1,4 +1,4 @@
-# StarPanel field table: the single source of truth for every value the bridge sends to a panel.
+# StarScreen field table: the single source of truth for every value the bridge sends to a panel.
 #
 #   id      name                 type    description
 #
@@ -288,7 +288,7 @@
 0x1208  wing5                str     Wingmate
 0x1209  ping_seq             i32     Changes on every ping received
 0x120A  ping_from            str     Who pinged (their handle)
-0x120B  wing_src             u8      Where the wing comes from: 0 none, 1 StarPanel relay, 2 Starglance
+0x120B  wing_src             u8      Where the wing comes from: 0 none, 1 StarScreen relay, 2 Starglance
 0x120C  wingb0               str     Wingmate details from Starglance: "ship|place|hull 0-1|shield 0-1|status|alarm|body"
 0x120D  wingb1               str     Wingmate details
 0x120E  wingb2               str     Wingmate details
@@ -340,8 +340,8 @@
 0x151A  place_pic_rev        i32     Revision of the picture of where you are (from the Star Citizen Wiki), sent as a PLANET message of kind 2
 0x151B  place_pic_credit     str     Who took that picture, its licence and where it's from
 
-# --- StarPanel's own navigation: /showlocation positions, StarMap locations ----------------------
-0x1600  nav_src              u8      Where the position and directions come from: 0 none yet, 1 StarPanel (/showlocation), 2 VerseGuide
+# --- StarScreen's own navigation: /showlocation positions, StarMap locations ----------------------
+0x1600  nav_src              u8      Where the position and directions come from: 0 none yet, 1 StarScreen (/showlocation), 2 VerseGuide
 0x1601  nav_fix_age          i32     Seconds since the last /showlocation position
 0x1602  nav_near             str     Nearest known location, e.g. "Shubin SCD-1, 1.8 km"
 0x1603  nav_qt               str     Nearest quantum beacon, e.g. "Shubin SCD-1, 1.8 km"

@@ -360,11 +360,11 @@ mod tests {
 
 #[cfg(test)]
 mod dump {
-    /// Makes a ship's point file for the simulator: STARPANEL_GLB=ship.glb (writes ship.holoN.bin).
+    /// Makes a ship's point file for the simulator: STARSCREEN_GLB=ship.glb (writes ship.holoN.bin).
     #[test]
     #[ignore]
     fn holo_points_file() {
-        let Ok(i) = std::env::var("STARPANEL_GLB") else { return };
+        let Ok(i) = std::env::var("STARSCREEN_GLB") else { return };
         let m = crate::shipmodel::mesh_from_glb(&std::fs::read(&i).unwrap()).unwrap();
         let t0 = std::time::Instant::now();
         let t = super::cached(std::path::Path::new(&i), &m, 1);

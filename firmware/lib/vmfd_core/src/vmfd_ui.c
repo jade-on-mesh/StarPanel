@@ -1,4 +1,4 @@
-// StarPanel UI infrastructure: theme selection, fonts, chrome, overlays, widgets and state helpers.
+// StarScreen UI infrastructure: theme selection, fonts, chrome, overlays, widgets and state helpers.
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -40,7 +40,7 @@ static int s_page = PG_FLT;
 static bool s_dead;
 static int s_last_op = -1;
 
-__attribute__((weak)) const char *vmfd_board_link_hint(void) { return "Start StarPanel on your PC and connect this panel by USB."; }
+__attribute__((weak)) const char *vmfd_board_link_hint(void) { return "Start StarScreen on your PC and connect this panel by USB."; }
 
 static lv_obj_t *s_content, *s_rail, *s_actions, *s_top_name, *s_top_badge, *s_top_page, *s_top_link, *s_top_clock;
 static lv_obj_t *s_strip_lamps[10];

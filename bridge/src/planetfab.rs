@@ -1,8 +1,8 @@
 //! Sets up PlanetFab (gitlab.com/LordSkippy/PlanetFab, by LordSkippy) on this PC when the player
-//! asks, and runs its exporter with the settings StarPanel reads: equirectangular, color_shaded (the surface) and biome_classes (the biomes, with their legend).
+//! asks, and runs its exporter with the settings StarScreen reads: equirectangular, color_shaded (the surface) and biome_classes (the biomes, with their legend).
 //!
-//! StarPanel doesn't include PlanetFab or any map. PlanetFab is downloaded from LordSkippy's GitLab
-//! into StarPanel's data folder, its libraries come from PyPI, and it reads the player's own
+//! StarScreen doesn't include PlanetFab or any map. PlanetFab is downloaded from LordSkippy's GitLab
+//! into StarScreen's data folder, its libraries come from PyPI, and it reads the player's own
 //! Data.p4k. The maps are CIG's data: they're written to the player's Documents\PlanetFab and read
 //! from there by the bridge, never uploaded.
 
@@ -24,13 +24,13 @@ pub struct Status {
     /// "", "setup", "exporting", "done", "failed", "stopped"
     pub state: String,
     pub msg: String,
-    /// PlanetFab is set up in StarPanel's data folder.
+    /// PlanetFab is set up in StarScreen's data folder.
     pub ready: bool,
     pub version: String,
     /// A Python 3.10–3.12 was found (only looked for when setting up).
     pub python: Option<bool>,
     pub out: String,
-    /// Bodies with a map StarPanel can use, in the output folder.
+    /// Bodies with a map StarScreen can use, in the output folder.
     pub maps: usize,
     /// Maps written by the export running now.
     pub written: usize,
@@ -57,7 +57,7 @@ fn hidden(c: &mut Command) -> &mut Command {
     c
 }
 
-/// Where PlanetFab is kept: StarPanel's data folder\PlanetFab.
+/// Where PlanetFab is kept: StarScreen's data folder\PlanetFab.
 pub fn home() -> PathBuf {
     crate::paths::data_dir().join("PlanetFab")
 }
@@ -126,7 +126,7 @@ pub fn out_dir(setting: &str) -> PathBuf {
     }
 }
 
-/// How many bodies under `dir` have a map StarPanel can use.
+/// How many bodies under `dir` have a map StarScreen can use.
 pub fn count_maps(dir: &Path) -> usize {
     count_since(dir, None)
 }
@@ -233,7 +233,7 @@ pub fn install_python() -> Result<()> {
     #[cfg(windows)]
     {
         Command::new("cmd")
-            .args(["/C", "start", "Install Python 3.11", "cmd", "/K", "winget install -e --id Python.Python.3.11 --scope user && echo. && echo Python is installed. Close this window and click Set up PlanetFab again in StarPanel."])
+            .args(["/C", "start", "Install Python 3.11", "cmd", "/K", "winget install -e --id Python.Python.3.11 --scope user && echo. && echo Python is installed. Close this window and click Set up PlanetFab again in StarScreen."])
             .spawn()
             .context("couldn't start winget")?;
         Ok(())
@@ -411,7 +411,7 @@ fn wanted(path: &str) -> bool {
 
 /// Copies PlanetFab's files from GitLab into `to`.
 fn fetch_repo(to: &Path) -> Result<()> {
-    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(60)).user_agent(concat!("StarPanel/", env!("CARGO_PKG_VERSION"))).build();
+    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(60)).user_agent(concat!("StarScreen/", env!("CARGO_PKG_VERSION"))).build();
     let mut files = Vec::new();
     let mut url = Some(format!("{API}/tree?ref=main&recursive=true&per_page=100&pagination=keyset"));
     while let Some(u) = url.take() {
@@ -458,7 +458,7 @@ fn p4k(game_dir: &str) -> Option<PathBuf> {
     [g.join("Data.p4k"), g.join("LIVE").join("Data.p4k")].into_iter().find(|p| p.is_file()).or_else(|| crate::passphrase::channel_dirs(Some(&g)).into_iter().map(|d| d.join("Data.p4k")).find(|p| p.is_file()))
 }
 
-/// The PlanetFab command for StarPanel's maps: every body, equirectangular, the hill-shaded colour map.
+/// The PlanetFab command for StarScreen's maps: every body, equirectangular, the hill-shaded colour map.
 pub fn export_args(out: &Path, width: u32, p4k: Option<&Path>) -> Vec<String> {
     let mut a = vec!["-m".to_owned(), "planetfab".to_owned()];
     if let Some(p) = p4k {
@@ -472,7 +472,7 @@ pub fn export_args(out: &Path, width: u32, p4k: Option<&Path>) -> Vec<String> {
     a
 }
 
-/// Exports every planet and moon in the game files for StarPanel.
+/// Exports every planet and moon in the game files for StarScreen.
 pub fn start_export(out_setting: String, game_dir: String, width: u32) {
     if !is_ready() {
         set(|s| {
@@ -515,9 +515,9 @@ fn export(out_setting: &str, game_dir: &str, width: u32) -> Result<String> {
         s.maps = total;
     });
     if n == 0 {
-        bail!("PlanetFab finished but wrote no maps StarPanel can use; see the lines above");
+        bail!("PlanetFab finished but wrote no maps StarScreen can use; see the lines above");
     }
-    Ok(format!("{n} planets and moons exported to {}. StarPanel uses them the next time you're on one (VerseGuide through VerseMFD on).", out.display()))
+    Ok(format!("{n} planets and moons exported to {}. StarScreen uses them the next time you're on one (VerseGuide through VerseMFD on).", out.display()))
 }
 
 /// Opens the maps folder.

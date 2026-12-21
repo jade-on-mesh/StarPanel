@@ -1,5 +1,5 @@
-//! The StarPanel icon in the Windows notification area (system tray): click it to open the window;
-//! right-click for Open StarPanel, Open data folder and Quit. Plain Win32 calls, no extra crates.
+//! The StarScreen icon in the Windows notification area (system tray): click it to open the window;
+//! right-click for Open StarScreen, Open data folder and Quit. Plain Win32 calls, no extra crates.
 
 #![cfg(windows)]
 #![allow(non_snake_case, clippy::upper_case_acronyms)]
@@ -121,7 +121,7 @@ fn icon_data(hwnd: HWND) -> NOTIFYICONDATAW {
         uID: 1,
         uFlags: NIF_MESSAGE | NIF_ICON | NIF_TIP,
         uCallbackMessage: WM_APP_TRAY,
-        // Icon 1 in the exe's resources (assets/starpanel.rc).
+        // Icon 1 in the exe's resources (assets/starscreen.rc).
         hIcon: unsafe { LoadIconW(GetModuleHandleW(std::ptr::null()), 1 as *const u16) },
         szTip: [0; 128],
         dwState: 0,
@@ -133,7 +133,7 @@ fn icon_data(hwnd: HWND) -> NOTIFYICONDATAW {
         guidItem: [0; 4],
         hBalloonIcon: 0,
     };
-    let tip = format!("StarPanel {}", env!("CARGO_PKG_VERSION"));
+    let tip = format!("StarScreen {}", env!("CARGO_PKG_VERSION"));
     for (i, c) in tip.encode_utf16().take(127).enumerate() {
         d.szTip[i] = c;
     }
@@ -148,10 +148,10 @@ fn open() {
 
 unsafe fn menu(hwnd: HWND) {
     let m = CreatePopupMenu();
-    AppendMenuW(m, MF_STRING, ID_OPEN, wide("Open StarPanel").as_ptr());
+    AppendMenuW(m, MF_STRING, ID_OPEN, wide("Open StarScreen").as_ptr());
     AppendMenuW(m, MF_STRING, ID_FOLDER, wide("Open data folder").as_ptr());
     AppendMenuW(m, MF_SEPARATOR, 0, std::ptr::null());
-    AppendMenuW(m, MF_STRING, ID_QUIT, wide("Quit StarPanel").as_ptr());
+    AppendMenuW(m, MF_STRING, ID_QUIT, wide("Quit StarScreen").as_ptr());
     let mut p = POINT::default();
     GetCursorPos(&mut p);
     // Without this the menu doesn't close when you click elsewhere (a known tray quirk).
@@ -196,7 +196,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, w: usize, l: isize) -> i
 pub fn start(key: String) {
     let _ = KEY.set(key);
     std::thread::spawn(|| unsafe {
-        let class = wide("StarPanelTray");
+        let class = wide("StarScreenTray");
         let inst = GetModuleHandleW(std::ptr::null());
         let wc = WNDCLASSW {
             style: 0,
@@ -213,7 +213,7 @@ pub fn start(key: String) {
         RegisterClassW(&wc);
         let _ = TASKBAR_CREATED.set(RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()));
         // A hidden top-level window (never shown): the tray sends its clicks here.
-        let hwnd = CreateWindowExW(0, class.as_ptr(), wide("StarPanel").as_ptr(), 0, 0, 0, 0, 0, 0, 0, inst, std::ptr::null_mut());
+        let hwnd = CreateWindowExW(0, class.as_ptr(), wide("StarScreen").as_ptr(), 0, 0, 0, 0, 0, 0, 0, inst, std::ptr::null_mut());
         if hwnd == 0 {
             tracing::warn!("couldn't make the tray icon's window");
             return;

@@ -1,4 +1,4 @@
-# From LilyGo's T-Display-P4 project, plus StarPanel's needs.
+# From LilyGo's T-Display-P4 project, plus StarScreen's needs.
 CONFIG_IDF_TARGET="esp32p4"
 # The T-Display-P4 carries an early ESP32-P4 (before revision 3): ESP-IDF 5.5 builds for v3 and
 # later unless told, and the bootloader then won't start the app (a black screen). LilyGo's own
@@ -21,7 +21,7 @@ CONFIG_FREERTOS_TIMER_TASK_STACK_DEPTH=8192
 CONFIG_FREERTOS_HZ=1000
 CONFIG_IDF_EXPERIMENTAL_FEATURES=y
 CONFIG_COMPILER_OPTIMIZATION_PERF=y
-# StarPanel's own LVGL settings (third_party/lv_conf.h includes firmware/include/lv_conf.h).
+# StarScreen's own LVGL settings (third_party/lv_conf.h includes firmware/include/lv_conf.h).
 CONFIG_LV_CONF_SKIP=n
 # The bridge talks over UART0, which the P4.U port reaches through a USB-serial chip; boot messages
 # and errors go there too, at the bridge's speed so it can show them in its Log page.

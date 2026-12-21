@@ -1,4 +1,4 @@
-# The board glue plus the StarPanel core shared with every other panel.
+# The board glue plus the StarScreen core shared with every other panel.
 file(GLOB CORE_SRCS "${CMAKE_CURRENT_LIST_DIR}/../../firmware/lib/vmfd_core/src/*.c"
                     "${CMAKE_CURRENT_LIST_DIR}/../../firmware/lib/vmfd_core/src/fonts/*.c")
 idf_component_register(

@@ -1,4 +1,4 @@
-//! StarPanel.exe: the bridge as a Windows app. Started with no options, it runs the bridge with the
+//! StarScreen.exe: the bridge as a Windows app. Started with no options, it runs the bridge with the
 //! options saved in its window, and serves that window on 127.0.0.1 (opened as an app window in
 //! Edge, else the default browser). The window shows the game link and the panels, flashes new
 //! panels over USB (no Python or esptool needed), updates everything from GitHub, and edits the
@@ -25,10 +25,10 @@ use crate::update::{flash, Updater};
 
 pub const PORT: u16 = 2960;
 const PAGE: &str = include_str!("../assets/app.html");
-const LOGO: &str = include_str!("../../assets/brand/starpanel-logo-dark.svg");
+const LOGO: &str = include_str!("../../assets/brand/starscreen-logo-dark.svg");
 const MBTC: &[u8] = include_bytes!("../../assets/community/MadeByTheCommunity_White.png");
 /// The app icon: the window's title bar and taskbar take it from the page.
-const ICON: &[u8] = include_bytes!("../../assets/brand/starpanel-icon-256.png");
+const ICON: &[u8] = include_bytes!("../../assets/brand/starscreen-icon-256.png");
 
 /// What the app saves: every bridge option a player would set, as switches and boxes.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -63,7 +63,7 @@ pub struct Settings {
     pub mic: String,
     #[serde(default = "yes")]
     pub situation: bool,
-    // VerseGuide's card, through VerseMFD's StarPanel module
+    // VerseGuide's card, through VerseMFD's StarScreen module
     #[serde(default)]
     pub versemfd: bool,
     #[serde(default)]
@@ -71,7 +71,7 @@ pub struct Settings {
     // Where the player's own PlanetFab exports are (empty: Documents\PlanetFab)
     #[serde(default)]
     pub planetfab_dir: String,
-    // StarPanel's own navigation
+    // StarScreen's own navigation
     #[serde(default = "yes")]
     pub nav_showlocation: bool,
     #[serde(default = "yes")]
@@ -180,7 +180,7 @@ fn save_settings(s: &Settings) -> Result<()> {
 
 /// The command line the bridge runs with, from the saved settings.
 pub fn args_for(s: &Settings) -> Vec<String> {
-    let mut a = vec!["starpanel".to_owned()];
+    let mut a = vec!["starscreen".to_owned()];
     let mut flag = |on: bool, f: &str| {
         if on {
             a.push(f.to_owned());
@@ -422,7 +422,7 @@ pub struct Ctx {
     pub key: String,
 }
 
-/// If StarPanel is already running, shows its window and returns true.
+/// If StarScreen is already running, shows its window and returns true.
 pub fn already_running() -> bool {
     if TcpStream::connect_timeout(&([127, 0, 0, 1], PORT).into(), Duration::from_millis(300)).is_err() {
         return false;
@@ -437,7 +437,7 @@ pub fn already_running() -> bool {
 }
 
 pub fn new_key() -> String {
-    if let Ok(k) = std::env::var("STARPANEL_TEST_KEY") {
+    if let Ok(k) = std::env::var("STARSCREEN_TEST_KEY") {
         if k.len() >= 16 {
             return k;
         }
@@ -490,7 +490,7 @@ pub fn open_window(key: &str) {
                     .arg("--window-size=1180,800")
                     .arg(format!("--user-data-dir={}", profile.display()))
                     .arg("--no-first-run")
-                    .arg("--class=StarPanel")
+                    .arg("--class=StarScreen")
                     .stdout(std::process::Stdio::null())
                     .stderr(std::process::Stdio::null())
                     .spawn()
@@ -509,7 +509,7 @@ fn on_path(name: &str) -> bool {
 }
 
 pub fn serve(ctx: Ctx) -> Result<()> {
-    let listener = TcpListener::bind(("127.0.0.1", PORT)).map_err(|e| anyhow!("StarPanel's window port {PORT} is taken: {e}"))?;
+    let listener = TcpListener::bind(("127.0.0.1", PORT)).map_err(|e| anyhow!("StarScreen's window port {PORT} is taken: {e}"))?;
     let ctx = Arc::new(ctx);
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
@@ -626,13 +626,13 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
         }
     }
     if req.method == "POST" && req.path == "/show" {
-        // A second StarPanel.exe asks this one to open its window: nothing else is done.
+        // A second StarScreen.exe asks this one to open its window: nothing else is done.
         open_window(&ctx.key);
         return respond(&stream, "204 No Content", "text/plain", b"");
     }
     if req.method == "GET" && req.path == "/" {
         if req.param("k").as_deref() != Some(ctx.key.as_str()) {
-            return respond(&stream, "403 Forbidden", "text/html", b"<p>Open StarPanel from its shortcut.</p>");
+            return respond(&stream, "403 Forbidden", "text/html", b"<p>Open StarScreen from its shortcut.</p>");
         }
         let page = PAGE.replace("{{KEY}}", &ctx.key).replace("{{VERSION}}", env!("CARGO_PKG_VERSION")).replace("{{LOGO}}", LOGO).replace("{{MBTC}}", &png_uri(MBTC)).replace("{{ICON}}", &png_uri(ICON));
         return respond(&stream, "200 OK", "text/html; charset=utf-8", page.as_bytes());
@@ -968,26 +968,26 @@ fn set_start_with_windows(on: bool) {
         if on {
             if let Ok(exe) = std::env::current_exe() {
                 let _ = std::process::Command::new("reg")
-                    .args(["add", key, "/v", "StarPanel", "/t", "REG_SZ", "/f", "/d", &format!("\"{}\" --background", exe.display())])
+                    .args(["add", key, "/v", "StarScreen", "/t", "REG_SZ", "/f", "/d", &format!("\"{}\" --background", exe.display())])
                     .creation_flags(NO_WINDOW)
                     .status();
             }
         } else {
-            let _ = std::process::Command::new("reg").args(["delete", key, "/v", "StarPanel", "/f"]).creation_flags(NO_WINDOW).status();
+            let _ = std::process::Command::new("reg").args(["delete", key, "/v", "StarScreen", "/f"]).creation_flags(NO_WINDOW).status();
         }
     }
     #[cfg(not(windows))]
     {
         // The freedesktop autostart folder: most desktops (GNOME, KDE, XFCE...) start these at sign-in.
         let Some(dir) = crate::paths::config_home().map(|c| c.join("autostart")) else { return };
-        let file = dir.join("starpanel.desktop");
+        let file = dir.join("starscreen.desktop");
         if on {
             if let Ok(exe) = std::env::current_exe() {
                 let _ = std::fs::create_dir_all(&dir);
                 let exec = exe.display().to_string().replace('\\', "\\\\").replace('"', "\\\"");
                 let _ = std::fs::write(
                     &file,
-                    format!("[Desktop Entry]\nType=Application\nName=StarPanel\nComment=Physical cockpit displays for Star Citizen\nExec=\"{exec}\" --background\nIcon=starpanel\nTerminal=false\nX-GNOME-Autostart-enabled=true\n"),
+                    format!("[Desktop Entry]\nType=Application\nName=StarScreen\nComment=Physical cockpit displays for Star Citizen\nExec=\"{exec}\" --background\nIcon=starscreen\nTerminal=false\nX-GNOME-Autostart-enabled=true\n"),
                 );
             }
         } else {
@@ -1054,7 +1054,7 @@ fn job(port: &str, board: Option<&str>, reset: bool, updater: &Updater) -> Resul
     set_job(|j| j.chip = flasher::chip_name(chip).to_owned());
     if chip != b.chip {
         // The wrong board picked (often one left over from an earlier flash): when only one board
-        // StarPanel supports has this chip, it's that one.
+        // StarScreen supports has this chip, it's that one.
         let fits: Vec<&flasher::Board> = flasher::BOARDS.iter().filter(|x| x.chip == chip).collect();
         if let [only] = fits[..] {
             drop(f);
@@ -1064,7 +1064,7 @@ fn job(port: &str, board: Option<&str>, reset: bool, updater: &Updater) -> Resul
         }
         return Err(anyhow!("{} needs an {}, but the board on {port} is an {}: pick an {} board", b.name, flasher::chip_name(b.chip), flasher::chip_name(chip), flasher::chip_name(chip)));
     }
-    set_job(|j| j.msg = format!("Writing StarPanel to the {}", b.name));
+    set_job(|j| j.msg = format!("Writing StarScreen to the {}", b.name));
     let pct = |done: usize, total: usize| set_job(|j| j.pct = 100.0 * done as f32 / total.max(1) as f32);
     // A full image keeps the board's settings (Wi-Fi, theme, pages); a bare app is written as it is.
     if !reset && image.len() > flash::OTADATA_OFFSET && image[flash::TABLE_OFFSET] == 0xAA {

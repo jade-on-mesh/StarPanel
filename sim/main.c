@@ -1,4 +1,4 @@
-// StarPanel desktop simulator: runs the real panel core under LVGL, fed by a byte stream the bridge
+// StarScreen desktop simulator: runs the real panel core under LVGL, fed by a byte stream the bridge
 // recorded (--record-wire), and writes screenshots. Also runs the theme contrast check.
 //
 //   vmfd_sim --wire drak.wire --t 50 --layout mfd --w 800 --h 480 --theme all --page all --out shots/

@@ -1,4 +1,4 @@
-// StarPanel panel firmware entry point: board drivers + LVGL + the StarPanel core.
+// StarScreen panel firmware entry point: board drivers + LVGL + the StarScreen core.
 // Unofficial and independent; not endorsed or supported by Cloud Imperium Games.
 #include <Arduino.h>
 #include <stdarg.h>
@@ -289,7 +289,7 @@ static void touch_calibration(void) {
 
 // ---- Wi-Fi updates (boards with two app slots) -----------------------------------------------------
 // The panel joins the network only to scan, check or update. It reads the newest version from the
-// redirect GitHub gives for "latest release", downloads StarPanel-<board>-ota.bin from it over
+// redirect GitHub gives for "latest release", downloads StarScreen-<board>-ota.bin from it over
 // HTTPS (checked against the certificate bundle), writes it into the other app slot and restarts.
 #ifdef BOARD_WIFI_OTA
 #include <WiFi.h>
@@ -299,7 +299,7 @@ static void touch_calibration(void) {
 // same name that hides the IDF one, so declare the function here.
 extern "C" esp_err_t esp_crt_bundle_attach(void *conf);
 
-#define REPO_URL "https://github.com/jade-on-mesh/StarPanel"
+#define REPO_URL "https://github.com/jade-on-mesh/StarScreen"
 #include "esp_ota_ops.h"
 
 // LVGL runs in Arduino's loop task. Its default 8 KB was too little for the star map's globe and
@@ -438,7 +438,7 @@ static void wifi_off(void) {
 
 static void install(const char *version) {
     char url[200];
-    snprintf(url, sizeof url, REPO_URL "/releases/download/v%s/StarPanel-%s-ota.bin", version, VMFD_BOARD_ID);
+    snprintf(url, sizeof url, REPO_URL "/releases/download/v%s/StarScreen-%s-ota.bin", version, VMFD_BOARD_ID);
     wifi_set(4, 0, "Downloading %s", version);
     esp_http_client_config_t c = {};
     c.url = url;

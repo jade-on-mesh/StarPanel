@@ -1,4 +1,4 @@
-//! StarPanel's own navigation: where you are from /showlocation, where you're going from StarMap's
+//! StarScreen's own navigation: where you are from /showlocation, where you're going from StarMap's
 //! places, and the way there, shown on the NAV page and the star map.
 //!
 //! It fills the same panel fields VerseGuide's card did (vg_*), so the NAV page and the globe work
@@ -879,7 +879,7 @@ impl Navigator {
     }
 
     /// Fills the panel fields. `verseguide` is true when VerseGuide (through VerseMFD) already
-    /// gave the position and directions: then only StarPanel's own extras are added.
+    /// gave the position and directions: then only StarScreen's own extras are added.
     pub fn publish(&self, snap: &mut Snapshot, verseguide: bool, maps: &crate::planet::Maps) {
         if verseguide {
             snap.put(id::NAV_SRC, Value::U8(2));
@@ -1292,7 +1292,7 @@ mod tests {
         // 300 m up, about 4 km south-west of the derelict outpost (a degree is 5.1 km on Daymar).
         let pos = nc::to_system_m(&daymar, nc::local_km(48.4, 129.5, 295.3), t);
         // take_fix writes the track; keep that out of the user's folder in tests.
-        std::env::set_var("STARPANEL_DATA_DIR", std::env::temp_dir().join("starpanel-nav-test"));
+        std::env::set_var("STARSCREEN_DATA_DIR", std::env::temp_dir().join("starscreen-nav-test"));
         n.take_fix(Fix { pos, at: t, seq: 1 }, &data);
         let h = n.here.clone().unwrap();
         assert_eq!(h.body.as_deref(), Some("Daymar"));

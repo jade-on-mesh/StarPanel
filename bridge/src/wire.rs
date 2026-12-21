@@ -1,4 +1,4 @@
-//! StarPanel wire protocol v1: COBS framing, CRC-16/CCITT-FALSE, and message encoding.
+//! StarScreen wire protocol v1: COBS framing, CRC-16/CCITT-FALSE, and message encoding.
 //! See protocol/PROTOCOL.md.
 
 pub const PROTO_VERSION: u8 = 1;
@@ -230,7 +230,7 @@ pub struct TextLines {
 
 impl TextLines {
     const STARTS: &'static [&'static str] = &[
-        "starpanel:", "E (", "W (", "I (", "Guru Meditation", "Backtrace", "abort()", "assert failed",
+        "starscreen:", "E (", "W (", "I (", "Guru Meditation", "Backtrace", "abort()", "assert failed",
         "rst:", "ESP-ROM", "Core ", "MEPC", "MCAUSE", "MTVAL", "Stack dump", "***ERROR***", "Rebooting",
         "boot:", "load:", "entry ", "panic", "Debug exception", "Stack canary", "***ERROR*** A stack overflow",
     ];
@@ -571,14 +571,14 @@ mod tests {
         let mut bytes = b"ESP-ROM:esp32p4-eco2\r\n".to_vec();
         bytes.extend(frame(&event(2)));
         bytes.extend(b"\x1b[0;31mE (123) lcd: init failed\x1b[0m\n");
-        bytes.extend(b"starpanel: screen ok\n");
+        bytes.extend(b"starscreen: screen ok\n");
         bytes.extend(b"Guru Meditation Error: Core  1 panic'ed (Load access fault)\r\n");
         bytes.extend(b"random text that is not a log line\n");
         let lines = t.push(&bytes);
         assert_eq!(lines, vec![
             "ESP-ROM:esp32p4-eco2".to_owned(),
             "E (123) lcd: init failed".to_owned(),
-            "starpanel: screen ok".to_owned(),
+            "starscreen: screen ok".to_owned(),
             "Guru Meditation Error: Core  1 panic'ed (Load access fault)".to_owned(),
         ]);
     }

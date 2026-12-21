@@ -1,4 +1,4 @@
-// StarPanel multifunction display pages.
+// StarScreen multifunction display pages.
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1607,7 +1607,7 @@ static lv_obj_t *nav_pair(lv_obj_t *parent, const char *title, const lv_font_t *
     return r;
 }
 
-// ---- Destination picker (StarPanel's own navigation) ---------------------------------------------
+// ---- Destination picker (StarScreen's own navigation) ---------------------------------------------
 // The bridge sends eight rows of the current category and page; tapping one sets it as the
 // destination. Everything is worked out on the bridge, from StarMap's places.
 
@@ -1637,7 +1637,7 @@ static void pick_clear_cb(lv_event_t *e) { (void)e; vmfd_send_nav(5, 0); pick_sh
 static void pick_fav_cb(lv_event_t *e) { (void)e; vmfd_send_nav(6, 0); }
 static void layer_cb(lv_event_t *e) {
     (void)e;
-    if (!(vmfd_i(VF_NAV_LAYERS, 0) & 2)) { ui_toast("Export biomes in StarPanel's Planet maps", SEV_NONE); return; }
+    if (!(vmfd_i(VF_NAV_LAYERS, 0) & 2)) { ui_toast("Export biomes in StarScreen's Planet maps", SEV_NONE); return; }
     vmfd_send_nav(8, 0);
 }
 static void pois_cb(lv_event_t *e) { (void)e; vmfd_send_nav(9, 0); }
@@ -2743,13 +2743,14 @@ static void upd_card_tick(void) {
     if (!show && vmfd_i(VF_UPD_STATE, 0) == 4) {
         // The bridge fetching this panel's image, before it flashes it over USB.
         const char *m = vmfd_get_s(VF_UPD_MSG);
-        char mine[48];
-        snprintf(mine, sizeof mine, "StarPanel-%s.bin", vmfd_board_id());
+        char mine[48], old_name[48];   // a StarPanel bridge (before the rename) names it StarPanel-<board>.bin
+        snprintf(mine, sizeof mine, "StarScreen-%s.bin", vmfd_board_id());
+        snprintf(old_name, sizeof old_name, "StarPanel-%s.bin", vmfd_board_id());
         const char *newest = vmfd_get_s(VF_UPD_LATEST);
         // A panel already on the newest release isn't the one being updated (an older bridge left
         // its download state behind after flashing it).
         bool have_it = newest && !strcmp(newest, VMFD_FW_VERSION);
-        if (m && strstr(m, mine) && !have_it) {
+        if (m && (strstr(m, mine) || strstr(m, old_name)) && !have_it) {
             show = true;
             const char *latest = vmfd_get_s(VF_UPD_LATEST);
             snprintf(title, sizeof title, "Downloading %s", latest && *latest ? latest : "update");
@@ -2799,7 +2800,7 @@ void settings_build(lv_obj_t *content) {
     // Which firmware this panel runs, first thing on the page.
     {
         char v[64];
-        snprintf(v, sizeof v, "StarPanel %s  |  %s", VMFD_FW_VERSION, vmfd_board_id());
+        snprintf(v, sizeof v, "StarScreen %s  |  %s", VMFD_FW_VERSION, vmfd_board_id());
         lv_obj_t *ver = ui_label(p, F.body, T->accent, v);
         lv_obj_set_width(ver, LV_PCT(100));
     }
@@ -2950,7 +2951,7 @@ void settings_build(lv_obj_t *content) {
         lv_obj_set_width(abb, LV_PCT(100));
     }
     updates_build(opts);
-    lv_obj_t *note = ui_label(opts, F.small, T->dim, "StarPanel: an unofficial Star Citizen fan project, not affiliated with the Cloud Imperium group of companies. Neither endorsed nor supported by RSI or CIG.");
+    lv_obj_t *note = ui_label(opts, F.small, T->dim, "StarScreen: an unofficial Star Citizen fan project, not affiliated with the Cloud Imperium group of companies. Neither endorsed nor supported by RSI or CIG.");
     lv_obj_set_width(note, LV_PCT(100));
 }
 

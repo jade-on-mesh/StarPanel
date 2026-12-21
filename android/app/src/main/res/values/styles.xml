@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Dark Material theme: light text on dark backgrounds everywhere. -->
-    <style name="StarPanel" parent="@android:style/Theme.Material.NoActionBar">
+    <style name="StarScreen" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/window_bg</item>
         <item name="android:colorAccent">#9FB4D6</item>
         <item name="android:statusBarColor">@color/window_bg</item>

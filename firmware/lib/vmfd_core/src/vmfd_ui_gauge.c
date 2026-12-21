@@ -1,4 +1,4 @@
-// StarPanel round instrument (480x480 round screens): one reading at a time on a dial, in the
+// StarScreen round instrument (480x480 round screens): one reading at a time on a dial, in the
 // theme's colours. Tap for the next instrument, hold for the previous one; the choice is kept.
 // The outer ring flashes when a caution or warning lamp comes on.
 #include <math.h>
@@ -287,7 +287,7 @@ void gauge_update(void) {
     vmfd_link_t link = vmfd_link();
     // The firmware version for the first few seconds (a round gauge has no settings page).
     char ver[32];
-    snprintf(ver, sizeof ver, "STARPANEL %s", VMFD_FW_VERSION);
+    snprintf(ver, sizeof ver, "STARSCREEN %s", VMFD_FW_VERSION);
     if (vmfd_millis() < 8000) ui_set_text(s_status, ver);
     else ui_set_text(s_status, link == VMFD_LINK_LIVE ? "" : link == VMFD_LINK_NO_BRIDGE ? "NO BRIDGE" : link == VMFD_LINK_NO_GAME ? "NO GAME" : link == VMFD_LINK_STALE ? "STALE" : "CONNECTING");
 

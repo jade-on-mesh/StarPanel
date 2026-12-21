@@ -1,19 +1,19 @@
 {
   "id": "starpanel",
-  "name": "StarPanel touchscreens",
+  "name": "StarScreen touchscreens",
   "version": "0.1.3",
   "author": "JadeStarwatcher",
   "author_url": "https://github.com/jade-on-mesh",
   "license": "MIT",
-  "description": "Shows VerseGuide Desktop's location card, directions, heading guide and sunrise/sunset on StarPanel's physical ESP32 touchscreens, through the StarPanel bridge on this PC. Reads only the VerseGuide module's values and sends them to the bridge on 127.0.0.1; nothing leaves this PC. Not made or endorsed by VerseGuide or Cloud Imperium Games.",
+  "description": "Shows VerseGuide Desktop's location card, directions, heading guide and sunrise/sunset on StarScreen's physical ESP32 touchscreens, through the StarScreen bridge on this PC. Reads only the VerseGuide module's values and sends them to the bridge on 127.0.0.1; nothing leaves this PC. Not made or endorsed by VerseGuide or Cloud Imperium Games.",
   "icon": "icon.svg",
-  "website": "https://github.com/jade-on-mesh/StarPanel",
-  "contact": "https://github.com/jade-on-mesh/StarPanel/issues",
+  "website": "https://github.com/jade-on-mesh/StarScreen",
+  "contact": "https://github.com/jade-on-mesh/StarScreen/issues",
   "credits": [
     {
-      "name": "StarPanel",
+      "name": "StarScreen",
       "by": "JadeStarwatcher",
-      "url": "https://github.com/jade-on-mesh/StarPanel",
+      "url": "https://github.com/jade-on-mesh/StarScreen",
       "license": "MIT",
       "what": "The bridge and the touchscreen firmware this module talks to"
     }
@@ -34,8 +34,8 @@
     {
       "key": "port",
       "type": "number",
-      "label": "StarPanel bridge port",
-      "hint": "2955 unless you set another Module port in StarPanel's Options",
+      "label": "StarScreen bridge port",
+      "hint": "2955 unless you set another Module port in StarScreen's Options",
       "min": 1024,
       "max": 65535,
       "default": 2955

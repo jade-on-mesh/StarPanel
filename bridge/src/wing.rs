@@ -43,7 +43,7 @@ pub fn derive(phrase: &str) -> Keys {
     ring::pbkdf2::derive(
         ring::pbkdf2::PBKDF2_HMAC_SHA256,
         std::num::NonZeroU32::new(100_000).expect("rounds"),
-        b"starpanel-wing-v1",
+        b"starscreen-wing-v1",
         phrase.as_bytes(),
         &mut key,
     );

@@ -1,4 +1,4 @@
-//! `starpanel-bridge --flash`: flashes a panel over USB, no Python or esptool needed.
+//! `starscreen-bridge --flash`: flashes a panel over USB, no Python or esptool needed.
 //!
 //! Lists the serial ports with what's on them, finds the chip, picks the matching image from the
 //! `firmware` folder next to the exe (asking which board only where two boards share a chip), and
@@ -47,16 +47,16 @@ pub fn boards_json() -> serde_json::Value {
 
 /// The whole image for a board (flashed at 0x0): the newest GitHub release's, checked against its
 /// SHA256SUMS. Only when GitHub can't be reached does it fall back to the firmware folder that came
-/// with StarPanel: those images are as old as the download they came in, and flashing them over and
+/// with StarScreen: those images are as old as the download they came in, and flashing them over and
 /// over looked like an update that never took.
 pub fn image_for(id: &str, updater: &crate::update::Updater, say: impl Fn(&str)) -> Result<Vec<u8>> {
-    let name = format!("StarPanel-{id}.bin");
+    let name = format!("StarScreen-{id}.bin");
     let from_github = (|| -> Result<(Vec<u8>, String)> {
         if updater.latest().is_none() {
             updater.check(true)?;
         }
         let version = updater.latest().map(|r| r.version).unwrap_or_default();
-        say(&format!("Downloading StarPanel {version} for this panel from GitHub"));
+        say(&format!("Downloading StarScreen {version} for this panel from GitHub"));
         Ok((updater.download_aside(&name)?, version))
     })();
     let data = match from_github {
@@ -70,7 +70,7 @@ pub fn image_for(id: &str, updater: &crate::update::Updater, say: impl Fn(&str))
                 return Err(e.context(format!("couldn't download {name}")));
             }
             tracing::warn!("couldn't download {name} ({e:#}); using {}", local.display());
-            say(&format!("GitHub can't be reached: flashing the copy that came with StarPanel ({})", local.display()));
+            say(&format!("GitHub can't be reached: flashing the copy that came with StarScreen ({})", local.display()));
             std::fs::read(&local).with_context(|| format!("can't read {}", local.display()))?
         }
     };
@@ -223,13 +223,13 @@ pub fn chip_name(c: Chip) -> &'static str {
 }
 
 pub fn run(file: Option<PathBuf>, port: Option<&str>, board: Option<&str>, yes: bool) -> Result<()> {
-    println!("StarPanel panel flasher\n");
+    println!("StarScreen panel flasher\n");
     let port = pick_port(port)?;
     println!("\nConnecting to {port}... (if this fails: hold BOOT, tap RESET, let go of BOOT, then try again)");
     let flasher = flash::connect(&port).map_err(|e| {
         let msg = e.to_string();
         if msg.contains("Access is denied") || msg.contains("busy") || msg.contains("denied") {
-            anyhow!("{port} is in use. Close the StarPanel bridge (and any serial monitor) and try again.")
+            anyhow!("{port} is in use. Close the StarScreen bridge (and any serial monitor) and try again.")
         } else {
             e
         }
@@ -246,7 +246,7 @@ pub fn run(file: Option<PathBuf>, port: Option<&str>, board: Option<&str>, yes: 
             let fits: Vec<&Board> = BOARDS.iter().filter(|b| b.chip == chip).collect();
             let b = match (board, fits.len()) {
                 (Some(id), _) => BOARDS.iter().find(|b| b.id == id).ok_or_else(|| anyhow!("unknown board {id}: see the list in Flash a panel"))?,
-                (None, 0) => bail!("StarPanel has no firmware for {} boards", chip_name(chip)),
+                (None, 0) => bail!("StarScreen has no firmware for {} boards", chip_name(chip)),
                 (None, 1) => fits[0],
                 (None, _) => {
                     println!();
@@ -261,7 +261,7 @@ pub fn run(file: Option<PathBuf>, port: Option<&str>, board: Option<&str>, yes: 
             if b.chip != chip {
                 bail!("{} has an {}, but this board is {}", b.name, chip_name(b.chip), chip_name(chip));
             }
-            (firmware_dir().join(format!("StarPanel-{}.bin", b.id)), b.name.to_owned())
+            (firmware_dir().join(format!("StarScreen-{}.bin", b.id)), b.name.to_owned())
         }
     };
     let data = std::fs::read(&image).with_context(|| format!("can't read {}", image.display()))?;
@@ -286,7 +286,7 @@ pub fn run(file: Option<PathBuf>, port: Option<&str>, board: Option<&str>, yes: 
         }
     })?;
     println!("\n\nDone. The panel restarts by itself (press RESET if it doesn't).");
-    println!("Next: start StarPanel. Later updates come from Settings > Updates on the panel.");
+    println!("Next: start StarScreen. Later updates come from Settings > Updates on the panel.");
     Ok(())
 }
 

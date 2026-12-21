@@ -1,4 +1,4 @@
-//! Panel links: finds StarPanel panels on COM ports and runs one session per panel.
+//! Panel links: finds StarScreen panels on COM ports and runs one session per panel.
 //!
 //! Discovery is listen-only: the bridge opens a candidate port, waits for a HELLO, and closes the
 //! port again if none comes. It never writes to a port that hasn't identified itself as a panel,

@@ -1,5 +1,5 @@
 #!/bin/sh
-# StarPanel voice helper for Linux. Reads lines on stdin, the same ones voice.ps1 reads on Windows:
+# StarScreen voice helper for Linux. Reads lines on stdin, the same ones voice.ps1 reads on Windows:
 #   SAY <text>         speak it (speech-dispatcher's spd-say, else espeak-ng or espeak)
 #   VOICE <name>       use that voice
 #   PHRASES <...>      voice commands: not available on Linux yet, so it answers NOREC

@@ -7,9 +7,9 @@ BEGIN
   BEGIN
     BLOCK "040904b0"
     BEGIN
-      VALUE "CompanyName", "StarPanel (unofficial)"
-      VALUE "FileDescription", "StarPanel: physical cockpit displays for Star Citizen"
-      VALUE "ProductName", "StarPanel"
+      VALUE "CompanyName", "StarScreen (unofficial)"
+      VALUE "FileDescription", "StarScreen: physical cockpit displays for Star Citizen"
+      VALUE "ProductName", "StarScreen"
       VALUE "ProductVersion", "@VER@"
       VALUE "FileVersion", "@VER@"
       VALUE "LegalCopyright", "MIT licence. Not endorsed by Cloud Imperium Games."
