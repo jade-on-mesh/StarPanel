@@ -2252,6 +2252,18 @@ static void toggle_cb(lv_event_t *e) {
     ui_save_settings();
 }
 
+static void mirror_rebuild(void *u) {
+    (void)u;
+    ui_rebuild();
+}
+
+static void mirror_cb(lv_event_t *e) {
+    lv_obj_t *sw = lv_event_get_current_target(e);
+    g_settings.reserved[1] = lv_obj_has_state(sw, LV_STATE_CHECKED) ? 1 : 0;
+    ui_save_settings();
+    lv_async_call(mirror_rebuild, NULL);  // after this click has been handled
+}
+
 static void volume_cb(lv_event_t *e) {
     lv_obj_t *sl = lv_event_get_current_target(e);
     g_settings.volume = (uint8_t)lv_slider_get_value(sl);
@@ -2891,9 +2903,10 @@ void settings_build(lv_obj_t *content) {
     lv_obj_set_style_bg_color(ddl, C(T->panel2), LV_PART_SELECTED | LV_STATE_PRESSED);
     lv_obj_set_style_max_height(ddl, g_h * 2 / 3, 0);
     lv_obj_add_event_cb(dd, fallback_cb, LV_EVENT_VALUE_CHANGED, NULL);
-    struct { const char *name; uint8_t *flag; } toggles[3] = {{"Night red with night vision", &g_settings.night_auto}, {"Follow the situation", &g_settings.auto_page},
-                                                              {"Screen effects (power-up, page changes, damage)", &g_settings.effects}};
-    for (int i = 0; i < 3; i++) {
+    struct { const char *name; uint8_t *flag; } toggles[4] = {{"Night red with night vision", &g_settings.night_auto}, {"Follow the situation", &g_settings.auto_page},
+                                                              {"Screen effects (power-up, page changes, damage)", &g_settings.effects},
+                                                              {"StarTrip reversed (elbow and pages on the right)", &g_settings.reserved[1]}};
+    for (int i = 0; i < 4; i++) {
         lv_obj_t *r = ui_row(opts, 8);
         lv_obj_t *sw = lv_switch_create(r);
         lv_obj_set_size(sw, g_compact ? 40 : 50, g_compact ? 22 : 26);
@@ -2901,7 +2914,7 @@ void settings_build(lv_obj_t *content) {
         lv_obj_set_style_bg_color(sw, C(T->accent), LV_PART_INDICATOR | LV_STATE_CHECKED);
         lv_obj_set_style_bg_color(sw, C(T->text), LV_PART_KNOB);
         if (*toggles[i].flag) lv_obj_add_state(sw, LV_STATE_CHECKED);
-        lv_obj_add_event_cb(sw, toggle_cb, LV_EVENT_VALUE_CHANGED, toggles[i].flag);
+        lv_obj_add_event_cb(sw, i == 3 ? mirror_cb : toggle_cb, LV_EVENT_VALUE_CHANGED, toggles[i].flag);
         ui_label(r, F.body, T->text, toggles[i].name);
     }
     lv_obj_t *r = ui_row(opts, 8);

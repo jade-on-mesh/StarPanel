@@ -3,7 +3,7 @@
 #pragma once
 
 // This firmware's version; releases on GitHub are tagged v<this>.
-#define VMFD_FW_VERSION "0.7.2"
+#define VMFD_FW_VERSION "0.7.3"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -30,7 +30,7 @@ typedef struct {
     uint8_t effects;      // 0 off, 1 on: power-up, page transitions, damage
     uint8_t aux_pin;      // what the board's spare pin drives: 0 nothing, 1 buzzer, 2 vibration motor
     uint8_t gauge;        // round gauge panels: which instrument is shown
-    uint8_t reserved[6];
+    uint8_t reserved[6];  // [0] settings migrations done, [1] StarTrip reversed (elbow on the right)
     // Per-maker override: indexed by the maker theme AUTO would pick; 0 = that maker's own theme,
     // else the index + 1 of the theme to use instead (normally one of the generic themes).
     uint8_t maker_theme[48];
@@ -159,6 +159,7 @@ int vmfd_theme_count(void);
 const char *vmfd_theme_name(int index);
 const char *vmfd_theme_code(int index);
 void vmfd_ui_force_theme(int index);   // -1 = back to settings
+void vmfd_ui_set_trip_mirror(bool on); // StarTrip with the elbow on the right
 void vmfd_ui_show_page(int page);
 int vmfd_ui_page_count(void);
 const char *vmfd_ui_page_name(int page);

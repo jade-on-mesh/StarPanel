@@ -229,7 +229,7 @@ you allow it.
 | Greycat | GRIN | Matched to the UTV: cream and orange on black glass in a chunky grey housing with orange trim, rounded-square type (Orbitron), solid orange lamp tiles, tan utility buttons, tan-ruled title band between orange arrow tiles, red lights for settings that are off |
 | Mirai | MRAI | Matched to the Guardian MX: deep navy hexagonal screens with glowing magenta side edges, slanted light-blue lamp tabs, light-blue HUD tags with magenta bars, navy title band between double-chevron boxes, pink for settings that are off |
 | Kruger | KRIG | Matched to the L-22 Alpha Wolf: mint on black in deeply rounded screens, rounded geometric type (Exo 2), round lamp buttons, side pods with right-set switch names and small bars, mint-tinted title band, olive idle tabs |
-| StarTrip | on foot and unknown ships (default) | An original take on the 24th-century starship console look: elbow bars, pill buttons and pastel blocks on black, in Antonio (an open-licence tall condensed face) |
+| StarTrip | on foot and unknown ships (default) | An original take on the 24th-century starship console look: elbow bars, pill buttons and pastel blocks on black, in Antonio (an open-licence tall condensed face). **StarTrip reversed** (a switch in a panel's Settings) puts the elbow, the page list and the title on the right and the page's buttons on the left |
 | Glass cockpit | | Airliner black with green, magenta, amber |
 | Steam gauges | | Bezels and needle dials |
 | Phosphor CRT | | Green monospace with scanlines |

@@ -2553,6 +2553,22 @@ static lv_obj_t *s_caps, *s_origin_title, *s_origin_hdg, *s_origin_spd, *s_picke
 static void origin_after_page(void);
 static void fit_hdg_spd(void);
 
+// StarTrip reversed (Settings): the elbow on the right, page rail on the right, the page's buttons
+// on the left. Built as usual, then every piece of the frame moves to its mirror position; text
+// stays the right way round.
+static bool trip_mirrored(void) { return T->frame == VT_FRAME_ELBOW && g_settings.reserved[1]; }
+
+static void mirror_x(lv_obj_t *o) {
+    if (!o) return;
+    lv_obj_update_layout(o);
+    lv_obj_set_x(o, g_w - lv_obj_get_x(o) - lv_obj_get_width(o));
+}
+
+static void mirror_children(lv_obj_t *scr) {
+    lv_obj_update_layout(scr);
+    for (uint32_t i = 0; i < lv_obj_get_child_count(scr); i++) mirror_x(lv_obj_get_child(scr, (int32_t)i));
+}
+
 // StarTrip's page rail: square-cornered blocks in the console colours, the name at the bottom right
 // and a small code number at the top left (decoration, as on the consoles it borrows from). The page
 // shown is the theme's orange.
@@ -2563,15 +2579,17 @@ static lv_obj_t *trip_rail_block(lv_obj_t *parent, int i, bool selected, int h) 
     lv_obj_set_style_bg_color(b, C(selected ? T->accent : trip_color(i)), 0);
     lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(b, C(0xFFFFFF), LV_STATE_PRESSED);
-    lv_obj_set_style_pad_right(b, g_compact ? 4 : 6, 0);
+    bool m = trip_mirrored();
+    if (m) lv_obj_set_style_pad_left(b, g_compact ? 4 : 6, 0);
+    else lv_obj_set_style_pad_right(b, g_compact ? 4 : 6, 0);
     lv_obj_set_style_pad_bottom(b, 1, 0);
     lv_obj_t *l = ui_label(b, F.label, 0x000000, ui_up(PAGE_NAMES[i]));
-    lv_obj_align(l, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
+    lv_obj_align(l, m ? LV_ALIGN_BOTTOM_LEFT : LV_ALIGN_BOTTOM_RIGHT, 0, 0);
     if (!g_compact && h >= 30) {  // on a small screen the code would run into the name
         char code[12];
         snprintf(code, sizeof code, "%02d-%04d", i + 1, (i * 7919 + 1031) % 10000);
         lv_obj_t *c = ui_label(b, ui_font_px(12), 0x000000, code);
-        lv_obj_align(c, LV_ALIGN_TOP_LEFT, g_compact ? 3 : 5, 1);
+        lv_obj_align(c, m ? LV_ALIGN_TOP_RIGHT : LV_ALIGN_TOP_LEFT, m ? -(g_compact ? 3 : 5) : (g_compact ? 3 : 5), 1);
     }
     lv_obj_add_event_cb(b, nav_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
     return b;
@@ -2607,18 +2625,20 @@ static void build_rail(void) {
 }
 
 static int s_content_w0;  // the content's width beside a column of page buttons (0: no such column)
+static int s_content_x0;  // and where it starts
 
 static void build_page(void) {
     s_trip_panel = 1;  // the first panel takes periwinkle
     lv_obj_clean(s_content);
     lv_obj_clean(s_actions);
-    if (s_content_w0) { lv_obj_set_width(s_content, s_content_w0); lv_obj_remove_flag(s_actions, LV_OBJ_FLAG_HIDDEN); }
+    if (s_content_w0) { lv_obj_set_pos(s_content, s_content_x0, lv_obj_get_y(s_content)); lv_obj_set_width(s_content, s_content_w0); lv_obj_remove_flag(s_actions, LV_OBJ_FLAG_HIDDEN); }
     pages_build(s_page, s_content, s_actions);
     if (s_content_w0 && lv_obj_get_child_count(s_actions) == 0) {
         // A page without buttons of its own (TRADE) gets their column too: built again, wider.
         lv_obj_clean(s_content);
         lv_obj_add_flag(s_actions, LV_OBJ_FLAG_HIDDEN);
         lv_obj_set_width(s_content, s_content_w0 + s_act_w);
+        if (trip_mirrored()) lv_obj_set_x(s_content, s_content_x0 - s_act_w);  // the buttons' column is on the left
         lv_obj_update_layout(s_content);
         s_trip_panel = 1;
         pages_build(s_page, s_content, s_actions);
@@ -2647,11 +2667,18 @@ static void trip_fit_title(const char *name) {
     int bar_end = g_w - cap_min - gap - tw - gap;
     int tx = bar_end + gap;
     lv_obj_set_x(s_trip_title, tx);
-    if (s_trip_bar) lv_obj_set_width(s_trip_bar, bar_end - s_rail_w / 2);
-    if (s_trip_row) lv_obj_set_width(s_trip_row, bar_end - (s_rail_w + 4));
+    if (s_trip_bar) { lv_obj_set_x(s_trip_bar, s_rail_w / 2); lv_obj_set_width(s_trip_bar, bar_end - s_rail_w / 2); }
+    if (s_trip_row) { lv_obj_set_x(s_trip_row, s_rail_w + 4); lv_obj_set_width(s_trip_row, bar_end - (s_rail_w + 4)); }
     if (s_trip_cap) {
         lv_obj_set_x(s_trip_cap, tx + tw + gap);
         lv_obj_set_width(s_trip_cap, g_w - (tx + tw + gap));
+    }
+    if (trip_mirrored()) {
+        mirror_x(s_trip_title);
+        mirror_x(s_trip_bar);
+        mirror_x(s_trip_row);
+        mirror_x(s_trip_cap);
+        lv_obj_set_style_text_align(s_trip_title, LV_TEXT_ALIGN_RIGHT, 0);
     }
 }
 
@@ -2778,6 +2805,7 @@ static void build_mfd(lv_obj_t *scr) {
     lv_obj_set_pos(s_content, cx, s_top_h + UI_PAD);
     lv_obj_set_size(s_content, cw, g_h - s_top_h - s_strip_h - UI_PAD * 2);
     s_content_w0 = cw;
+    s_content_x0 = cx;
 
     // Action rail.
     s_actions = ui_box(scr);
@@ -2800,6 +2828,12 @@ static void build_mfd(lv_obj_t *scr) {
     for (int i = 0; i < 10; i++) s_strip_lamps[i] = ui_lamp(strip, names[i], (uint16_t)(VF_ANN_PWR + i), lw, s_strip_h - 5);
     }
 
+    if (trip_mirrored()) {
+        mirror_children(scr);
+        s_content_x0 = lv_obj_get_x(s_content);
+        // The top bar reads from the elbow outwards: the clock by the elbow, the name last.
+        if (s_trip_row) lv_obj_set_style_flex_flow(s_trip_row, LV_FLEX_FLOW_ROW_REVERSE, 0);
+    }
     build_rail();
     build_page();
 }
@@ -5271,6 +5305,10 @@ int vmfd_theme_count(void) { return VMFD_THEME_COUNT; }
 const char *vmfd_theme_name(int i) { return (i >= 0 && i < VMFD_THEME_COUNT) ? VMFD_THEMES[i].name : ""; }
 const char *vmfd_theme_code(int i) { return (i >= 0 && i < VMFD_THEME_COUNT) ? VMFD_THEMES[i].code : ""; }
 void vmfd_ui_force_theme(int index) { s_forced_theme = index; }
+void vmfd_ui_set_trip_mirror(bool on) {
+    g_settings.reserved[1] = on ? 1 : 0;
+    if (s_root) ui_rebuild();
+}
 int vmfd_ui_page_count(void) { return PG_COUNT; }
 const char *vmfd_ui_page_name(int p) { return (p >= 0 && p < PG_COUNT) ? PAGE_NAMES[p] : ""; }
 

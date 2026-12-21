@@ -375,7 +375,7 @@ int main(int argc, char **argv) {
     int w = 800, h = 480, link_test = 0, dead = 0, check_only = 0, map_view = 0;
     float hyaw = 0, hpitch = 52, hzoom = 1, mrot = 0, mtilt = 0.42f, mzoom = 1;
     int drag[4] = {0}, dragging = 0;
-    const char *place_pic = NULL; int pic_w = 0, pic_h = 0, npts = 0, extra_frames = 0;
+    const char *place_pic = NULL; int pic_w = 0, pic_h = 0, npts = 0, extra_frames = 0, trip_mirror = 0;
     int fx_which = 0, effects = 0;
     const char *bridge_page = NULL;
     int vgqr = 0;
@@ -402,6 +402,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--drag") && i + 4 < argc) { for (int k = 0; k < 4; k++) drag[k] = atoi(argv[++i]); dragging = 1; }
         else if (!strcmp(argv[i], "--pts") && i + 1 < argc) npts = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc) extra_frames = atoi(argv[++i]);   // run longer (animations)
+        else if (!strcmp(argv[i], "--trip-mirror")) trip_mirror = 1;   // StarTrip with the elbow on the right
         else if (!strcmp(argv[i], "--place-pic") && i + 3 < argc) { place_pic = argv[++i]; pic_w = atoi(argv[++i]); pic_h = atoi(argv[++i]); }
         else if (!strcmp(argv[i], "--check")) check_only = 1;
         else if (!strcmp(argv[i], "--overflow")) s_overflow = 1;
@@ -440,6 +441,7 @@ int main(int argc, char **argv) {
     s_now = 10000;
     bool gauge = !strcmp(layout, "gauge"), panel = gauge || !strcmp(layout, "panel");
     vmfd_core_init(gauge ? VMFD_LAYOUT_GAUGE : panel ? VMFD_LAYOUT_PANEL : VMFD_LAYOUT_MFD, w, h, "sim");
+    if (trip_mirror) vmfd_ui_set_trip_mirror(true);
     if (gauge && gauge_sel >= 0) vmfd_ui_gauge_select(gauge_sel);
     if (!gauge && panel && panel_tab >= 0) vmfd_ui_panel_tab(panel_tab);
     // Screenshots show pages at rest: effects stay off unless asked for (--effects, --fx).
