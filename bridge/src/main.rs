@@ -480,6 +480,13 @@ async fn main() -> Result<()> {
             tracing::warn!("{e:#}");
         }
     }
+    {
+        // Desktop panels (StarScreen Panel windows on this PC) connect over loopback.
+        let (p, a, sh) = (pub_rx.clone(), act_tx.clone(), shared.clone());
+        if let Err(e) = wifi::start_desktop(p, a, sh, VERSION) {
+            tracing::info!("{e:#}");
+        }
+    }
     if let Some(path) = &args.record_wire {
         let link = panels::RecordLink::create(path).with_context(|| format!("can't create {}", path.display()))?;
         let (p, a, sh) = (pub_rx.clone(), act_tx.clone(), shared.clone());

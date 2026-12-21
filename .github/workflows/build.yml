@@ -66,7 +66,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        env: [waveshare7, waveshare43, crow70, crow50, crow35, sunton70, sunton50, guition43, round21, cyd40, cyd28, t4s3, wsamoled241]
+        env: [waveshare7, waveshare43, crow70, crow50, crow35, sunton70, sunton50, guition50, guition43, round21, cyd40, cyd28, t4s3, wsamoled241]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -96,33 +96,57 @@ jobs:
             firmware/.pio/build/${{ matrix.env }}/StarScreen-${{ matrix.env }}.bin
             firmware/.pio/build/${{ matrix.env }}/StarScreen-${{ matrix.env }}-ota.bin
 
-  # The LILYGO T-Display-P4 (ESP32-P4) builds with ESP-IDF, not PlatformIO. LilyGo's board drivers
-  # (GPL-3.0) are fetched at build time; the resulting firmware file is GPL-3.0 as a whole.
+  # The ESP32-P4 boards build with ESP-IDF, not PlatformIO. Their screen drivers are fetched at
+  # build time: LilyGo's for the T-Display-P4 (GPL-3.0, so that firmware file is GPL-3.0 as a whole),
+  # Espressif's (Apache-2.0) for the Guition JC1060P470.
   firmware-p4:
     runs-on: ubuntu-latest
     container: espressif/idf:v5.5.7
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - dir: firmware-p4
+            id: tdisplayp4
+          - dir: firmware-p4-guition
+            id: guitionp4
     steps:
       - uses: actions/checkout@v4
       - name: Fetch the board drivers and LVGL
-        working-directory: firmware-p4
+        working-directory: ${{ matrix.dir }}
         run: |
           git config --global --add safe.directory '*'
           ./fetch_drivers.sh
       - name: Build
-        working-directory: firmware-p4
+        working-directory: ${{ matrix.dir }}
         shell: bash
         run: |
           . $IDF_PATH/export.sh
           idf.py build
           cd build
-          python -m esptool --chip esp32p4 merge_bin -o StarScreen-tdisplayp4.bin @flash_args
-          cp starscreen-tdisplayp4.bin StarScreen-tdisplayp4-ota.bin
+          python -m esptool --chip esp32p4 merge_bin -o StarScreen-${{ matrix.id }}.bin @flash_args
+          cp starscreen-${{ matrix.id }}.bin StarScreen-${{ matrix.id }}-ota.bin
       - uses: actions/upload-artifact@v4
         with:
-          name: starscreen-firmware-tdisplayp4
+          name: starscreen-firmware-${{ matrix.id }}
           path: |
-            firmware-p4/build/StarScreen-tdisplayp4.bin
-            firmware-p4/build/StarScreen-tdisplayp4-ota.bin
+            ${{ matrix.dir }}/build/StarScreen-${{ matrix.id }}.bin
+            ${{ matrix.dir }}/build/StarScreen-${{ matrix.id }}-ota.bin
+
+  # StarScreen Panel: the panel core in a Windows window, for monitors and small USB screens.
+  desktop-panel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build StarScreen-Panel.exe
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq mingw-w64 > /dev/null
+          ./desktop-panel/build.sh
+          cp desktop-panel/build/StarScreen-Panel.exe StarScreen-Panel.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: starscreen-desktop-panel
+          path: StarScreen-Panel.exe
 
   # The Android app: the panel core (C) plus a small Java app. Signed with the repository's key when
   # the ANDROID_KEYSTORE_B64 secret (and its passwords) are set, else with a debug key.
@@ -177,7 +201,7 @@ jobs:
   # and offer the update in Settings. The tag must match VMFD_FW_VERSION and bridge/Cargo.toml.
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [bridge-windows, bridge-linux, firmware, firmware-p4, android]
+    needs: [bridge-windows, bridge-linux, firmware, firmware-p4, desktop-panel, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -196,7 +220,7 @@ jobs:
       - name: The Windows bundle
         run: |
           mkdir -p bundle/StarScreen/firmware bundle/StarScreen/licenses
-          cp dist/StarScreen.exe dist/starscreen-bridge.exe bundle/StarScreen/
+          cp dist/StarScreen.exe dist/starscreen-bridge.exe dist/StarScreen-Panel.exe bundle/StarScreen/
           cp dist/StarScreen-*.bin bundle/StarScreen/firmware/
           rm -f bundle/StarScreen/firmware/*-ota.bin
           cp -r licenses/* bundle/StarScreen/licenses/
@@ -219,32 +243,20 @@ jobs:
           for s in 64 256 512; do cp assets/brand/starscreen-icon-$s.png $L/icons/starscreen-$s.png; done
           chmod 755 $L/StarScreen $L/starscreen-bridge $L/install.sh
           tar -C bundle-linux -czf dist/StarScreen-linux-x86_64.tar.gz StarScreen
-      - name: Copies under the old names
-        # StarScreen was StarPanel until 0.9.0. Apps and panels from then look for StarPanel's file
-        # names when they update, so each release carries those too until 1.0.
-        working-directory: dist
-        run: |
-          cp starscreen-bridge.exe starpanel-bridge.exe
-          cp StarScreen.exe StarPanel.exe
-          cp starscreen-bridge-linux-x86_64 starpanel-bridge-linux-x86_64
-          cp StarScreen-linux-x86_64 StarPanel-linux-x86_64
-          for f in StarScreen-*.bin; do cp "$f" "StarPanel-${f#StarScreen-}"; done
       - name: Checksums
         working-directory: dist
         run: |
           ls -la
-          sha256sum StarScreen-*.bin starscreen-bridge.exe StarScreen.exe StarScreen-windows.zip \
-            starscreen-bridge-linux-x86_64 StarScreen-linux-x86_64 StarScreen-linux-x86_64.tar.gz StarScreen-android.apk \
-            StarPanel-*.bin starpanel-bridge.exe StarPanel.exe starpanel-bridge-linux-x86_64 StarPanel-linux-x86_64 > SHA256SUMS
+          sha256sum StarScreen-*.bin starscreen-bridge.exe StarScreen.exe StarScreen-Panel.exe StarScreen-windows.zip \
+            starscreen-bridge-linux-x86_64 StarScreen-linux-x86_64 StarScreen-linux-x86_64.tar.gz StarScreen-android.apk > SHA256SUMS
           cat SHA256SUMS
       - name: Publish the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          FILES="dist/StarScreen-windows.zip dist/StarScreen.exe dist/StarScreen-*.bin dist/starscreen-bridge.exe \
+          FILES="dist/StarScreen-windows.zip dist/StarScreen.exe dist/StarScreen-Panel.exe dist/StarScreen-*.bin dist/starscreen-bridge.exe \
             dist/StarScreen-linux-x86_64.tar.gz dist/StarScreen-linux-x86_64 dist/starscreen-bridge-linux-x86_64 \
-            dist/StarScreen-android.apk dist/SHA256SUMS \
-            dist/StarPanel-*.bin dist/starpanel-bridge.exe dist/StarPanel.exe dist/starpanel-bridge-linux-x86_64 dist/StarPanel-linux-x86_64"
+            dist/StarScreen-android.apk dist/SHA256SUMS"
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             # A release made on GitHub's page first (which also made the tag): add the files to it.
             gh release upload "$GITHUB_REF_NAME" $FILES --clobber

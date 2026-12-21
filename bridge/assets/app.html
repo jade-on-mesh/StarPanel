@@ -218,6 +218,17 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       </div>
       <p class="dim" style="margin-top:8px">Drag a panel to a place, or pick its place from the list on the panel. Panels can also set this themselves in their Settings page. The sweep needs Screen effects on.</p>
     </div>
+    <div class="card"><h2>Panels on your screens</h2>
+      <p class="dim">No board needed: StarScreen Panel shows a panel in a window, on any monitor or a small USB screen. Each name keeps its own theme and page. It connects to StarScreen on this PC by itself.</p>
+      <div class="fields">
+        <label>Name <input type="text" id="dp-name" value="Desktop MFD" maxlength="40"></label>
+        <label>Size <select id="dp-size"><option>800x480</option><option>1024x600</option><option>1280x720</option><option>1920x1080</option><option>480x320</option><option>320x240</option></select></label>
+        <label>Kind <select id="dp-layout"><option value="mfd">Full MFD</option><option value="panel">Button panel</option><option value="gauge">Round gauge</option></select></label>
+        <label>Monitor <input type="number" id="dp-mon" min="1" max="9" placeholder="Main"></label>
+      </div>
+      <label class="sw"><input type="checkbox" id="dp-full"><span><b>Fill that monitor</b><span class="dim">For a small screen used only for StarScreen. Press Esc in it to close.</span></span></label>
+      <div class="row" style="gap:8px"><button class="btn" id="b-dp">Open a panel window</button><span id="dp-msg" class="dim"></span></div>
+    </div>
     <div class="card"><h2>Crew note</h2>
       <p class="dim">With a crew seat set in Options (Wing), everyone on your crew sees this note on their WING page. Type a plan or a checklist.</p>
       <div class="row" style="gap:8px"><input type="text" id="crew-note" maxlength="63" class="grow" placeholder="Haul to Lorville, then refuel at ARC-L1"><button class="btn" id="b-crew-note">Send</button></div>
@@ -453,6 +464,11 @@ document.querySelectorAll(".wz[data-place]").forEach((z) => {
   z.ondrop = (e) => { e.preventDefault(); z.classList.remove("over-drop"); const port = e.dataTransfer.getData("text/plain"); if (port) setPlace(port, +z.dataset.place); };
 });
 document.querySelectorAll("[data-sweep]").forEach((b) => b.onclick = () => api("/api/wall_test", { side: +b.dataset.sweep }));
+$("b-dp").onclick = async () => {
+  const r = await api("/api/desktop_panel", { name: $("dp-name").value, size: $("dp-size").value, layout: $("dp-layout").value, monitor: +$("dp-mon").value || 0, fullscreen: $("dp-full").checked });
+  $("dp-msg").textContent = r.ok ? "Opened" : (r.msg || "Couldn't open it");
+  $("dp-msg").className = r.ok ? "ok" : "warn";
+};
 $("b-crew-note").onclick = async () => { await api("/api/crew", { note: $("crew-note").value }); $("b-crew-note").textContent = "Sent"; setTimeout(() => $("b-crew-note").textContent = "Send", 1500); };
 
 // ---- Logbook -----------------------------------------------------------------------------------

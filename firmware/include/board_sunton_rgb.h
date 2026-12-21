@@ -22,8 +22,13 @@
 #define VMFD_PANEL_NAME "Sunton 7in MFD"
 #define VMFD_BOARD_ID "sunton70"
 #else
+#if defined(VMFD_BOARD_GUITION50)
+#define VMFD_PANEL_NAME "Guition 5in MFD"
+#define VMFD_BOARD_ID "guition50"
+#else
 #define VMFD_PANEL_NAME "Sunton 5in MFD"
 #define VMFD_BOARD_ID "sunton50"
+#endif
 #endif
 
 static void board_pre_init(void) {}

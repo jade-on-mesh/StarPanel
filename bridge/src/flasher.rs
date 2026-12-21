@@ -26,6 +26,7 @@ pub const BOARDS: &[Board] = &[
     Board { id: "waveshare43", name: "Waveshare ESP32-S3-Touch-LCD-4.3 (4.3\")", chip: Chip::Esp32s3 },
     Board { id: "sunton70", name: "Sunton ESP32-8048S070C (7\")", chip: Chip::Esp32s3 },
     Board { id: "sunton50", name: "Sunton ESP32-8048S050C (5\")", chip: Chip::Esp32s3 },
+    Board { id: "guition50", name: "Guition JC8048W550 (5\", 800x480)", chip: Chip::Esp32s3 },
     Board { id: "guition43", name: "Guition JC4827W543C (4.3\", 480x272)", chip: Chip::Esp32s3 },
     Board { id: "round21", name: "Waveshare ESP32-S3-Touch-LCD-2.1 round gauge", chip: Chip::Esp32s3 },
     Board { id: "cyd40", name: "CYD 4.0\" side panel (ESP32-32E)", chip: Chip::Esp32 },
@@ -33,6 +34,7 @@ pub const BOARDS: &[Board] = &[
     Board { id: "t4s3", name: "LILYGO T4-S3 2.41\" AMOLED", chip: Chip::Esp32s3 },
     Board { id: "wsamoled241", name: "Waveshare ESP32-S3-Touch-AMOLED-2.41", chip: Chip::Esp32s3 },
     Board { id: "tdisplayp4", name: "LILYGO T-Display-P4 (TFT or AMOLED)", chip: Chip::Esp32p4 },
+    Board { id: "guitionp4", name: "Guition JC1060P470 (7\" ESP32-P4, 1024x600)", chip: Chip::Esp32p4 },
 ];
 
 pub fn board(id: &str) -> Option<&'static Board> {

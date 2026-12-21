@@ -340,6 +340,60 @@ fn serve(
     Ok(())
 }
 
+/// Desktop panels: StarScreen Panel windows on this PC (any monitor, including small USB screens).
+/// They connect over loopback only, so they need no pairing: the first line names the window
+/// ("STARSCREEN-DESKTOP 1 <name>"), then it's an ordinary panel link.
+pub const DESKTOP_PORT: u16 = 2964;
+
+pub fn start_desktop(published: watch::Receiver<Published>, actions: mpsc::Sender<ActionRequest>, shared: Shared, version: &'static str) -> Result<()> {
+    let listener = TcpListener::bind(("127.0.0.1", DESKTOP_PORT)).map_err(|e| anyhow!("desktop panels: port {DESKTOP_PORT} is taken: {e}"))?;
+    let active: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let Ok(peer) = stream.peer_addr() else { continue };
+            if !peer.ip().is_loopback() {
+                continue;
+            }
+            let (p, a, sh, act) = (published.clone(), actions.clone(), shared.clone(), Arc::clone(&active));
+            thread::spawn(move || {
+                if let Err(e) = serve_desktop(stream, p, a, sh, act, version) {
+                    tracing::info!("desktop panel: {e:#}");
+                }
+            });
+        }
+    });
+    tracing::info!("desktop panels: listening on 127.0.0.1:{DESKTOP_PORT}");
+    Ok(())
+}
+
+fn serve_desktop(stream: TcpStream, published: watch::Receiver<Published>, actions: mpsc::Sender<ActionRequest>, shared: Shared, active: Arc<Mutex<Vec<String>>>, version: &'static str) -> Result<()> {
+    stream.set_nodelay(true)?;
+    stream.set_read_timeout(Some(Duration::from_secs(10)))?;
+    let mut reader = BufReader::new(stream.try_clone()?.take(256));
+    let mut line = String::new();
+    reader.read_line(&mut line)?;
+    let name = line.trim().strip_prefix("STARSCREEN-DESKTOP 1").map(|n| clean_name(n.trim())).filter(|n| !n.is_empty()).ok_or_else(|| anyhow!("not a desktop panel"))?;
+    let first = reader.buffer().to_vec();
+    drop(reader);
+    let mut port = format!("desk:{}", name.replace(char::is_whitespace, "-"));
+    {
+        let mut a = active.lock().expect("active");
+        let base = port.clone();
+        let mut n = 2;
+        while a.contains(&port) {
+            port = format!("{base}-{n}");
+            n += 1;
+        }
+        a.push(port.clone());
+    }
+    tracing::info!("desktop panel {name} connected");
+    stream.set_read_timeout(Some(Duration::from_millis(5)))?;
+    let link = NetLink { stream, name: port.clone() };
+    let _ = crate::panels::run_session(Box::new(link), published, actions, shared, version, first);
+    active.lock().expect("active").retain(|p| p != &port);
+    Ok(())
+}
+
 /// Announces the bridge and answers queries, on UDP port 2963.
 fn beacon(port: u16, name: &str) {
     let msg = format!("{MAGIC} 1 {port} {name}");

@@ -1,0 +1,17 @@
+dependencies:
+  idf:
+    source:
+      type: idf
+    version: 5.5.7
+  lvgl:
+    dependencies: []
+    source:
+      path: /home/claude/versemfd/firmware-p4-guition/third_party/lvgl
+      type: local
+    version: '*'
+direct_dependencies:
+- idf
+- lvgl
+manifest_hash: de14363ae08c6d85f23998b55212f1e8ab8e5c0664ea3452aa87d9b24988b1c9
+target: esp32p4
+version: 2.0.0

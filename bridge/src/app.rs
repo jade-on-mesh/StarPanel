@@ -780,6 +780,32 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             let bp = crate::logbook::owned_count(&data_dir());
             json_ok(&stream, &json!({"sessions": list, "blueprints": bp}))
         }
+        ("POST", "/api/desktop_panel") => {
+            // Opens a StarScreen Panel window (desktop panel) on this PC.
+            let exe = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join(if cfg!(windows) { "StarScreen-Panel.exe" } else { "starscreen-panel" })));
+            let Some(exe) = exe.filter(|e| e.exists()) else {
+                return json_ok(&stream, &json!({"ok": false, "msg": "StarScreen-Panel.exe isn't beside StarScreen: get it from the latest release"}));
+            };
+            let mut cmd = std::process::Command::new(exe);
+            let name = body["name"].as_str().unwrap_or("Desktop MFD").chars().filter(|c| !c.is_control()).take(40).collect::<String>();
+            cmd.arg("--name").arg(if name.trim().is_empty() { "Desktop MFD".to_owned() } else { name });
+            if let Some(size) = body["size"].as_str().filter(|s| s.len() < 12 && s.contains('x')) {
+                cmd.arg("--size").arg(size);
+            }
+            if let Some(m) = body["monitor"].as_u64().filter(|m| *m > 0 && *m < 16) {
+                cmd.arg("--monitor").arg(m.to_string());
+            }
+            if body["fullscreen"].as_bool() == Some(true) {
+                cmd.arg("--fullscreen");
+            }
+            if let Some(l) = body["layout"].as_str().filter(|l| ["mfd", "panel", "gauge"].contains(l)) {
+                cmd.arg("--layout").arg(l);
+            }
+            match cmd.spawn() {
+                Ok(_) => json_ok(&stream, &json!({"ok": true})),
+                Err(e) => json_ok(&stream, &json!({"ok": false, "msg": e.to_string()})),
+            }
+        }
         ("POST", "/api/place") => {
             // Wall layout: where a panel sits. The panel saves it and reports it back.
             if let (Some(port), Some(place)) = (body["port"].as_str(), body["place"].as_u64()) {

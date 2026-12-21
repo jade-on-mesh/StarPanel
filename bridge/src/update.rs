@@ -291,6 +291,18 @@ impl Updater {
         let data = self.download(asset)?;
         self.set(State::Installing, "Installing the bridge", 100.0);
         install_over(&exe, &data)?;
+        // StarScreen Panel (desktop panel windows) beside it, if it's there and the release has it.
+        #[cfg(windows)]
+        if let Some(dir) = exe.parent() {
+            let panel = dir.join("StarScreen-Panel.exe");
+            if panel.exists() {
+                if let Ok(d) = self.download("StarScreen-Panel.exe") {
+                    if let Err(e) = install_over(&panel, &d) {
+                        tracing::warn!("couldn't update StarScreen Panel (close its windows and update again): {e:#}");
+                    }
+                }
+            }
+        }
         let mut args: Vec<String> = std::env::args().skip(1).filter(|a| a != "--update" && a != "--app-restart").collect();
         if cfg!(feature = "app") && args.is_empty() {
             // The app: the new copy waits for this one to let go of the window's port.
