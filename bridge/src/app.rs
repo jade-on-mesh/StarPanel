@@ -774,6 +774,31 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             std::thread::sleep(Duration::from_millis(200));
             std::process::exit(0);
         }
+        ("GET", "/api/logbook") => {
+            let list = crate::sessions::load(&crate::sessions::file_in(&data_dir()));
+            let bp = crate::logbook::owned_count(&data_dir());
+            json_ok(&stream, &json!({"sessions": list, "blueprints": bp}))
+        }
+        ("POST", "/api/place") => {
+            // Wall layout: where a panel sits. The panel saves it and reports it back.
+            if let (Some(port), Some(place)) = (body["port"].as_str(), body["place"].as_u64()) {
+                if place <= 5 {
+                    crate::panels::PLACE_SET.lock().expect("places").insert(port.to_owned(), place as u8);
+                }
+            }
+            json_ok(&stream, &json!({"ok": true}))
+        }
+        ("POST", "/api/wall_test") => {
+            let side = body["side"].as_u64().unwrap_or(2).min(3) as u8;
+            crate::combat::WALL_TEST.store(side + 1, std::sync::atomic::Ordering::Relaxed);
+            json_ok(&stream, &json!({"ok": true}))
+        }
+        ("POST", "/api/crew") => {
+            if let Some(note) = body["note"].as_str() {
+                *crate::wing::CREW_NOTE.lock().expect("crew note") = Some(crate::wire::truncate_utf8(note.trim(), 63).to_owned());
+            }
+            json_ok(&stream, &json!({"ok": true}))
+        }
         ("GET", "/api/mics") => {
             // Listing starts PowerShell (a second or two): only when the Options page asks.
             json_ok(&stream, &json!({"mics": crate::voice::list_mics(), "windows": cfg!(windows)}))

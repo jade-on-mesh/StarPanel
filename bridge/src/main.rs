@@ -17,6 +17,7 @@ mod gamedata;
 mod flightcalc;
 mod combat;
 mod debrief;
+mod sessions;
 mod cigstatus;
 mod panels;
 mod planet;
@@ -595,6 +596,7 @@ async fn main() -> Result<()> {
     let mut flightcalc = flightcalc::FlightCalc::new(&paths::data_dir());
     let mut combat = combat::Combat::new();
     let mut debrief = debrief::Debrief::new();
+    let mut sessions = sessions::Sessions::new(&paths::data_dir());
     let cig = cigstatus::start();
     let (history_tx, history_rx) = std::sync::mpsc::channel::<usize>();
     if args.game_log && matches!(source, Source::Game) {
@@ -844,6 +846,7 @@ async fn main() -> Result<()> {
                         }
                     };
                     debrief.note_log(&e, logbook.geid, &clock, now);
+                    sessions.note_log(&e, logbook::region_of, now);
                     if let Some((kind, text)) = gamelog::describe(&e, &player, logbook.geid) {
                         extras.push_log(gamelog::utc_of(&e).unwrap_or(game_ms), kind, text);
                     }
@@ -884,6 +887,9 @@ async fn main() -> Result<()> {
                 combat.apply(&mut snap, now);
                 debrief.sample(&snap, now);
                 debrief.publish(&mut snap);
+                if !is_demo {
+                    sessions.sample(&snap, now);
+                }
                 cigstatus::publish(&cig.lock().expect("cig status"), &mut snap);
                 if is_demo {
                     let (_, t) = demo::lap_time(game_ms);
@@ -978,6 +984,9 @@ async fn main() -> Result<()> {
         }
         if let Some(w) = &mut wing {
             w.feed(&args.wing_handle, now);
+            if let Some(note) = wing::CREW_NOTE.lock().expect("crew note").take() {
+                w.note(&args.wing_handle, &note);
+            }
             if sg.is_none() {
                 w.publish(&mut snap, &args.wing_handle);
             }

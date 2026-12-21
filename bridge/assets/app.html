@@ -55,6 +55,22 @@ tr.sel td { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 button.pill { font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; background: var(--accent); border-color: var(--accent); color: var(--accent-text); padding: 3px 10px; }
 button.pill:hover:not(:disabled) { filter: brightness(1.12); }
 button.pill:disabled { cursor: default; background: transparent; color: var(--dim); border-color: var(--line); }
+.wall { display: grid; grid-template-columns: 1fr 1.6fr 1fr; grid-template-rows: auto auto auto; grid-template-areas: ". over ." "left mon right" ". cent ." ". low ."; gap: 10px; }
+.wz { min-height: 64px; border: 1px dashed var(--line); border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.wz.mon { border-style: solid; justify-content: center; align-items: center; min-height: 110px; }
+.wz.over-drop { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.wz.tray { margin-top: 10px; flex-direction: row; flex-wrap: wrap; align-items: center; }
+.wl { font-size: 12px; color: var(--dim); }
+.chip-p { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--accent); cursor: grab; background: var(--card); color: var(--text); font: inherit; font-size: 13px; }
+.chip-p select { font: inherit; font-size: 12px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 12px; }
+.stats .card { margin: 0; }
+.stats b { display: block; font-size: 24px; }
+.chart { display: flex; align-items: flex-end; gap: 6px; height: 160px; border-bottom: 1px solid var(--line); }
+.chart div { flex: 1; background: var(--accent); border-radius: 3px 3px 0 0; min-height: 2px; }
+.grid2 { display: flex; flex-wrap: wrap; gap: 12px; }
+.grid2 > .card { flex: 1 1 320px; min-width: 0; }
+.nowrap-cells td:not(:nth-child(2)) { white-space: nowrap; }
 .bar { height: 10px; background: var(--line); border-radius: 99px; overflow: hidden; }
 .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
 label.sw { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
@@ -83,6 +99,8 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
   <button data-tab="home" aria-current="page">Status</button>
   <button data-tab="navigate">Navigation</button>
   <button data-tab="refinery">Mining</button>
+  <button data-tab="wall">Wall layout</button>
+  <button data-tab="logbook">Logbook</button>
   <button data-tab="flash">Flash a panel</button>
   <button data-tab="options">Options</button>
   <button data-tab="updates">Updates</button>
@@ -175,6 +193,45 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <p class="dim" id="mm-status" style="margin-top:10px"></p>
       <p class="dim">Game data from the <a href="https://api.star-citizen.wiki" target="_blank">Star Citizen Wiki API</a>; prices and refinery yields from <a href="https://uexcorp.space" target="_blank">UEX</a>, reported by players; mineral signatures and charge windows from Mallachi's <a href="https://github.com/Diftic/SC_Signature_Scanner" target="_blank">SC Signature Scanner</a> (MIT). All downloaded on this PC.</p>
     </div>
+  </section>
+
+  <section id="wall" class="hide">
+    <h1>Wall layout</h1>
+    <p class="lead">Put each panel where it sits around your monitor. Hits then flash across the panels from the side they came from, and a panel with no set pages starts on one that suits its place.</p>
+    <div class="card">
+      <div class="wall" id="wall-area" aria-label="Your panel wall">
+        <div class="wz" data-place="4" style="grid-area:over"><span class="wl">Overhead</span></div>
+        <div class="wz" data-place="1" style="grid-area:left"><span class="wl">Left</span></div>
+        <div class="wz mon" style="grid-area:mon"><span class="wl">Your monitor</span></div>
+        <div class="wz" data-place="3" style="grid-area:right"><span class="wl">Right</span></div>
+        <div class="wz" data-place="2" style="grid-area:cent"><span class="wl">Centre</span></div>
+        <div class="wz" data-place="5" style="grid-area:low"><span class="wl">Low</span></div>
+      </div>
+      <div class="wz tray" data-place="0" id="wall-tray"><span class="wl">Not in the wall</span></div>
+      <p class="dim" id="wall-none">Connect a panel to place it.</p>
+      <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap">
+        <button class="btn ghost" data-sweep="2">Test a hit from the left</button>
+        <button class="btn ghost" data-sweep="3">Test a hit from the right</button>
+        <button class="btn ghost" data-sweep="0">Test a hit from the front</button>
+      </div>
+      <p class="dim" style="margin-top:8px">Drag a panel to a place, or pick its place from the list on the panel. Panels can also set this themselves in their Settings page. The sweep needs Screen effects on.</p>
+    </div>
+    <div class="card"><h2>Crew note</h2>
+      <p class="dim">With a crew seat set in Options (Wing), everyone on your crew sees this note on their WING page. Type a plan or a checklist.</p>
+      <div class="row" style="gap:8px"><input type="text" id="crew-note" maxlength="63" class="grow" placeholder="Haul to Lorville, then refuel at ARC-L1"><button class="btn" id="b-crew-note">Send</button></div>
+    </div>
+  </section>
+
+  <section id="logbook" class="hide">
+    <h1>Logbook</h1>
+    <p class="lead">Your sessions, from Game.log and your panels' data on this PC. Nothing here leaves this PC.</p>
+    <div class="stats" id="lb-stats"></div>
+    <div class="card"><h2>Earnings per session</h2><div class="chart" id="lb-chart" role="img" aria-label="Earnings per session"></div></div>
+    <div class="grid2">
+      <div class="card"><h2>Personal bests</h2><table><tbody id="lb-bests"></tbody></table></div>
+      <div class="card" style="flex:2 1 560px"><h2>Recent sessions</h2><div style="overflow-x:auto"><table class="nowrap-cells"><thead><tr><th>When</th><th>Ship, what you did</th><th>Earned</th><th>Time</th><th>Server</th></tr></thead><tbody id="lb-rows"></tbody></table></div></div>
+    </div>
+    <p class="dim" id="lb-none">No sessions yet: play with StarScreen running and they appear here.</p>
   </section>
 
   <section id="flash" class="hide">
@@ -271,6 +328,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
         <label>Shared phrase <input type="password" data-t="wing_key" autocomplete="off"></label>
         <label>Your handle <input type="text" data-t="wing_handle"></label>
         <label>Wing name <input type="text" data-t="wing_name" placeholder="Wing"></label>
+        <label>Crew seat <input type="text" data-t="crew_seat" placeholder="Off (or Pilot, Gunner, Engineer...)"></label>
         <label>Run a relay on this PC <input type="text" data-t="wing_relay" placeholder="Off (or e.g. 0.0.0.0:7741)"></label>
       </div>
     </div>
@@ -353,9 +411,68 @@ function show(tab) {
   document.querySelectorAll("main > section").forEach((s) => s.classList.toggle("hide", s.id !== tab));
   document.querySelectorAll("nav button").forEach((b) => b.setAttribute("aria-current", b.dataset.tab === tab ? "page" : "false"));
   if (tab === "flash") scan();
+  if (tab === "logbook") loadLogbook();
 }
 document.querySelectorAll("nav button[data-tab]").forEach((b) => b.onclick = () => show(b.dataset.tab));
 document.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => show(b.dataset.go));
+
+// ---- Wall layout -------------------------------------------------------------------------------
+const PLACES = ["Not in the wall", "Left", "Centre", "Right", "Overhead", "Low"];
+let wallSig = "";
+function renderWall() {
+  const ps = S.panels || [];
+  const sig = JSON.stringify(ps.map((p) => [p.port, p.name, p.place]));
+  if (sig === wallSig) return;
+  wallSig = sig;
+  document.querySelectorAll(".wz[data-place]").forEach((z) => z.querySelectorAll(".chip-p").forEach((c) => c.remove()));
+  $("wall-none").classList.toggle("hide", ps.length > 0);
+  ps.forEach((p) => {
+    const c = document.createElement("div");
+    c.className = "chip-p";
+    c.draggable = true;
+    c.dataset.port = p.port;
+    c.innerHTML = `<b>${esc(p.name)}</b><span class="dim">${esc(p.port)}</span><select aria-label="Place of ${esc(p.name)}">${PLACES.map((n, i) => `<option value="${i}"${i === (p.place || 0) ? " selected" : ""}>${n}</option>`).join("")}</select>`;
+    c.querySelector("select").onchange = (e) => setPlace(p.port, +e.target.value);
+    c.ondragstart = (e) => e.dataTransfer.setData("text/plain", p.port);
+    const zone = document.querySelector(`.wz[data-place="${p.place || 0}"]`) || $("wall-tray");
+    zone.appendChild(c);
+  });
+}
+async function setPlace(port, place) {
+  const p = (S.panels || []).find((x) => x.port === port);
+  if (p) p.place = place;
+  wallSig = "";
+  renderWall();
+  await api("/api/place", { port, place });
+}
+document.querySelectorAll(".wz[data-place]").forEach((z) => {
+  z.ondragover = (e) => { e.preventDefault(); z.classList.add("over-drop"); };
+  z.ondragleave = () => z.classList.remove("over-drop");
+  z.ondrop = (e) => { e.preventDefault(); z.classList.remove("over-drop"); const port = e.dataTransfer.getData("text/plain"); if (port) setPlace(port, +z.dataset.place); };
+});
+document.querySelectorAll("[data-sweep]").forEach((b) => b.onclick = () => api("/api/wall_test", { side: +b.dataset.sweep }));
+$("b-crew-note").onclick = async () => { await api("/api/crew", { note: $("crew-note").value }); $("b-crew-note").textContent = "Sent"; setTimeout(() => $("b-crew-note").textContent = "Send", 1500); };
+
+// ---- Logbook -----------------------------------------------------------------------------------
+const fmtK = (n) => Math.abs(n) >= 1e6 ? (n / 1e6).toFixed(2) + " M" : Math.abs(n) >= 1e3 ? Math.round(n / 1e3) + "k" : String(Math.round(n));
+const fmtDur = (s) => `${Math.floor(s / 3600)} h ${String(Math.floor(s / 60) % 60).padStart(2, "0")} m`;
+async function loadLogbook() {
+  let L;
+  try { L = await api("/api/logbook"); } catch (e) { return; }
+  const ss = L.sessions || [];
+  $("lb-none").classList.toggle("hide", ss.length > 0);
+  const tot = ss.reduce((a, s) => ({ t: a.t + (s.secs || 0), e: a.e + (s.earned || 0), k: a.k + (s.kills || 0), c: a.c + (s.crashes || 0) }), { t: 0, e: 0, k: 0, c: 0 });
+  $("lb-stats").innerHTML = [["Time played", fmtDur(tot.t)], ["Earned", fmtK(tot.e) + " aUEC"], ["Kills", tot.k], ["Crashes", tot.c], ["Blueprints", L.blueprints ?? "?"]]
+    .map(([k, v]) => `<div class="card"><span class="dim">${k}</span><b>${esc(v)}</b></div>`).join("");
+  const last = ss.slice(-20);
+  const max = Math.max(1, ...last.map((s) => Math.max(0, s.earned || 0)));
+  $("lb-chart").innerHTML = last.map((s) => `<div title="${esc(new Date(s.start * 1000).toLocaleDateString())}: ${fmtK(s.earned || 0)} aUEC" style="height:${Math.max(2, 100 * Math.max(0, s.earned || 0) / max)}%"></div>`).join("");
+  const best = (f) => ss.reduce((a, s) => (s[f] || 0) > (a?.[f] || 0) ? s : a, null);
+  const b1 = best("earned"), b2 = best("kills"), b3 = best("secs");
+  $("lb-bests").innerHTML = [["Best session", b1 ? fmtK(b1.earned) + " aUEC" : "-"], ["Most kills in a session", b2 ? b2.kills : "-"], ["Longest session", b3 ? fmtDur(b3.secs) : "-"], ["Sessions", ss.length]]
+    .map(([k, v]) => `<tr><td class="dim">${k}</td><td>${esc(v)}</td></tr>`).join("");
+  $("lb-rows").innerHTML = ss.slice(-10).reverse().map((s) => `<tr><td>${esc(new Date(s.start * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }))}</td><td>${esc(s.ships || "-")}${s.what ? " · " + esc(s.what) : ""}</td><td>${fmtK(s.earned || 0)}</td><td>${fmtDur(s.secs || 0)}</td><td>${esc(s.server || "-")}</td></tr>`).join("");
+}
 
 async function refresh() {
   try { S = await api("/api/status"); } catch (e) { $("g-link").textContent = "StarScreen isn't running."; return; }
@@ -416,6 +533,7 @@ async function refresh() {
   };
   const rows = S.panels.map((p) => `<tr><td><b>${esc(p.name)}</b><br><span class="dim">${esc(p.board || "older firmware")}</span></td><td>${esc(p.port)}</td><td>${esc(p.fw || "?")} ${updBtn(p)}</td><td></td></tr>`);
   $("panels").innerHTML = rows.join("");
+  renderWall();
   $("no-panels").classList.toggle("hide", S.panels.length > 0);
   $("u-panels").innerHTML = S.panels.length ? S.panels.map((p) => `<tr><td>${esc(p.name)} <span class="dim">(${esc(p.port)})</span></td><td>${esc(p.fw || "?")}</td><td>${u.latest && newer(u.latest, p.fw) ? updBtn(p) : '<span class="ok">Up to date</span>'}</td></tr>`).join("") : '<tr><td class="dim">No panels connected.</td></tr>';
   const bridgeNew = u.latest && newer(u.latest, u.bridge);

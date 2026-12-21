@@ -179,6 +179,9 @@ pub struct WingState {
     pub note: String,
 }
 
+/// The crew note typed in the app, waiting to be sent.
+pub static CREW_NOTE: std::sync::LazyLock<Mutex<Option<String>>> = std::sync::LazyLock::new(|| Mutex::new(None));
+
 #[derive(Clone, Debug, Default)]
 pub struct CrewMate {
     pub seat: String,

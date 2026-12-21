@@ -35,6 +35,9 @@ fn b(snap: &Snapshot, field: u16) -> bool {
     matches!(snap.get(field), Value::Bool(true))
 }
 
+/// The app's "test sweep" button: the side (+1) of a pretend hit to sweep across the panel wall.
+pub static WALL_TEST: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
 /// How long a fight lasts after the last hit.
 const FIGHT_GAP_S: f32 = 45.0;
 const WINDOW_S: f32 = 30.0;
@@ -168,6 +171,11 @@ impl Combat {
             self.fight_hits = 0;
             self.named.clear();
             self.mark.clear();
+        }
+        let test = WALL_TEST.swap(0, std::sync::atomic::Ordering::Relaxed);
+        if test > 0 {
+            self.wall_seq = self.wall_seq.wrapping_add(1);
+            self.wall_side = test - 1;
         }
         let mut dir = [0f32; 4];
         for (t, side, st) in &self.hits {

@@ -30,6 +30,11 @@ struct Owned {
     logs_read: BTreeSet<String>,
 }
 
+/// How many blueprints the saved book holds (for the app's Logbook page).
+pub fn owned_count(data_dir: &Path) -> usize {
+    std::fs::read_to_string(data_dir.join("blueprints.json")).ok().and_then(|s| serde_json::from_str::<Owned>(&s).ok()).map_or(0, |o| o.owned.len())
+}
+
 #[derive(Default, Clone)]
 struct Mission {
     title: String,
