@@ -3,7 +3,7 @@
 #pragma once
 
 // This firmware's version; releases on GitHub are tagged v<this>.
-#define VMFD_FW_VERSION "1.2.1"
+#define VMFD_FW_VERSION "1.2.2"
 
 #include <stdbool.h>
 #include <stddef.h>

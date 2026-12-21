@@ -29,7 +29,7 @@
 
 ## New in 1.2
 
-1.2.1: voice commands report what they hear and use the Windows speech recogniser; fewer false warnings (hydrogen with engines off, wrong shield side on a mode switch).
+1.2.2 (1.2.1 didn't build): voice commands report what they hear and use the Windows speech recogniser; fewer false warnings (hydrogen with engines off, wrong shield side on a mode switch).
 
 - **Ships that change shape, from your game files.** With Game.log on, the hologram uses your
   ship's own model from the game you have installed, and its moving parts move as the game
