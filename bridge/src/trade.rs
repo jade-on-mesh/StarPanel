@@ -25,6 +25,50 @@ pub struct TradeInfo {
     /// "Commodity|destination|margin/SCU|profit full hold|distance Gm"
     pub routes: Vec<String>,
     pub age_min: Option<i32>,
+    /// Trade copilot: runs ranked by profit per hour ("Buy → Sell|commodity|profit|min|per hour|SCU").
+    pub copilot: Vec<String>,
+    /// The best run and the best run back from its end: "run A + run B|per hour".
+    pub chain: String,
+    /// How the best run's cargo fits the hold, e.g. "46 of 46 SCU".
+    pub fit: String,
+}
+
+/// One run: buy here, sell at another terminal.
+#[derive(Clone, Debug)]
+struct Run {
+    commodity: String,
+    dest_id: i64,
+    dest: String,
+    margin: f64,
+    avail: f64,
+    minutes: f64,
+}
+
+impl Run {
+    fn hold(&self, scu: f64) -> f64 {
+        if scu > 0.0 { scu.min(self.avail.max(1.0)) } else { self.avail }
+    }
+    fn profit(&self, scu: f64) -> f64 {
+        self.margin * self.hold(scu)
+    }
+    fn per_hour(&self, scu: f64) -> f64 {
+        self.profit(scu) / (self.minutes / 60.0)
+    }
+}
+
+/// A rough time for a run, from where the two terminals are: loading and unloading take about
+/// 4 minutes each; the same moon or planet's orbit adds about 6, another body in the system about
+/// 14 (a quantum jump), another system about 35.
+fn run_minutes(a: &serde_json::Value, b: &serde_json::Value) -> f64 {
+    let same = |k: &str| num(a, k) > 0.0 && num(a, k) == num(b, k);
+    let travel = if same("id_moon") || (num(a, "id_moon") == 0.0 && num(b, "id_moon") == 0.0 && same("id_planet")) {
+        6.0
+    } else if same("id_star_system") || num(a, "id_star_system") == 0.0 {
+        14.0
+    } else {
+        35.0
+    };
+    8.0 + travel
 }
 
 impl TradeInfo {
@@ -41,6 +85,11 @@ impl TradeInfo {
             snap.put(*f, self.routes.get(i).cloned().map_or(Value::Absent, Value::Str));
         }
         snap.put(id::TRADE_AGE_MIN, self.age_min.map_or(Value::Absent, Value::I32));
+        for (i, f) in [id::TRD_BEST, id::TRD_RUN1, id::TRD_RUN2, id::TRD_RUN3].into_iter().enumerate() {
+            snap.put(f, self.copilot.get(i).cloned().map_or(Value::Absent, Value::Str));
+        }
+        snap.put(id::TRD_CHAIN, if self.chain.is_empty() { Value::Absent } else { Value::Str(self.chain.clone()) });
+        snap.put(id::TRD_FIT, if self.fit.is_empty() { Value::Absent } else { Value::Str(self.fit.clone()) });
     }
 }
 
@@ -270,7 +319,84 @@ impl Market {
             rows: rows_from_prices(&here),
             routes: rows_from_routes(&routes, w.cargo_scu),
             age_min: (newest > 0.0).then(|| ((now - newest) / 60.0).max(0.0) as i32),
+            ..self.copilot(tid, &system, w.cargo_scu)
         }
+    }
+
+    fn terminal(&self, tid: i64) -> Option<&serde_json::Value> {
+        self.terminals.iter().find(|t| num(t, "id") as i64 == tid)
+    }
+
+    fn name_of(&self, tid: i64) -> String {
+        self.terminal(tid).map(|t| {
+            let d = text(t, "displayname");
+            (if d.is_empty() { text(t, "name") } else { d }).to_owned()
+        }).unwrap_or_default()
+    }
+
+    /// Every run from a terminal: each commodity bought there, to the terminal in the system that
+    /// pays most for it.
+    fn runs_from(&self, tid: i64, system: &str) -> Vec<Run> {
+        let Some(here_t) = self.terminal(tid) else { return Vec::new() };
+        let mut out = Vec::new();
+        for buy in self.prices.iter().filter(|p| num(p, "id_terminal") as i64 == tid && num(p, "price_buy") > 0.0) {
+            let cid = num(buy, "id_commodity") as i64;
+            let best = self
+                .prices
+                .iter()
+                .filter(|p| num(p, "id_commodity") as i64 == cid && num(p, "price_sell") > 0.0 && num(p, "id_terminal") as i64 != tid)
+                .filter(|p| self.terminal(num(p, "id_terminal") as i64).is_none_or(|t| system.is_empty() || text(t, "star_system_name").is_empty() || text(t, "star_system_name") == system))
+                .max_by(|a, b| num(a, "price_sell").total_cmp(&num(b, "price_sell")));
+            let Some(sell) = best else { continue };
+            let margin = num(sell, "price_sell") - num(buy, "price_buy");
+            if margin <= 0.0 {
+                continue;
+            }
+            let dest_id = num(sell, "id_terminal") as i64;
+            let minutes = self.terminal(dest_id).map_or(22.0, |d| run_minutes(here_t, d));
+            out.push(Run {
+                commodity: text(buy, "commodity_name").to_owned(),
+                dest_id,
+                dest: self.name_of(dest_id),
+                margin,
+                avail: num(buy, "scu_buy").min(num(sell, "scu_sell").max(num(sell, "scu_sell_stock")).max(1.0)),
+                minutes,
+            });
+        }
+        out
+    }
+
+    /// The trade copilot: runs from here by profit per hour, a run back from the best one's end,
+    /// and how the cargo fits.
+    fn copilot(&self, tid: i64, system: &str, cargo: Option<i32>) -> TradeInfo {
+        let scu = f64::from(cargo.unwrap_or(0).max(0));
+        let mut runs = self.runs_from(tid, system);
+        runs.sort_by(|a, b| b.per_hour(scu).total_cmp(&a.per_hour(scu)));
+        let here = self.name_of(tid);
+        let line = |r: &Run, from: &str| {
+            let head = format!("{} → {}", fit_name(from, 18), fit_name(&r.dest, 18));
+            let tail = format!("|{}|{:.0}|{:.0}|{:.0}|{:.0}", fit_name(&r.commodity, 14).replace('|', "/"), r.profit(scu), r.minutes, r.per_hour(scu), r.hold(scu));
+            crate::wire::truncate_utf8(&format!("{}{}", head.replace('|', "/"), tail), 63).to_owned()
+        };
+        let copilot: Vec<String> = runs.iter().take(4).map(|r| line(r, &here)).collect();
+        let (mut chain, mut fit) = (String::new(), String::new());
+        if let Some(best) = runs.first() {
+            if scu > 0.0 {
+                fit = format!("{:.0} of {:.0} SCU", best.hold(scu), scu);
+            }
+            // The best run onward from where the first one ends.
+            let mut back = self.runs_from(best.dest_id, system);
+            back.sort_by(|a, b| {
+                let home = |r: &Run| if r.dest_id == tid { 1.15 } else { 1.0 };
+                (b.per_hour(scu) * home(b)).total_cmp(&(a.per_hour(scu) * home(a)))
+            });
+            if let Some(b2) = back.first() {
+                let ph = (best.profit(scu) + b2.profit(scu)) / ((best.minutes + b2.minutes) / 60.0);
+                let words = format!("{} to {}, then {} to {}", fit_name(&best.commodity, 12), fit_name(&best.dest, 14), fit_name(&b2.commodity, 12), fit_name(&b2.dest, 14)).replace('|', "/");
+                chain = format!("{}|{:.0}", crate::wire::truncate_utf8(&words, 52), ph);
+            }
+        }
+        TradeInfo { copilot, chain, fit, ..Default::default() }
     }
 }
 
@@ -368,12 +494,39 @@ pub fn demo_info(place: &str) -> TradeInfo {
             "Fluorine|New Babbage|196|18816|44.0".into(),
         ],
         age_min: Some(37),
+        copilot: vec![
+            "Area18 → Everus Harbor|Medical Supplies|16330|22|44536|46".into(),
+            "Area18 → Port Tressler|Agricium|18492|28|39626|46".into(),
+            "Area18 → Baijini Point|Hydrogen|1886|22|5144|46".into(),
+        ],
+        chain: "Medical Supplies to Everus Harbor, then Titanium to Area18|38900".into(),
+        fit: "46 of 46 SCU".into(),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn copilot_ranks_by_profit_per_hour_and_chains_back() {
+        use serde_json::json;
+        let t = |id: i64, name: &str, planet: i64, moon: i64| json!({"id": id, "name": name, "star_system_name": "Stanton", "id_star_system": 1, "id_planet": planet, "id_moon": moon});
+        let p = |term: i64, com: i64, name: &str, buy: f64, sell: f64| json!({"id_terminal": term, "id_commodity": com, "commodity_name": name, "price_buy": buy, "price_sell": sell, "scu_buy": 500, "scu_sell": 500});
+        let m = Market {
+            terminals: vec![t(1, "Area18", 1, 0), t(2, "Near", 1, 0), t(3, "Far", 2, 0)],
+            prices: vec![
+                p(1, 10, "Close", 100.0, 0.0), p(2, 10, "Close", 0.0, 140.0),
+                p(1, 11, "Distant", 100.0, 0.0), p(3, 11, "Distant", 0.0, 150.0),
+                p(2, 12, "Back", 50.0, 0.0), p(1, 12, "Back", 0.0, 80.0),
+            ],
+        };
+        let c = m.copilot(1, "Stanton", Some(46));
+        // 40/SCU in 14 min beats 50/SCU in 22 min.
+        assert!(c.copilot[0].starts_with("Area18 → Near|Close|1840|14|"), "{:?}", c.copilot);
+        assert!(c.chain.contains("then Back to Area18|"), "{}", c.chain);
+        assert_eq!(c.fit, "46 of 46 SCU");
+    }
 
     #[test]
     fn long_places_keep_what_tells_them_apart() {

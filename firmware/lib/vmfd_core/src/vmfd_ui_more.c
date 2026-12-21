@@ -277,7 +277,7 @@ static struct {
     lv_obj_t *m_none, *m_body, *m_title, *m_giver, *m_prog, *m_due, *m_age, *m_obj, *m_place, *m_place_row, *m_prev[4];
     lv_obj_t *l_sys, *l_place, *l_juris, *l_arm, *l_cs, *l_uec, *l_mon, *l_priv, *l_restr, *m_haul, *m_bp, *w_crew;
     // trade
-    lv_obj_t *tr_msg, *tr_where, *tr_age, *tr_cargo, *tr_rows[8][4], *tr_routes[6][3], *tr_body;
+    lv_obj_t *tr_msg, *tr_where, *tr_age, *tr_cargo, *tr_rows[8][4], *tr_routes[6][3], *tr_body, *tr_rh, *tr_chain;
     // wing
     lv_obj_t *w_msg, *w_state, *w_cards[6], *w_handle[6], *w_seen[6], *w_ship[6], *w_place[6], *w_bars[6], *w_hull[6], *w_shd[6],
         *w_bell[6], *w_pingall, *w_note;
@@ -906,7 +906,7 @@ static void build_trade(void) {
     for (int i = 0; i < rows; i++) grid_row(here, 4, pc4, M.tr_rows[i], T->text);
     lv_obj_t *runs = panel(M.tr_body, "best runs", 1, false);
     static const int pc3[3] = {8, 3, 4};
-    lv_obj_t *rh = grid_row(runs, 3, pc3, NULL, T->dim);
+    lv_obj_t *rh = M.tr_rh = grid_row(runs, 3, pc3, NULL, T->dim);
     static const char *h3[3] = {"Run", "aUEC/SCU", "Full hold"};
     for (int c = 0; c < 3; c++) ui_set_text(lv_obj_get_child(rh, c), ui_up(h3[c]));
     // Each run takes two lines: the commodity, and where to take it underneath.
@@ -915,8 +915,7 @@ static void build_trade(void) {
         lv_obj_set_style_pad_bottom(r, g_compact ? 1 : 3, 0);
         lv_obj_set_height(M.tr_routes[i][0], 2 * lv_font_get_line_height(lv_obj_get_style_text_font(M.tr_routes[i][0], 0)));
     }
-    lv_obj_t *src = line_label(runs, F.small, T->dim, "Prices: UEX, reported by players");
-    (void)src;
+    M.tr_chain = wrap_label(runs, F.small, T->dim, "Prices: UEX, reported by players");
     // As many runs as the panel has room for (themes with taller frames fit fewer).
     lv_obj_update_layout(runs);
     for (int i = (g_compact ? 2 : 4) - 1; i > 0 && lv_obj_get_scroll_bottom(runs) > 0; i--) {
@@ -963,7 +962,40 @@ static void update_trade(void) {
         ui_set_color(M.tr_rows[i][1], atol(f[1]) > 0 ? T->accent : T->dim);
         ui_set_color(M.tr_rows[i][2], atol(f[2]) > 0 ? T->ok : T->dim);
     }
-    for (int i = 0; i < 6 && M.tr_routes[i][0]; i++) {
+    // The trade copilot (runs by profit per hour, with a time for each) when the bridge has it.
+    const char *best = vmfd_get_s(VF_TRD_BEST);
+    bool co = best && *best;
+    if (M.tr_rh) {
+        static const char *h3[3] = {"Run", "aUEC/SCU", "Full hold"};
+        static const char *hc[3] = {"Run (time)", "Profit", "Per hour"};
+        for (int c = 0; c < 3; c++) ui_set_text(lv_obj_get_child(M.tr_rh, c), ui_up(co ? hc[c] : h3[c]));
+    }
+    if (M.tr_chain) {
+        const char *ch = vmfd_get_s(VF_TRD_CHAIN), *fit = vmfd_get_s(VF_TRD_FIT);
+        if (co && ch && *ch) {
+            char f[FMAX][FLEN];
+            int n = split(ch, f);
+            char ph[24] = "";
+            if (n >= 2) price(ph, sizeof ph, f[1]);
+            snprintf(b, sizeof b, "Then: %s (%s/h)%s%s", f[0], ph, fit && *fit ? ", fits " : "", fit && *fit ? fit : "");
+        } else snprintf(b, sizeof b, "Prices: UEX, reported by players");
+        ui_set_text(M.tr_chain, b);
+        ui_set_color(M.tr_chain, co ? T->text : T->dim);
+    }
+    for (int i = 0; co && i < 6 && M.tr_routes[i][0]; i++) {
+        // "From → To|commodity|profit|minutes|per hour|SCU"
+        char f[FMAX][FLEN];
+        int n = i < 4 ? split(vmfd_get_s((uint16_t)(VF_TRD_BEST + i)), f) : 0;
+        if (n < 5) { for (int c = 0; c < 3; c++) ui_set_text(M.tr_routes[i][c], ""); continue; }
+        const char *to = strstr(f[0], "\xE2\x86\x92");
+        char run[120];
+        snprintf(run, sizeof run, "%s\n" LV_SYMBOL_RIGHT " %s, %s min", f[1], to ? to + 4 : f[0], f[3]);
+        ui_set_text(M.tr_routes[i][0], run);
+        price(b, sizeof b, f[2]); ui_set_text(M.tr_routes[i][1], b);
+        price(b, sizeof b, f[4]); ui_set_text(M.tr_routes[i][2], b);
+        ui_set_color(M.tr_routes[i][2], T->ok);
+    }
+    for (int i = 0; !co && i < 6 && M.tr_routes[i][0]; i++) {
         char f[FMAX][FLEN];
         int n = split(vmfd_get_s((uint16_t)(VF_ROUTE0 + i)), f);
         if (n < 5) { for (int c = 0; c < 3; c++) ui_set_text(M.tr_routes[i][c], ""); continue; }
