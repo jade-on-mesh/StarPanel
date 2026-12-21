@@ -275,6 +275,7 @@ static struct {
     char th_who[4][40];
     // mission
     lv_obj_t *m_none, *m_body, *m_title, *m_giver, *m_prog, *m_due, *m_age, *m_obj, *m_place, *m_place_row, *m_prev[4];
+    lv_obj_t *pl_head, *pl_t[4], *pl_s[4];
     lv_obj_t *l_sys, *l_place, *l_juris, *l_arm, *l_cs, *l_uec, *l_mon, *l_priv, *l_restr, *m_haul, *m_bp, *w_crew;
     // trade
     lv_obj_t *tr_msg, *tr_where, *tr_age, *tr_cargo, *tr_rows[8][4], *tr_routes[6][3], *tr_body, *tr_rh, *tr_chain;
@@ -295,6 +296,7 @@ static const char *SUB_NAMES[6] = {"PWR", "WPN", "THR", "SHD", "QDR", "CLR"};
 
 
 static void val_set(lv_obj_t *o, const char *text, int sev);
+static void price(char *out, size_t n, const char *v);
 
 // ---- Threat board: where fire comes from, how hard, and who Game.log names ------------------------
 
@@ -693,6 +695,12 @@ static void build_msn(void) {
     lv_obj_t *cols = columns(s_content, gap);
     lv_obj_t *cp = panel(cols, "contract", 1, false);
     M.m_none = wrap_label(cp, F.body, T->dim, "No tracked contract. Track one in your mobiGlas contract manager.");
+    // The contract planner, while none is tracked: your contracts, best pay for your time first.
+    M.pl_head = line_label(cp, F.label, T->accent, ui_up("Your contracts, best first"));
+    for (int i = 0; i < (g_compact ? 2 : 4); i++) {
+        M.pl_t[i] = line_label(cp, F.body, T->text, "");
+        M.pl_s[i] = line_label(cp, F.small, T->dim, "");
+    }
     M.m_body = ui_box(cp);
     lv_obj_set_size(M.m_body, LV_PCT(100), LV_PCT(100));
     lv_obj_set_flex_flow(M.m_body, LV_FLEX_FLOW_COLUMN);
@@ -777,10 +785,37 @@ static void update_where(void) {
     ui_chip_set(M.l_restr, "IMPOUND ZONE", SEV_WARNING);
 }
 
+static bool s_pl_any;
 static void update_msn(void) {
+    {
+        // Planner rows: "title|pay|minutes|per min|blueprint %|note".
+        bool tracked = vmfd_b(VF_HAS_CONTRACT);
+        bool any = false;
+        for (int i = 0; i < 4 && M.pl_t[i]; i++) {
+            char f[FMAX][FLEN];
+            int k = tracked ? 0 : split(vmfd_get_s((uint16_t)(VF_CON0 + i)), f);
+            show(M.pl_t[i], k >= 1);
+            show(M.pl_s[i], k >= 1);
+            if (k < 1) continue;
+            any = true;
+            ui_set_text(M.pl_t[i], f[0]);
+            char sub[160] = "", t[32];
+            size_t n = 0;
+            if (k > 1 && f[1][0]) { price(t, sizeof t, f[1]); n += snprintf(sub + n, sizeof sub - n, "~%s", t); }
+            if (k > 2 && f[2][0] && n < sizeof sub) n += snprintf(sub + n, sizeof sub - n, "%s%s min", n ? ", " : "", f[2]);
+            if (k > 3 && f[3][0] && n < sizeof sub) { price(t, sizeof t, f[3]); n += snprintf(sub + n, sizeof sub - n, "%s%s/min", n ? ", " : "", t); }
+            if (k > 4 && f[4][0] && n < sizeof sub) n += snprintf(sub + n, sizeof sub - n, "%sBP %s%%", n ? ", " : "", f[4]);
+            if (k > 5 && f[5][0] && n < sizeof sub) snprintf(sub + n, sizeof sub - n, "%s%s", n ? ", " : "", f[5]);
+            ui_set_text(M.pl_s[i], sub);
+            ui_set_color(M.pl_t[i], i == 0 ? T->text : T->dim);
+        }
+        show(M.pl_head, any);
+        s_pl_any = any;
+    }
+
     update_where();
     bool has = vmfd_b(VF_HAS_CONTRACT);
-    show(M.m_none, !has);
+    show(M.m_none, !has && !s_pl_any);
     show(M.m_body, has);
     char b[64];
     const char *t = vmfd_get_s(VF_CONTRACT_TITLE);
@@ -940,7 +975,7 @@ static void update_trade(void) {
     show(M.tr_body, st == 2);
     const char *w = vmfd_get_s(VF_TRADE_WHERE);
     ui_set_text(M.tr_where, w && *w ? w : "--");
-    char b[48];
+    char b[176];
     int scu = vmfd_i(VF_CARGO_SCU, -1);
     if (scu >= 0) snprintf(b, sizeof b, "%d SCU", scu); else snprintf(b, sizeof b, "? SCU");
     ui_chip_set(M.tr_cargo, b, SEV_NONE);
@@ -973,11 +1008,11 @@ static void update_trade(void) {
     if (M.tr_chain) {
         const char *ch = vmfd_get_s(VF_TRD_CHAIN), *fit = vmfd_get_s(VF_TRD_FIT);
         if (co && ch && *ch) {
-            char f[FMAX][FLEN];
-            int n = split(ch, f);
+            const char *bar = strrchr(ch, '|');
             char ph[24] = "";
-            if (n >= 2) price(ph, sizeof ph, f[1]);
-            snprintf(b, sizeof b, "Then: %s (%s/h)%s%s", f[0], ph, fit && *fit ? ", fits " : "", fit && *fit ? fit : "");
+            if (bar) price(ph, sizeof ph, bar + 1);
+            int wl = bar ? (int)(bar - ch) : (int)strlen(ch);
+            snprintf(b, sizeof b, "Round trip: %.*s, %s/h%s%s", wl, ch, ph, fit && *fit ? ". Fits " : "", fit && *fit ? fit : "");
         } else snprintf(b, sizeof b, "Prices: UEX, reported by players");
         ui_set_text(M.tr_chain, b);
         ui_set_color(M.tr_chain, co ? T->text : T->dim);

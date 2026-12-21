@@ -18,6 +18,7 @@ mod flightcalc;
 mod combat;
 mod debrief;
 mod sessions;
+mod contracts;
 mod cigstatus;
 mod panels;
 mod planet;
@@ -597,6 +598,7 @@ async fn main() -> Result<()> {
     let mut combat = combat::Combat::new();
     let mut debrief = debrief::Debrief::new();
     let mut sessions = sessions::Sessions::new(&paths::data_dir());
+    let mut planner = contracts::Planner::new(&paths::data_dir());
     let cig = cigstatus::start();
     let (history_tx, history_rx) = std::sync::mpsc::channel::<usize>();
     if args.game_log && matches!(source, Source::Game) {
@@ -886,6 +888,12 @@ async fn main() -> Result<()> {
                 flightcalc.apply(&mut snap, now);
                 combat.apply(&mut snap, now);
                 mining::publish_advice(&mut snap);
+                {
+                    let gd = gamedata::current();
+                    let open = logbook.open_titles();
+                    let bp = |t: &str| gd.as_ref().and_then(|g| g.contract_blueprints(t, &|n| logbook.owns(n))).map(|r| r.2);
+                    planner.apply(&mut snap, &open, &bp, now);
+                }
                 debrief.sample(&snap, now);
                 debrief.publish(&mut snap);
                 if !is_demo {

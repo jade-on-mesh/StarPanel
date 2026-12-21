@@ -183,6 +183,14 @@ impl Logbook {
         }
     }
 
+    /// Titles of the contracts you have now (accepted and not ended), from Game.log.
+    pub fn open_titles(&self) -> Vec<String> {
+        let mut v: Vec<String> = self.missions.values().filter(|m| !m.title.is_empty()).map(|m| m.title.clone()).collect();
+        v.sort();
+        v.dedup();
+        v
+    }
+
     pub fn owns(&self, blueprint: &str) -> bool {
         self.book.owned.keys().any(|k| k.eq_ignore_ascii_case(blueprint))
     }
