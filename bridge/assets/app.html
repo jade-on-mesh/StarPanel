@@ -52,6 +52,9 @@ tr.pick:hover td { background: color-mix(in srgb, var(--accent) 8%, transparent)
 tr.sel td { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .pill { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--dim); }
 .pill.ok { border-color: var(--ok); color: var(--ok); }
+button.pill { font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; background: var(--accent); border-color: var(--accent); color: var(--accent-text); padding: 3px 10px; }
+button.pill:hover:not(:disabled) { filter: brightness(1.12); }
+button.pill:disabled { cursor: default; background: transparent; color: var(--dim); border-color: var(--line); }
 .bar { height: 10px; background: var(--line); border-radius: 99px; overflow: hidden; }
 .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
 label.sw { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
@@ -383,13 +386,20 @@ async function refresh() {
     });
   }
   const u = S.update;
-  const rows = S.panels.map((p) => {
+  const fj = S.flash || {};
+  const flashing = fj.state === "detecting" || fj.state === "flashing";
+  // A panel's update button: starts the same flash as the Flash page, keeping the panel's settings.
+  const updBtn = (p) => {
     const can = u.latest && newer(u.latest, p.fw) && (u.boards || "").split(",").includes(p.board);
-    return `<tr><td><b>${esc(p.name)}</b><br><span class="dim">${esc(p.board || "older firmware")}</span></td><td>${esc(p.port)}</td><td>${esc(p.fw || "?")} ${can ? '<span class="pill">update ' + esc(u.latest) + "</span>" : '<span class="pill ok">current</span>'}</td><td></td></tr>`;
-  });
+    if (flashing && fj.port === p.port) return `<button class="pill" disabled>Updating ${Math.round(fj.pct || 0)}%</button>`;
+    if (!can) return '<span class="pill ok">current</span>';
+    const failed = fj.state === "failed" && fj.port === p.port;
+    return `<button class="pill" data-upd-port="${esc(p.port)}" data-upd-board="${esc(p.board)}"${flashing ? " disabled" : ""}${failed ? ` title="${esc(fj.msg)}"` : ""}>${failed ? "Didn't work: try again" : "Update to " + esc(u.latest)}</button>${failed ? `<div class="warn" style="font-size:12px;margin-top:4px">${esc(fj.msg)}</div>` : ""}`;
+  };
+  const rows = S.panels.map((p) => `<tr><td><b>${esc(p.name)}</b><br><span class="dim">${esc(p.board || "older firmware")}</span></td><td>${esc(p.port)}</td><td>${esc(p.fw || "?")} ${updBtn(p)}</td><td></td></tr>`);
   $("panels").innerHTML = rows.join("");
   $("no-panels").classList.toggle("hide", S.panels.length > 0);
-  $("u-panels").innerHTML = S.panels.length ? S.panels.map((p) => `<tr><td>${esc(p.name)} <span class="dim">(${esc(p.port)})</span></td><td>${esc(p.fw || "?")}</td><td>${u.latest && newer(u.latest, p.fw) ? "Update to " + esc(u.latest) + " from the panel's Settings › Updates" : '<span class="ok">Up to date</span>'}</td></tr>`).join("") : '<tr><td class="dim">No panels connected.</td></tr>';
+  $("u-panels").innerHTML = S.panels.length ? S.panels.map((p) => `<tr><td>${esc(p.name)} <span class="dim">(${esc(p.port)})</span></td><td>${esc(p.fw || "?")}</td><td>${u.latest && newer(u.latest, p.fw) ? updBtn(p) : '<span class="ok">Up to date</span>'}</td></tr>`).join("") : '<tr><td class="dim">No panels connected.</td></tr>';
   const bridgeNew = u.latest && newer(u.latest, u.bridge);
   $("upd-card").classList.toggle("hide", !(u.state === 3));
   $("upd-line").textContent = u.msg;
@@ -398,6 +408,15 @@ async function refresh() {
   $("u-msg").className = u.state === 6 ? "warn" : u.state === 3 ? "ok" : "dim";
   $("b-upd").classList.toggle("hide", !bridgeNew);
   $("b-upd").textContent = `Update bridge to ${u.latest}`;
+  document.querySelectorAll("[data-upd-port]").forEach((b) => b.onclick = async () => {
+    const port = b.dataset.updPort, board = b.dataset.updBoard;
+    if (!confirm(`Update the panel on ${port} to ${u.latest}?\n\nIt keeps its settings. Leave it plugged in until it restarts (about a minute).`)) return;
+    b.disabled = true;
+    b.textContent = "Starting…";
+    const r = await api("/api/flash", { port, board, reset: false });
+    if (!r.ok) alert(r.error || "Couldn't start the update.");
+    refresh();
+  });
   const busy = u.state === 4 || u.state === 5;
   $("u-bar-wrap").classList.toggle("hide", !busy);
   $("u-bar").style.width = `${u.pct || 0}%`;
