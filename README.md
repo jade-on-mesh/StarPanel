@@ -131,7 +131,7 @@ each lap, through the SDK's own mock game server.
 | `--model-cache DIR` | Where the models are kept (default `%LOCALAPPDATA%\StarPanel\models`) |
 | `--role COM5=FLT,NAV` | Give a panel its pages (repeatable). See **Several panels** |
 | `--mirror COM5,COM7` | These panels follow each other's page (repeatable) |
-| `--no-swap` | Let two panels show the same page |
+| `--swap` | Picking a page another panel shows gives that panel your old page |
 | `--no-record` / `--flights DIR` | Don't record flights / where to keep them (default `%LOCALAPPDATA%\StarPanel\flights`) |
 | `--trade` | Trade prices from UEX for the TRADE page. See **Trade** |
 | `--game-log` | Read kills, deaths and destroyed ships from the game's Game.log for the combat log. See **Combat** |
@@ -180,16 +180,21 @@ ship you fly stays on your PC.
 | WING | Your Starglance wing (ship, place, hull and shield bars, status, warning lights), or who is online through the relay, with pings | |
 | LOG | Flight recorder: every flight recorded; play one back on the panels with pause, seek (drag the bar) and marks for quantum jumps, combat, landings and deaths; and its debrief | Play, pause, live, record |
 | PERF | FPS, frame/GPU/thread times, VRAM, ping, loss, server FPS, shard | |
-| SET | Theme picker, unknown-ship theme, night auto, follow seat mode, screen effects, brightness, volume, what the spare pin drives, updates (check, update bridge, update this panel) | |
+| SET | Theme picker, on-foot and unknown-ship theme, night auto, follow the situation, screen effects, brightness, volume, what the spare pin drives, updates (check, update bridge, update this panel) | |
 
-With **Follow seat mode** on, the MFD changes page when your situation changes: VIT on foot,
-QT while the drive aligns or travels, CMBT in combat (for 20 s after the last hit, missile or
-major shield warning), OPS in a mining/salvage/scanning seat, WPN as gunner, FLT as pilot.
+With **Follow the situation** on, the bridge puts the pages that help on your panels (see
+**Several panels**): on foot VIT, MSN, TRADE, MAP and NAV; QT while the drive aligns or travels;
+CMBT in combat (for 20 s after the last hit, missile or major shield warning); OPS in a
+mining, salvage or scanning seat; FLT and NAV flying.
+
+**On foot** (out of a vehicle, walking or on EVA) the panels switch to the on-foot theme and only
+offer the pages that make sense there: VIT, MSN, TRADE, MAP, NAV, WING, PERF and SET. Flight,
+quantum, ship systems, weapons and the other ship pages come back when you sit in a ship.
 
 The star map is a chart, not a radar: the game sends where you are as names (system, planet,
 moon, place), never coordinates, so distances aren't to scale and a station the chart doesn't
 know is placed at a fixed spot near its planet.
-A page you pick yourself stays until your situation changes again.
+A page you pick yourself stays until what you're doing changes entirely (see **Several panels**).
 
 Dangerous actions need two taps (jettison volatile cargo). Charged ping is press-and-hold: the
 hold time is sent as the game's `hold_ms` (up to 10 s).
@@ -197,7 +202,9 @@ hold time is sent as the game's `hold_ms` (up to 10 s).
 ## Themes
 
 **AUTO** picks the theme from the ship's maker code; unknown makers use the theme you set as the
-fallback (Glass cockpit by default). **Night red** takes over while canopy night vision is on, if
+fallback (StarTrip by default; Settings calls it the theme **On foot and unknown ships**). On foot
+the panels always use that theme. Panels still on the old default (Glass cockpit) move to StarTrip
+once; pick Glass again in Settings to keep it. **Night red** takes over while canopy night vision is on, if
 you allow it.
 
 | Theme | Picked for | Look |
@@ -222,8 +229,8 @@ you allow it.
 | Greycat | GRIN | Matched to the UTV: cream and orange on black glass in a chunky grey housing with orange trim, rounded-square type (Orbitron), solid orange lamp tiles, tan utility buttons, tan-ruled title band between orange arrow tiles, red lights for settings that are off |
 | Mirai | MRAI | Matched to the Guardian MX: deep navy hexagonal screens with glowing magenta side edges, slanted light-blue lamp tabs, light-blue HUD tags with magenta bars, navy title band between double-chevron boxes, pink for settings that are off |
 | Kruger | KRIG | Matched to the L-22 Alpha Wolf: mint on black in deeply rounded screens, rounded geometric type (Exo 2), round lamp buttons, side pods with right-set switch names and small bars, mint-tinted title band, olive idle tabs |
-| StarTrip | | An original take on the 24th-century starship console look: elbow bars, pill buttons and pastel blocks on black, in Antonio (an open-licence tall condensed face) |
-| Glass cockpit | default fallback | Airliner black with green, magenta, amber |
+| StarTrip | on foot and unknown ships (default) | An original take on the 24th-century starship console look: elbow bars, pill buttons and pastel blocks on black, in Antonio (an open-licence tall condensed face) |
+| Glass cockpit | | Airliner black with green, magenta, amber |
 | Steam gauges | | Bezels and needle dials |
 | Phosphor CRT | | Green monospace with scanlines |
 | Vector wireframe | | Outlines only, cyan |
@@ -279,10 +286,25 @@ link at boot. Add a theme by adding one entry to `firmware/lib/vmfd_core/src/vmf
 
 With more than one multifunction panel the bridge makes them work as one cockpit. Each starts on
 its own page: FLT, SYS, CMBT, NAV, WPN, MAP... in the order they connect, or the pages you give
-with `--role COM5=FLT,NAV` (the first is shown at start; see `--list-ports` for port names). Put a
-page on one panel that another already shows and the other takes your old page, so two screens
-never show the same thing (`--no-swap` turns that off). `--mirror COM5,COM7` makes panels follow
-each other. Voice page commands and *battle stations* go to the panel you touched last.
+with `--role COM5=FLT,NAV` (the first is shown at start; see `--list-ports` for port names).
+`--mirror COM5,COM7` makes panels follow each other. Voice page commands and *battle stations* go
+to the panel you touched last.
+
+**A page you pick stays.** Picking a page on one panel never changes another. The bridge leaves
+that panel alone until what you're doing changes entirely; it works out the context from the game's
+telemetry and Game.log:
+
+| Context | What starts it |
+|---|---|
+| On foot | Walking or on EVA, inside a ship's corridors too |
+| Firefight on foot | Your health falling fast outside armistice, or Game.log saying you killed someone (lasts 30 s) |
+| In a ship | Sitting in it; another ship is another context |
+| Combat in a ship | Hits, missiles, major shield warnings, or a close target in a weapons seat mode (lasts 20 s) |
+
+Inside one context (quantum travel, mining, a trade terminal, a new contract) only the panels you
+haven't picked a page on change, and they never take a page another panel shows.
+`--swap` brings back swapping: put a page another panel shows on yours and that panel takes your
+old one.
 
 ## Voice
 

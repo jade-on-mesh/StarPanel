@@ -147,8 +147,12 @@ struct Args {
     /// Make panels follow each other's page: --mirror COM5,COM7 (repeatable).
     #[arg(long = "mirror", value_name = "PORTS")]
     mirrors: Vec<String>,
-    /// Let two panels show the same page (by default the other panel swaps to your old page).
+    /// Picking a page another panel shows gives that panel your old page (by default the other
+    /// panel keeps its page).
     #[arg(long)]
+    swap: bool,
+    /// No longer needed (panels don't swap unless --swap); kept so old shortcuts still start.
+    #[arg(long, hide = true)]
     no_swap: bool,
 
     /// Don't record flights.
@@ -431,7 +435,7 @@ async fn main() -> Result<()> {
     let (cmd_tx, mut cmd_rx) = mpsc::unbounded_channel::<wire::PanelCmd>();
     let roles = args.roles.iter().filter_map(|r| coord::parse_role(r)).collect();
     let mirrors = args.mirrors.iter().map(|m| m.split(',').map(|p| p.trim().to_owned()).filter(|p| !p.is_empty()).collect()).collect();
-    let coord = Arc::new(std::sync::Mutex::new(coord::Coord::new(roles, mirrors, !args.no_swap)));
+    let coord = Arc::new(std::sync::Mutex::new(coord::Coord::new(roles, mirrors, args.swap && !args.no_swap)));
     let shared = panels::Shared { coord: Arc::clone(&coord), cmds: cmd_tx.clone(), updater: updater.clone() };
     let (upd_tx, upd_rx) = std::sync::mpsc::channel::<u8>();
     {
@@ -751,6 +755,13 @@ async fn main() -> Result<()> {
                     if let gamelog::LogEvent::RefineryDone(line) = &e {
                         refinery::BOOK.lock().expect("refinery").log_says_done(line);
                         continue;
+                    }
+                    if let gamelog::LogEvent::ActorDeath { victim, killer, .. } = &e {
+                        if !player.is_empty() && killer.eq_ignore_ascii_case(&player) && !victim.eq_ignore_ascii_case(&player) {
+                            if let Some(d) = director.as_mut() {
+                                d.note_kill(std::time::Instant::now());
+                            }
+                        }
                     }
                     if let Some((kind, text)) = gamelog::describe(&e, &player) {
                         let at = match &e {

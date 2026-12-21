@@ -45,7 +45,7 @@ pub struct Settings {
     pub scan_all: bool,
     pub roles: String,
     pub mirrors: String,
-    pub no_swap: bool,
+    pub swap: bool,
     pub baud: String,
     // Features
     pub ship_models: bool,
@@ -113,7 +113,7 @@ impl Default for Settings {
             scan_all: false,
             roles: String::new(),
             mirrors: String::new(),
-            no_swap: false,
+            swap: false,
             baud: String::new(),
             ship_models: false,
             model_cache: String::new(),
@@ -188,7 +188,7 @@ pub fn args_for(s: &Settings) -> Vec<String> {
     };
     flag(s.demo, "--demo");
     flag(s.scan_all, "--scan-all");
-    flag(s.no_swap, "--no-swap");
+    flag(s.swap, "--swap");
     flag(!s.situation, "--no-situation");
     flag(s.ship_models, "--ship-models");
     flag(s.trade, "--trade");

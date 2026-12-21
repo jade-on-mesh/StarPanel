@@ -3,18 +3,20 @@
 //! - Roles: each multifunction panel starts on its own page. Give pages per port with
 //!   `--role COM5=FLT,NAV`; without roles, panels take FLT, SYS, CMBT, NAV, ... in the order they
 //!   connect.
-//! - Swap: when you put a page on one panel that another is already showing, the other takes your
-//!   old page, so two screens never show the same thing (turn off with --no-swap).
+//! - A page you pick stays: other panels don't change because of it, and the situation leaves
+//!   that panel alone until what you're doing changes entirely (the context: on foot, a firefight
+//!   on foot, a ship, combat in a ship, another ship). Smaller changes (quantum, mining, a trade
+//!   terminal) only move the panels you haven't picked a page on.
+//! - Swap (--swap): when you put a page on one panel that another is already showing, the other
+//!   takes your old page.
 //! - Mirror: `--mirror COM5,COM7` makes those panels follow each other.
 //! - Voice and "battle stations" go to the panel touched last.
-//! - Situations (see situation.rs) spread their pages across the panels, skipping panels the
-//!   player touched in the last few seconds.
+//! - Situations (see situation.rs) spread their pages across the panels, skipping panels whose
+//!   page the player picked in the current context.
 
 use std::collections::HashMap;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-/// A panel the player touched this recently keeps its page when the situation changes.
-pub const TOUCH_GUARD: Duration = Duration::from_secs(10);
 
 const AUTO_ORDER: &[&str] = &["FLT", "SYS", "CMBT", "NAV", "WPN", "MAP", "SHIP", "QT"];
 
@@ -35,6 +37,8 @@ struct Panel {
     touched: Instant,
     /// When the player last picked a page on this panel.
     user_at: Option<Instant>,
+    /// The context the player picked this panel's page in: it stays until the context changes.
+    pin: Option<String>,
 }
 
 #[derive(Default)]
@@ -44,6 +48,8 @@ pub struct Coord {
     pub roles: HashMap<String, Vec<String>>,
     pub mirrors: Vec<Vec<String>>,
     pub swap: bool,
+    /// What the player is doing, broadly (see situation.rs): "foot", "foot-fight", "ship:<name>"...
+    context: String,
 }
 
 impl Coord {
@@ -75,6 +81,7 @@ impl Coord {
             requested: Some(page),
             touched: Instant::now(),
             user_at: None,
+            pin: None,
         });
         id
     }
@@ -104,6 +111,7 @@ impl Coord {
         }
         self.panels[i].touched = Instant::now();
         self.panels[i].user_at = Some(Instant::now());
+        self.panels[i].pin = Some(self.context.clone());
         let port = self.panels[i].port.clone();
         let group: Vec<String> = self.mirror_group(&port).cloned().unwrap_or_default();
         for p in self.panels.iter_mut() {
@@ -122,6 +130,19 @@ impl Coord {
         }
     }
 
+    /// The context changed: pages picked in another context are free again.
+    pub fn set_context(&mut self, ctx: &str) {
+        if self.context == ctx {
+            return;
+        }
+        self.context = ctx.to_owned();
+        for p in self.panels.iter_mut() {
+            if p.pin.as_deref().is_some_and(|c| c != ctx) {
+                p.pin = None;
+            }
+        }
+    }
+
     /// The page change waiting for a panel, if any (taken once).
     #[allow(dead_code)]
     pub fn take_pending(&mut self, id: u64) -> Option<String> {
@@ -136,14 +157,25 @@ impl Coord {
     }
 
     /// Spreads a situation's pages across the panels, most useful page on the first panel, in the
-    /// order they connected. Panels the player touched in the last few seconds keep their page
+    /// order they connected. Panels the player picked a page on in this context keep it
     /// (and nobody else is given it); panels in a mirror group get the same page. Afterwards no
     /// two panels show the same page: spare panels keep theirs if nobody else has it, else they
     /// take the next most useful one.
-    pub fn apply_situation(&mut self, pages: &[&str], why: &str) {
-        let now = Instant::now();
-        let busy = |p: &Panel| p.user_at.is_some_and(|t| now.duration_since(t) < TOUCH_GUARD);
+    ///
+    /// `allowed`: the only pages that make sense now (on foot), spare panels included; None: any.
+    pub fn apply_situation(&mut self, pages: &[&str], why: &str, allowed: Option<&[&str]>) {
+        let ctx = self.context.clone();
+        // A page the player picked in this context stays; one picked in another context (seconds
+        // ago, climbing out of the seat) doesn't fit what they're doing now.
+        let busy = |p: &Panel| p.pin.as_deref() == Some(ctx.as_str());
+        let fits = |pg: &str| allowed.is_none_or(|a| a.contains(&pg));
         let mut ranked: Vec<&str> = pages.to_vec();
+        for f in allowed.unwrap_or(&[]).iter().chain(FALLBACK) {
+            if !ranked.contains(f) && fits(f) {
+                ranked.push(f);
+            }
+        }
+        // More panels than pages that fit: any free page, rather than two the same.
         for f in FALLBACK {
             if !ranked.contains(f) {
                 ranked.push(f);
@@ -179,7 +211,7 @@ impl Coord {
         // Spare panels: keep a page nobody else shows, else the next most useful free one.
         for i in spare {
             let cur = self.panels[i].page.clone();
-            let pg = if !cur.is_empty() && cur != "SET" && !taken.contains(&cur) {
+            let pg = if !cur.is_empty() && cur != "SET" && !taken.contains(&cur) && fits(&cur) {
                 cur
             } else {
                 ranked.iter().find(|p| !taken.iter().any(|t| t == *p)).map(|p| p.to_string()).unwrap_or(cur)
@@ -347,7 +379,7 @@ mod tests {
             let f = Facts { contract: true, trade_here: true, cargo: 46, ..Default::default() };
             for s in [Situ::Flight, Situ::OnFoot, Situ::Combat, Situ::Quantum, Situ::Eva, Situ::Trading, Situ::Operations(7), Situ::Flight] {
                 let (list, why) = pages(s, &f);
-                c.apply_situation(&list, why);
+                c.apply_situation(&list, why, None);
                 assert!(c.duplicates().is_empty(), "{n} panels, {s:?}: {:?}", c.duplicates());
                 for &id in &ids {
                     if let Some(p) = c.take_pending(id) {

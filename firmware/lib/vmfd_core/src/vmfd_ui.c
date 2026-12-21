@@ -49,7 +49,6 @@ static lv_timer_t *s_toast_timer;
 static int s_top_h, s_rail_w, s_act_w, s_strip_h;
 // Out of a vehicle the annunciators (PWR, WPN, THR...) mean nothing: the screen is built without
 // them while on foot, and rebuilt with them once you're in a vehicle for a moment.
-static bool s_on_foot;
 static uint32_t s_foot_since;
 static int s_crus_side;  // Crusader toggle tags: 0 = bar right of the name, 1 = left
 
@@ -523,12 +522,43 @@ static void pick_fonts(void) {
 
 int vmfd_ui_auto_theme(void);
 
+// On foot: out of any vehicle, or walking or on EVA (inside a ship's corridors too).
+static bool foot_now(void) {
+    int loco = vmfd_i(VF_LOCOMOTION, 0);
+    return !vmfd_b(VF_VEH_PRESENT) || loco == 1 || loco == 2;
+}
+
+// The pages that make sense on foot, in the order the rail lists them there.
+static const int FOOT_PAGES[] = {PG_SELF, PG_MSN, PG_TRADE, PG_MAP, PG_NAV, PG_WING, PG_PERF, PG_SET};
+#define FOOT_N ((int)(sizeof FOOT_PAGES / sizeof FOOT_PAGES[0]))
+
+static bool s_on_foot;
+static bool s_director;  // the bridge picks pages for the situation: it decides, not the seat mode
+
+// The pages the rail, the picker and the chevrons offer: every one in a vehicle, only the on-foot
+// ones on foot (no flight, quantum or ship pages with no ship).
+static int page_list(int *out) {
+    if (!s_on_foot) {
+        for (int i = 0; i < PG_COUNT; i++) out[i] = i;
+        return PG_COUNT;
+    }
+    for (int i = 0; i < FOOT_N; i++) out[i] = FOOT_PAGES[i];
+    return FOOT_N;
+}
+
+static bool page_fits(int page) {
+    if (!s_on_foot) return true;
+    for (int i = 0; i < FOOT_N; i++)
+        if (FOOT_PAGES[i] == page) return true;
+    return false;
+}
+
 static int desired_theme(void) {
     if (s_forced_theme >= 0) return s_forced_theme;
     int night = vmfd_theme_by_code("NIGHT");
     if (g_settings.night_auto && vmfd_b(VF_LIGHT_AMP) && night >= 0) return night;
     // On foot (and on EVA) the on-foot theme, whatever the ships use.
-    if (!vmfd_b(VF_VEH_PRESENT)) return g_settings.fallback < VMFD_THEME_COUNT ? g_settings.fallback : 0;
+    if (foot_now()) return g_settings.fallback < VMFD_THEME_COUNT ? g_settings.fallback : 0;
     // In a ship: a theme picked for every ship wins; then a per-maker override; then the maker's own.
     if (g_settings.theme > 0 && g_settings.theme <= VMFD_THEME_COUNT) return g_settings.theme - 1;
     int t = vmfd_ui_auto_theme();
@@ -2537,7 +2567,7 @@ static lv_obj_t *trip_rail_block(lv_obj_t *parent, int i, bool selected, int h) 
     lv_obj_set_style_pad_bottom(b, 1, 0);
     lv_obj_t *l = ui_label(b, F.label, 0x000000, ui_up(PAGE_NAMES[i]));
     lv_obj_align(l, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
-    if (h >= (g_compact ? 26 : 30)) {
+    if (!g_compact && h >= 30) {  // on a small screen the code would run into the name
         char code[12];
         snprintf(code, sizeof code, "%02d-%04d", i + 1, (i * 7919 + 1031) % 10000);
         lv_obj_t *c = ui_label(b, ui_font_px(12), 0x000000, code);
@@ -2554,11 +2584,13 @@ static void build_rail(void) {
     // hit, and the rail scrolls past that (keeping the page shown in view).
     lv_obj_update_layout(s_rail);
     int gap = lv_obj_get_style_pad_row(s_rail, 0);
-    int h = (lv_obj_get_content_height(s_rail) - gap * (PG_COUNT - 1)) / PG_COUNT;
+    int list[PG_COUNT], n = page_list(list);
+    int h = (lv_obj_get_content_height(s_rail) - gap * (n - 1)) / n;
     int min_h = g_compact ? 24 : 22;
     if (h < min_h) h = min_h;
     lv_obj_t *sel = NULL;
-    for (int i = 0; i < PG_COUNT; i++) {
+    for (int k = 0; k < n; k++) {
+        int i = list[k];
         if (T->frame == VT_FRAME_ELBOW) {
             lv_obj_t *b = trip_rail_block(s_rail, i, i == s_page, h > 44 ? 44 : h);
             if (i == s_page) sel = b;
@@ -2806,7 +2838,11 @@ static void scanlines(lv_obj_t *scr) {
 
 static void origin_step_cb(lv_event_t *e) {
     int dir = (int)(intptr_t)lv_event_get_user_data(e);
-    vmfd_ui_show_page((s_page + dir + PG_COUNT) % PG_COUNT);
+    int list[PG_COUNT], n = page_list(list), at = -1;
+    for (int k = 0; k < n; k++)
+        if (list[k] == s_page) at = k;
+    if (at < 0) at = dir > 0 ? -1 : 0;
+    vmfd_ui_show_page(list[(at + dir + n) % n]);
 }
 
 static void picker_pick_cb(lv_event_t *e) {
@@ -2834,7 +2870,9 @@ static void picker_open_cb(lv_event_t *e) {
     lv_obj_set_flex_align(s_picker, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_add_flag(s_picker, LV_OBJ_FLAG_SCROLLABLE);
     int bw = (lv_area_get_width(&a) - UI_PAD * 12) / 3, bh = g_compact ? 30 : 40;
-    for (int i = 0; i < PG_COUNT; i++) {
+    int list[PG_COUNT], n = page_list(list);
+    for (int k = 0; k < n; k++) {
+        int i = list[k];
         lv_obj_t *b = ui_nav_btn(s_picker, PAGE_TITLES[i], picker_pick_cb, (void *)(intptr_t)i, i == s_page);
         lv_obj_set_size(b, bw, bh);
     }
@@ -4985,7 +5023,9 @@ void ui_rebuild(void) {
     s_title_w = 0;
     s_caps = s_origin_title = s_origin_hdg = s_origin_spd = s_picker = s_std_band = NULL;
     memset(s_strip_lamps, 0, sizeof s_strip_lamps);
-    s_on_foot = !vmfd_b(VF_VEH_PRESENT);
+    s_on_foot = foot_now();
+    // On foot without the bridge choosing pages, leave a ship page for the first on-foot one.
+    if (s_on_foot && !page_fits(s_page) && (!s_director || !g_settings.auto_page)) s_page = FOOT_PAGES[0];
     lv_obj_set_style_bg_grad_dir(scr, LV_GRAD_DIR_NONE, 0);
     if (g_layout == VMFD_LAYOUT_MFD && T->chrome == VT_CHROME_ORIGIN) build_mfd_origin(scr);
     else if (g_layout == VMFD_LAYOUT_MFD && T->chrome == VT_CHROME_STD) build_mfd_std(scr);
@@ -5115,7 +5155,6 @@ static int flight_phase(void) {
     return -1;
 }
 
-static bool s_director;  // the bridge picks pages for the situation: it decides, not the seat mode
 
 static void auto_page(void) {
     // Pages follow the situation from the bridge, which sees every panel and never gives two the
@@ -5139,7 +5178,7 @@ void vmfd_ui_tick(void) {
     int want = desired_theme();
     // Getting in or out of a vehicle: rebuild once it has held for 1.5 s, so a seat change
     // or a moment's gap in telemetry doesn't rebuild the screen over and over.
-    bool foot = !vmfd_b(VF_VEH_PRESENT), refoot = false;
+    bool foot = foot_now(), refoot = false;
     if (foot != s_on_foot) {
         if (!s_foot_since) s_foot_since = vmfd_millis() | 1;
         else if (vmfd_millis() - s_foot_since > 1500) refoot = true;
@@ -5187,18 +5226,27 @@ void vmfd_ui_init(vmfd_layout_t layout, int w, int h) {
     g_h = h;
     g_compact = (w < 700 && h < 700);
     memset(&g_settings, 0, sizeof g_settings);
-    if (!vmfd_board_load_settings(&g_settings) || g_settings.version != 3) {
+    bool loaded = vmfd_board_load_settings(&g_settings) && g_settings.version == 3;
+    if (!loaded) {
         memset(&g_settings, 0, sizeof g_settings);
         g_settings.version = 3;
         g_settings.volume = 60;
         g_settings.effects = 1;
         g_settings.aux_pin = 0;
         g_settings.theme = 0;
-        int glass = vmfd_theme_by_code("GLASS");
-        g_settings.fallback = (uint8_t)(glass >= 0 ? glass : 0);
+        int trip = vmfd_theme_by_code("TRIP");
+        g_settings.fallback = (uint8_t)(trip >= 0 ? trip : 0);
+        g_settings.reserved[0] = 1;
         g_settings.night_auto = 1;
         g_settings.auto_page = 1;
         g_settings.brightness = 80;
+    }
+    if (g_settings.reserved[0] < 1) {
+        // StarTrip became the on-foot theme in 0.7.0: move panels still on the old default (Glass).
+        int glass = vmfd_theme_by_code("GLASS"), trip = vmfd_theme_by_code("TRIP");
+        if (glass >= 0 && trip >= 0 && g_settings.fallback == glass) g_settings.fallback = (uint8_t)trip;
+        g_settings.reserved[0] = 1;
+        vmfd_board_save_settings(&g_settings);
     }
     vmfd_board_set_brightness(g_settings.brightness);
     char report[2048] = {0};
