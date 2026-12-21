@@ -59,6 +59,7 @@ void ui_gauge_set(lv_obj_t *g, float value, const char *text, int sev);
 void ui_gauge_unit(lv_obj_t *g, const char *unit);
 lv_obj_t *ui_barrow(lv_obj_t *parent, const char *title);          // label, value text and bar
 void ui_barrow_set(lv_obj_t *b, float ratio, const char *text, int sev);
+void ui_flash(lv_obj_t *o, bool on);
 lv_obj_t *ui_vbar(lv_obj_t *parent, const char *title, int w, int h, int min, int max);  // centred-zero vertical bar
 void ui_vbar_set(lv_obj_t *b, float value, const char *text);
 lv_obj_t *ui_readout(lv_obj_t *parent, const char *title, const lv_font_t *font);

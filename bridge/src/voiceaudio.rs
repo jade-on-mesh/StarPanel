@@ -5,6 +5,19 @@ use anyhow::Result;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
+/// How loud played sound is, 0-100 (the ElevenLabs voice's volume setting).
+pub static VOLUME: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(100);
+
+/// Plays at the volume setting.
+pub fn play(samples: &[i16], rate: u32, stop: &AtomicBool) -> Result<()> {
+    let v = VOLUME.load(std::sync::atomic::Ordering::Relaxed).min(100) as i32;
+    if v >= 100 {
+        return imp::play(samples, rate, stop);
+    }
+    let quiet: Vec<i16> = samples.iter().map(|s| (*s as i32 * v / 100) as i16).collect();
+    imp::play(&quiet, rate, stop)
+}
+
 /// When to stop recording: the samples so far and the time since recording began.
 pub type StopWhen<'a> = &'a mut dyn FnMut(&[i16], Duration) -> bool;
 
@@ -212,7 +225,7 @@ mod imp {
     }
 }
 
-pub use imp::{key_down, play, record, stream};
+pub use imp::{key_down, record, stream};
 
 /// The virtual-key code for a key name: F1-F24, A-Z, 0-9, or a few others.
 pub fn vk_of(name: &str) -> Option<i32> {

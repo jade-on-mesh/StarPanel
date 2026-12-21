@@ -637,8 +637,19 @@ static void update_cmbt(void) {
     if (!tgt) update_threats();
     char b[48];
     if (tgt) {
-        const char *n = vmfd_get_s(VF_TGT_NAME);
-        ui_set_text(M.t_name, n ? ui_up(n) : "--");
+        // The name the game shows, and the ship it is when that's a pilot's name: "AEGS_Gladius" ->
+        // "Gladius" (the maker is on the chip beside it).
+        const char *n = vmfd_get_s(VF_TGT_NAME), *cls = vmfd_get_s(VF_TGT_CLASS);
+        char ship[40] = "";
+        if (cls && *cls) {
+            const char *u = strchr(cls, '_');
+            snprintf(ship, sizeof ship, "%s", u && u - cls <= 4 ? u + 1 : cls);
+            for (char *q = ship; *q; q++) if (*q == '_') *q = ' ';
+        }
+        char nm[80];
+        if (n && *ship && !strstr(n, ship)) snprintf(nm, sizeof nm, "%s · %s", n, ship);
+        else snprintf(nm, sizeof nm, "%s", n ? n : (*ship ? ship : "--"));
+        ui_set_text(M.t_name, ui_up(nm));
         const char *mk = vmfd_get_s(VF_TGT_MAKER_CODE);
         ui_chip_set(M.t_maker, mk ? mk : "----", SEV_NONE);
         float d = vmfd_f(VF_TGT_DIST, NAN), cl = vmfd_f(VF_TGT_CLOSURE, NAN);

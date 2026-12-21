@@ -18,7 +18,7 @@ use crate::gamedata::VehicleFiles;
 use crate::p4k::Entry;
 use crate::scfiles::{self as sc, Q, V3};
 
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 /// Samples kept per animation track, across its length.
 const SAMPLES: usize = 33;
 /// The most moving parts a panel is told about (part 0 is the ship itself).
@@ -229,10 +229,10 @@ fn load_piece(f: &Files, cga_path: &str, adb_path: &str, prefer_lod: &[&str]) ->
     let (mut anims, mut alias) = (HashMap::new(), HashMap::new());
     // name -> the .caf's full path, for animations kept as loose files.
     let mut loose: HashMap<String, String> = HashMap::new();
+    let mut folder = String::new();
     if let Some(cp) = f.get(&format!("{st}.chrparams")).and_then(|b| sc::cryxml(&b).ok()) {
         let mut all = Vec::new();
         cp.walk(&mut all);
-        let mut folder = String::new();
         for n in all.iter().filter(|n| n.tag == "Animation") {
             let (Some(name), Some(path)) = (n.attr("name"), n.attr("path")) else { continue };
             if name == "$TracksDatabase" {
@@ -248,6 +248,20 @@ fn load_piece(f: &Files, cga_path: &str, adb_path: &str, prefer_lod: &[&str]) ->
                 alias.insert(name.to_lowercase(), s.clone());
                 let full = if folder.is_empty() { path.to_owned() } else { format!("{folder}/{path}") };
                 loose.insert(s, full);
+            }
+        }
+    }
+    // A wildcard entry ("*") takes every animation in the folder: the ones that change a ship's shape
+    // without being in its animation list (the Hull B's cargo_deploy) are looked for there by name.
+    if !folder.is_empty() {
+        for k in SHAPE_ANIMS {
+            if alias.contains_key(*k) || anims.contains_key(*k) {
+                continue;
+            }
+            let path = format!("{folder}/{k}.caf");
+            if f.get(&path).is_some() {
+                alias.insert((*k).to_owned(), (*k).to_owned());
+                loose.insert((*k).to_owned(), path);
             }
         }
     }
@@ -268,6 +282,9 @@ fn load_piece(f: &Files, cga_path: &str, adb_path: &str, prefer_lod: &[&str]) ->
     }
     Ok(Piece { nodes, mesh, anims, alias, adb })
 }
+
+/// Animations that change a ship's shape when its animation list doesn't name them.
+const SHAPE_ANIMS: &[&str] = &["cargo_deploy", "wings_deploy", "nacelles_deploy", "transform_deploy", "spindle_deploy"];
 
 /// The state a Mannequin fragment group moves with, if any.
 fn state_of(group: &str) -> Option<usize> {
@@ -411,7 +428,7 @@ pub fn build_with(f: &Files, class: &str, v: &VehicleFiles, key: &str, gear_adb:
             names.sort();
             names.dedup();
             for n in names {
-                if ["cargo_deploy", "wings_deploy", "nacelles_deploy", "transform_deploy", "spindle_deploy"].iter().any(|k| n.ends_with(k)) {
+                if SHAPE_ANIMS.iter().any(|k| n.ends_with(k)) {
                     frags.push((TRANSFORM, n.clone(), false));
                 }
             }

@@ -17,6 +17,7 @@ mod scfiles;
 mod rig;
 mod gamedata;
 mod flightcalc;
+mod threat;
 mod combat;
 mod debrief;
 mod sessions;
@@ -244,6 +245,9 @@ struct Args {
     /// downloaded from the app; the only one on Linux).
     #[arg(long, value_name = "ENGINE", default_value = "windows")]
     voice_engine: String,
+    /// How loud the Windows (or Linux) voice speaks, 0-100.
+    #[arg(long, value_name = "PERCENT", default_value_t = 100)]
+    tts_volume: u8,
     /// Build the moving hologram for a ship class from this Data.p4k, print what moves, then exit
     /// (for checking new ships; e.g. --check-rig MISC_Reliant --p4k "C:\...\LIVE\Data.p4k").
     #[arg(long, value_name = "CLASS", hide = true)]
@@ -721,6 +725,7 @@ async fn main() -> Result<()> {
     let (log_tx, log_rx) = std::sync::mpsc::channel::<gamelog::LogEvent>();
     let mut logbook = logbook::Logbook::new(&paths::data_dir());
     let mut flightcalc = flightcalc::FlightCalc::new(&paths::data_dir());
+    let mut threat = threat::Threat::default();
     let mut combat = combat::Combat::new();
     let mut debrief = debrief::Debrief::new();
     let mut sessions = sessions::Sessions::new(&paths::data_dir());
@@ -812,7 +817,7 @@ async fn main() -> Result<()> {
         _ => None,
     };
     let mut voice = if args.voice || args.speech {
-        match voice::Voice::start(&args.wake, args.voice, args.tts_voice.as_deref(), args.mic.as_deref(), &args.voice_engine, &paths::data_dir()) {
+        match voice::Voice::start(&args.wake, args.voice, args.tts_voice.as_deref(), args.mic.as_deref(), &args.voice_engine, &paths::data_dir(), args.tts_volume) {
             Ok(v) => {
                 tracing::info!("voice started{}", if args.voice { format!("; say \"{} show map\"", args.wake) } else { String::new() });
                 Some(v)
@@ -830,7 +835,7 @@ async fn main() -> Result<()> {
     let mut companion = companion::load_settings(&data_dir).config().map(|c| companion::Companion::start(c, data_dir.clone()));
     if companion.is_some() && voice.is_none() {
         // Answers about your own game are said by the Windows voice, so start it to speak.
-        voice = voice::Voice::start(&args.wake, false, args.tts_voice.as_deref(), args.mic.as_deref(), &args.voice_engine, &paths::data_dir()).ok();
+        voice = voice::Voice::start(&args.wake, false, args.tts_voice.as_deref(), args.mic.as_deref(), &args.voice_engine, &paths::data_dir(), args.tts_volume).ok();
     }
     let mut announcer = voice::Announcer::default();
     let mut director = (!args.no_situation).then(situation::Director::new);
@@ -1042,6 +1047,7 @@ async fn main() -> Result<()> {
                 logbook.publish(&mut snap);
                 flightcalc.apply(&mut snap, now);
                 combat.apply(&mut snap, now);
+                threat.apply(&mut snap, now);
                 mining::publish_advice(&mut snap);
                 {
                     let gd = gamedata::current();
@@ -1090,7 +1096,7 @@ async fn main() -> Result<()> {
             if companion.is_none() {
                 companion::STATUS.lock().expect("companion").state = 0;
             } else if voice.is_none() {
-                voice = voice::Voice::start(&args.wake, false, args.tts_voice.as_deref(), args.mic.as_deref(), &args.voice_engine, &paths::data_dir()).ok();
+                voice = voice::Voice::start(&args.wake, false, args.tts_voice.as_deref(), args.mic.as_deref(), &args.voice_engine, &paths::data_dir(), args.tts_volume).ok();
             }
         }
         if let Some(c) = &mut companion {

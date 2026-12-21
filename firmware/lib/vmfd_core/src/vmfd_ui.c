@@ -2336,6 +2336,32 @@ lv_obj_t *ui_barrow(lv_obj_t *parent, const char *title) {
     return box;
 }
 
+// Blinking for a value at a warning level (fuel, food and water at 15% or less): the object fades in
+// and out until it's no longer warned about.
+static void flash_exec(void *o, int32_t v) { lv_obj_set_style_opa((lv_obj_t *)o, (lv_opa_t)v, 0); }
+
+void ui_flash(lv_obj_t *o, bool on) {
+    if (!o) return;
+    bool now = lv_obj_has_flag(o, LV_OBJ_FLAG_USER_4);
+    if (on == now) return;
+    if (on) {
+        lv_obj_add_flag(o, LV_OBJ_FLAG_USER_4);
+        lv_anim_t a;
+        lv_anim_init(&a);
+        lv_anim_set_var(&a, o);
+        lv_anim_set_values(&a, LV_OPA_COVER, LV_OPA_30);
+        lv_anim_set_duration(&a, 450);
+        lv_anim_set_playback_duration(&a, 450);
+        lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
+        lv_anim_set_exec_cb(&a, flash_exec);
+        lv_anim_start(&a);
+    } else {
+        lv_obj_remove_flag(o, LV_OBJ_FLAG_USER_4);
+        lv_anim_delete(o, flash_exec);
+        lv_obj_set_style_opa(o, LV_OPA_COVER, 0);
+    }
+}
+
 void ui_barrow_set(lv_obj_t *b, float ratio, const char *text, int sev) {
     lv_obj_t *row = lv_obj_get_child(b, 0);
     lv_obj_t *val = lv_obj_get_child(row, 1);
@@ -2347,6 +2373,7 @@ void ui_barrow_set(lv_obj_t *b, float ratio, const char *text, int sev) {
     lv_obj_set_style_bg_color(bar, C(col), LV_PART_INDICATOR);
     ui_set_text(val, text);
     ui_set_color(val, sev == SEV_NONE ? T->dim : (sev == SEV_OK ? T->text : ui_sev_color(sev)));
+    ui_flash(bar, sev == SEV_WARNING);
 }
 
 lv_obj_t *ui_vbar(lv_obj_t *parent, const char *title, int w, int h, int min, int max) {
@@ -4971,7 +4998,7 @@ static void build_mfd_std(lv_obj_t *scr) {
         }
     } else if (misc) {
         // A gold-outlined band with the title in italic cream-gold; a teal outlined back box
-        // and a solid teal forward box raised a step, as on the Starlight.
+        // and a solid teal forward box, both centred on the band.
         lv_obj_set_style_bg_color(s_std_band, C(0x2E2A1A), 0);
         lv_obj_set_style_bg_opa(s_std_band, LV_OPA_COVER, 0);
         lv_obj_set_style_border_width(s_std_band, 1, 0);
@@ -4983,7 +5010,7 @@ static void build_mfd_std(lv_obj_t *scr) {
         lv_obj_t *ends[2] = {prev, next};
         for (int i = 0; i < 2; i++) {
             lv_obj_set_size(ends[i], chev_w, bh2 * 3 / 4);
-            lv_obj_set_y(ends[i], fy + (fh - bh2) / 2 + (i ? -bh2 / 4 : bh2 / 4));
+            lv_obj_set_y(ends[i], fy + (fh - bh2) / 2 + bh2 / 8);
             lv_obj_set_style_bg_color(ends[i], C(i ? 0x1A4A3C : 0x16241E), 0);
             lv_obj_set_style_bg_opa(ends[i], LV_OPA_COVER, 0);
             lv_obj_set_style_radius(ends[i], 3, 0);
@@ -5040,8 +5067,7 @@ static void build_mfd_std(lv_obj_t *scr) {
         }
         lv_obj_set_x(next, pad * 2 + body_w - pad * 2 - chev_w * 3 / 4);
     } else if (gatac) {
-        // A translucent pink-to-violet band, a small violet box at each end, the right one
-        // raised a step as on the Syulen.
+        // A translucent pink-to-violet band, a small violet box at each end, centred on it.
         lv_obj_set_style_bg_color(s_std_band, C(0xF0B4E4), 0);
         lv_obj_set_style_bg_grad_color(s_std_band, C(0x6A4CC0), 0);
         lv_obj_set_style_bg_grad_dir(s_std_band, LV_GRAD_DIR_HOR, 0);
@@ -5053,7 +5079,7 @@ static void build_mfd_std(lv_obj_t *scr) {
         lv_obj_t *ends[2] = {prev, next};
         for (int i = 0; i < 2; i++) {
             lv_obj_set_size(ends[i], chev_w, bh2 * 3 / 4);
-            lv_obj_set_y(ends[i], fy + (fh - bh2) / 2 + (i ? -bh2 / 3 : bh2 / 8));
+            lv_obj_set_y(ends[i], fy + (fh - bh2) / 2 + bh2 / 8);
             lv_obj_set_style_bg_color(ends[i], C(0x2A1A5A), 0);
             lv_obj_set_style_bg_opa(ends[i], LV_OPA_80, 0);
             lv_obj_set_style_radius(ends[i], 2, 0);
@@ -5970,6 +5996,57 @@ static void auto_page(void) {
 
 static uint32_t s_last_update;
 
+// ---- Threat stripe ----------------------------------------------------------------------------
+// A hazard stripe along the top of the screen on every page and layout while the threat level is
+// Alert (amber) or Danger (red), and a tone each time the level rises (never as it falls).
+
+static lv_obj_t *s_stripe;
+static int s_threat_shown = -1, s_threat_prev;
+
+static void stripe_draw_cb(lv_event_t *e) {
+    lv_obj_t *o = lv_event_get_target(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_coords(o, &a);
+    int h = lv_area_get_height(&a);
+    lv_draw_line_dsc_t l;
+    lv_draw_line_dsc_init(&l);
+    l.color = lv_color_hex(0x000000);
+    l.width = h;
+    l.opa = LV_OPA_80;
+    for (int x = a.x1 - 2 * h; x < a.x2 + 2 * h; x += 3 * h) {
+        l.p1.x = x; l.p1.y = a.y2;
+        l.p2.x = x + h; l.p2.y = a.y1;
+        lv_draw_line(layer, &l);
+    }
+}
+
+static void threat_tick(void) {
+    int32_t lv = 0;
+    int lvl = vmfd_get_i(VF_THREAT_LEVEL, &lv) ? (int)lv : 0;
+    if (lvl < 0 || lvl > 2) lvl = 0;
+    if (lvl > s_threat_prev) vmfd_audio_play(lvl == 2 ? VMFD_SND_WARNING : VMFD_SND_CAUTION);
+    s_threat_prev = lvl;
+    if (!s_stripe || !lv_obj_is_valid(s_stripe)) {
+        s_stripe = lv_obj_create(lv_layer_top());
+        lv_obj_remove_style_all(s_stripe);
+        lv_obj_set_size(s_stripe, LV_PCT(100), g_h >= 600 ? 10 : 6);
+        lv_obj_set_pos(s_stripe, 0, 0);
+        lv_obj_set_style_bg_opa(s_stripe, LV_OPA_COVER, 0);
+        lv_obj_remove_flag(s_stripe, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(s_stripe, stripe_draw_cb, LV_EVENT_DRAW_MAIN_END, NULL);
+        s_threat_shown = -1;
+    }
+    if (lvl == s_threat_shown) return;
+    s_threat_shown = lvl;
+    if (lvl == 0) lv_obj_add_flag(s_stripe, LV_OBJ_FLAG_HIDDEN);
+    else {
+        lv_obj_set_style_bg_color(s_stripe, lv_color_hex(lvl == 2 ? T->warning : T->caution), 0);
+        lv_obj_remove_flag(s_stripe, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_move_foreground(s_stripe);
+    }
+}
+
 void vmfd_ui_tick(void) {
     int want = desired_theme();
     // Getting in or out of a vehicle: rebuild once it has held for 1.5 s, so a seat change
@@ -5989,6 +6066,7 @@ void vmfd_ui_tick(void) {
     uint32_t now = vmfd_millis();
     if (now - s_last_update < 33) return;  // 30 updates a second, as often as the bridge sends
     s_last_update = now;
+    threat_tick();
     more_tick();
     ui_updates_tick();
     auto_page();

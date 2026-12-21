@@ -444,6 +444,11 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_CREW_NOTE              0x1978  /* str: The crew's shared note (typed in the app) */
 #define VF_PATCH_OK               0x1980  /* u8: Patch check: 0 not yet, 1 all fine, 2 something stopped working */
 #define VF_PATCH_TEXT             0x1981  /* str: What the patch check found, e.g. "Game.log: contract lines missing since 4.5" */
+#define VF_THREAT_LEVEL           0x1990  /* u8: 0 calm, 1 alert, 2 danger (missile lock, shields down under fire, hull or health critical, air running out) */
+#define VF_THREAT_WHY             0x1991  /* str: What makes it so: "Missile lock · shields 18% · hull 61%" */
+#define VF_O2_LEFT_S              0x1992  /* f32: Blood oxygen runs out in this many seconds at the current fall (absent unless falling) */
+#define VF_TEMP_LEFT_S            0x1993  /* f32: Body temperature reaches danger in this many seconds (absent unless heading there) */
+#define VF_TEMP_HEADING           0x1994  /* u8: 1 getting too cold, 2 getting too hot (with temp_left_s) */
 
-#define VMFD_FIELD_COUNT 438
+#define VMFD_FIELD_COUNT 443
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

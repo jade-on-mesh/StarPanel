@@ -881,6 +881,16 @@ pub mod id {
     pub const PATCH_OK: u16 = 0x1980;
     /// What the patch check found, e.g. "Game.log: contract lines missing since 4.5"
     pub const PATCH_TEXT: u16 = 0x1981;
+    /// 0 calm, 1 alert, 2 danger (missile lock, shields down under fire, hull or health critical, air running out)
+    pub const THREAT_LEVEL: u16 = 0x1990;
+    /// What makes it so: "Missile lock · shields 18% · hull 61%"
+    pub const THREAT_WHY: u16 = 0x1991;
+    /// Blood oxygen runs out in this many seconds at the current fall (absent unless falling)
+    pub const O2_LEFT_S: u16 = 0x1992;
+    /// Body temperature reaches danger in this many seconds (absent unless heading there)
+    pub const TEMP_LEFT_S: u16 = 0x1993;
+    /// 1 getting too cold, 2 getting too hot (with temp_left_s)
+    pub const TEMP_HEADING: u16 = 0x1994;
 }
 
 pub const FIELDS: &[(u16, &str, Ty)] = &[
@@ -1322,4 +1332,9 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1978, "crew_note", Ty::Str),
     (0x1980, "patch_ok", Ty::U8),
     (0x1981, "patch_text", Ty::Str),
+    (0x1990, "threat_level", Ty::U8),
+    (0x1991, "threat_why", Ty::Str),
+    (0x1992, "o2_left_s", Ty::F32),
+    (0x1993, "temp_left_s", Ty::F32),
+    (0x1994, "temp_heading", Ty::U8),
 ];

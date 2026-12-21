@@ -951,6 +951,8 @@ static lv_obj_t *capbox(lv_obj_t *parent, const char *cap, bool right) {
     return ui_label(box, F.body, T->text, "--");
 }
 
+static lv_obj_t *s_ship_name;
+
 void shipmap_build_ship(lv_obj_t *content, lv_obj_t *rail) {
     lv_obj_update_layout(content);
     int cw = lv_obj_get_width(content), ch = lv_obj_get_height(content);
@@ -979,6 +981,12 @@ void shipmap_build_ship(lv_obj_t *content, lv_obj_t *rail) {
     lv_obj_set_size(br, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
     lv_obj_align(br, LV_ALIGN_RIGHT_MID, 0, g_compact ? 10 : 20);
     s_hull_v = capbox(br, "Hull", true);
+
+    // Which ship this is, bottom left above the weapons.
+    s_ship_name = ui_label(root, F.label, T->text, "");
+    lv_obj_align(s_ship_name, LV_ALIGN_BOTTOM_LEFT, 0, -foot);
+    lv_label_set_long_mode(s_ship_name, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(s_ship_name, (cw - hs) / 2 + hs / 4);
 
     // Weapons along the bottom: a tick per weapon, lit when ready.
     s_wpn_row = ui_row(root, g_compact ? 6 : 12);
@@ -1046,6 +1054,10 @@ void ui_weapon_short(char *out, size_t n, const char *name) {
 void shipmap_update_ship(void) {
     if (!s_holo) return;
     ui_holo_update(s_holo);
+    if (s_ship_name) {
+        const char *vn = vmfd_get_s(VF_VEH_NAME);
+        ui_set_text(s_ship_name, vn ? ui_up(vn) : "");
+    }
     bool g;
     if (vmfd_get_b(VF_GIMBALS_LOCKED, &g)) ui_set_text(s_gimbal_v, ui_up(g ? "Pip fxd" : "Gimbal"));
     else ui_set_text(s_gimbal_v, "--");
@@ -1077,7 +1089,7 @@ void shipmap_update_ship(void) {
     }
 }
 
-void shipmap_reset_ship(void) { s_holo = s_gimbal_v = s_group_v = s_shield_v = s_hull_v = s_wpn_row = NULL; }
+void shipmap_reset_ship(void) { s_holo = s_gimbal_v = s_group_v = s_shield_v = s_hull_v = s_wpn_row = s_ship_name = NULL; }
 
 void vmfd_ui_map_view(int view) { s_map_view = view ? 1 : 0; if (s_map) lv_obj_invalidate(s_map); }
 

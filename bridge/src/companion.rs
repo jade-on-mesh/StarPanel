@@ -611,6 +611,8 @@ pub struct Settings {
     pub ptt: String,
     pub name: String,
     pub warnings: bool,
+    /// How loud the ElevenLabs voice plays, 0-100 (absent in older settings: full).
+    pub volume: Option<u8>,
 }
 
 impl Settings {
@@ -652,7 +654,9 @@ pub fn settings_file(data_dir: &std::path::Path) -> PathBuf {
 }
 
 pub fn load_settings(data_dir: &std::path::Path) -> Settings {
-    std::fs::read(settings_file(data_dir)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    let s: Settings = std::fs::read(settings_file(data_dir)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    voiceaudio::VOLUME.store(s.volume.unwrap_or(100).min(100), std::sync::atomic::Ordering::Relaxed);
+    s
 }
 
 pub fn save_settings(data_dir: &std::path::Path, s: &Settings) -> Result<()> {

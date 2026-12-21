@@ -440,4 +440,9 @@ const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT] = {
     {0x1978, "crew_note", 6},
     {0x1980, "patch_ok", 2},
     {0x1981, "patch_text", 6},
+    {0x1990, "threat_level", 2},
+    {0x1991, "threat_why", 6},
+    {0x1992, "o2_left_s", 4},
+    {0x1993, "temp_left_s", 4},
+    {0x1994, "temp_heading", 2},
 };

@@ -284,9 +284,12 @@ impl Announcer {
         let side = if top.1 > 0.5 && top.1 >= second * 1.5 { top.0.min(3) } else { 4 };
         let side_txt: [&'static str; 5] =
             ["Taking fire from the front.", "Taking fire from behind.", "Taking fire from the left.", "Taking fire from the right.", "Taking fire."];
-        let fire = rising && (top.1 > 0.5 || matches!(s.get(id::THR_HITS), Value::I32(n) if *n >= 2));
+        // Only when the game itself says you're hit (its HIT warning light): bumps, scrapes, the shield
+        // re-powering or hull wear never sound like fire.
+        let hit_light = matches!(uv(s, id::ANN_HIT), 3..=6);
+        let fire = hit_light && rising && (top.1 > 0.5 || matches!(s.get(id::THR_HITS), Value::I32(n) if *n >= 2));
         let conds: [(&'static str, bool, bool, &'static str); 10] = [
-            ("fire", fire, !rising, side_txt[side]),
+            ("fire", fire, !rising && !hit_light, side_txt[side]),
             ("emp", b(id::EMP), false, "Warning. Power failure."),
             ("missile", matches!(uv(s, id::ANN_MISL), 3..=6), false, "Warning. Incoming missile."),
             ("hull25", settled && hull < 0.25, hull > 0.35, "Warning. Hull integrity critical."),
@@ -465,7 +468,7 @@ pub struct Voice {
 impl Voice {
     /// Starts the helper. `listen` false: speech only (no microphone).
     /// `engine` "vosk": Vosk listens (Windows and Linux) and the helper only speaks.
-    pub fn start(wake: &str, listen: bool, voice_name: Option<&str>, mic: Option<&str>, engine: &str, data_dir: &std::path::Path) -> anyhow::Result<Voice> {
+    pub fn start(wake: &str, listen: bool, voice_name: Option<&str>, mic: Option<&str>, engine: &str, data_dir: &std::path::Path, volume: u8) -> anyhow::Result<Voice> {
         let vosk = listen && (engine == "vosk" || cfg!(not(windows)));
         #[cfg(windows)]
         let mut cmd = {
@@ -525,6 +528,7 @@ impl Voice {
         if let Some(v) = voice_name {
             writeln!(stdin, "VOICE {v}")?;
         }
+        writeln!(stdin, "VOLUME {}", volume.min(100))?;
         if let Some(m) = mic.filter(|m| !m.trim().is_empty()) {
             writeln!(stdin, "MIC {}", m.trim())?;
         }
@@ -686,6 +690,10 @@ mod tests {
         s.put(id::THR_TREND, Value::U8(3));
         s.put(id::THR_HITS, Value::I32(4));
         s.put(id::THR_DIR, Value::F32x4(vec![1.0, 0.9, 0.0, 0.0]));
+        // Without the game's HIT light: nothing.
+        assert_eq!(a.check(&s, t), None);
+        let mut a = Announcer::default();
+        s.put(id::ANN_HIT, Value::U8(6));
         assert_eq!(a.check(&s, t).as_deref(), Some("Taking fire."));
         let mut a = Announcer::default();
         s.put(id::THR_DIR, Value::F32x4(vec![0.1, 1.0, 0.0, 0.0]));

@@ -4,6 +4,7 @@
 #   PHRASES <wake>|<phrase 1>|<phrase 2>|...   (recognise "<wake> <phrase>")
 #   SAY <text>                                  (speak)
 #   VOICE <name fragment>                       (pick a voice)
+#   VOLUME <0-100>                              (how loud)
 # and writes lines for the bridge on stdout:
 #   READY | NOREC <reason> | INFO <text> | HEARD <phrase>|<confidence> | MISSED <best guess>|<confidence>
 #   | PROBLEM <NoSignal|TooSoft> | LEVEL <loudest 0-100 in the last 5 s>
@@ -259,6 +260,7 @@ while ($true) {
     if ($line.StartsWith('MIC ')) { $mic = $line.Substring(4).Trim() }
     elseif ($line.StartsWith('PHRASES ')) { $rec = Start-Recognizer $line }
     elseif ($line.StartsWith('SAY ')) { $synth.SpeakAsyncCancelAll(); [void]$synth.SpeakAsync($line.Substring(4)) }
+    elseif ($line.StartsWith('VOLUME ')) { $vol = 0; if ([int]::TryParse($line.Substring(7).Trim(), [ref]$vol)) { $synth.Volume = [Math]::Max(0, [Math]::Min(100, $vol)) } }
     elseif ($line.StartsWith('VOICE ')) {
         $want = $line.Substring(6)
         $v = $synth.GetInstalledVoices() | Where-Object { $_.VoiceInfo.Name -like "*$want*" } | Select-Object -First 1

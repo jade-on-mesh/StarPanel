@@ -5,6 +5,7 @@
 // The UI queues sounds (vmfd_audio_play) from its thread; the board's audio task renders samples
 // (vmfd_audio_render). The queue is a single-producer, single-consumer ring.
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "vmfd_audio.h"
@@ -160,10 +161,12 @@ static volatile uint16_t s_tone;
 static volatile uint32_t s_haptic_until;   // in rendered samples
 static volatile uint32_t s_haptic_req_ms;
 static uint32_t s_clock;
-static int16_t s_sine[256];
+static int16_t *s_sine;   // 256 entries, on the heap: the 2.8" CYD has no static RAM to spare
 static bool s_init;
 
 static void init_tables(void) {
+    if (!s_sine) s_sine = (int16_t *)malloc(256 * sizeof(int16_t));
+    if (!s_sine) return;   // no sound rather than no screen
     for (int i = 0; i < 256; i++) s_sine[i] = (int16_t)(32767.0 * sin(i * 6.283185307 / 256.0));
     s_init = true;
 }
@@ -216,6 +219,7 @@ static inline int32_t wave(voice_t *v, uint32_t freq) {
     uint32_t inc = (freq << 16) / VMFD_AUDIO_RATE;
     v->phase += inc;
     uint8_t idx = (uint8_t)(v->phase >> 8);
+    if (!s_sine) return 0;
     switch (v->n.wave) {
         case W_SINE: return s_sine[idx];
         case W_SQUARE: return (v->phase & 0x8000) ? 20000 : -20000;
