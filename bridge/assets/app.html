@@ -41,6 +41,9 @@ p.lead { color: var(--dim); margin: 0 0 20px; }
 .dim { color: var(--dim); }
 .ok { color: var(--ok); } .warn { color: var(--warn); } .caution { color: var(--caution); }
 button.btn { font: inherit; font-weight: 600; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-text); padding: 9px 16px; border-radius: 8px; cursor: pointer; min-height: 40px; }
+.vdiag { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--text); }
+.vbar { flex: 1; max-width: 260px; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.vbar div { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
 .cp-log { margin-top: 12px; max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
 .cp-log:empty { display: none; }
 .cp-log div { padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); max-width: 85%; color: var(--text); }
@@ -322,6 +325,10 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
         <label class="win-only">Microphone <select data-t="mic" id="mic-select"><option value="">Windows default input</option></select><span class="dim">A headset mic works best: it hears you, not the game.</span></label>
         <label><span class="win-only">Windows voice</span><span class="linux-only">Voice</span> <input type="text" data-t="tts_voice" placeholder="Default (or part of a name, e.g. Zira)"></label>
       </div>
+      <div id="v-diag" class="vdiag hide" aria-live="polite">
+        <div class="row" style="gap:10px;align-items:center"><span>Microphone</span><div class="vbar"><div id="v-lvl"></div></div><span id="v-lvl-t" class="dim"></span></div>
+        <div id="v-lines" class="dim"></div>
+      </div>
     </div>
 
     <div class="card" id="cp-card"><h2>Voice companion</h2>
@@ -535,8 +542,24 @@ async function loadLogbook() {
   $("lb-rows").innerHTML = ss.slice(-10).reverse().map((s) => `<tr><td>${esc(new Date(s.start * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }))}</td><td>${esc(s.ships || "-")}${s.what ? " · " + esc(s.what) : ""}</td><td>${fmtK(s.earned || 0)}</td><td>${fmtDur(s.secs || 0)}</td><td>${esc(s.server || "-")}</td></tr>`).join("");
 }
 
+function voiceDiag(v) {
+  const on = v && v.running;
+  $("v-diag").classList.toggle("hide", !on);
+  if (!on) return;
+  $("v-lvl").style.width = Math.min(100, v.level) + "%";
+  $("v-lvl-t").textContent = v.level < 3 ? "no sound: check the input below or in Windows" : v.level < 12 ? "quiet" : "hearing you";
+  const lines = [];
+  if (v.error) lines.push("Not listening: " + v.error);
+  else if (!v.ready) lines.push("Starting…");
+  if (v.recogniser) lines.push("Recogniser: " + v.recogniser);
+  if (v.input) lines.push(v.input.charAt(0).toUpperCase() + v.input.slice(1));
+  if (v.last) lines.push("Last heard: " + v.last);
+  $("v-lines").innerHTML = lines.map((l) => `<div>${esc(l)}</div>`).join("");
+}
+
 async function refresh() {
   try { S = await api("/api/status"); } catch (e) { $("g-link").textContent = "StarScreen isn't running."; return; }
+  voiceDiag(S.voice);
   if (!document.body.dataset.os) {
     document.body.dataset.os = S.os;
     document.body.classList.add("os-" + S.os);

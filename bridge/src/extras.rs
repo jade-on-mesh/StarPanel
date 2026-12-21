@@ -53,6 +53,10 @@ pub struct Extras {
     prev_hull: Option<f32>,
     prev_power: Option<[bool; 9]>,
     prev_misl: bool,
+    /// Shield readings change for reasons other than fire for a moment after the flight mode,
+    /// power or shield generator changes (SCM/NAV switch, power reallocation): no hits until then.
+    prev_state: Option<(u8, u8, bool, bool, bool)>,
+    quiet_until: Option<Instant>,
     hit: [f32; 4],
     hit_seq: i32,
     dmg: f32,
@@ -140,10 +144,26 @@ impl Extras {
             _ => Vec::new(),
         };
         let mut hit_now = false;
-        if faces.len() == self.prev_faces.len() && !faces.is_empty() {
+        let state = (
+            u(snap, id::MASTER_MODE).unwrap_or(0),
+            u(snap, id::OP_MODE).unwrap_or(0),
+            b(snap, id::PWR_PLANTS).unwrap_or(true),
+            b(snap, id::PWR_SHIELD_GEN).unwrap_or(true),
+            b(snap, id::PWR_SHIELD_EMIT).unwrap_or(true),
+        );
+        if vehicle && self.prev_state.is_some_and(|p| p != state) {
+            self.quiet_until = Some(now + std::time::Duration::from_secs(4));
+        }
+        self.prev_state = if vehicle { Some(state) } else { None };
+        let quiet = self.quiet_until.is_some_and(|t| now < t);
+        if faces.len() == self.prev_faces.len() && !faces.is_empty() && !quiet {
+            let drops: Vec<f32> = faces.iter().zip(&self.prev_faces).map(|(n, w)| (w - n).max(0.0)).collect();
+            // Every face falling together is the shield being drained or re-powered, not fire from
+            // one side: only what one face lost beyond the others counts for 2 and 4 faces.
+            let common = if faces.len() > 1 { drops.iter().cloned().fold(f32::MAX, f32::min) } else { 0.0 };
             let mut total = 0.0;
-            for (k, (now_v, was)) in faces.iter().zip(&self.prev_faces).enumerate() {
-                let drop = (was - now_v).max(0.0);
+            for (k, d) in drops.iter().enumerate() {
+                let drop = d - common;
                 if drop < 0.002 {
                     continue;
                 }
@@ -325,6 +345,36 @@ mod tests {
         }
         let Value::F32x4(h) = s.get(id::HIT_FACES).clone() else { panic!() };
         assert!(h[2] < 0.1, "{h:?}");
+    }
+
+    #[test]
+    fn a_mode_switch_or_an_even_drain_is_not_a_hit() {
+        let mut x = Extras::default();
+        let t0 = Instant::now();
+        let mut s = ship(vec![1.0, 1.0, 1.0, 1.0], 1.0, true);
+        s.put(id::MASTER_MODE, Value::U8(1));
+        x.apply(&mut s, t0);
+        // All faces drain together: no hit.
+        let mut s = ship(vec![0.8, 0.8, 0.8, 0.8], 1.0, true);
+        s.put(id::MASTER_MODE, Value::U8(1));
+        x.apply(&mut s, t0 + Duration::from_millis(50));
+        let Value::F32x4(h) = s.get(id::HIT_FACES).clone() else { panic!() };
+        assert!(h.iter().all(|v| *v < 0.01), "{h:?}");
+        // SCM to NAV: the front face falls as power moves. No hit while it settles.
+        let mut s = ship(vec![0.5, 0.8, 0.8, 0.8], 1.0, true);
+        s.put(id::MASTER_MODE, Value::U8(2));
+        x.apply(&mut s, t0 + Duration::from_millis(100));
+        let Value::F32x4(h) = s.get(id::HIT_FACES).clone() else { panic!() };
+        assert!(h.iter().all(|v| *v < 0.01), "{h:?}");
+        // Later, a real hit on the back counts as the back.
+        let mut s = ship(vec![0.5, 0.8, 0.8, 0.8], 1.0, true);
+        s.put(id::MASTER_MODE, Value::U8(2));
+        x.apply(&mut s, t0 + Duration::from_secs(5));
+        let mut s = ship(vec![0.5, 0.6, 0.8, 0.8], 1.0, true);
+        s.put(id::MASTER_MODE, Value::U8(2));
+        x.apply(&mut s, t0 + Duration::from_millis(5050));
+        let Value::F32x4(h) = s.get(id::HIT_FACES).clone() else { panic!() };
+        assert!(h[1] > 0.9 && h[0] < 0.01, "{h:?}");
     }
 
     #[test]

@@ -5,14 +5,17 @@
 #   SAY <text>                                  (speak)
 #   VOICE <name fragment>                       (pick a voice)
 # and writes lines for the bridge on stdout:
-#   READY | NOREC <reason> | HEARD <phrase>|<confidence> | ERROR <text>
+#   READY | NOREC <reason> | INFO <text> | HEARD <phrase>|<confidence> | MISSED <best guess>|<confidence>
+#   | PROBLEM <NoSignal|TooSoft> | LEVEL <loudest 0-100 in the last 5 s>
 # With -ListMics it prints the audio inputs ("MIC <name>", one a line) and exits.
 param([switch]$ListMics)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 
 # Audio inputs and capture from a chosen one (winmm waveIn), fed to the recogniser as a stream.
-Add-Type -TypeDefinition @'
+Add-Type -AssemblyName System.Speech
+$speechDll = [System.Speech.Recognition.SpeechRecognitionEngine].Assembly.Location
+Add-Type -ReferencedAssemblies $speechDll -TypeDefinition @'
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -120,6 +123,82 @@ public static class SpChime {
     }
 }
 
+// The recogniser, with its events handled here (not through PowerShell's event queue) and every
+// line written straight to the bridge.
+public static class SpRec {
+    static readonly object gate = new object();
+    static System.Speech.Recognition.SpeechRecognitionEngine rec;
+    static string wakeLower = "";
+    static bool chimed;
+    static int levelPeak;
+    public static void Say(string line) { lock (gate) { Console.Out.WriteLine(line); Console.Out.Flush(); } }
+
+    // The recogniser Windows is set to (Settings > Time & language > Speech), else one for the
+    // display language, else the first one installed.
+    static System.Speech.Recognition.SpeechRecognitionEngine Make() {
+        try { return new System.Speech.Recognition.SpeechRecognitionEngine(); } catch { }
+        var all = System.Speech.Recognition.SpeechRecognitionEngine.InstalledRecognizers();
+        foreach (var r in all) if (r.Culture.Name == System.Globalization.CultureInfo.CurrentUICulture.Name) return new System.Speech.Recognition.SpeechRecognitionEngine(r);
+        foreach (var r in all) if (r.Culture.TwoLetterISOLanguageName == "en") return new System.Speech.Recognition.SpeechRecognitionEngine(r);
+        if (all.Count > 0) return new System.Speech.Recognition.SpeechRecognitionEngine(all[0]);
+        return null;
+    }
+
+    public static string Start(string wake, string[] phrases, string mic) {
+        var all = System.Speech.Recognition.SpeechRecognitionEngine.InstalledRecognizers();
+        var names = new List<string>();
+        foreach (var r in all) names.Add(r.Description + " [" + r.Culture.Name + "]");
+        Say("INFO speech recognisers installed: " + (names.Count == 0 ? "none" : string.Join("; ", names.ToArray())));
+        rec = Make();
+        if (rec == null) return "no speech recogniser is installed (Settings > Time & language > Speech, add a speech language)";
+        Say("INFO using " + rec.RecognizerInfo.Description + " [" + rec.RecognizerInfo.Culture.Name + "]");
+        var choices = new System.Speech.Recognition.Choices();
+        foreach (var p in phrases) if (p.Length > 0) choices.Add(p);
+        var gb = new System.Speech.Recognition.GrammarBuilder();
+        gb.Culture = rec.RecognizerInfo.Culture;
+        if (wake.Length > 0) gb.Append(wake);
+        gb.Append(choices);
+        rec.LoadGrammar(new System.Speech.Recognition.Grammar(gb));
+        int id = mic.Length > 0 ? SpMic.Find(mic) : -1;
+        if (id >= 0) {
+            var fmt = new System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, System.Speech.AudioFormat.AudioBitsPerSample.Sixteen, System.Speech.AudioFormat.AudioChannel.Mono);
+            rec.SetInputToAudioStream(SpMic.Capture(id), fmt);
+            Say("INFO listening to " + SpMic.Names()[id]);
+        } else {
+            if (mic.Length > 0) Say("INFO '" + mic + "' isn't plugged in: listening to the Windows default microphone");
+            rec.SetInputToDefaultAudioDevice();
+            Say("INFO listening to the Windows default microphone (Settings > System > Sound > Input)");
+        }
+        wakeLower = wake.ToLowerInvariant();
+        rec.SpeechRecognized += (s, e) => { chimed = false; Say("HEARD " + e.Result.Text + "|" + e.Result.Confidence.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)); };
+        rec.SpeechHypothesized += (s, e) => {
+            if (!chimed && wakeLower.Length > 0 && e.Result.Text.ToLowerInvariant().StartsWith(wakeLower)) { SpChime.Play(); chimed = true; }
+        };
+        rec.SpeechRecognitionRejected += (s, e) => {
+            chimed = false;
+            var best = e.Result != null && e.Result.Alternates.Count > 0 ? e.Result.Alternates[0] : null;
+            if (best != null && best.Text.Length > 0)
+                Say("MISSED " + best.Text + "|" + best.Confidence.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture));
+        };
+        rec.AudioSignalProblemOccurred += (s, e) => {
+            if (e.AudioSignalProblem == System.Speech.Recognition.AudioSignalProblem.NoSignal || e.AudioSignalProblem == System.Speech.Recognition.AudioSignalProblem.TooSoft)
+                Say("PROBLEM " + e.AudioSignalProblem);
+        };
+        rec.AudioLevelUpdated += (s, e) => { if (e.AudioLevel > levelPeak) levelPeak = e.AudioLevel; };
+        var t = new Thread(() => {
+            while (true) {
+                Thread.Sleep(5000);
+                Say("LEVEL " + levelPeak);
+                levelPeak = 0;
+            }
+        });
+        t.IsBackground = true;
+        t.Start();
+        rec.RecognizeAsync(System.Speech.Recognition.RecognizeMode.Multiple);
+        return null;
+    }
+}
+
 // A stream the recogniser reads from: blocks until sound arrives, never ends.
 public class MicStream : Stream {
     readonly Queue<byte[]> q = new Queue<byte[]>();
@@ -161,77 +240,28 @@ $mic = ''
 function Start-Recognizer($line) {
     $parts = $line.Substring(8).Split('|')
     $wake = $parts[0]
-    $phrases = $parts[1..($parts.Length - 1)] | Where-Object { $_ -ne '' }
+    $phrases = [string[]]@($parts[1..($parts.Length - 1)] | Where-Object { $_ -ne '' })
     try {
-        $info = [System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers() | Select-Object -First 1
-        if ($null -eq $info) { [Console]::Out.WriteLine('NOREC no speech recogniser is installed (Settings > Time & language > Speech)'); return $null }
-        $r = New-Object System.Speech.Recognition.SpeechRecognitionEngine($info)
-        $choices = New-Object System.Speech.Recognition.Choices
-        foreach ($p in $phrases) { [void]$choices.Add($p) }
-        $gb = New-Object System.Speech.Recognition.GrammarBuilder
-        $gb.Culture = $info.Culture
-        if ($wake -ne '') { $gb.Append($wake) }
-        $gb.Append($choices)
-        $r.LoadGrammar((New-Object System.Speech.Recognition.Grammar($gb)))
-        $id = if ($mic -ne '') { [SpMic]::Find($mic) } else { -1 }
-        if ($id -ge 0) {
-            $fmt = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Mono)
-            $r.SetInputToAudioStream([SpMic]::Capture($id), $fmt)
-            [Console]::Out.WriteLine("INFO listening to $mic")
-        } else {
-            if ($mic -ne '') { [Console]::Out.WriteLine("INFO '$mic' isn't plugged in: listening to the Windows default microphone") }
-            $r.SetInputToDefaultAudioDevice()
-        }
-        Register-ObjectEvent -InputObject $r -EventName SpeechRecognized -SourceIdentifier Heard | Out-Null
-        if ($wake -ne '') {
-            # The chime as soon as the wake word is heard, before the command: the recogniser's guesses
-            # while you're still talking, once per sentence.
-            $script:wakeLower = $wake.ToLowerInvariant()
-            Register-ObjectEvent -InputObject $r -EventName SpeechHypothesized -SourceIdentifier Guess | Out-Null
-            Register-ObjectEvent -InputObject $r -EventName SpeechRecognitionRejected -SourceIdentifier Rejected | Out-Null
-        }
-        $r.RecognizeAsync([System.Speech.Recognition.RecognizeMode]::Multiple)
-        [Console]::Out.WriteLine('READY')
-        return $r
+        $err = [SpRec]::Start($wake, $phrases, $mic)
+        if ($err) { [SpRec]::Say("NOREC $err"); return $null }
+        [SpRec]::Say('READY')
+        return $true
     } catch {
-        [Console]::Out.WriteLine("NOREC $($_.Exception.Message)")
+        [SpRec]::Say("NOREC $($_.Exception.Message)")
         return $null
     }
 }
 
-$script:wakeLower = ''
-$chimed = $false
 $stdin = [Console]::In
-$pending = $stdin.ReadLineAsync()
 while ($true) {
-    if ($pending.Wait(25)) {
-        $line = $pending.Result
-        if ($null -eq $line) { break }
-        if ($line.StartsWith('MIC ')) { $mic = $line.Substring(4).Trim() }
-        elseif ($line.StartsWith('PHRASES ')) { $rec = Start-Recognizer $line }
-        elseif ($line.StartsWith('SAY ')) { $synth.SpeakAsyncCancelAll(); [void]$synth.SpeakAsync($line.Substring(4)) }
-        elseif ($line.StartsWith('VOICE ')) {
-            $want = $line.Substring(6)
-            $v = $synth.GetInstalledVoices() | Where-Object { $_.VoiceInfo.Name -like "*$want*" } | Select-Object -First 1
-            if ($v) { $synth.SelectVoice($v.VoiceInfo.Name) }
-        }
-        $pending = $stdin.ReadLineAsync()
-    }
-    $g = Get-Event -SourceIdentifier Guess -ErrorAction SilentlyContinue
-    foreach ($x in $g) {
-        if (-not $chimed -and $x.SourceEventArgs.Result.Text.ToLowerInvariant().StartsWith($script:wakeLower)) {
-            [SpChime]::Play(); $chimed = $true
-        }
-        Remove-Event -EventIdentifier $x.EventIdentifier
-    }
-    $j = Get-Event -SourceIdentifier Rejected -ErrorAction SilentlyContinue
-    foreach ($x in $j) { $chimed = $false; Remove-Event -EventIdentifier $x.EventIdentifier }
-    $e = Get-Event -SourceIdentifier Heard -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($e) { $chimed = $false }
-    while ($e) {
-        $res = $e.SourceEventArgs.Result
-        [Console]::Out.WriteLine("HEARD $($res.Text)|$([math]::Round($res.Confidence, 2))")
-        Remove-Event -EventIdentifier $e.EventIdentifier
-        $e = Get-Event -SourceIdentifier Heard -ErrorAction SilentlyContinue | Select-Object -First 1
+    $line = $stdin.ReadLine()
+    if ($null -eq $line) { break }
+    if ($line.StartsWith('MIC ')) { $mic = $line.Substring(4).Trim() }
+    elseif ($line.StartsWith('PHRASES ')) { $rec = Start-Recognizer $line }
+    elseif ($line.StartsWith('SAY ')) { $synth.SpeakAsyncCancelAll(); [void]$synth.SpeakAsync($line.Substring(4)) }
+    elseif ($line.StartsWith('VOICE ')) {
+        $want = $line.Substring(6)
+        $v = $synth.GetInstalledVoices() | Where-Object { $_.VoiceInfo.Name -like "*$want*" } | Select-Object -First 1
+        if ($v) { $synth.SelectVoice($v.VoiceInfo.Name) }
     }
 }

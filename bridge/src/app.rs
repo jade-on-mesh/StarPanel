@@ -681,6 +681,7 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 "planetfab": crate::planetfab::status(&load_settings().planetfab_dir),
                 "telemetry_cfg": tcfg,
                 "patch": crate::patchcheck::STATUS.lock().expect("patch").clone(),
+                "voice": crate::voice::DIAG.lock().expect("voice diag").clone(),
                 "settings": load_settings(),
                 "log": LOG.lock().expect("log").iter().rev().take(150).rev().cloned().collect::<Vec<_>>(),
             });

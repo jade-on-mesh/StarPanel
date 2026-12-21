@@ -1111,15 +1111,36 @@ async fn main() -> Result<()> {
         if let Some(v) = &mut voice {
             while let Ok(h) = v.rx.try_recv() {
                 match h {
-                    voice::Heard::Ready => voice_state = 1,
-                    voice::Heard::Info(text) => tracing::info!("voice: {text}"),
+                    voice::Heard::Ready => {
+                        voice_state = 1;
+                        voice::DIAG.lock().expect("voice diag").ready = true;
+                    }
+                    voice::Heard::Info(text) => {
+                        tracing::info!("voice: {text}");
+                        let mut d = voice::DIAG.lock().expect("voice diag");
+                        if let Some(r) = text.strip_prefix("using ") {
+                            d.recogniser = r.to_owned();
+                        } else if text.starts_with("listening to") || text.contains("isn't plugged in") {
+                            d.input = text.clone();
+                        }
+                    }
                     voice::Heard::NoRecognizer(why) => {
                         tracing::warn!("voice commands aren't available: {why}");
                         voice_state = 0;
+                        voice::DIAG.lock().expect("voice diag").error = why;
                     }
+                    voice::Heard::Missed(text, conf) => {
+                        tracing::info!("voice: heard something like \"{text}\" ({conf:.2}), not sure enough to act");
+                        voice::DIAG.lock().expect("voice diag").last = format!("not sure: \"{text}\" ({:.0}%)", conf * 100.0);
+                    }
+                    voice::Heard::Problem(p) => {
+                        tracing::info!("voice: microphone {}", if p == "NoSignal" { "gives no sound" } else { "is very quiet" });
+                    }
+                    voice::Heard::Level(l) => voice::DIAG.lock().expect("voice diag").level = l,
                     voice::Heard::Phrase(text, conf) => {
+                        voice::DIAG.lock().expect("voice diag").last = format!("\"{text}\" ({:.0}%)", conf * 100.0);
                         let Some((phrase, cmd)) = v.command_for(&text) else { continue };
-                        if conf < 0.55 {
+                        if conf < 0.45 {
                             tracing::info!("voice: heard \"{text}\" but not clearly enough ({conf:.2})");
                             continue;
                         }

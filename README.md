@@ -29,6 +29,8 @@
 
 ## New in 1.2
 
+1.2.1: voice commands report what they hear and use the Windows speech recogniser; fewer false warnings (hydrogen with engines off, wrong shield side on a mode switch).
+
 - **Ships that change shape, from your game files.** With Game.log on, the hologram uses your
   ship's own model from the game you have installed, and its moving parts move as the game
   moves them: landing gear and gear doors, VTOL thrusters, wings (Reliant, Scorpius, Fury,
@@ -393,6 +395,22 @@ down). Spoken warnings (`--speech` on its own, or with `--voice`): power failure
 missile, hull at half and critical, shields down, hydrogen and quantum fuel low, quantum drive
 calibrated, arriving. The panel shows what it heard. If Windows has no recogniser for your
 language, the bridge says so and keeps the spoken warnings.
+
+Warnings say only what is happening: nothing while the ship is off or its gauges settle,
+hydrogen only with the engines running (sitting in a ship with engines off, or switching them off
+before powering down, says nothing), and fuel only after it has read low for 3 s. A hit's side is
+named only when one shield face clearly took it; shields draining together, or moving power
+during an SCM/NAV switch, isn't fire, and hull hits with no shield to tell the side are just
+"taking fire".
+
+**If it never hears you.** With **Voice commands** on, **Options** shows the microphone level, the
+recogniser and input in use, and the last thing heard (also as `voice:` lines in the log):
+
+- *No sound*: StarScreen listens to the Windows default recording device unless you pick a
+  microphone; VoiceAttack may be set to a different one. Pick the same microphone in both.
+- *Hearing you, nothing recognised*: say the wake word first (*computer, gear down*). "Not sure"
+  lines show what it thought it heard. The recogniser used is the one set in Windows (**Settings ›
+  Time & language › Speech**), the same one VoiceAttack uses by default.
 
 ## Ships from your game files
 

@@ -439,12 +439,16 @@ static void update_threats(void) {
     float rate = vmfd_f(VF_THR_RATE, 0), fight = vmfd_f(VF_THR_FIGHT_S, NAN);
     int top = 0;
     for (int i = 1; i < 4; i++) if (dir[i] > dir[top]) top = i;
+    float second = 0;
+    for (int i = 0; i < 4; i++) if (i != top && dir[i] > second) second = dir[i];
+    // A side is named only when the hits clearly came from it.
+    bool clear = dir[top] > 0.05f && dir[top] >= second * 1.5f;
     static const char *SIDE[4] = {"front", "behind", "left", "right"};
     char b[64];
     if (rate > 0.1f) {
         static const char *LONG_[4] = {"Under fire from the front", "Under fire from behind", "Under fire from the left", "Under fire from the right"};
         static const char *SHORT_[4] = {"Fire: front", "Fire: behind", "Fire: left", "Fire: right"};
-        snprintf(b, sizeof b, "%s", ui_up(dir[top] > 0.05f ? (g_compact ? SHORT_[top] : LONG_[top]) : "Under fire"));
+        snprintf(b, sizeof b, "%s", ui_up(clear ? (g_compact ? SHORT_[top] : LONG_[top]) : "Under fire"));
         ui_set_text(M.th_status, b);
         ui_set_color(M.th_status, T->warning);
     } else if (isfinite(fight)) {

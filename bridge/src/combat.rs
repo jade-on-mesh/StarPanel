@@ -62,6 +62,19 @@ pub struct Combat {
     pub mark: String,
 }
 
+/// The side a hit came from: the face that lost clearly more than any other. 4 when it can't be
+/// told (hull hits with no shield, a bubble shield, or several faces falling alike), so nothing
+/// names a side the shots didn't come from.
+fn hit_side(faces: &[f32]) -> (usize, f32) {
+    let mut v: Vec<(usize, f32)> = faces.iter().take(4).copied().enumerate().collect();
+    v.sort_by(|a, b| b.1.total_cmp(&a.1));
+    match v.as_slice() {
+        [(k, top), (_, second), ..] if *top >= 0.15 && *top >= second * 1.5 + 0.02 => (*k, *top),
+        [(_, top), ..] => (4, *top),
+        [] => (4, 0.0),
+    }
+}
+
 impl Combat {
     pub fn new() -> Combat {
         Combat::default()
@@ -150,15 +163,17 @@ impl Combat {
         let seq = i(snap, id::HIT_SEQ);
         if let (Some(s), Some(p)) = (seq, self.hit_seq_prev) {
             if s != p && in_ship {
-                let (side, strength) = faces.iter().take(4).enumerate().fold((0usize, 0f32), |a, (k, v)| if *v > a.1 { (k, *v) } else { a });
+                let (side, strength) = hit_side(&faces);
                 self.hits.push_back((now, side, strength.max(0.2)));
                 self.fight_hits += 1;
                 if self.fight_start.is_none() {
                     self.fight_start = Some(now);
                 }
                 self.last_hit = Some(now);
-                self.wall_seq = self.wall_seq.wrapping_add(1);
-                self.wall_side = side as u8;
+                if side < 4 {
+                    self.wall_seq = self.wall_seq.wrapping_add(1);
+                    self.wall_side = side as u8;
+                }
             }
         }
         self.hit_seq_prev = seq;
@@ -178,7 +193,7 @@ impl Combat {
             self.wall_side = test - 1;
         }
         let mut dir = [0f32; 4];
-        for (t, side, st) in &self.hits {
+        for (t, side, st) in self.hits.iter().filter(|h| h.1 < 4) {
             let age = now.duration_since(*t).as_secs_f32() / WINDOW_S;
             dir[*side] += st * (1.0 - age);
         }

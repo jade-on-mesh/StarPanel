@@ -177,7 +177,15 @@ pub struct Announcer {
     powered_since: Option<Instant>,
     /// Shields have been up since the generator came on: only then can they go "down".
     shields_were_up: bool,
+    /// When the engines came on: hydrogen reads 0 or jumps while they're off or starting.
+    engines_since: Option<Instant>,
+    /// Fuel has read low continuously since then (one odd reading isn't "low").
+    h2_low_since: Option<Instant>,
+    qf_low_since: Option<Instant>,
 }
+
+/// A fuel gauge must read low this long before it's announced.
+const LOW_FOR: Duration = Duration::from_secs(3);
 
 fn fv(s: &Snapshot, f: u16) -> Option<f32> {
     match s.get(f) {
@@ -204,6 +212,9 @@ impl Announcer {
             self.active.clear();
             self.powered_since = None;
             self.shields_were_up = false;
+            self.engines_since = None;
+            self.h2_low_since = None;
+            self.qf_low_since = None;
             return None;
         }
         let b = |f| matches!(s.get(f), Value::Bool(true));
@@ -213,6 +224,9 @@ impl Announcer {
             self.active.clear();
             self.powered_since = None;
             self.shields_were_up = false;
+            self.engines_since = None;
+            self.h2_low_since = None;
+            self.qf_low_since = None;
             return None;
         }
         let since = *self.powered_since.get_or_insert(now);
@@ -228,8 +242,29 @@ impl Announcer {
             self.shields_were_up = true;
         }
         let shields_down = gen_on && self.shields_were_up && shield.is_some_and(|v| v < 0.05);
-        let h2 = fv(s, id::H2_FUEL).filter(|_| settled);
+        // Engines: unknown counts as on (older game builds). Hydrogen is only judged with them
+        // running for a while; switching them off (before powering down, or sitting in a ship
+        // that's on with engines off) silences it.
+        let engines = !matches!(s.get(id::PWR_ENGINES), Value::Bool(false));
+        if engines {
+            self.engines_since.get_or_insert(now);
+        } else {
+            self.engines_since = None;
+            self.active.remove("h2");
+        }
+        let engines_ready = self.engines_since.is_some_and(|t| now.duration_since(t) >= Duration::from_secs(5));
+        let low_for = |since: &mut Option<Instant>, low: bool| {
+            if low {
+                now.duration_since(*since.get_or_insert(now)) >= LOW_FOR
+            } else {
+                *since = None;
+                false
+            }
+        };
+        let h2 = fv(s, id::H2_FUEL).filter(|_| settled && engines_ready);
         let qf = fv(s, id::QT_FUEL).filter(|_| settled);
+        let h2_low = low_for(&mut self.h2_low_since, h2.is_some_and(|v| v < 0.15));
+        let qf_low = low_for(&mut self.qf_low_since, qf.is_some_and(|v| v < 0.1));
         // Threat callouts: fire rising from one side.
         let dir = match s.get(id::THR_DIR) {
             Value::F32x4(v) => v.clone(),
@@ -237,17 +272,21 @@ impl Announcer {
         };
         let rising = uv(s, id::THR_TREND) == 3;
         let top = dir.iter().enumerate().fold((0usize, 0f32), |a, (k, v)| if *v > a.1 { (k, *v) } else { a });
-        let side_txt: [&'static str; 4] = ["Taking fire from the front.", "Taking fire from behind.", "Taking fire from the left.", "Taking fire from the right."];
-        let fire = rising && top.1 > 0.5;
+        let second = dir.iter().enumerate().filter(|(k, _)| *k != top.0).map(|(_, v)| *v).fold(0f32, f32::max);
+        // A side is named only when the hits clearly came from it; otherwise just "taking fire".
+        let side = if top.1 > 0.5 && top.1 >= second * 1.5 { top.0.min(3) } else { 4 };
+        let side_txt: [&'static str; 5] =
+            ["Taking fire from the front.", "Taking fire from behind.", "Taking fire from the left.", "Taking fire from the right.", "Taking fire."];
+        let fire = rising && (top.1 > 0.5 || matches!(s.get(id::THR_HITS), Value::I32(n) if *n >= 2));
         let conds: [(&'static str, bool, bool, &'static str); 10] = [
-            ("fire", fire, !rising, side_txt[top.0.min(3)]),
+            ("fire", fire, !rising, side_txt[side]),
             ("emp", b(id::EMP), false, "Warning. Power failure."),
             ("missile", matches!(uv(s, id::ANN_MISL), 3..=6), false, "Warning. Incoming missile."),
             ("hull25", settled && hull < 0.25, hull > 0.35, "Warning. Hull integrity critical."),
             ("hull50", settled && hull < 0.5, hull > 0.6, "Hull integrity fifty percent."),
             ("shields", shields_down, shield.is_some_and(|v| v > 0.3), "Shields down."),
-            ("h2", h2.is_some_and(|v| v < 0.15), h2.is_some_and(|v| v > 0.25), "Hydrogen fuel low."),
-            ("qtfuel", qf.is_some_and(|v| v < 0.1), qf.is_some_and(|v| v > 0.2), "Quantum fuel low."),
+            ("h2", h2_low, h2.is_some_and(|v| v > 0.25), "Hydrogen fuel low."),
+            ("qtfuel", qf_low, qf.is_some_and(|v| v > 0.2), "Quantum fuel low."),
             ("qtready", uv(s, id::QT_STATE) == 3 && fv(s, id::QT_CALIB).is_some_and(|v| v >= 0.999), uv(s, id::QT_STATE) != 3, "Quantum drive calibrated."),
             ("arrive", uv(s, id::QT_STATE) == 4 && fv(s, id::QT_ETA).is_some_and(|v| v < 5.0 && v > 0.0), uv(s, id::QT_STATE) != 4, "Arriving."),
         ];
@@ -384,7 +423,27 @@ pub enum Heard {
     Info(String),
     NoRecognizer(String),
     Phrase(String, f32),
+    /// Speech the recogniser couldn't match to a command: its best guess.
+    Missed(String, f32),
+    /// No sound, or too quiet.
+    Problem(String),
+    /// The loudest the microphone got in the last 5 s, 0..100.
+    Level(u8),
 }
+
+/// What the app shows about voice commands, to find out why they don't work.
+#[derive(Clone, Debug, Default, serde::Serialize)]
+pub struct Diag {
+    pub running: bool,
+    pub ready: bool,
+    pub level: u8,
+    pub recogniser: String,
+    pub input: String,
+    pub error: String,
+    pub last: String,
+}
+
+pub static DIAG: std::sync::LazyLock<std::sync::Mutex<Diag>> = std::sync::LazyLock::new(|| std::sync::Mutex::new(Diag::default()));
 
 pub struct Voice {
     child: Child,
@@ -420,6 +479,7 @@ impl Voice {
             cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: no console pops up from StarScreen.exe
         }
         let mut child = cmd.spawn()?;
+        *DIAG.lock().expect("voice diag") = Diag { running: true, ..Default::default() };
         let mut stdin = child.stdin.take().ok_or_else(|| anyhow::anyhow!("no stdin"))?;
         let stdout = child.stdout.take().ok_or_else(|| anyhow::anyhow!("no stdout"))?;
         let (tx, rx) = mpsc::channel();
@@ -434,6 +494,13 @@ impl Voice {
                 } else if let Some(h) = line.strip_prefix("HEARD ") {
                     let (text, conf) = h.rsplit_once('|').unwrap_or((h, "1"));
                     Heard::Phrase(text.to_owned(), conf.replace(',', ".").parse().unwrap_or(0.0))
+                } else if let Some(h) = line.strip_prefix("MISSED ") {
+                    let (text, conf) = h.rsplit_once('|').unwrap_or((h, "0"));
+                    Heard::Missed(text.to_owned(), conf.replace(',', ".").parse().unwrap_or(0.0))
+                } else if let Some(p) = line.strip_prefix("PROBLEM ") {
+                    Heard::Problem(p.to_owned())
+                } else if let Some(l) = line.strip_prefix("LEVEL ") {
+                    Heard::Level(l.trim().parse().unwrap_or(0))
                 } else {
                     continue;
                 };
@@ -556,7 +623,52 @@ mod tests {
         s.put(id::PWR_PLANTS, Value::Bool(true));
         s.put(id::H2_FUEL, Value::F32(0.1));
         assert_eq!(a.check(&s, t + Duration::from_secs(21)), None);
-        assert_eq!(a.check(&s, t + Duration::from_secs(25)).as_deref(), Some("Hydrogen fuel low."));
+        assert_eq!(a.check(&s, t + Duration::from_secs(25)), None);
+        assert_eq!(a.check(&s, t + Duration::from_secs(27)), None);
+        assert_eq!(a.check(&s, t + Duration::from_secs(29)), None);
+        assert_eq!(a.check(&s, t + Duration::from_secs(30)).as_deref(), Some("Hydrogen fuel low."));
+    }
+
+    #[test]
+    fn no_hydrogen_warning_with_the_engines_off() {
+        let mut a = Announcer::default();
+        let mut s = Snapshot::empty();
+        let t = Instant::now();
+        s.put(id::VEH_PRESENT, Value::Bool(true));
+        s.put(id::PWR_PLANTS, Value::Bool(true));
+        // Sat in a ship that's on, engines off: the gauge reads 0.
+        s.put(id::PWR_ENGINES, Value::Bool(false));
+        s.put(id::H2_FUEL, Value::F32(0.0));
+        for k in 0..30 {
+            assert_eq!(a.check(&s, t + Duration::from_secs(k)), None);
+        }
+        // Engines on, full tank, then engines off before powering down: the gauge drops.
+        s.put(id::PWR_ENGINES, Value::Bool(true));
+        s.put(id::H2_FUEL, Value::F32(0.9));
+        for k in 30..40 {
+            assert_eq!(a.check(&s, t + Duration::from_secs(k)), None);
+        }
+        s.put(id::H2_FUEL, Value::F32(0.0));
+        assert_eq!(a.check(&s, t + Duration::from_millis(40_200)), None);
+        s.put(id::PWR_ENGINES, Value::Bool(false));
+        for k in 41..60 {
+            assert_eq!(a.check(&s, t + Duration::from_secs(k)), None);
+        }
+    }
+
+    #[test]
+    fn fire_names_a_side_only_when_it_is_clear() {
+        let mut a = Announcer::default();
+        let mut s = Snapshot::empty();
+        let t = Instant::now();
+        s.put(id::VEH_PRESENT, Value::Bool(true));
+        s.put(id::THR_TREND, Value::U8(3));
+        s.put(id::THR_HITS, Value::I32(4));
+        s.put(id::THR_DIR, Value::F32x4(vec![1.0, 0.9, 0.0, 0.0]));
+        assert_eq!(a.check(&s, t).as_deref(), Some("Taking fire."));
+        let mut a = Announcer::default();
+        s.put(id::THR_DIR, Value::F32x4(vec![0.1, 1.0, 0.0, 0.0]));
+        assert_eq!(a.check(&s, t).as_deref(), Some("Taking fire from behind."));
     }
 
     #[test]
