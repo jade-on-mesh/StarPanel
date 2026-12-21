@@ -971,6 +971,15 @@ static void alerts(void) {
         ui_toast(t, SEV_CAUTION);
     }
     s_ping_prev = ps;
+    // Patch check: once per run, say when something StarScreen reads stopped working.
+    {
+        static bool told;
+        if (!told && vmfd_i(VF_PATCH_OK, 0) == 2) {
+            told = true;
+            const char *t = vmfd_get_s(VF_PATCH_TEXT);
+            if (t && *t) ui_toast(t, SEV_CAUTION);
+        }
+    }
     // Crew mode: a call from someone on your crew.
     {
         static int32_t prev = -1;

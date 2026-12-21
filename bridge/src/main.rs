@@ -19,6 +19,7 @@ mod combat;
 mod debrief;
 mod sessions;
 mod contracts;
+mod patchcheck;
 mod cigstatus;
 mod panels;
 mod planet;
@@ -599,6 +600,7 @@ async fn main() -> Result<()> {
     let mut debrief = debrief::Debrief::new();
     let mut sessions = sessions::Sessions::new(&paths::data_dir());
     let mut planner = contracts::Planner::new(&paths::data_dir());
+    let mut patch = patchcheck::PatchCheck::new(&paths::data_dir());
     let cig = cigstatus::start();
     let (history_tx, history_rx) = std::sync::mpsc::channel::<usize>();
     if args.game_log && matches!(source, Source::Game) {
@@ -849,6 +851,7 @@ async fn main() -> Result<()> {
                     };
                     debrief.note_log(&e, logbook.geid, &clock, now);
                     sessions.note_log(&e, logbook::region_of, now);
+                    patch.note_log(&e);
                     if let Some((kind, text)) = gamelog::describe(&e, &player, logbook.geid) {
                         extras.push_log(gamelog::utc_of(&e).unwrap_or(game_ms), kind, text);
                     }
@@ -893,6 +896,12 @@ async fn main() -> Result<()> {
                     let open = logbook.open_titles();
                     let bp = |t: &str| gd.as_ref().and_then(|g| g.contract_blueprints(t, &|n| logbook.owns(n))).map(|r| r.2);
                     planner.apply(&mut snap, &open, &bp, now);
+                    if let Some(g) = gd.as_ref() {
+                        patch.set_patch(&g.key);
+                    }
+                    let live = matches!(snap.get(fields_gen::id::GAME_TIME_MS), wire::Value::I64(_)) && !is_demo;
+                    patch.apply(&mut snap, live, gd.as_ref().map(|g| !g.contracts.is_empty()), now);
+                    *patchcheck::STATUS.lock().expect("patch") = (patch.ok, patch.text.clone());
                 }
                 debrief.sample(&snap, now);
                 debrief.publish(&mut snap);
