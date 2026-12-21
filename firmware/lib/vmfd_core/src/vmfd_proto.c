@@ -1,6 +1,7 @@
 // StarScreen wire protocol v1 (see protocol/PROTOCOL.md) and the field value store.
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 
 #include "vmfd_internal.h"
 
@@ -336,9 +337,12 @@ typedef struct {
     uint32_t gen;
 } model_slot_t;
 // Allocated when the first model arrives: the side panel never asks for these.
-static model_slot_t s_models[2] = {
+// Kinds 3 and 4: the moving part of each outline segment and each face (ships from the game's files).
+static model_slot_t s_models[4] = {
     {NULL, 9, VMFD_FACES_MAX, 0, 0, 0, 0, 0, 0},
     {NULL, 6, VMFD_TSEGS_MAX, 0, 0, 0, 0, 0, 0},
+    {NULL, 1, VMFD_SHAPE_MAX, 0, 0, 0, 0, 0, 0},
+    {NULL, 1, VMFD_FACES_MAX, 0, 0, 0, 0, 0, 0},
 };
 
 static bool model_buf(model_slot_t *m) {
@@ -347,7 +351,7 @@ static bool model_buf(model_slot_t *m) {
 }
 
 static void apply_model(const uint8_t *p, size_t len) {
-    if (len < 9 || p[1] < 1 || p[1] > 2) return;
+    if (len < 9 || p[1] < 1 || p[1] > 4) return;
     model_slot_t *m = &s_models[p[1] - 1];
     if (!model_buf(m)) return;
     int32_t rev = (int32_t)(p[2] | (p[3] << 8) | (p[4] << 16) | ((uint32_t)p[5] << 24));
@@ -375,7 +379,7 @@ static void apply_model(const uint8_t *p, size_t len) {
 #define VMFD_PLANET_MAXPX (256 * 160)
 #define VMFD_PLACE_MAXPX (320 * 180)   // kind 2: the picture of where you are
 #define VMFD_PTS_MAX (1000 * 3)        // kind 3: the known places on the body (lat, lon, kind rows)
-#define VMFD_HOLO_MAX (40000 * 5)      // kind 4: the ship hologram's points (x, y, z, facing, light rows)
+#define VMFD_HOLO_MAX (40000 * 6)      // kind 4: the ship hologram's points (x, y, z, facing, light[, part] rows)
 typedef struct {
     uint8_t *buf;     // header + pixels, as they arrive
     size_t cap, got;
@@ -465,6 +469,86 @@ int vmfd_faces(const int8_t (**tris)[9], uint32_t *gen) {
     if (tris) *tris = (const int8_t (*)[9])s_models[0].buf;
     if (gen) *gen = s_models[0].gen;
     return s_models[0].buf ? s_models[0].ready_n : 0;
+}
+
+// ---- Moving parts (PARTS): rev:i32 ‖ n:u8 ‖ n × (q:i16×4 /32767, t:i16×3 /64 in model units) --------
+// Where each moving part of the ship is now: the bridge follows the game's gear, VTOL and
+// transformation and the panel moves those pieces of the outline, faces and points.
+static float (*s_partm)[12];   // allocated with the first PARTS: most ships never send any
+static int s_parts_n;
+static int32_t s_parts_rev;
+static uint32_t s_parts_gen;
+
+static void apply_parts(const uint8_t *p, size_t len) {
+    if (len < 6) return;
+    int32_t rev = (int32_t)(p[1] | (p[2] << 8) | (p[3] << 16) | ((uint32_t)p[4] << 24));
+    int n = p[5];
+    if (n > VMFD_PARTS_MAX || len < 6u + (size_t)n * 14u) return;
+    if (!s_partm) s_partm = calloc(VMFD_PARTS_MAX, sizeof *s_partm);
+    if (!s_partm) return;
+    for (int i = 0; i < n; i++) {
+        const uint8_t *q = p + 6 + i * 14;
+        float v[7];
+        for (int k = 0; k < 7; k++) v[k] = (float)(int16_t)(q[k * 2] | (q[k * 2 + 1] << 8));
+        float x = v[0] / 32767.0f, y = v[1] / 32767.0f, z = v[2] / 32767.0f, w = v[3] / 32767.0f;
+        float l = sqrtf(x * x + y * y + z * z + w * w);
+        if (l < 1e-6f) { x = y = z = 0; w = 1; l = 1; }
+        x /= l; y /= l; z /= l; w /= l;
+        float *m = s_partm[i];
+        m[0] = 1 - 2 * (y * y + z * z); m[1] = 2 * (x * y - z * w);     m[2] = 2 * (x * z + y * w);
+        m[3] = 2 * (x * y + z * w);     m[4] = 1 - 2 * (x * x + z * z); m[5] = 2 * (y * z - x * w);
+        m[6] = 2 * (x * z - y * w);     m[7] = 2 * (y * z + x * w);     m[8] = 1 - 2 * (x * x + y * y);
+        m[9] = v[4] / 64.0f; m[10] = v[5] / 64.0f; m[11] = v[6] / 64.0f;
+    }
+    s_parts_n = n;
+    s_parts_rev = rev;
+    s_parts_gen++;
+}
+
+int vmfd_parts(const float (**m)[12], int32_t *rev) {
+    if (m) *m = (const float (*)[12])s_partm;
+    if (rev) *rev = s_parts_rev;
+    return s_partm ? s_parts_n : 0;
+}
+
+uint32_t vmfd_parts_generation(void) { return s_parts_gen; }
+
+void vmfd_parts_set(const float (*m)[12], int n, int32_t rev) {
+    if (n > VMFD_PARTS_MAX) n = VMFD_PARTS_MAX;
+    if (!s_partm) s_partm = calloc(VMFD_PARTS_MAX, sizeof *s_partm);
+    if (!s_partm) return;
+    if (n > 0) memcpy(s_partm, m, (size_t)n * sizeof s_partm[0]);
+    s_parts_n = n;
+    s_parts_rev = rev;
+    s_parts_gen++;
+}
+
+// The part of each outline segment (kind 3) or face (kind 4), when they belong to this outline.
+int vmfd_seg_parts(const uint8_t **parts, int32_t *rev) {
+    if (parts) *parts = (const uint8_t *)s_models[2].buf;
+    if (rev) *rev = s_models[2].ready_rev;
+    return s_models[2].buf ? s_models[2].ready_n : 0;
+}
+
+int vmfd_face_parts(const uint8_t **parts, int32_t *rev) {
+    if (parts) *parts = (const uint8_t *)s_models[3].buf;
+    if (rev) *rev = s_models[3].ready_rev;
+    return s_models[3].buf ? s_models[3].ready_n : 0;
+}
+
+void vmfd_part_maps_set(const uint8_t *segp, int nseg, const uint8_t *facep, int nface, int32_t rev) {
+    if (segp && model_buf(&s_models[2])) {
+        if (nseg > VMFD_SHAPE_MAX) nseg = VMFD_SHAPE_MAX;
+        memcpy(s_models[2].buf, segp, (size_t)nseg);
+        s_models[2].n = s_models[2].ready_n = nseg;
+        s_models[2].ready_rev = rev;
+    }
+    if (facep && model_buf(&s_models[3])) {
+        if (nface > VMFD_FACES_MAX) nface = VMFD_FACES_MAX;
+        memcpy(s_models[3].buf, facep, (size_t)nface);
+        s_models[3].n = s_models[3].ready_n = nface;
+        s_models[3].ready_rev = rev;
+    }
 }
 
 int vmfd_target_shape(const int8_t (**segs)[6], int32_t *rev) {
@@ -669,6 +753,9 @@ static void handle_payload(const uint8_t *p, size_t len) {
             break;
         case 0x0E:  // SETTING from the app: key 1 = place in a panel wall
             if (len >= 3) vmfd_ui_setting(p[1], p[2]);
+            break;
+        case 0x0F:  // PARTS: where the ship's moving parts are now
+            apply_parts(p, len);
             break;
         default: break;  // PING and unknown
     }

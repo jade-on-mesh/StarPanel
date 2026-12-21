@@ -195,6 +195,39 @@ pub fn unoct(v: u16) -> V3 {
 /// The points for a ship, as picture kind 4.
 pub fn points(m: &Mesh, rev: i32, surface: usize, folds: usize) -> PlanetTex {
     let (pos, tri) = normalised(m);
+    let tri = tri.into_iter().map(|t| (t, 0u8)).collect();
+    let (px, n) = points_in(pos, tri, rev, surface, folds, false);
+    PlanetTex { kind: 4, rev, w: n as u16, h: 5, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: Arc::new(px) }
+}
+
+/// Points from triangles already in the outline's −127..127 cube, each with its moving part.
+/// With `parts`, a sixth row says which part each point moves with (rows of `n`, see the top).
+pub fn points_in(pos: Vec<V3>, tri: Vec<([u32; 3], u8)>, rev: i32, surface: usize, folds: usize, parts: bool) -> (Vec<u16>, usize) {
+    // Weld, so fold lines are found across split seams.
+    let mut weld: HashMap<[i32; 3], u32> = HashMap::new();
+    let mut wpos: Vec<V3> = Vec::new();
+    let remap: Vec<u32> = pos
+        .iter()
+        .map(|q| {
+            let key = q.map(|v| (v / 0.05).round() as i32);
+            *weld.entry(key).or_insert_with(|| {
+                wpos.push(*q);
+                (wpos.len() - 1) as u32
+            })
+        })
+        .collect();
+    let mut part_of = Vec::with_capacity(tri.len());
+    let tri: Vec<[u32; 3]> = tri
+        .into_iter()
+        .filter_map(|(t, p)| {
+            let t = t.map(|k| remap[k as usize]);
+            (t[0] != t[1] && t[1] != t[2] && t[0] != t[2]).then(|| {
+                part_of.push(p);
+                t
+            })
+        })
+        .collect();
+    let pos = wpos;
     let (seen, dirs) = exposure(&pos, &tri);
     let vis: Vec<usize> = (0..tri.len()).filter(|&i| seen[i] > 0).collect();
     let expo: Vec<f32> = seen.iter().map(|&s| s as f32 / dirs.max(1) as f32).collect();
@@ -231,7 +264,7 @@ pub fn points(m: &Mesh, rev: i32, surface: usize, folds: usize) -> PlanetTex {
         .collect();
     fold.sort_by(|x, y| (x.0, x.1).partial_cmp(&(y.0, y.1)).unwrap_or(std::cmp::Ordering::Equal));
     let mut rng = Rng(0x9E37_79B9_7F4A_7C15 ^ rev as u64);
-    let mut out: Vec<(V3, V3, f32, bool)> = Vec::with_capacity(surface + folds);
+    let mut out: Vec<(V3, V3, f32, bool, u8)> = Vec::with_capacity(surface + folds);
     // Picks by weight from a running total.
     let pick = |cum: &[f32], r: f32| -> usize { cum.partition_point(|&c| c < r * cum[cum.len() - 1]).min(cum.len() - 1) };
     if !fold.is_empty() {
@@ -245,7 +278,7 @@ pub fn points(m: &Mesh, rev: i32, surface: usize, folds: usize) -> PlanetTex {
             let (a, b, f) = fold[pick(&cum, rng.f())];
             let t = rng.f();
             let p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-            out.push((p, normal[f], 0.3 + expo[f].sqrt() * 0.9, true));
+            out.push((p, normal[f], 0.3 + expo[f].sqrt() * 0.9, true, part_of[f]));
         }
     }
     if !vis.is_empty() {
@@ -264,19 +297,23 @@ pub fn points(m: &Mesh, rev: i32, surface: usize, folds: usize) -> PlanetTex {
             }
             let t = tri[i].map(|k| pos[k as usize]);
             let p = [0, 1, 2].map(|k| t[0][k] * (1.0 - u - v) + t[1][k] * u + t[2][k] * v);
-            out.push((p, normal[i], expo[i].sqrt() * 0.55, false));
+            out.push((p, normal[i], expo[i].sqrt() * 0.55, false, part_of[i]));
         }
     }
     let n = out.len();
-    let mut px = vec![0u16; n * 5];
-    for (i, (p, nr, shade, edge)) in out.iter().enumerate() {
+    let rows = if parts { 6 } else { 5 };
+    let mut px = vec![0u16; n * rows];
+    for (i, (p, nr, shade, edge, part)) in out.iter().enumerate() {
+        if parts {
+            px[5 * n + i] = *part as u16;
+        }
         for k in 0..3 {
             px[k * n + i] = ((p[k] * 64.0).round().clamp(-32767.0, 32767.0) as i16) as u16;
         }
         px[3 * n + i] = oct(*nr);
         px[4 * n + i] = ((shade / 1.25 * 255.0).round().clamp(0.0, 255.0) as u16) | if *edge { 1 << 8 } else { 0 };
     }
-    PlanetTex { kind: 4, rev, w: n as u16, h: 5, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: Arc::new(px) }
+    (px, n)
 }
 
 fn cache_path(glb: &std::path::Path) -> std::path::PathBuf {

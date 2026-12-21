@@ -49,6 +49,9 @@ pub struct Settings {
     pub baud: String,
     // Features
     pub ship_models: bool,
+    /// Ships from the game's own files (moving gear, wings...), when Game.log is on.
+    #[serde(default = "yes")]
+    pub game_models: bool,
     pub model_cache: String,
     pub trade: bool,
     pub game_log: bool,
@@ -122,6 +125,7 @@ impl Default for Settings {
             swap: false,
             baud: String::new(),
             ship_models: false,
+            game_models: true,
             model_cache: String::new(),
             trade: false,
             game_log: false,
@@ -200,6 +204,7 @@ pub fn args_for(s: &Settings) -> Vec<String> {
     flag(s.swap, "--swap");
     flag(!s.situation, "--no-situation");
     flag(s.ship_models, "--ship-models");
+    flag(!s.game_models, "--no-game-models");
     flag(s.trade, "--trade");
     flag(s.game_log, "--game-log");
     flag(!s.record, "--no-record");

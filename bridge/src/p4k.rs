@@ -115,6 +115,63 @@ pub fn find(p4k: &Path, suffixes: &[&str]) -> Result<Vec<Option<Entry>>> {
     Ok(found)
 }
 
+/// Every file whose lowercase path (with /) passes `keep`, by that path. One pass over the
+/// archive's directory.
+pub fn index(p4k: &Path, keep: impl Fn(&str) -> bool) -> Result<std::collections::HashMap<String, Entry>> {
+    let mut f = File::open(p4k).with_context(|| format!("opening {}", p4k.display()))?;
+    let size = f.metadata()?.len();
+    let tail_len = size.min(65536 + 22);
+    let tail = read_at(&mut f, size - tail_len, tail_len as usize)?;
+    let pos = tail.windows(4).rposition(|w| w == b"PK\x05\x06").ok_or_else(|| anyhow!("not a zip archive"))?;
+    let eocd = size - tail_len + pos as u64;
+    let (mut cd_size, mut cd_off) = (u32_at(&tail, pos + 12) as u64, u32_at(&tail, pos + 16) as u64);
+    if cd_size == 0xFFFF_FFFF || cd_off == 0xFFFF_FFFF || u16_at(&tail, pos + 10) == 0xFFFF {
+        let loc = read_at(&mut f, eocd - 20, 20)?;
+        if &loc[..4] != b"PK\x06\x07" {
+            bail!("ZIP64 locator is missing");
+        }
+        let rec = read_at(&mut f, u64_at(&loc, 8), 56)?;
+        cd_size = u64_at(&rec, 40);
+        cd_off = u64_at(&rec, 48);
+    }
+    let cd = read_at(&mut f, cd_off, cd_size as usize)?;
+    let mut out = std::collections::HashMap::new();
+    let mut p = 0usize;
+    while p + 46 <= cd.len() && &cd[p..p + 4] == b"PK\x01\x02" {
+        let method = u16_at(&cd, p + 10);
+        let (mut cs, mut us) = (u32_at(&cd, p + 20) as u64, u32_at(&cd, p + 24) as u64);
+        let (nl, xl, cl) = (u16_at(&cd, p + 28) as usize, u16_at(&cd, p + 30) as usize, u16_at(&cd, p + 32) as usize);
+        let mut lho = u32_at(&cd, p + 42) as u64;
+        let name: String = cd[p + 46..p + 46 + nl].iter().map(|&c| if c == b'\\' { '/' } else { (c as char).to_ascii_lowercase() }).collect();
+        if keep(&name) {
+            let extra = &cd[p + 46 + nl..p + 46 + nl + xl];
+            let mut x = 0;
+            while x + 4 <= extra.len() {
+                let (tag, ln) = (u16_at(extra, x), u16_at(extra, x + 2) as usize);
+                if tag == 1 {
+                    let body = &extra[x + 4..(x + 4 + ln).min(extra.len())];
+                    let mut y = 0;
+                    if us == 0xFFFF_FFFF && y + 8 <= body.len() {
+                        us = u64_at(body, y);
+                        y += 8;
+                    }
+                    if cs == 0xFFFF_FFFF && y + 8 <= body.len() {
+                        cs = u64_at(body, y);
+                        y += 8;
+                    }
+                    if lho == 0xFFFF_FFFF && y + 8 <= body.len() {
+                        lho = u64_at(body, y);
+                    }
+                }
+                x += 4 + ln;
+            }
+            out.insert(name.clone(), Entry { name, method, csize: cs, usize_: us, offset: lho });
+        }
+        p += 46 + nl + xl + cl;
+    }
+    Ok(out)
+}
+
 /// One file, unpacked.
 pub fn read(p4k: &Path, e: &Entry) -> Result<Vec<u8>> {
     let mut f = File::open(p4k)?;

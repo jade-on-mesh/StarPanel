@@ -409,6 +409,7 @@ int main(int argc, char **argv) {
     int w = 800, h = 480, link_test = 0, dead = 0, check_only = 0, map_view = 0;
     float hyaw = 0, hpitch = 52, hzoom = 1, mrot = 0, mtilt = 0.42f, mzoom = 1;
     int drag[4] = {0}, dragging = 0;
+    double rig_deg = -999;
     const char *place_pic = NULL; int pic_w = 0, pic_h = 0, npts = 0, extra_frames = 0, trip_mirror = 0; const char *holo_file = NULL;
     int fx_which = 0, effects = 0;
     const char *bridge_page = NULL;
@@ -440,6 +441,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--holo-points") && i + 1 < argc) holo_file = argv[++i];   // a ship's hologram points (the bridge's .holoN.bin); add --set 0x01F1=i:1   // StarTrip with the elbow on the right
         else if (!strcmp(argv[i], "--place-pic") && i + 3 < argc) { place_pic = argv[++i]; pic_w = atoi(argv[++i]); pic_h = atoi(argv[++i]); }
         else if (!strcmp(argv[i], "--check")) check_only = 1;
+        else if (!strcmp(argv[i], "--rig-test") && i + 1 < argc) rig_deg = atof(argv[++i]);   // a made-up ship whose wing turns this far (moving parts)
         else if (!strcmp(argv[i], "--overflow")) s_overflow = 1;
         else if (!strcmp(argv[i], "--ellipsis")) s_overflow = 2;
         else if (!strcmp(argv[i], "--scroll") && i + 1 < argc) s_scroll = atoi(argv[++i]);
@@ -512,6 +514,43 @@ int main(int argc, char **argv) {
             free(px);
         }
         if (f) fclose(f);
+    }
+    if (rig_deg > -998) {
+        // A made-up ship: a body (part 0) and one wing (part 1) hinged on the body's right side,
+        // turned up by rig_deg about the fore-aft axis, as the bridge sends a ship whose wings fold.
+        static int8_t segs[20][6];
+        static uint8_t sp[20];
+        int n = 0;
+        int8_t body[8][3] = {{-15,-10,-90},{15,-10,-90},{15,10,-90},{-15,10,-90},{-15,-10,90},{15,-10,90},{15,10,90},{-15,10,90}};
+        int edges[12][2] = {{0,1},{1,2},{2,3},{3,0},{4,5},{5,6},{6,7},{7,4},{0,4},{1,5},{2,6},{3,7}};
+        for (int e = 0; e < 12; e++) { for (int k = 0; k < 3; k++) { segs[n][k] = body[edges[e][0]][k]; segs[n][3 + k] = body[edges[e][1]][k]; } sp[n++] = 0; }
+        int8_t wing[4][3] = {{15,0,-40},{110,0,10},{110,0,40},{15,0,40}};
+        for (int e = 0; e < 4; e++) { for (int k = 0; k < 3; k++) { segs[n][k] = wing[e][k]; segs[n][3 + k] = wing[(e + 1) % 4][k]; } sp[n++] = 1; }
+        static int8_t tris[2][9] = {{15,0,-40, 110,0,10, 110,0,40}, {15,0,-40, 110,0,40, 15,0,40}};
+        static uint8_t fp[2] = {1, 1};
+        vmfd_shape_set((const int8_t (*)[6])segs, n, 777);
+        vmfd_faces_set((const int8_t (*)[9])tris, 2);
+        vmfd_part_maps_set(sp, n, fp, 2, 777);
+        float a = (float)(rig_deg * 3.14159265 / 180.0), c = cosf(a), sn = sinf(a);
+        // Rotation about z (the fore-aft axis), keeping the hinge (15, 0, 0) where it is.
+        float m[1][12] = {{c, -sn, 0, sn, c, 0, 0, 0, 1, 0, 0, 0}};
+        m[0][9] = 15 - (c * 15);
+        m[0][10] = 0 - (sn * 15);
+        vmfd_parts_set((const float (*)[12])m, 1, 777);
+        // The hologram's points along every edge, with their parts (six rows).
+        int per = 60, w = n * per;
+        uint16_t *px = calloc((size_t)w * 6, 2);
+        for (int i = 0; i < n; i++)
+            for (int j = 0; j < per; j++) {
+                int q = i * per + j;
+                float t = j / (float)(per - 1);
+                for (int k = 0; k < 3; k++) px[k * w + q] = (uint16_t)(int16_t)((segs[i][k] + (segs[i][3 + k] - segs[i][k]) * t) * 64);
+                px[3 * w + q] = 0x7F00;   // facing up
+                px[4 * w + q] = 200 | (1 << 8);
+                px[5 * w + q] = sp[i];
+            }
+        send_planet(4, (uint16_t)w, 6, px);
+        free(px);
     }
     if (npts > 0) {
         // Known places on the body (kind 3): rows of lat×100, lon×100 and kind, spread about.

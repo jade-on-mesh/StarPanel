@@ -3,7 +3,7 @@
 #pragma once
 
 // This firmware's version; releases on GitHub are tagged v<this>.
-#define VMFD_FW_VERSION "1.1.0"
+#define VMFD_FW_VERSION "1.2.0"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -107,6 +107,15 @@ int vmfd_faces(const int8_t (**tris)[9], uint32_t *gen);
 int vmfd_target_shape(const int8_t (**segs)[6], int32_t *rev);
 void vmfd_faces_set(const int8_t (*tris)[9], int n);
 void vmfd_target_shape_set(const int8_t (*segs)[6], int n, int32_t rev);
+// Ships that change shape: each moving part as a 3×3 rotation and an offset (model units), and
+// which part each segment/face belongs to (0 = the ship). Point parts are row 6 of the hologram.
+#define VMFD_PARTS_MAX 64
+int vmfd_parts(const float (**m)[12], int32_t *rev);
+uint32_t vmfd_parts_generation(void);
+void vmfd_parts_set(const float (*m)[12], int n, int32_t rev);
+int vmfd_seg_parts(const uint8_t **parts, int32_t *rev);
+int vmfd_face_parts(const uint8_t **parts, int32_t *rev);
+void vmfd_part_maps_set(const uint8_t *segp, int nseg, const uint8_t *facep, int nface, int32_t rev);
 
 // ---- Link -----------------------------------------------------------------------------------
 typedef enum {

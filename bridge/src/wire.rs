@@ -25,6 +25,24 @@ pub mod msg {
     pub const PLANET: u8 = 0x0D;
     /// Bridge to panel: a setting the app changed for this panel (`key:u8 ‖ value:u8`).
     pub const SETTING: u8 = 0x0E;
+    /// Bridge to panel: where a ship's moving parts are now (gear, VTOL, wings...):
+    /// `rev:i32 ‖ n:u8 ‖ n × (q:i16×4 ‖ t:i16×3)`, see rig.rs.
+    pub const PARTS: u8 = 0x0F;
+}
+
+/// The PARTS message for an outline's moving parts.
+pub fn parts_payload(rev: i32, xf: &[[i16; 7]]) -> Vec<u8> {
+    let n = xf.len().min(64);
+    let mut p = Vec::with_capacity(6 + n * 14);
+    p.push(msg::PARTS);
+    p.extend_from_slice(&rev.to_le_bytes());
+    p.push(n as u8);
+    for x in &xf[..n] {
+        for v in x {
+            p.extend_from_slice(&v.to_le_bytes());
+        }
+    }
+    p
 }
 
 /// Link state sent in every STATE message.

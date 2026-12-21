@@ -59,11 +59,13 @@ pub struct Published {
     pub dead: bool,
     /// Pictures of the body the player is on, from their PlanetFab maps: the globe and the close-up.
     pub planet: [Option<Arc<crate::planet::PlanetTex>>; 5],
+    /// Where the ship's moving parts are now (rev of the outline they belong to, transforms).
+    pub parts: Option<Arc<(i32, Vec<[i16; 7]>)>>,
 }
 
 impl Published {
     pub fn initial() -> Self {
-        Self { snap: Arc::new(Snapshot::empty()), link: LinkState::NoGame, event_seq: 0, events: Vec::new(), model: None, target: None, dead: false, planet: [None, None, None, None, None] }
+        Self { snap: Arc::new(Snapshot::empty()), link: LinkState::NoGame, event_seq: 0, events: Vec::new(), model: None, target: None, dead: false, planet: [None, None, None, None, None], parts: None }
     }
 }
 
@@ -240,6 +242,8 @@ fn run_session_inner(
     let mut dead_told = !published.borrow().dead;
     let mut shape_sent: i32 = 0;
     let mut faces_sent: i32 = 0;
+    let mut maps_sent: i32 = 0;
+    let mut parts_sent: Option<Arc<(i32, Vec<[i16; 7]>)>> = None;
     let mut target_sent: i32 = 0;
     let mut wants_models = true;
     // Planet pictures go out a few chunks per pass, so state messages keep flowing meanwhile.
@@ -290,6 +294,8 @@ fn run_session_inner(
                     subs = Some(indices);
                     shape_sent = 0;
                     faces_sent = 0;
+                    maps_sent = 0;
+                    parts_sent = None;
                     target_sent = 0;
                     planet_sent = [0; 5];
                     planet_queue.iter_mut().for_each(|q| q.clear());
@@ -320,6 +326,8 @@ fn run_session_inner(
                     tracing::info!(port, panel = panel_name, "panel missed part of a model: sending them again");
                     shape_sent = 0;
                     faces_sent = 0;
+                    maps_sent = 0;
+                    parts_sent = None;
                     target_sent = 0;
                     planet_sent = [0; 5];
                     planet_queue.iter_mut().for_each(|q| q.clear());
@@ -414,6 +422,32 @@ fn run_session_inner(
                         out.extend(wire::frame(&payload));
                     }
                     faces_sent = m.faces.rev;
+                }
+                // Ships that change shape: which part each segment and face moves with.
+                if let Some(r) = &m.rig {
+                    if r.rev != maps_sent {
+                        let one = |v: &[u8]| -> Vec<[i8; 1]> { v.iter().map(|&p| [p as i8]).collect() };
+                        let sv = one(&r.seg_part);
+                        let segs: Vec<&[i8]> = sv.iter().map(|x| &x[..]).collect();
+                        for payload in crate::shipmodel::model_payloads(3, r.rev, &segs, 200) {
+                            out.extend(wire::frame(&payload));
+                        }
+                        if wants_models {
+                            let fv = one(&r.face_part);
+                            let faces: Vec<&[i8]> = fv.iter().map(|x| &x[..]).collect();
+                            for payload in crate::shipmodel::model_payloads(4, r.rev, &faces, 200) {
+                                out.extend(wire::frame(&payload));
+                            }
+                        }
+                        maps_sent = r.rev;
+                        parts_sent = None;
+                    }
+                }
+            }
+            if let Some(p) = &pubd.parts {
+                if parts_sent.as_ref().is_none_or(|s| !Arc::ptr_eq(s, p)) {
+                    out.extend(wire::frame(&wire::parts_payload(p.0, &p.1)));
+                    parts_sent = Some(Arc::clone(p));
                 }
             }
             if wants_models {

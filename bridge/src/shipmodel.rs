@@ -246,12 +246,24 @@ pub struct ShipModel {
     pub cargo_scu: Option<i32>,
     /// The hologram's points (see holo.rs), for panels with room for them.
     pub points: Option<Arc<crate::planet::PlanetTex>>,
+    /// For ships built from the game's own files: the moving part of each segment and face.
+    pub rig: Option<Arc<RigParts>>,
+}
+
+/// Which moving part each outline segment and face belongs to (0: the ship itself), and the rig
+/// that says where the parts are.
+#[derive(Clone, Debug)]
+pub struct RigParts {
+    pub rev: i32,
+    pub seg_part: Vec<u8>,
+    pub face_part: Vec<u8>,
+    pub rig: Arc<crate::rig::Rig>,
 }
 
 pub fn generic_model() -> ShipModel {
     let m = generic_ship();
     let rev = rev_for("generic");
-    ShipModel { outline: Arc::new(outline_from_mesh(&m, rev)), faces: Arc::new(faces_from_mesh(&m, rev)), cargo_scu: None, points: Some(Arc::new(crate::holo::points(&m, rev, 6000, 3000))) }
+    ShipModel { outline: Arc::new(outline_from_mesh(&m, rev)), faces: Arc::new(faces_from_mesh(&m, rev)), cargo_scu: None, points: Some(Arc::new(crate::holo::points(&m, rev, 6000, 3000))), rig: None }
 }
 
 /// A stable revision for a ship class (never 0, which means "no outline").
@@ -653,7 +665,7 @@ impl FleetYards {
         let rev = rev_for(&key);
         // The hologram's points when they're already worked out; else `holo_points` makes them.
         let points = crate::holo::load(&glb_path, rev).map(Arc::new);
-        Ok(Some(ShipModel { outline: Arc::new(outline_from_mesh(&mesh, rev)), faces: Arc::new(faces_from_mesh(&mesh, rev)), cargo_scu, points }))
+        Ok(Some(ShipModel { outline: Arc::new(outline_from_mesh(&mesh, rev)), faces: Arc::new(faces_from_mesh(&mesh, rev)), cargo_scu, points, rig: None }))
     }
 }
 

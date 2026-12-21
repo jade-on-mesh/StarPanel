@@ -348,6 +348,11 @@ impl DataCore {
         self.records.iter().enumerate().filter(|(_, r)| r.sidx as usize == sidx).map(|(i, _)| i).collect()
     }
 
+    /// The file a record came from, e.g. libs/foundry/records/entities/spaceships/misc_reliant.xml.
+    pub fn record_file(&self, i: usize) -> String {
+        self.text(self.records[i].file)
+    }
+
     pub fn record_name(&self, i: usize) -> String {
         self.name(self.records[i].name)
     }

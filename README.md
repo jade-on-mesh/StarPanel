@@ -27,6 +27,15 @@
 > the old file names: a StarPanel app or panel older than 0.9.0 needs one update by hand from the
 > Releases page (its settings, ship models and places still move over the first time it starts).
 
+## New in 1.2
+
+- **Ships that change shape, from your game files.** With Game.log on, the hologram uses your
+  ship's own model from the game you have installed, and its moving parts move as the game
+  moves them: landing gear and gear doors, VTOL thrusters, wings (Reliant, Scorpius, Fury,
+  Vanguard, Corsair...), nacelles (Starlancer), blades (Glaive, Scythe), the Hull series'
+  spindles and the Defender's wings, at the game's own speed. Read on your PC from Data.p4k,
+  never sent anywhere; the panels get only the outline, faces and points made from it.
+
 ## New in 1.1
 
 - **Voice companion.** Talk with an AI crewmate about the Star Citizen universe in one of your own
@@ -384,6 +393,22 @@ down). Spoken warnings (`--speech` on its own, or with `--voice`): power failure
 missile, hull at half and critical, shields down, hydrogen and quantum fuel low, quantum drive
 calibrated, arriving. The panel shows what it heard. If Windows has no recogniser for your
 language, the bridge says so and keeps the spoken warnings.
+
+## Ships from your game files
+
+On by default when Game.log is on (**Options › Ships from your game files**, or `--no-game-models`).
+When you board a ship, the bridge finds it in the game's own database and reads its model and
+animations from Data.p4k (a few seconds the first time per ship and patch, then kept in
+`%LOCALAPPDATA%\StarScreen\gamemodels`). The panels get the outline, faces and hologram points as
+before, each piece tagged with the part it belongs to, and then, while something moves, where
+each moving part is. The game's telemetry says when the gear, VTOL or transformation changes; the
+parts follow the game's own animations at the game's speed.
+
+- Every ship the game animates is covered: there is no list of ships to keep up to date.
+- Landing gear kept as separate rigid models is added at its hardpoints; bent (skinned) gear legs
+  aren't drawn yet.
+- Nothing from the game's files leaves your PC, and none of it ships with StarScreen.
+- Without Game.log, or with it off, the FleetYards models (`--ship-models`) are used as before.
 
 ## Voice companion
 

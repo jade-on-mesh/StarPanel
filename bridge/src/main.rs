@@ -13,6 +13,8 @@ mod gamelog;
 mod logbook;
 mod datacore;
 mod p4k;
+mod scfiles;
+mod rig;
 mod gamedata;
 mod flightcalc;
 mod combat;
@@ -237,6 +239,15 @@ struct Args {
     /// the Windows default input.
     #[arg(long, value_name = "NAME")]
     mic: Option<String>,
+    /// Build the moving hologram for a ship class from this Data.p4k, print what moves, then exit
+    /// (for checking new ships; e.g. --check-rig MISC_Reliant --p4k "C:\...\LIVE\Data.p4k").
+    #[arg(long, value_name = "CLASS", hide = true)]
+    check_rig: Option<String>,
+    #[arg(long, value_name = "FILE", hide = true)]
+    p4k: Option<PathBuf>,
+    /// Don't use the game's own ship models (moving gear, wings...) for the hologram.
+    #[arg(long)]
+    no_game_models: bool,
     /// List the audio inputs voice commands can use, then exit (Windows).
     #[arg(long)]
     list_mics: bool,
@@ -364,6 +375,33 @@ async fn main() -> Result<()> {
     }
     if args.list_ports {
         panels::list_ports();
+        return Ok(());
+    }
+    if let Some(class) = &args.check_rig {
+        let p4k = args.p4k.clone().ok_or_else(|| anyhow::anyhow!("--check-rig needs --p4k"))?;
+        let dd = paths::data_dir();
+        let gd = match gamedata::cached(&dd, &p4k) {
+            Some(g) if !g.vehicles.is_empty() => g,
+            _ => gamedata::read_and_cache(&dd, &p4k)?,
+        };
+        println!("{} vehicles in the game data", gd.vehicles.len());
+        let classes: Vec<String> = if class == "all" { let mut v: Vec<String> = gd.vehicles.keys().cloned().collect(); v.sort(); v } else { class.split(',').map(str::to_owned).collect() };
+        let mut files = None;
+        for c in classes {
+            let Some((key, v)) = rig::lookup(&gd.vehicles, &c) else {
+                println!("{c}: not a vehicle in the game data");
+                continue;
+            };
+            let t = std::time::Instant::now();
+            match rig::get(&mut files, &dd, &p4k, &key, v, &gd.gear_adb) {
+                Ok(r) => println!(
+                    "{key}: {} triangles, {} parts, gear {} tracks ({:.1} s), vtol {} ({:.1} s), transform {} ({:.1} s); {} segments, {} faces, {} points; {:.1} s",
+                    r.tris, r.parts.len(), r.states[0].tracks.len(), r.states[0].secs, r.states[1].tracks.len(), r.states[1].secs, r.states[2].tracks.len(), r.states[2].secs,
+                    r.segs.len(), r.faces.len(), r.npoints, t.elapsed().as_secs_f32()
+                ),
+                Err(e) => println!("{key}: {e:#}"),
+            }
+        }
         return Ok(());
     }
     if args.list_mics {
@@ -603,9 +641,65 @@ async fn main() -> Result<()> {
     } else {
         None
     };
+    // Ships from the game's own files (Data.p4k on this PC): the model with its moving parts.
+    let rigs: Models = Default::default();
+    let rig_tx = if !args.no_game_models && args.game_log && matches!(source, Source::Game) {
+        let (tx, rx) = std::sync::mpsc::channel::<String>();
+        let store = Arc::clone(&rigs);
+        let dd = paths::data_dir();
+        std::thread::spawn(move || {
+            let mut files: Option<rig::Files> = None;
+            while let Ok(class) = rx.recv() {
+                // The game data is read at start: wait for it (a minute at most, after a patch).
+                let mut waited = 0;
+                let (gd, p4k) = loop {
+                    if let (Some(g), Some(p)) = (gamedata::current(), gamedata::p4k_path()) {
+                        if !g.vehicles.is_empty() {
+                            break (Some(g), Some(p));
+                        }
+                    }
+                    if waited >= 180 {
+                        break (None, None);
+                    }
+                    std::thread::sleep(Duration::from_secs(1));
+                    waited += 1;
+                };
+                let (Some(gd), Some(p4k)) = (gd, p4k) else { continue };
+                let got = match rig::lookup(&gd.vehicles, &class) {
+                    Some((key, v)) => {
+                        let t0 = Instant::now();
+                        match rig::get(&mut files, &dd, &p4k, &key, v, &gd.gear_adb) {
+                            Ok(r) => {
+                                tracing::info!(class, parts = r.parts.len(), "ship from the game's files ready in {:.1} s", t0.elapsed().as_secs_f32());
+                                Some(rig::ship_model(&r, &key))
+                            }
+                            Err(e) => {
+                                tracing::warn!(class, "couldn't read the ship from the game's files: {e:#}");
+                                None
+                            }
+                        }
+                    }
+                    None => None,
+                };
+                store.lock().expect("rigs").insert(shipmodel::class_key(&class), got);
+            }
+        });
+        Some(tx)
+    } else {
+        None
+    };
+    let mut rig_asked: std::collections::HashSet<String> = Default::default();
     let mut asked: std::collections::HashSet<String> = Default::default();
     let mut model_for = |class: &str| -> Option<shipmodel::ShipModel> {
         let key = shipmodel::class_key(class);
+        if let Some(tx) = &rig_tx {
+            if rig_asked.insert(key.clone()) {
+                let _ = tx.send(class.to_owned());
+            }
+            if let Some(Some(m)) = rigs.lock().expect("rigs").get(&key) {
+                return Some(m.clone());
+            }
+        }
         if let Some(tx) = &model_tx {
             if asked.insert(key.clone()) {
                 let _ = tx.send(class.to_owned());
@@ -613,6 +707,8 @@ async fn main() -> Result<()> {
         }
         models.lock().expect("models").get(&key).cloned().flatten()
     };
+    let mut motion = rig::Motion::default();
+    let mut motion_rev = 0i32;
 
     // Extras: derived combat values, game log, recorder, trade, wing, voice.
     let is_demo = matches!(source, Source::Demo(_));
@@ -1230,6 +1326,29 @@ async fn main() -> Result<()> {
             _ => None,
         };
         snap.put(fields_gen::id::TGT_REV, target.as_ref().map_or(wire::Value::Absent, |t| wire::Value::I32(t.rev)));
+        // Moving parts: follow the gear, VTOL and transformation at the game's own pace.
+        let rigp = model.as_ref().and_then(|m| m.rig.clone());
+        match &rigp {
+            Some(r) => {
+                if r.rev != motion_rev {
+                    motion = rig::Motion::default();
+                    motion_rev = r.rev;
+                }
+                let st = |id: u16| match snap.get(id) {
+                    wire::Value::U8(v) => Some(*v),
+                    _ => None,
+                };
+                motion.step(&r.rig, [st(fields_gen::id::GEAR), st(fields_gen::id::VTOL), st(fields_gen::id::TRANSFORM)], now);
+                let xf = r.rig.transforms(motion.prog);
+                if published.parts.as_ref().is_none_or(|p| p.0 != r.rev || p.1 != xf) {
+                    published.parts = Some(Arc::new((r.rev, xf)));
+                }
+            }
+            None => {
+                published.parts = None;
+                motion_rev = 0;
+            }
+        }
         published.model = model;
         published.target = target;
         if let Some(d) = director.as_mut() {

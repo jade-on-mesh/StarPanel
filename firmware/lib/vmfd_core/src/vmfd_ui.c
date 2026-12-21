@@ -1031,8 +1031,28 @@ static inline void model_xf(float *x, float *y, float *z) {
     *x = x2; *y = y2; *z = z1;
 }
 
+// Ships that change shape: where each moving part is now (set per frame by holo_parts_begin).
+static const float (*s_pm)[12];
+static int s_pn;
+static inline void part_xf(int part, float *x, float *y, float *z) {
+    if (part <= 0 || part > s_pn) return;
+    const float *m = s_pm[part - 1];
+    float a = *x, b = *y, c = *z;
+    *x = m[0] * a + m[1] * b + m[2] * c + m[9];
+    *y = m[3] * a + m[4] * b + m[5] * c + m[10];
+    *z = m[6] * a + m[7] * b + m[8] * c + m[11];
+}
+// The parts in force for this outline (rev), or none.
+static void holo_parts_begin(bool target, int32_t rev) {
+    s_pn = 0;
+    if (target) return;
+    int32_t prev;
+    int n = vmfd_parts(&s_pm, &prev);
+    if (n > 0 && prev == rev) s_pn = n;
+}
+
 static void draw_solid(lv_layer_t *layer, const holo_t *h, const int8_t (*tris)[9], int n, int cx, int cy, float k,
-                       float cy_, float sy_, float cp, float sp, uint32_t hull) {
+                       float cy_, float sy_, float cp, float sp, uint32_t hull, const uint8_t *fparts) {
     if (n > HOLO_TRIS) n = HOLO_TRIS;
     if (!s_solid) s_solid = lv_malloc(sizeof *s_solid);
     if (!s_solid) return;
@@ -1043,6 +1063,7 @@ static void draw_solid(lv_layer_t *layer, const holo_t *h, const int8_t (*tris)[
         float mx = 0, mz = 0, dsum = 0;
         for (int e = 0; e < 3; e++) {
             float x = tris[i][e * 3], y = tris[i][e * 3 + 1], z = tris[i][e * 3 + 2];
+            if (fparts) part_xf(fparts[i], &x, &y, &z);
             mx += x; mz += z;
             model_xf(&x, &y, &z);
             float x1 = x * cy_ + z * sy_, z1 = -x * sy_ + z * cy_;
@@ -1421,7 +1442,7 @@ static void holo_scorch(lv_layer_t *layer, float m[3][3], float k, int cx, int c
 static bool holo_points(lv_layer_t *layer, const holo_t *h, int cx, int cy, int r, float cy_, float sy_, float cp, float sp,
                         float zoom, uint32_t hull, float boom) {
     vmfd_planet_t pt;
-    if (h->target || !vmfd_planet(4, &pt) || pt.h != 5 || pt.w == 0) return false;
+    if (h->target || !vmfd_planet(4, &pt) || (pt.h != 5 && pt.h != 6) || pt.w == 0) return false;
     holo_pts_prepare(&pt);
     if (!s_hp.n) return false;
     int size = r * 2;
@@ -1447,8 +1468,11 @@ static bool holo_points(lv_layer_t *layer, const holo_t *h, int cx, int cy, int 
     bool pulse = (vmfd_millis() / 300) & 1;
     uint8_t zsev[5];
     for (int z = 0; z < 5; z++) zsev[z] = h->zones[z] >= 5 ? 2 : h->zones[z] >= 3 ? 1 : 0;
+    const uint16_t *prow = (pt.h == 6 && s_pn) ? px + 5 * n : NULL;
     for (int i = 0; i < n; i++) {
         float x = (int16_t)px[i] * (1 / 64.0f), y = (int16_t)px[n + i] * (1 / 64.0f), z = (int16_t)px[2 * n + i] * (1 / 64.0f);
+        int part = prow ? (int)(prow[i] & 0xFF) : 0;
+        if (part) part_xf(part, &x, &y, &z);
         if (boom > 0) {
             // Broken apart: every point flies out from the middle.
             float d = sqrtf(x * x + y * y + z * z) + 1, push = boom * (80 + 140 * qrnd(i, 11));
@@ -1461,7 +1485,15 @@ static bool holo_points(lv_layer_t *layer, const holo_t *h, int cx, int cy, int 
         int sx = (int)(half + X * k * persp), sy2 = (int)(half - Y * k * persp);
         if ((unsigned)sx >= (unsigned)size || (unsigned)sy2 >= (unsigned)size) continue;
         const int8_t *nv = s_hp.nrm + i * 3;
-        float nz = (m[2][0] * nv[0] + m[2][1] * nv[1] + m[2][2] * nv[2]) * (1 / 127.0f);
+        float nx_ = nv[0], ny_ = nv[1], nz_ = nv[2];
+        if (part > 0 && part <= s_pn) {
+            const float *pm = s_pm[part - 1];
+            float a = nx_, b = ny_, c = nz_;
+            nx_ = pm[0] * a + pm[1] * b + pm[2] * c;
+            ny_ = pm[3] * a + pm[4] * b + pm[5] * c;
+            nz_ = pm[6] * a + pm[7] * b + pm[8] * c;
+        }
+        float nz = (m[2][0] * nx_ + m[2][1] * ny_ + m[2][2] * nz_) * (1 / 127.0f);
         bool fold = s_hp.flags[i] & 1;
         float face = fabsf(nz);
         // Nearer is brighter; side-on surfaces glow (the rim); the far side is fainter.
@@ -1622,6 +1654,14 @@ static void holo_draw_cb(lv_event_t *e) {
         segs = dart;
         n = 6;
     }
+    // Moving parts (gear, wings...) of a ship from the game's files.
+    const uint8_t *sparts = NULL;
+    {
+        int32_t srev = 0, prev = 0;
+        if (!h->target) vmfd_shape(NULL, &srev);
+        holo_parts_begin(h->target, srev);
+        if (s_pn && (vmfd_seg_parts(&sparts, &prev) != n || prev != srev)) sparts = NULL;
+    }
     // Turn (yaw), tilt (pitch), then a mild perspective so the far side reads as further away.
     float yaw = h->target ? 180.0f - h->aspect : s_holo_yaw, pitch = h->target ? 28.0f : s_holo_pitch;
     float zoom = h->target ? 1.0f : s_holo_zoom;
@@ -1658,7 +1698,13 @@ static void holo_draw_cb(lv_event_t *e) {
     // The solid ship under its outline (not on wireframe themes, and not for the target).
     const int8_t (*tris)[9];
     int nt = (h->target || boom > 0 || (T->flags & VT_FLAG_OUTLINE)) ? 0 : vmfd_faces(&tris, NULL);
-    if (nt) draw_solid(layer, h, tris, nt, cx, cy, k, cy_, sy_, cp, sp, mix_rgb(T->text, hull, 90));
+    const uint8_t *fparts = NULL;
+    if (nt && s_pn) {
+        int32_t frev, srev;
+        vmfd_shape(NULL, &srev);
+        if (vmfd_face_parts(&fparts, &frev) != nt || frev != srev) fparts = NULL;
+    }
+    if (nt) draw_solid(layer, h, tris, nt, cx, cy, k, cy_, sy_, cp, sp, mix_rgb(T->text, hull, 90), fparts);
     // Project every segment once into a small stack buffer per batch.
     for (int pass = 0; pass < 2; pass++) {
         l.width = pass == 0 ? 3 : 1;
@@ -1677,7 +1723,9 @@ static void holo_draw_cb(lv_event_t *e) {
                 ox = mx / d * push; oy = my / d * push + boom * 30 * (qrnd(i, 12) - 0.5f); oz = mz / d * push;
             }
             for (int e = 0; e < 2; e++) {
-                float x = segs[i][e * 3] + ox, y = segs[i][e * 3 + 1] + oy, z = segs[i][e * 3 + 2] + oz;
+                float x = segs[i][e * 3], y = segs[i][e * 3 + 1], z = segs[i][e * 3 + 2];
+                if (sparts) part_xf(sparts[i], &x, &y, &z);
+                x += ox; y += oy; z += oz;
                 model_xf(&x, &y, &z);
                 float x1 = x * cy_ + z * sy_, z1 = -x * sy_ + z * cy_;
                 float up = y * cp - z1 * sp;      // up on screen

@@ -21,7 +21,7 @@ use serde_json::Value;
 
 use crate::datacore::{ref_id, DataCore};
 
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 const CONTRACT_TYPES: [&str; 3] = ["CareerContract", "Contract", "ContractLegacy"];
 
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -70,6 +70,44 @@ pub struct GameData {
     pub mining: BTreeMap<String, f64>,
     /// Item class (lowercase) -> the game's name for it.
     pub names: HashMap<String, String>,
+    /// Vehicle class (lowercase) -> its model and animation files, for the hologram.
+    #[serde(default)]
+    pub vehicles: HashMap<String, VehicleFiles>,
+    /// Landing gear models (lowercase path) -> their animation lists.
+    #[serde(default)]
+    pub gear_adb: HashMap<String, String>,
+}
+
+/// Where a vehicle's model and animations are in Data.p4k (paths as the game writes them).
+#[derive(Default, Clone, Debug, Serialize, Deserialize)]
+pub struct VehicleFiles {
+    pub cga: String,
+    /// The Mannequin animation list, relative to Animations/Mannequin/ADB/.
+    pub adb: String,
+    /// Landing gear fitted as separate parts: (the port on the ship, its model, its animation list).
+    pub gear: Vec<(String, String, String)>,
+}
+
+/// The model (.cga) and animation list of an entity record, from its components.
+fn geometry_of(rec: &Value) -> (String, String) {
+    let mut cga = String::new();
+    let mut adb = String::new();
+    for c in rec["Components"].as_array().into_iter().flatten() {
+        match c["_type"].as_str() {
+            Some("SGeometryResourceParams") => {
+                if let Some(p) = c["Geometry"]["Geometry"]["Geometry"]["path"].as_str() {
+                    cga = p.replace('\\', "/");
+                }
+            }
+            Some("SAnimationControllerParams") => {
+                if let Some(p) = c["AnimationDatabase"].as_str() {
+                    adb = p.replace('\\', "/");
+                }
+            }
+            _ => {}
+        }
+    }
+    (cga, adb)
 }
 
 /// global.ini: "key=value" lines; keys lowercase, without a ",P" suffix.
@@ -341,6 +379,52 @@ pub fn extract(dcb: Vec<u8>, ini: &str, key: &str) -> Result<GameData> {
         }
     }
     gd.names = std::mem::take(&mut rd.names);
+
+    // Vehicles: their model, animations and separate landing gear, for the moving hologram.
+    for i in rd.dc.records_of("EntityClassDefinition") {
+        let file = rd.dc.record_file(i);
+        if file.contains("landinggear") || file.contains("landing_gear") || rd.dc.record_name(i).to_lowercase().contains("landing") {
+            let rec = rd.dc.record(i, 7);
+            let (g, a) = geometry_of(&rec);
+            let gl = g.to_lowercase();
+            if (gl.contains("landinggear") || gl.contains("landing_gear")) && !a.is_empty() {
+                gd.gear_adb.insert(gl, a);
+            }
+            continue;
+        }
+        if !(file.contains("entities/spaceships/") || file.contains("entities/groundvehicles/")) {
+            continue;
+        }
+        let rec = rd.dc.record(i, 7);
+        if !rec["Components"].as_array().is_some_and(|a| a.iter().any(|c| c["_type"] == "VehicleComponentParams")) {
+            continue;
+        }
+        let (cga, adb) = geometry_of(&rec);
+        if !cga.to_lowercase().ends_with(".cga") {
+            continue;
+        }
+        let mut gear = Vec::new();
+        for c in rec["Components"].as_array().into_iter().flatten() {
+            if c["_type"] != "SEntityComponentDefaultLoadoutParams" {
+                continue;
+            }
+            for e in c["loadout"]["entries"].as_array().into_iter().flatten() {
+                let port = e["itemPortName"].as_str().unwrap_or("");
+                let low = port.to_lowercase().replace('_', "");
+                if !low.contains("landinggear") {
+                    continue;
+                }
+                if let Some(item) = rd.dc.find(&e["entityClassReference"], 5) {
+                    let (g, a) = geometry_of(&item);
+                    if g.to_lowercase().ends_with(".cga") {
+                        gear.push((port.to_owned(), g, a));
+                    }
+                }
+            }
+        }
+        let class = rd.dc.record_name(i).trim_start_matches("EntityClassDefinition.").to_lowercase();
+        gd.vehicles.insert(class, VehicleFiles { cga, adb, gear });
+    }
     Ok(gd)
 }
 
@@ -566,6 +650,13 @@ mod tests {
     }
 }
 
+/// The Data.p4k the game data comes from (None until found).
+pub static P4K: std::sync::LazyLock<std::sync::Mutex<Option<PathBuf>>> = std::sync::LazyLock::new(|| std::sync::Mutex::new(None));
+
+pub fn p4k_path() -> Option<PathBuf> {
+    P4K.lock().expect("p4k").clone()
+}
+
 /// The game data in use (None until read).
 pub static GAME: std::sync::LazyLock<std::sync::Mutex<Option<std::sync::Arc<GameData>>>> = std::sync::LazyLock::new(|| std::sync::Mutex::new(None));
 
@@ -587,6 +678,7 @@ pub fn start(channel_dirs: Vec<PathBuf>, data_dir: PathBuf) {
             tracing::info!("game data: no Data.p4k found");
             return;
         };
+        *P4K.lock().expect("p4k") = Some(p4k.clone());
         if let Some(gd) = cached(&data_dir, &p4k) {
             tracing::info!("game data: {} contracts with blueprints, {} rock types (cached)", gd.contracts.len(), gd.deposits.len());
             *GAME.lock().expect("game data") = Some(std::sync::Arc::new(gd));
