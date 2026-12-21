@@ -23,8 +23,44 @@
 
 > **StarScreen was called StarPanel until 0.9.0.** It's the same project; only the name changed,
 > because other Star Citizen projects were already called StarPanel. Old links to
-> `github.com/jade-on-mesh/StarPanel` lead here, and StarPanel apps and panels update to StarScreen by
-> themselves (their settings, ship models and places move over the first time it starts).
+> `github.com/jade-on-mesh/StarPanel` lead here. From 1.0 the releases no longer carry copies under
+> the old file names: a StarPanel app or panel older than 0.9.0 needs one update by hand from the
+> Releases page (its settings, ship models and places still move over the first time it starts).
+
+## New in 1.0
+
+- **Living hologram.** The ship hologram keeps scorch marks where the hull loss came from, fading
+  as you repair, and a failing shield face shimmers.
+- **Quantum tunnel.** While you travel, every panel shows the jump: destination, time left,
+  progress, fuel left after it and your contract's clock. All panels drop out together with a
+  flash. Tap to hide it for that jump.
+- **Arrival cards.** A new place gets a card with its planet or moon drawn, the gravity and air
+  there, day or night, and whether it's an armistice zone.
+- **Threat board.** On the COMBAT page: where fire is coming from over the last 30 s, how hard and
+  whether it's rising, and who Game.log names. Tap a name to mark it for your crew.
+- **Crash debrief.** After a crash, a card shows the last 20 seconds of your descent, the last
+  moment a pull-up would have worked, and what went wrong.
+- **Contract planner.** On MSN when no contract is tracked: your contracts ranked by what they pay
+  for your time. StarScreen learns each contract's pay and time when you finish it.
+- **Mining advisor.** Check a rock in the app's Mining page and the mining operator page says
+  Crack it, Marginal or Skip it, with the value and the best refineries.
+- **Trade copilot.** The TRADE page ranks runs by profit per hour, with a time for each, a run
+  back from the best one's end, and how the cargo fits your hold.
+- **Personal logbook.** The app's Logbook page: your sessions, earnings per session, personal
+  bests. Kept on your PC.
+- **Voice copilot.** Ask "how is my fuel", "when do we arrive", "who is shooting", "best contract",
+  "best trade run", "is this rock worth it" or "server status". Fire from one side is called out.
+- **Crew mode.** With a crew seat set, your crew sees your seat, the calls you press (Shields ready,
+  Need repairs...), the target you mark and a shared note, over the Wing relay. Only what you
+  press or type crosses the network, never game data.
+- **Panel wall.** In the app's Wall layout page, put each panel where it sits. Hits sweep across
+  the wall from their side, and panels without set pages start on one that suits their place.
+- **Patch-day check.** After each game patch, StarScreen checks that the telemetry, Game.log and
+  the game files still give it what it reads, and says what stopped working.
+- **More hardware.** Guition JC8048W550 (5") and JC1060P470 (7" ESP32-P4) boards, StarScreen Panel
+  windows for any monitor or small USB screen, a DIY build guide ([docs/DIY.md](docs/DIY.md)), and
+  MQTT and JSON-over-UDP outputs for SimHub, Home Assistant and other tools on your network.
+- **StarScreen splash** when a panel powers on.
 
 Multifunction displays for Star Citizen on cheap ESP32 touchscreens, driven by the game's
 official Telemetry SDK. Each panel shows live ship data and sends the game actions you touch.
@@ -51,6 +87,9 @@ Telemetry stays on your PC and the panels plugged into it. Support and privacy q
 | Waveshare ESP32-S3-Touch-LCD-4.3 (800×480) | Full MFD, like the 7" (same design, smaller glass) | As the Waveshare 7" | The port marked **USB** |
 | Sunton ESP32-8048S070C (7", 800×480) | Full MFD | None | Its USB-C port (CH340) |
 | Sunton ESP32-8048S050C (5", 800×480) | Full MFD | None | Its USB-C port (CH340) |
+| Guition JC8048W550C (5", 800×480) | Full MFD (the Sunton 5" wiring) | None | Its USB-C port |
+| Guition JC1060P470 (7" ESP32-P4, 1024×600) | Full MFD. Built with ESP-IDF (`firmware-p4-guition/`) with Espressif's JD9165 and GT911 drivers | None | Its USB-C port |
+| StarScreen Panel (Windows, any size) | Full MFD, button panel or round gauge in a window, on any monitor or a small USB/HDMI screen | None | Runs on the PC: open one from the app's Wall layout page |
 | Guition JC4827W543C (4.3", 480×272) | Full MFD, short layout. 4 MB flash: updates through the PC only | None | Its USB-C port |
 | Waveshare ESP32-S3-Touch-LCD-2.1 / 2.1B (round, 480×480) | Round gauge: speed, altitude, heading, shields, hull, hydrogen, quantum, G, health. Tap for the next, hold for the previous; the bezel flashes on cautions | None | Its USB-C port |
 | ESP32-2432S028R "Cheap Yellow Display" (2.8", 240×320) | Button box: master caution, and tabs for the lamps, power and gear, IFCS and settings. For the ST7789 versions build with `-DVMFD_CYD28_ST7789` | Speaker connector (DAC) | Its USB port |
@@ -61,9 +100,9 @@ Telemetry stays on your PC and the panels plugged into it. Support and privacy q
 Every panel shows its firmware version at the top of **Settings** (the round gauge shows it for a
 few seconds after starting).
 
-The Sunton, Guition, round, 2.8", 2.41" AMOLED and T-Display-P4 boards are new in 0.3.4 and 0.3.5 and haven't been tried on the hardware
+The Sunton, Guition, round, 2.8", 2.41" AMOLED and T-Display-P4 boards are new in 0.3.4 and 0.3.5, and the Guition 5" and 7" P4 in 1.0; they haven't all been tried on the hardware
 yet: their pins and timings come from the makers' examples and community board definitions. Tell
-us how they do.
+us how they do. To build a panel from loose parts, see [docs/DIY.md](docs/DIY.md).
 
 ## Quick start (Windows 11)
 
@@ -150,6 +189,9 @@ each lap, through the SDK's own mock game server.
 | `--no-locate-keys` | The Locate button doesn't type /showlocation into the game |
 | `--planetfab-dir DIR` | Where your PlanetFab exports are (default `Documents\PlanetFab`). See **Planets and moons** |
 | `--update` / `--no-update-check` | Update the bridge from GitHub now / don't check at start. See **Updates** |
+| `--crew-seat SEAT` | Crew mode: your seat (Pilot, Gunner, Engineer...). Needs `--wing`. See **Wing** |
+| `--mqtt HOST[:PORT]` / `--mqtt-prefix P` / `--mqtt-user NAME` | Send every field to an MQTT broker on this PC or your network as `<prefix>/<field>`; the password comes from `STARSCREEN_MQTT_PASSWORD` |
+| `--udp-json HOST:PORT` | Send the whole state as JSON over UDP ten times a second, to this PC or your network |
 
 **Other serial devices.** The bridge only listens when it probes a port: it opens it, waits
 2.5 s for a panel's HELLO, and closes it again. A port that didn't answer is left alone for 30 s.
