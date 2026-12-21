@@ -88,6 +88,10 @@ pub struct Settings {
     pub wing_handle: String,
     pub wing_name: String,
     #[serde(default)]
+    pub mqtt: String,
+    #[serde(default)]
+    pub udp_json: String,
+    #[serde(default)]
     pub crew_seat: String,
     pub wing_relay: String,
     #[serde(default)]
@@ -143,6 +147,8 @@ impl Default for Settings {
             wing_key: String::new(),
             wing_handle: String::new(),
             wing_name: String::new(),
+            mqtt: String::new(),
+            udp_json: String::new(),
             crew_seat: String::new(),
             wing_relay: String::new(),
             wifi: false,
@@ -247,6 +253,8 @@ pub fn args_for(s: &Settings) -> Vec<String> {
         opt("--wing-key", &s.wing_key);
         opt("--wing-handle", &s.wing_handle);
         opt("--wing-name", &s.wing_name);
+        opt("--mqtt", &s.mqtt);
+        opt("--udp-json", &s.udp_json);
         opt("--crew-seat", &s.crew_seat);
     }
     opt("--wing-relay", &s.wing_relay);

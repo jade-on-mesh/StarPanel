@@ -20,6 +20,7 @@ mod debrief;
 mod sessions;
 mod contracts;
 mod patchcheck;
+mod outputs;
 mod cigstatus;
 mod panels;
 mod planet;
@@ -196,6 +197,20 @@ struct Args {
     /// The name your wing sees (typed here: nothing from the game is shared with your wing).
     #[arg(long, value_name = "NAME", default_value = "")]
     wing_handle: String,
+    /// Send every field to an MQTT broker on this PC or your network (Home Assistant, Node-RED,
+    /// SimHub's MQTT plugin): HOST or HOST:PORT. Topics are <prefix>/<field name>, retained.
+    #[arg(long, value_name = "HOST[:PORT]")]
+    mqtt: Option<String>,
+    /// The MQTT topic prefix.
+    #[arg(long, value_name = "PREFIX", default_value = "starscreen")]
+    mqtt_prefix: String,
+    /// MQTT user name, if the broker needs one (the password comes from STARSCREEN_MQTT_PASSWORD).
+    #[arg(long, value_name = "NAME")]
+    mqtt_user: Option<String>,
+    /// Send the whole state as JSON over UDP ten times a second, to HOST:PORT on this PC or your
+    /// network (for SimHub dashboards and other tools).
+    #[arg(long, value_name = "HOST:PORT")]
+    udp_json: Option<String>,
     /// Crew mode: your seat ("Pilot", "Gunner", "Engineer"...). Your crew sees your seat and the
     /// calls you press; nothing from the game is shared.
     #[arg(long, value_name = "SEAT", default_value = "")]
@@ -608,6 +623,26 @@ async fn main() -> Result<()> {
     let mut sessions = sessions::Sessions::new(&paths::data_dir());
     let mut planner = contracts::Planner::new(&paths::data_dir());
     let mut patch = patchcheck::PatchCheck::new(&paths::data_dir());
+    let mut mqtt = match &args.mqtt {
+        Some(a) => match outputs::Mqtt::new(a, &args.mqtt_prefix, args.mqtt_user.clone(), std::env::var("STARSCREEN_MQTT_PASSWORD").ok()) {
+            Ok(m) => Some(m),
+            Err(e) => {
+                tracing::warn!("MQTT: {e:#}");
+                None
+            }
+        },
+        None => None,
+    };
+    let mut udp_json = match &args.udp_json {
+        Some(a) => match outputs::UdpJson::new(a) {
+            Ok(u) => Some(u),
+            Err(e) => {
+                tracing::warn!("UDP JSON: {e:#}");
+                None
+            }
+        },
+        None => None,
+    };
     let cig = cigstatus::start();
     let (history_tx, history_rx) = std::sync::mpsc::channel::<usize>();
     if args.game_log && matches!(source, Source::Game) {
@@ -1179,6 +1214,12 @@ async fn main() -> Result<()> {
             };
             g.ship = txt(fields_gen::id::VEH_NAME);
             g.place = txt(fields_gen::id::LOC_PLACE);
+        }
+        if let Some(m) = mqtt.as_mut() {
+            m.feed(&published.snap, std::time::Instant::now());
+        }
+        if let Some(u) = udp_json.as_mut() {
+            u.feed(&published.snap, std::time::Instant::now());
         }
         pub_tx.send_replace(published.clone());
     }

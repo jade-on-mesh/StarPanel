@@ -346,6 +346,15 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       </div>
     </div>
 
+    <div class="card"><h2>Other tools</h2>
+      <p class="dim">Send every value the panels get to tools on this PC or your home network: SimHub dashboards, Home Assistant, Node-RED, LED strips. Only local addresses are allowed: game telemetry stays on your own devices.</p>
+      <div class="fields">
+        <label>MQTT broker <input type="text" data-t="mqtt" placeholder="Off (or e.g. 192.168.1.20 or homeassistant.local:1883)"></label>
+        <label>JSON over UDP to <input type="text" data-t="udp_json" placeholder="Off (or e.g. 127.0.0.1:20777)"></label>
+      </div>
+      <p class="dim" style="font-size:13px">MQTT topics are starscreen/&lt;field&gt; (starscreen/speed, starscreen/hull, starscreen/qt_eta...), kept on the broker. The UDP feed is one JSON object ten times a second. Field names are listed in StarScreen's protocol/fields.def.</p>
+    </div>
+
     <div class="card win-only" id="pf-card"><h2>Planet maps</h2>
       <p class="dim">The real surface of each planet and moon on NAV and the star map, made by <a href="https://gitlab.com/LordSkippy/PlanetFab" target="_blank" rel="noopener">PlanetFab</a> (by LordSkippy) from your own copy of the game. StarScreen downloads PlanetFab from LordSkippy's GitLab when you click Set up, and runs it with the settings the panels need. The maps are CIG's data: they stay on this PC and must not be shared. Needs a DirectX 12 graphics card.</p>
       <p id="pf-state"></p>
