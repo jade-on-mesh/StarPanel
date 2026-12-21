@@ -63,6 +63,8 @@ pub mod id {
     pub const MM_SPOOLED: u16 = 0x010B;
     /// Revision of the ship outline the bridge last sent (SHAPE message); 0 = none, use the built-in one
     pub const SHAPE_REV: u16 = 0x01F0;
+    /// Revision of the ship's hologram points (picture kind 4); absent = none, draw the faces
+    pub const HOLO_REV: u16 = 0x01F1;
     /// m/s
     pub const SPEED: u16 = 0x0200;
     /// Hydrogen 0..1
@@ -711,6 +713,7 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x010A, "master_mode", Ty::U8),
     (0x010B, "mm_spooled", Ty::Bool),
     (0x01F0, "shape_rev", Ty::I32),
+    (0x01F1, "holo_rev", Ty::I32),
     (0x0200, "speed", Ty::F32),
     (0x0201, "h2_fuel", Ty::F32),
     (0x0202, "qt_fuel", Ty::F32),

@@ -375,7 +375,7 @@ int main(int argc, char **argv) {
     int w = 800, h = 480, link_test = 0, dead = 0, check_only = 0, map_view = 0;
     float hyaw = 0, hpitch = 52, hzoom = 1, mrot = 0, mtilt = 0.42f, mzoom = 1;
     int drag[4] = {0}, dragging = 0;
-    const char *place_pic = NULL; int pic_w = 0, pic_h = 0, npts = 0, extra_frames = 0, trip_mirror = 0;
+    const char *place_pic = NULL; int pic_w = 0, pic_h = 0, npts = 0, extra_frames = 0, trip_mirror = 0; const char *holo_file = NULL;
     int fx_which = 0, effects = 0;
     const char *bridge_page = NULL;
     int vgqr = 0;
@@ -402,7 +402,8 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--drag") && i + 4 < argc) { for (int k = 0; k < 4; k++) drag[k] = atoi(argv[++i]); dragging = 1; }
         else if (!strcmp(argv[i], "--pts") && i + 1 < argc) npts = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc) extra_frames = atoi(argv[++i]);   // run longer (animations)
-        else if (!strcmp(argv[i], "--trip-mirror")) trip_mirror = 1;   // StarTrip with the elbow on the right
+        else if (!strcmp(argv[i], "--trip-mirror")) trip_mirror = 1;
+        else if (!strcmp(argv[i], "--holo-points") && i + 1 < argc) holo_file = argv[++i];   // a ship's hologram points (the bridge's .holoN.bin); add --set 0x01F1=i:1   // StarTrip with the elbow on the right
         else if (!strcmp(argv[i], "--place-pic") && i + 3 < argc) { place_pic = argv[++i]; pic_w = atoi(argv[++i]); pic_h = atoi(argv[++i]); }
         else if (!strcmp(argv[i], "--check")) check_only = 1;
         else if (!strcmp(argv[i], "--overflow")) s_overflow = 1;
@@ -464,6 +465,17 @@ int main(int argc, char **argv) {
         if (f) { size_t got = fread(px, 2, (size_t)pic_w * pic_h, f); (void)got; fclose(f); }
         send_planet(2, (uint16_t)pic_w, (uint16_t)pic_h, px);
         free(px);
+    }
+    if (holo_file) {
+        FILE *f = fopen(holo_file, "rb");
+        uint32_t w = 0;
+        if (f && fread(&w, 4, 1, f) == 1 && w > 0 && w < 65536) {
+            uint16_t *px = calloc((size_t)w * 5, 2);
+            size_t got = fread(px, 2, (size_t)w * 5, f); (void)got;
+            send_planet(4, (uint16_t)w, 5, px);
+            free(px);
+        }
+        if (f) fclose(f);
     }
     if (npts > 0) {
         // Known places on the body (kind 3): rows of lat×100, lon×100 and kind, spread about.

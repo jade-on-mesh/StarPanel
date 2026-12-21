@@ -1226,6 +1226,206 @@ static uint32_t face_color(int v) {
     return v < 250 ? T->warning : v < 500 ? T->caution : T->accent;
 }
 
+// ---- The ship as a hologram of light ------------------------------------------------------------
+// The bridge samples the FleetYards model into points (holo.rs): fold lines (canopy frames, hatches,
+// panel edges) and the surface, each with its position, which way it faces and how bright it is
+// (how exposed that spot is on the full model). Every frame the panel turns the points with the
+// view and the ship's bank and climb, adds their light into a buffer, softens it into a glow and
+// draws it in the hull's colour: no depth sorting, no hidden surfaces. Warning areas glow in their
+// colour with the same detail.
+#ifndef VMFD_LV_BUILTIN_MEM   // no PSRAM: no room for the light buffers, the drawn model stays
+typedef struct {
+    uint32_t gen;      // the points these were made from
+    int n;
+    float rad;         // the ship's size, for the scale
+    int8_t *nrm;       // facing, 3 per point
+    uint8_t *light;    // brightness 0..255
+    uint8_t *flags;    // bit 0 a fold line; bits 4..6 the area (zone_of)
+    int size;          // the light buffers' side, in pixels
+    uint16_t *acc;     // light added up
+    uint8_t *sev;      // the most urgent area colour that lit each pixel: 0 hull, 1 caution, 2 warning
+    uint16_t *tmp;
+    uint8_t *img;      // ARGB8888, drawn over the page
+} holo_pts_t;
+static holo_pts_t s_hp;
+static uint8_t s_tone[1024];   // light added up -> brightness (light adds without washing out)
+static uint8_t s_white[1024];  // and how far the brightest folds go towards white
+
+static void holo_pts_prepare(const vmfd_planet_t *pt) {
+    if (s_hp.gen == pt->gen && s_hp.nrm) return;
+    lv_free(s_hp.nrm); lv_free(s_hp.light); lv_free(s_hp.flags);
+    s_hp.nrm = NULL; s_hp.light = NULL; s_hp.flags = NULL;
+    int n = pt->w;
+    s_hp.nrm = lv_malloc((size_t)n * 3);
+    s_hp.light = lv_malloc((size_t)n);
+    s_hp.flags = lv_malloc((size_t)n);
+    if (!s_hp.nrm || !s_hp.light || !s_hp.flags) { s_hp.n = 0; return; }
+    const uint16_t *px = pt->px;
+    float r2 = 0;
+    for (int i = 0; i < n; i++) {
+        float x = (int16_t)px[i] / 64.0f, y = (int16_t)px[n + i] / 64.0f, z = (int16_t)px[2 * n + i] / 64.0f;
+        float d = x * x + y * y + z * z;
+        if (d > r2) r2 = d;
+        // Octahedral facing to a unit vector.
+        uint16_t o = px[3 * n + i];
+        float ox = (int8_t)(o & 0xFF) / 127.0f, oy = (int8_t)(o >> 8) / 127.0f, oz = 1.0f - fabsf(ox) - fabsf(oy);
+        if (oz < 0) { float tx = (1.0f - fabsf(oy)) * (ox < 0 ? -1.0f : 1.0f); oy = (1.0f - fabsf(ox)) * (oy < 0 ? -1.0f : 1.0f); ox = tx; }
+        float l = sqrtf(ox * ox + oy * oy + oz * oz);
+        if (l < 1e-6f) l = 1;
+        s_hp.nrm[i * 3] = (int8_t)(ox / l * 127);
+        s_hp.nrm[i * 3 + 1] = (int8_t)(oy / l * 127);
+        s_hp.nrm[i * 3 + 2] = (int8_t)(oz / l * 127);
+        s_hp.light[i] = (uint8_t)(px[4 * n + i] & 0xFF);
+        s_hp.flags[i] = (uint8_t)(((px[4 * n + i] >> 8) & 1) | (zone_of(x, z) << 4));
+    }
+    s_hp.rad = sqrtf(r2) * 0.9f;
+    if (s_hp.rad < 10) s_hp.rad = 10;
+    s_hp.n = n;
+    s_hp.gen = pt->gen;
+    if (!s_tone[1023]) {
+        for (int i = 0; i < 1024; i++) {
+            float lum = i / 128.0f;   // the buffer holds light × 128
+            s_tone[i] = (uint8_t)(255 * (1 - expf(-lum * 1.5f)));
+            float w = powf(1 - expf(-lum * 0.5f), 3) * 0.3f;
+            s_white[i] = (uint8_t)(255 * (w > 1 ? 1 : w));
+        }
+    }
+}
+
+static bool holo_pts_buffers(int size) {
+    if (s_hp.size == size && s_hp.img) return true;
+    lv_free(s_hp.acc); lv_free(s_hp.sev); lv_free(s_hp.tmp); lv_free(s_hp.img);
+    s_hp.acc = lv_malloc((size_t)size * size * 2);
+    s_hp.sev = lv_malloc((size_t)size * size);
+    s_hp.tmp = lv_malloc((size_t)size * size * 2);
+    s_hp.img = lv_malloc((size_t)size * size * 4);
+    s_hp.size = (s_hp.acc && s_hp.sev && s_hp.tmp && s_hp.img) ? size : 0;
+    return s_hp.size != 0;
+}
+
+// Draws the hologram; false when there are no points (or no room), and the faces are drawn instead.
+static bool holo_points(lv_layer_t *layer, const holo_t *h, int cx, int cy, int r, float cy_, float sy_, float cp, float sp,
+                        float zoom, uint32_t hull, float boom) {
+    vmfd_planet_t pt;
+    if (h->target || !vmfd_planet(4, &pt) || pt.h != 5 || pt.w == 0) return false;
+    holo_pts_prepare(&pt);
+    if (!s_hp.n) return false;
+    int size = r * 2;
+    if (size < 32) return false;
+    if (size > 480) size = 480;
+    if (!holo_pts_buffers(size)) return false;
+    memset(s_hp.acc, 0, (size_t)size * size * 2);
+    memset(s_hp.sev, 0, (size_t)size * size);
+    // The whole turn as one matrix: the ship's climb and bank, then the view's yaw and pitch.
+    float m[3][3];
+    for (int c = 0; c < 3; c++) {
+        float x = c == 0, y = c == 1, z = c == 2;
+        model_xf(&x, &y, &z);
+        float x1 = x * cy_ + z * sy_, z1 = -x * sy_ + z * cy_;
+        m[0][c] = x1;                 // right
+        m[1][c] = y * cp - z1 * sp;   // up
+        m[2][c] = y * sp + z1 * cp;   // depth, as the faces use it
+    }
+    float k = (float)r * 0.96f / s_hp.rad * zoom;
+    float half = size / 2.0f, inv_rad = 1.0f / s_hp.rad;
+    const uint16_t *px = pt.px;
+    int n = s_hp.n;
+    bool pulse = (vmfd_millis() / 300) & 1;
+    uint8_t zsev[5];
+    for (int z = 0; z < 5; z++) zsev[z] = h->zones[z] >= 5 ? 2 : h->zones[z] >= 3 ? 1 : 0;
+    for (int i = 0; i < n; i++) {
+        float x = (int16_t)px[i] * (1 / 64.0f), y = (int16_t)px[n + i] * (1 / 64.0f), z = (int16_t)px[2 * n + i] * (1 / 64.0f);
+        if (boom > 0) {
+            // Broken apart: every point flies out from the middle.
+            float d = sqrtf(x * x + y * y + z * z) + 1, push = boom * (80 + 140 * qrnd(i, 11));
+            x += x / d * push; y += y / d * push + boom * 30 * (qrnd(i, 12) - 0.5f); z += z / d * push;
+        }
+        float X = m[0][0] * x + m[0][1] * y + m[0][2] * z;
+        float Y = m[1][0] * x + m[1][1] * y + m[1][2] * z;
+        float D = m[2][0] * x + m[2][1] * y + m[2][2] * z;
+        float persp = 1.0f / (1.0f - D * 0.0012f);   // D grows towards the viewer: nearer is larger
+        int sx = (int)(half + X * k * persp), sy2 = (int)(half - Y * k * persp);
+        if ((unsigned)sx >= (unsigned)size || (unsigned)sy2 >= (unsigned)size) continue;
+        const int8_t *nv = s_hp.nrm + i * 3;
+        float nz = (m[2][0] * nv[0] + m[2][1] * nv[1] + m[2][2] * nv[2]) * (1 / 127.0f);
+        bool fold = s_hp.flags[i] & 1;
+        float face = fabsf(nz);
+        // Nearer is brighter; side-on surfaces glow (the rim); the far side is fainter.
+        float depth = 0.55f + 0.45f * (D * inv_rad + 1) * 0.5f;
+        float rim = (1 - face) * (1 - face);
+        float lit = fold ? 1.25f : 0.55f + 1.1f * rim;
+        if (!fold && nz < 0) lit *= 0.45f;   // the far side, seen through the hologram
+        float I = s_hp.light[i] * (1.25f / 255) * depth * lit * 0.6f;
+        int idx = sy2 * size + sx;
+        uint32_t a = s_hp.acc[idx] + (uint32_t)(I * 128);
+        s_hp.acc[idx] = a > 65535 ? 65535 : (uint16_t)a;
+        uint8_t sv = zsev[(s_hp.flags[i] >> 4) & 7];
+        if (sv > s_hp.sev[idx]) s_hp.sev[idx] = sv;
+    }
+    // A soft glow: the light spread over its neighbours (two passes, across then down).
+    uint16_t *acc = s_hp.acc, *tmp = s_hp.tmp;
+    for (int y = 0; y < size; y++) {
+        const uint16_t *row = acc + y * size;
+        uint16_t *t = tmp + y * size;
+        for (int x = 0; x < size; x++) {
+            uint32_t v = row[x] * 4u;
+            if (x > 0) v += row[x - 1] * 2u;
+            if (x < size - 1) v += row[x + 1] * 2u;
+            if (x > 1) v += row[x - 2];
+            if (x < size - 2) v += row[x + 2];
+            t[x] = (uint16_t)(v / 10 > 65535 ? 65535 : v / 10);
+        }
+    }
+    uint32_t cols[3] = {hull, T->caution, T->warning};
+    if (pulse) cols[2] = mix_rgb(T->warning, 0xFFFFFF, 60);
+    uint8_t *img = s_hp.img;
+    float fade = boom > 0 ? 1 - boom : 1;
+    for (int y = 0; y < size; y++) {
+        bool scan = (y % 3) == 0;
+        for (int x = 0; x < size; x++) {
+            int idx = y * size + x;
+            uint32_t v = tmp[idx] * 4u;
+            if (y > 0) v += tmp[idx - size] * 2u;
+            if (y < size - 1) v += tmp[idx + size] * 2u;
+            if (y > 1) v += tmp[idx - 2 * size];
+            if (y < size - 2) v += tmp[idx + 2 * size];
+            v = v / 10;
+            // The point itself stays crisp, the spread is a glow around it.
+            uint32_t lum = acc[idx] + v / 2;
+            if (lum > 1023) lum = 1023;
+            uint8_t a = s_tone[lum], wh = s_white[lum];
+            if (scan) a = (uint8_t)(a * 220 / 256);
+            a = (uint8_t)(a * fade);
+            uint32_t c = cols[s_hp.sev[idx]];
+            if (!acc[idx] && s_hp.sev[idx] == 0 && x > 0 && x < size - 1) {
+                // A glow pixel takes the colour of its brightest neighbour's area.
+                uint8_t sv = s_hp.sev[idx - 1] > s_hp.sev[idx + 1] ? s_hp.sev[idx - 1] : s_hp.sev[idx + 1];
+                c = cols[sv];
+            }
+            c = mix_rgb(c, 0xFFFFFF, wh);
+            uint8_t *o = img + idx * 4;
+            o[0] = c & 0xFF; o[1] = (c >> 8) & 0xFF; o[2] = (c >> 16) & 0xFF; o[3] = a;
+        }
+    }
+    static lv_image_dsc_t dsc;
+    memset(&dsc, 0, sizeof dsc);
+    dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
+    dsc.header.cf = LV_COLOR_FORMAT_ARGB8888;
+    dsc.header.w = (uint32_t)size;
+    dsc.header.h = (uint32_t)size;
+    dsc.header.stride = (uint32_t)size * 4;
+    dsc.data = img;
+    dsc.data_size = (uint32_t)size * size * 4;
+    lv_image_cache_drop(&dsc);
+    lv_draw_image_dsc_t d;
+    lv_draw_image_dsc_init(&d);
+    d.src = &dsc;
+    lv_area_t area = {cx - size / 2, cy - size / 2, cx - size / 2 + size - 1, cy - size / 2 + size - 1};
+    lv_draw_image(layer, &d, &area);
+    return true;
+}
+#endif
+
 static void holo_draw_cb(lv_event_t *e) {
     lv_obj_t *o = lv_event_get_target(e);
     holo_t *h = lv_event_get_user_data(e);
@@ -1331,6 +1531,10 @@ static void holo_draw_cb(lv_event_t *e) {
         boom = (now_ms - h->boom_at) / 2500.0f;
         if (boom >= 1) return;
     }
+    // The hologram of light, when the bridge sent the ship's points (not on wireframe or light themes).
+#ifndef VMFD_LV_BUILTIN_MEM
+    if (!(T->flags & (VT_FLAG_OUTLINE | VT_FLAG_LIGHT)) && holo_points(layer, h, cx, cy, r, cy_, sy_, cp, sp, zoom, hull, boom)) return;
+#endif
     l.color = C(hull);
     bool dense = n > 300;
     // The solid ship under its outline (not on wireframe themes, and not for the target).

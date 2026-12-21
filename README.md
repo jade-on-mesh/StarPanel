@@ -151,14 +151,17 @@ each lap, through the SDK's own mock game server.
 If a radio or flight controller shares a COM port range with your panels, use `--port` to name
 the panels' ports and the bridge won't touch anything else.
 
-**Ship hologram.** The SHIP page draws the ship you fly as a solid, shaded hologram with its
-outline over it, the way the cockpit's SELF STATUS screen does. Without `--ship-models` it's a
-generic ship of ours. For your real ships, download their models from
+**Ship hologram.** The SHIP page draws the ship you fly as a hologram of light: tens of
+thousands of glowing points that pick out its panel lines, canopy frames and hatches, shaded by
+how exposed each spot is on the full model. It banks and climbs smoothly with you, you can turn
+and zoom it, and an area with a warning light glows amber or red with the same detail. Without
+`--ship-models` it's a generic ship of ours. For your real ships, download their models from
 [FleetYards.net](https://fleetyards.net), the community ship database, once:
 `starpanel-bridge --fetch-models "Cutlass Black,Gladius,Prospector"` (or `all`, a few hundred MB).
-Then run with `--ship-models`: the bridge works out the outline and a simplified solid version on
-your PC and sends the panels only those. It never contacts FleetYards while you play, so which
-ship you fly stays on your PC.
+Then run with `--ship-models`: the bridge turns each model into points on your PC (a few seconds
+per ship, the first time; they're kept next to the model in the cache) and sends the panels only
+those. It never contacts FleetYards while you play, so which ship you fly stays on your PC.
+The 2.8" and 4.0" CYDs have no PSRAM for the glow, so they keep the solid, outlined model.
 
 ## Pages (MFD)
 

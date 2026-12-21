@@ -35,6 +35,7 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_MASTER_MODE            0x010A  /* u8: VehicleMasterMode: 1 NAV, 2 SCM, 3 stealth */
 #define VF_MM_SPOOLED             0x010B  /* bool: Master mode finished spooling */
 #define VF_SHAPE_REV              0x01F0  /* i32: Revision of the ship outline the bridge last sent (SHAPE message); 0 = none, use the built-in one */
+#define VF_HOLO_REV               0x01F1  /* i32: Revision of the ship's hologram points (picture kind 4); absent = none, draw the faces */
 #define VF_SPEED                  0x0200  /* f32: m/s */
 #define VF_H2_FUEL                0x0201  /* f32: Hydrogen 0..1 */
 #define VF_QT_FUEL                0x0202  /* f32: Quantum fuel 0..1 */
@@ -344,5 +345,5 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_MINE_ANS2              0x1713  /* str: What it could be */
 #define VF_MINE_ANS3              0x1714  /* str: What it could be */
 
-#define VMFD_FIELD_COUNT 337
+#define VMFD_FIELD_COUNT 338
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

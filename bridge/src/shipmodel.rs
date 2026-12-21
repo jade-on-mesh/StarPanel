@@ -244,12 +244,14 @@ pub struct ShipModel {
     pub faces: Arc<Faces>,
     /// Cargo capacity in SCU, when the model data has it.
     pub cargo_scu: Option<i32>,
+    /// The hologram's points (see holo.rs), for panels with room for them.
+    pub points: Option<Arc<crate::planet::PlanetTex>>,
 }
 
 pub fn generic_model() -> ShipModel {
     let m = generic_ship();
     let rev = rev_for("generic");
-    ShipModel { outline: Arc::new(outline_from_mesh(&m, rev)), faces: Arc::new(faces_from_mesh(&m, rev)), cargo_scu: None }
+    ShipModel { outline: Arc::new(outline_from_mesh(&m, rev)), faces: Arc::new(faces_from_mesh(&m, rev)), cargo_scu: None, points: Some(Arc::new(crate::holo::points(&m, rev, 6000, 3000))) }
 }
 
 /// A stable revision for a ship class (never 0, which means "no outline").
@@ -649,7 +651,23 @@ impl FleetYards {
         let bytes = std::fs::read(&glb_path)?;
         let mesh = mesh_from_glb(&bytes)?;
         let rev = rev_for(&key);
-        Ok(Some(ShipModel { outline: Arc::new(outline_from_mesh(&mesh, rev)), faces: Arc::new(faces_from_mesh(&mesh, rev)), cargo_scu }))
+        // The hologram's points when they're already worked out; else `holo_points` makes them.
+        let points = crate::holo::load(&glb_path, rev).map(Arc::new);
+        Ok(Some(ShipModel { outline: Arc::new(outline_from_mesh(&mesh, rev)), faces: Arc::new(faces_from_mesh(&mesh, rev)), cargo_scu, points }))
+    }
+}
+
+impl FleetYards {
+    /// Works out a ship's hologram points (seconds for a big ship) and keeps them by its model.
+    pub fn holo_points(&self, class: &str) -> Result<Option<crate::planet::PlanetTex>> {
+        let key = class_key(class);
+        let Some(slug) = self.index().and_then(|m| m.get(&key).and_then(|v| v.as_str()).map(str::to_owned)) else { return Ok(None) };
+        let glb_path = self.dir.join(format!("{}.glb", sanitize(&slug)));
+        if !glb_path.exists() {
+            return Ok(None);
+        }
+        let mesh = mesh_from_glb(&std::fs::read(&glb_path)?)?;
+        Ok(Some(crate::holo::cached(&glb_path, &mesh, rev_for(&key))))
     }
 }
 
@@ -820,5 +838,20 @@ mod tests {
         assert_eq!(p.len(), o.segs.len().div_ceil(SEGS_PER_CHUNK));
         assert!(p.iter().all(|m| m.len() <= 8 + SEGS_PER_CHUNK * 6));
         assert!(p.iter().all(|m| m.len() + 2 <= 512), "fits a frame");
+    }
+}
+
+#[cfg(test)]
+mod dump {
+    /// Writes a GLB's mesh as JSON for offline experiments: STARPANEL_GLB=in.glb STARPANEL_MESH_OUT=out.json
+    #[test]
+    #[ignore]
+    fn dump_mesh() {
+        let (Ok(i), Ok(o)) = (std::env::var("STARPANEL_GLB"), std::env::var("STARPANEL_MESH_OUT")) else { return };
+        let m = super::mesh_from_glb(&std::fs::read(i).unwrap()).unwrap();
+        let f = super::faces_from_mesh(&m, 1);
+        let ol = super::outline_from_mesh(&m, 1);
+        let j = serde_json::json!({"pos": m.pos, "tri": m.tri, "faces": f.tris.iter().map(|t| t.to_vec()).collect::<Vec<_>>(), "segs": ol.segs.iter().map(|s| s.to_vec()).collect::<Vec<_>>()});
+        std::fs::write(o, j.to_string()).unwrap();
     }
 }

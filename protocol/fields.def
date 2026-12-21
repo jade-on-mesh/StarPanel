@@ -40,6 +40,7 @@
 0x010A  master_mode          u8      VehicleMasterMode: 1 NAV, 2 SCM, 3 stealth
 0x010B  mm_spooled           bool    Master mode finished spooling
 0x01F0  shape_rev            i32     Revision of the ship outline the bridge last sent (SHAPE message); 0 = none, use the built-in one
+0x01F1  holo_rev             i32     Revision of the ship's hologram points (picture kind 4); absent = none, draw the faces
 
 # --- flight instruments ------------------------------------------------------------------------
 0x0200  speed                f32     m/s

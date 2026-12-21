@@ -37,6 +37,7 @@ mod showloc;
 mod starmap;
 mod usercfg;
 mod refinery;
+mod holo;
 mod mining;
 mod mining_table;
 mod weapons;
@@ -541,7 +542,22 @@ async fn main() -> Result<()> {
                         None
                     }
                 };
+                let needs_points = got.as_ref().is_some_and(|m| m.points.is_none());
                 store.lock().expect("models").insert(shipmodel::class_key(&class), got);
+                // The hologram's points take a few seconds the first time: the ship shows meanwhile.
+                if needs_points {
+                    let t0 = Instant::now();
+                    match fy.holo_points(&class) {
+                        Ok(Some(t)) => {
+                            tracing::info!(class, points = t.w, "hologram ready in {:.1} s", t0.elapsed().as_secs_f32());
+                            if let Some(Some(m)) = store.lock().expect("models").get_mut(&shipmodel::class_key(&class)) {
+                                m.points = Some(Arc::new(t));
+                            }
+                        }
+                        Ok(None) => {}
+                        Err(e) => tracing::warn!(class, "couldn't make the hologram: {e:#}"),
+                    }
+                }
             }
         });
         Some(tx)
@@ -1000,6 +1016,9 @@ async fn main() -> Result<()> {
             Some(m) => snap.put(fields_gen::id::SHAPE_REV, wire::Value::I32(m.outline.rev)),
             None => snap.put(fields_gen::id::SHAPE_REV, wire::Value::Absent),
         }
+        // The hologram's points go with the model, as picture kind 4.
+        published.planet[4] = model.as_ref().and_then(|m| m.points.clone());
+        snap.put(fields_gen::id::HOLO_REV, published.planet[4].as_ref().map_or(wire::Value::Absent, |t| wire::Value::I32(t.rev)));
         let target = match (snap.get(fields_gen::id::TGT_PRESENT), snap.get(fields_gen::id::TGT_CLASS)) {
             (wire::Value::Bool(true), wire::Value::Str(c)) => Some(model_for(c).map(|m| m.outline).unwrap_or_else(|| Arc::clone(&generic_target))),
             _ => None,

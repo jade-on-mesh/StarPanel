@@ -31,6 +31,7 @@ const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT] = {
     {0x010A, "master_mode", 2},
     {0x010B, "mm_spooled", 1},
     {0x01F0, "shape_rev", 3},
+    {0x01F1, "holo_rev", 3},
     {0x0200, "speed", 4},
     {0x0201, "h2_fuel", 4},
     {0x0202, "qt_fuel", 4},
