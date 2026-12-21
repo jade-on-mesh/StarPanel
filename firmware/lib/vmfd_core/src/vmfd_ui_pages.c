@@ -3038,10 +3038,11 @@ void settings_build(lv_obj_t *content) {
     lv_obj_set_style_bg_color(ddl, C(T->panel2), LV_PART_SELECTED | LV_STATE_PRESSED);
     lv_obj_set_style_max_height(ddl, g_h * 2 / 3, 0);
     lv_obj_add_event_cb(dd, fallback_cb, LV_EVENT_VALUE_CHANGED, NULL);
-    struct { const char *name; uint8_t *flag; } toggles[4] = {{"Night red with night vision", &g_settings.night_auto}, {"Follow the situation", &g_settings.auto_page},
+    struct { const char *name; uint8_t *flag; } toggles[5] = {{"Night red with night vision", &g_settings.night_auto}, {"Follow the situation", &g_settings.auto_page},
                                                               {"Screen effects (power-up, page changes, damage)", &g_settings.effects},
-                                                              {"StarTrip reversed (elbow and pages on the right)", &g_settings.reserved[1]}};
-    for (int i = 0; i < 4; i++) {
+                                                              {"StarTrip reversed (elbow and pages on the right)", &g_settings.reserved[1]},
+                                                              {"Quantum tunnel and arrival cards", &g_settings.reserved[2]}};
+    for (int i = 0; i < 5; i++) {
         lv_obj_t *r = ui_row(opts, 8);
         lv_obj_t *sw = lv_switch_create(r);
         lv_obj_set_size(sw, g_compact ? 40 : 50, g_compact ? 22 : 26);

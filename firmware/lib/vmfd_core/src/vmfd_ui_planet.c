@@ -65,6 +65,14 @@ static const body_look_t *look_for(const char *body) {
     return &LOOK_DEFAULT;
 }
 
+// The three colours of a body's look (dark, mid, light), for small drawings such as the arrival card.
+void ui_body_colors(const char *body, uint32_t out[3]) {
+    const body_look_t *L = look_for(body);
+    out[0] = L->dark;
+    out[1] = L->mid;
+    out[2] = L->light;
+}
+
 // ---- Noise ----------------------------------------------------------------------------------------
 
 static inline float hash3(int x, int y, int z, int seed) {

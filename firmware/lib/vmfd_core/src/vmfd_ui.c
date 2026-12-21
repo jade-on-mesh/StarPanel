@@ -1340,6 +1340,8 @@ static void holo_bubble(lv_layer_t *layer, const holo_t *h, float m[3][3], float
             if (ring == 0) {
                 if (level <= 0.01f) continue;
                 opa = 40 + 140 * level;
+                // A failing face shimmers.
+                if (level < 0.3f) opa *= 0.55f + 0.45f * sinf(vmfd_millis() * 0.012f + tm * 3);
                 l.color = C(level < 0.25f ? T->warning : level < 0.5f ? T->caution : T->accent2);
                 l.width = 2;
             } else {
@@ -1368,6 +1370,46 @@ static void holo_bubble(lv_layer_t *layer, const holo_t *h, float m[3][3], float
             l.p1.x = (lv_value_precise_t)pts[0][0]; l.p1.y = (lv_value_precise_t)pts[0][1];
             l.p2.x = (lv_value_precise_t)pts[1][0]; l.p2.y = (lv_value_precise_t)pts[1][1];
             lv_draw_line(layer, &l);
+        }
+    }
+}
+
+// Lasting damage: ember scorch marks on the sides the hull loss came from, fading as it's repaired.
+static void holo_scorch(lv_layer_t *layer, float m[3][3], float k, int cx, int cy) {
+    float sc[4] = {0};
+    if (vmfd_get_f4(VF_HOLO_SCARS, sc) < 4) return;
+    // Where each side's mark sits, in the ship's frame (the nose is -z): front, back, left, right.
+    const float at[4][3] = {{0, 0, -0.62f}, {0, 0, 0.62f}, {-0.6f, 0, 0.1f}, {0.6f, 0, 0.1f}};
+    uint32_t t = vmfd_millis();
+    for (int i = 0; i < 4; i++) {
+        float v = sc[i];
+        if (v < 0.04f) continue;
+        float x = at[i][0] * s_hp.ex, y = 0, z = at[i][2] * s_hp.ez;
+        float X = m[0][0] * x + m[0][1] * y + m[0][2] * z;
+        float Y = m[1][0] * x + m[1][1] * y + m[1][2] * z;
+        float D = m[2][0] * x + m[2][1] * y + m[2][2] * z;
+        float persp = 1.0f / (1.0f - D * 0.0012f);
+        int px = (int)(cx + X * k * persp), py = (int)(cy - Y * k * persp);
+        float base = (s_hp.ex > s_hp.ez ? s_hp.ex : s_hp.ez) * k * (0.10f + 0.16f * v);
+        // Glowing embers: a dark burn, a red glow and a hot core that flickers.
+        float flick = 0.75f + 0.25f * sinf((t + i * 977) * 0.011f);
+        static const uint32_t col[3] = {0x3A0A04, 0xC2361A, 0xFFB15A};
+        static const float rad[3] = {1.0f, 0.62f, 0.26f};
+        static const float op[3] = {0.55f, 0.6f, 0.85f};
+        for (int r = 0; r < 3; r++) {
+            int rr = (int)(base * rad[r]) + 1;
+            lv_draw_rect_dsc_t d;
+            lv_draw_rect_dsc_init(&d);
+            d.radius = LV_RADIUS_CIRCLE;
+            d.bg_color = C(col[r]);
+            d.bg_opa = (lv_opa_t)(255 * op[r] * (r == 2 ? flick : 1) * (0.4f + 0.6f * v) * (D < 0 ? 0.55f : 1));
+            if (r == 1) {
+                d.shadow_width = rr;
+                d.shadow_color = C(col[1]);
+                d.shadow_opa = (lv_opa_t)(120 * v);
+            }
+            lv_area_t a = {px - rr, py - rr, px + rr, py + rr};
+            lv_draw_rect(layer, &d, &a);
         }
     }
 }
@@ -1490,7 +1532,10 @@ static bool holo_points(lv_layer_t *layer, const holo_t *h, int cx, int cy, int 
     d.src = &dsc;
     lv_area_t area = {cx - size / 2, cy - size / 2, cx - size / 2 + size - 1, cy - size / 2 + size - 1};
     lv_draw_image(layer, &d, &area);
-    if (boom <= 0) holo_bubble(layer, h, m, k, cx, cy);
+    if (boom <= 0) {
+        holo_scorch(layer, m, k, cx, cy);
+        holo_bubble(layer, h, m, k, cx, cy);
+    }
     return true;
 }
 #endif
@@ -2840,6 +2885,57 @@ static void death_recap(void) {
 }
 
 // The arrival title shows for about 4 s when the bridge says you've arrived somewhere new.
+static lv_obj_t *s_arrive_disc, *s_arrive_facts;
+static void show_obj(lv_obj_t *o, bool on) { if (on) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN); }
+static char s_arrive_body[40], s_arrive_f[160];
+static int s_arrive_oy, s_arrive_oh;
+
+// Centres the card in the page area once its content is known.
+static void arrive_place(void) {
+    lv_obj_update_layout(s_arrive);
+    int h = lv_obj_get_height(s_arrive);
+    int y = s_arrive_oy + (s_arrive_oh - h) / 2;
+    if (!s_arrive_body[0] && !s_arrive_f[0]) y = s_arrive_oy + s_arrive_oh / 7;
+    lv_obj_set_y(s_arrive, y < s_arrive_oy ? s_arrive_oy : y);
+}
+
+// The arrival card's body: a lit sphere in the body's colours, with a thin orbit line.
+static void arrive_disc_cb(lv_event_t *e) {
+    lv_obj_t *o = lv_event_get_target(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_content_coords(o, &a);
+    int w = lv_area_get_width(&a), h = lv_area_get_height(&a);
+    int r = (w < h ? w : h) / 2 - 2;
+    if (r < 6) return;
+    int cx = a.x1 + w / 2, cy = a.y1 + h / 2;
+    uint32_t c[3];
+    ui_body_colors(s_arrive_body, c);
+    // Shading: steps from the dark limb to the lit side, light from the upper left.
+    for (int i = 0; i < 6; i++) {
+        float q = i / 5.0f;
+        int rr = (int)(r * (1.0f - 0.55f * q));
+        int ox = (int)(-r * 0.28f * q), oy = (int)(-r * 0.24f * q);
+        uint32_t col = i < 3 ? mix_rgb(c[0], c[1], (int)(i * 128)) : mix_rgb(c[1], c[2], (int)((i - 3) * 110));
+        lv_draw_rect_dsc_t d;
+        lv_draw_rect_dsc_init(&d);
+        d.radius = LV_RADIUS_CIRCLE;
+        d.bg_color = C(col);
+        d.bg_opa = i == 0 ? LV_OPA_COVER : (lv_opa_t)(150 - i * 12);
+        lv_area_t b = {cx + ox - rr, cy + oy - rr, cx + ox + rr, cy + oy + rr};
+        lv_draw_rect(layer, &d, &b);
+    }
+    lv_draw_arc_dsc_t ar;
+    lv_draw_arc_dsc_init(&ar);
+    ar.center.x = cx; ar.center.y = cy;
+    ar.radius = (uint16_t)(r + 1);
+    ar.width = 2;
+    ar.start_angle = 0; ar.end_angle = 360;
+    ar.color = C(T->accent);
+    ar.opa = LV_OPA_60;
+    lv_draw_arc(layer, &ar);
+}
+
 static void arrival_title(bool live) {
     if (!s_arrive) return;
     int32_t seq = vmfd_i(VF_ARRIVE_SEQ, 0);
@@ -2856,9 +2952,31 @@ static void arrival_title(bool live) {
             ui_set_text(s_arrive_title, up);
             lv_obj_set_style_text_font(s_arrive_title, n > 16 ? F.value : F.big, 0);
             ui_set_text(s_arrive_sub, s_arrive_s);
+            // The card (Settings: quantum tunnel and arrival cards): the body and what it's like there.
+            bool card = g_settings.reserved[2] != 0;
+            const char *bd = vmfd_get_s(VF_ARRIVE_BODY), *env = vmfd_get_s(VF_ARRIVE_ENV), *sun = vmfd_get_s(VF_ARRIVE_SUN), *zone = vmfd_get_s(VF_ARRIVE_ZONE);
+            snprintf(s_arrive_body, sizeof s_arrive_body, "%s", card && bd ? bd : "");
+            s_arrive_f[0] = 0;
+            if (card) {
+                const char *parts[3] = {env, sun, zone};
+                for (int i = 0; i < 3; i++) {
+                    if (!parts[i] || !*parts[i]) continue;
+                    size_t l = strlen(s_arrive_f);
+                    snprintf(s_arrive_f + l, sizeof s_arrive_f - l, "%s%s", l ? (g_compact ? "\n" : "   ") : "", parts[i]);
+                }
+            }
+            if (s_arrive_disc) {
+                show_obj(s_arrive_disc, s_arrive_body[0] != 0);
+                lv_obj_invalidate(s_arrive_disc);
+            }
+            if (s_arrive_facts) {
+                ui_set_text(s_arrive_facts, s_arrive_f);
+                show_obj(s_arrive_facts, s_arrive_f[0] != 0);
+            }
             lv_obj_remove_flag(s_arrive, LV_OBJ_FLAG_HIDDEN);
+            arrive_place();
             lv_obj_fade_in(s_arrive, 350, 0);
-            s_arrive_until = now + 4000;
+            s_arrive_until = now + (card ? 6000 : 4000);
         }
     }
     s_arrive_prev = seq;
@@ -5394,7 +5512,9 @@ static void build_overlays(void) {
     lv_obj_set_style_pad_ver(s_arrive, g_compact ? 6 : 12, 0);
     lv_obj_set_style_pad_row(s_arrive, 2, 0);
     lv_obj_set_style_bg_color(s_arrive, C(T->bg), 0);
-    lv_obj_set_style_bg_opa(s_arrive, LV_OPA_90, 0);
+    lv_obj_set_style_bg_opa(s_arrive, LV_OPA_COVER, 0);
+    s_arrive_oy = oy;
+    s_arrive_oh = oh;
     lv_obj_set_style_border_side(s_arrive, LV_BORDER_SIDE_TOP | LV_BORDER_SIDE_BOTTOM, 0);
     lv_obj_set_style_border_width(s_arrive, 2, 0);
     lv_obj_set_style_border_color(s_arrive, C(T->accent), 0);
@@ -5405,11 +5525,27 @@ static void build_overlays(void) {
     lv_obj_set_style_text_align(s_arrive_title, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_letter_space(s_arrive_title, g_compact ? 2 : 6, 0);
     s_arrive_sub = ui_label(s_arrive, F.label, T->accent, "");
+    s_arrive_facts = ui_label(s_arrive, F.small, T->text, "");
+    lv_obj_set_width(s_arrive_facts, LV_PCT(100));
+    lv_label_set_long_mode(s_arrive_facts, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_align(s_arrive_facts, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_add_flag(s_arrive_facts, LV_OBJ_FLAG_HIDDEN);
+    // The body, above the name.
+    s_arrive_disc = ui_box(s_arrive);
+    int ds = (g_compact ? oh / 5 : oh / 4);
+    lv_obj_set_size(s_arrive_disc, ds, ds);
+    lv_obj_move_to_index(s_arrive_disc, 0);
+    lv_obj_add_event_cb(s_arrive_disc, arrive_disc_cb, LV_EVENT_DRAW_MAIN, NULL);
+    lv_obj_add_flag(s_arrive_disc, LV_OBJ_FLAG_HIDDEN);
     // A rebuild (a page or theme change) while a title is up shows it again.
     if (s_arrive_until && (int32_t)(s_arrive_until - vmfd_millis()) > 300) {
         ui_set_text(s_arrive_title, s_arrive_t);
         lv_obj_set_style_text_font(s_arrive_title, strlen(s_arrive_t) > 16 ? F.value : F.big, 0);
         ui_set_text(s_arrive_sub, s_arrive_s);
+        ui_set_text(s_arrive_facts, s_arrive_f);
+        if (s_arrive_f[0]) lv_obj_remove_flag(s_arrive_facts, LV_OBJ_FLAG_HIDDEN);
+        if (s_arrive_body[0]) lv_obj_remove_flag(s_arrive_disc, LV_OBJ_FLAG_HIDDEN);
+        arrive_place();
     } else {
         lv_obj_add_flag(s_arrive, LV_OBJ_FLAG_HIDDEN);
     }
@@ -5699,7 +5835,8 @@ void vmfd_ui_init(vmfd_layout_t layout, int w, int h) {
         g_settings.theme = 0;
         int trip = vmfd_theme_by_code("TRIP");
         g_settings.fallback = (uint8_t)(trip >= 0 ? trip : 0);
-        g_settings.reserved[0] = 1;
+        g_settings.reserved[0] = 2;
+        g_settings.reserved[2] = 1;
         g_settings.night_auto = 1;
         g_settings.auto_page = 1;
         g_settings.brightness = 80;
@@ -5709,6 +5846,12 @@ void vmfd_ui_init(vmfd_layout_t layout, int w, int h) {
         int glass = vmfd_theme_by_code("GLASS"), trip = vmfd_theme_by_code("TRIP");
         if (glass >= 0 && trip >= 0 && g_settings.fallback == glass) g_settings.fallback = (uint8_t)trip;
         g_settings.reserved[0] = 1;
+        vmfd_board_save_settings(&g_settings);
+    }
+    if (g_settings.reserved[0] < 2) {
+        // 1.0: the quantum tunnel and arrival cards start on.
+        g_settings.reserved[2] = 1;
+        g_settings.reserved[0] = 2;
         vmfd_board_save_settings(&g_settings);
     }
     vmfd_board_set_brightness(g_settings.brightness);

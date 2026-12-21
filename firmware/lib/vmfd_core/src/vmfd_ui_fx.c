@@ -14,7 +14,7 @@
 
 enum { BOOT_CRT, BOOT_SWEEP, BOOT_TEXT, BOOT_HOLO, BOOT_LCARS };
 enum { TR_NONE, TR_CHEVRON, TR_ROLL, TR_SHUTTER, TR_IRIS, TR_FADE, TR_LCARS };
-enum { M_IDLE, M_BOOT, M_EMP, M_OFF, M_TRANS, M_FLASH, M_SPLASH };
+enum { M_IDLE, M_BOOT, M_EMP, M_OFF, M_TRANS, M_FLASH, M_SPLASH, M_TUNNEL };
 
 typedef struct {
     const char *code;
@@ -668,9 +668,118 @@ static void draw_splash(lv_layer_t *layer, float p) {
     }
 }
 
+// ---- The quantum tunnel: every panel shows the jump while it lasts --------------------------------
+// Driven by the quantum state alone, so all panels enter and leave it together; the drop-out is a
+// white flash on all of them. A tap hides it for the rest of this jump.
+
+static bool s_tunnel_skip;
+static float s_qt_total;
+
+static bool cinematics_on(void) { return g_settings.reserved[2] != 0; }
+
+static void draw_tunnel(lv_layer_t *layer) {
+    int w = g_w, h = g_h, cx = w / 2, cy = h * 46 / 100;
+    float m = (float)(w < h ? w : h);
+    uint32_t t = vmfd_millis();
+    fill(layer, 0, 0, w - 1, h - 1, 0x04060C, LV_OPA_COVER);
+    // The glow at the end of the tunnel.
+    // Soft steps of light (round, so they read as a glow, not as shapes); kept dim behind the words.
+    for (int i = 0; i < 7; i++) {
+        float q = i / 6.0f;
+        int rx = (int)(m * (0.95f - 0.8f * q)), ry = rx;
+        static const uint32_t gc[7] = {0x08142A, 0x0C1D3A, 0x11284C, 0x17345E, 0x1E4272, 0x285488, 0x35689E};
+        static const uint8_t go[7] = {255, 200, 170, 150, 130, 120, 110};
+        int i_ = i;
+        lv_draw_rect_dsc_t d;
+        lv_draw_rect_dsc_init(&d);
+        d.radius = LV_RADIUS_CIRCLE;
+        d.bg_color = C(gc[i_]);
+        d.bg_opa = go[i_];
+        lv_area_t a = {cx - rx, cy - ry, cx + rx, cy + ry};
+        lv_draw_rect(layer, &d, &a);
+    }
+    // Streaks rushing out from the centre.
+    uint32_t seed = 0x51F15EEDu;
+    float R = (float)(w > h ? w : h) * 0.75f;
+    for (int i = 0; i < 48; i++) {
+        seed = seed * 1664525u + 1013904223u;
+        float a = (seed >> 8) * (6.2831853f / 16777216.0f);
+        seed = seed * 1664525u + 1013904223u;
+        float ph = (seed >> 8) * (1.0f / 16777216.0f);
+        float q = fmodf(ph + t * 0.0009f, 1.0f);
+        float r0 = m * 0.3f + R * q * q, r1 = m * 0.3f + R * (q + 0.12f) * (q + 0.12f);
+        float ca = cosf(a), sa = sinf(a) * 0.65f;
+        sp_line(layer, cx + ca * r0, cy + sa * r0, cx + ca * r1, cy + sa * r1, q > 0.6f ? 2 : 1, 0xE8F4FF, (lv_opa_t)(220 * q));
+    }
+    // Rings flying past.
+    for (int i = 0; i < 3; i++) {
+        float q = fmodf(t * 0.0007f + i / 3.0f, 1.0f);
+        int rx = (int)(m * 0.3f + q * q * m * 1.1f), ry = rx;
+        lv_draw_rect_dsc_t d;
+        lv_draw_rect_dsc_init(&d);
+        d.radius = LV_RADIUS_CIRCLE;
+        d.bg_opa = LV_OPA_TRANSP;
+        d.border_color = C(0xBFE4FF);
+        d.border_width = 1 + (int)(q * 2);
+        d.border_opa = (lv_opa_t)(170 * (1 - q) * q * 4 > 170 ? 170 : 170 * (1 - q) * q * 4);
+        lv_area_t a = {cx - rx, cy - ry, cx + rx, cy + ry};
+        lv_draw_rect(layer, &d, &a);
+    }
+    // The words: where to, how long, how far along.
+    char b[64];
+    const char *dest = vmfd_get_s(VF_QT_DEST);
+    float eta = vmfd_f(VF_QT_ETA, NAN), rem = vmfd_f(VF_QT_REMAINING, NAN);
+    int lh = lv_font_get_line_height(F.label);
+    lv_area_t a1 = {0, cy - lv_font_get_line_height(F.big) - lh - 6, w - 1, cy - lv_font_get_line_height(F.big) - 6};
+    text_centered(layer, &a1, ui_up("Arriving at"), 0xCFE8FF, LV_OPA_COVER, F.label);
+    snprintf(b, sizeof b, "%s", dest && *dest ? ui_up(dest) : ui_up("Quantum travel"));
+    lv_area_t a2 = {0, cy - lv_font_get_line_height(F.big), w - 1, cy};
+    text_centered(layer, &a2, b, 0xFFFFFF, LV_OPA_COVER, F.big);
+    if (isfinite(eta)) {
+        int sec = (int)(eta + 0.5f);
+        if (sec >= 3600) snprintf(b, sizeof b, "%d:%02d:%02d", sec / 3600, sec / 60 % 60, sec % 60);
+        else snprintf(b, sizeof b, "%d:%02d", sec / 60, sec % 60);
+        lv_area_t a3 = {0, cy + 4, w - 1, cy + 4 + lv_font_get_line_height(F.huge)};
+        text_centered(layer, &a3, b, 0xFFF6DC, LV_OPA_COVER, F.huge);
+    }
+    if (isfinite(rem) && rem > s_qt_total) s_qt_total = rem;
+    int bx = w / 16, bw = w - 2 * bx, by = h - lh * 2 - 14;
+    if (isfinite(rem) && s_qt_total > 0) {
+        float pr = 1 - rem / s_qt_total;
+        fill(layer, bx, by, bx + bw, by + 3, 0xFFFFFF, LV_OPA_20);
+        fill(layer, bx, by, bx + (int)(bw * pr), by + 3, 0xE9D9A8, LV_OPA_COVER);
+    }
+    // Bottom line: distance left, fuel after the jump, the contract clock.
+    char l[40] = "", mid[40] = "", r[40] = "";
+    if (isfinite(rem)) {
+        if (rem > 1e9f) snprintf(l, sizeof l, "%.1f Gm to go", rem / 1e9f);
+        else if (rem > 1e6f) snprintf(l, sizeof l, "%.0f Mm to go", rem / 1e6f);
+        else snprintf(l, sizeof l, "%.0f km to go", rem / 1e3f);
+    }
+    float jl = vmfd_f(VF_QT_JUMPS_LEFT, NAN);
+    if (isfinite(jl)) snprintf(mid, sizeof mid, jl < 1.0f ? "Fuel: last jump" : "Fuel after: %.0f more jumps", jl);
+    float sp = vmfd_f(VF_QT_SPARE_S, NAN);
+    if (isfinite(sp)) snprintf(r, sizeof r, sp >= 0 ? "Contract: %.0f min to spare" : "Contract: %.0f min late", fabsf(sp) / 60);
+    int ty = by + 10;
+    if (g_compact) {
+        lv_area_t t1 = {0, ty, w - 1, ty + lh};
+        text_centered(layer, &t1, *mid ? mid : l, 0xCFE8FF, LV_OPA_COVER, F.small);
+    } else {
+        text(layer, bx, ty, l, 0xCFE8FF, LV_OPA_COVER, F.small);
+        lv_area_t t2 = {0, ty, w - 1, ty + lh};
+        text_centered(layer, &t2, mid, 0xCFE8FF, LV_OPA_COVER, F.small);
+        if (*r) {
+            lv_point_t sz;
+            lv_text_get_size(&sz, r, F.small, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+            text(layer, bx + bw - sz.x, ty, r, sp >= 0 ? 0xCFE8FF : 0xFF9A8A, LV_OPA_COVER, F.small);
+        }
+    }
+}
+
 static void splash_tap_cb(lv_event_t *e) {
     (void)e;
     // Skip straight to the fade.
+    if (s_mode == M_TUNNEL) { s_tunnel_skip = true; set_mode(M_IDLE, 0); return; }
     if (s_mode != M_SPLASH) return;
     if (s_forced) { s_dur = 0; return; }   // the still card: just end it
     uint32_t now = vmfd_millis(), at = SPLASH_AT_FADE + SPLASH_HOLD;
@@ -682,6 +791,7 @@ static void full_draw_cb(lv_event_t *e) {
     float p = progress();
     switch (s_mode) {
         case M_BOOT: draw_boot(layer, p); break;
+        case M_TUNNEL: draw_tunnel(layer); break;
         case M_SPLASH: {
             // Wall-clock time to animation progress: play up to the fade, hold the finished card, fade.
             float ap = p;
@@ -775,7 +885,7 @@ static void set_mode(int mode, uint32_t dur) {
     // whole screen. Only what the change touches is invalidated.
     lv_obj_remove_flag(s_full, LV_OBJ_FLAG_HIDDEN);
     // Only the splash takes touches (a tap skips it); every other effect lets them through.
-    if (mode == M_SPLASH) lv_obj_add_flag(s_full, LV_OBJ_FLAG_CLICKABLE);
+    if (mode == M_SPLASH || mode == M_TUNNEL) lv_obj_add_flag(s_full, LV_OBJ_FLAG_CLICKABLE);
     else lv_obj_remove_flag(s_full, LV_OBJ_FLAG_CLICKABLE);
     if (mode == M_TRANS) lv_obj_invalidate_area(s_full, &s_trans_area);
     else if (mode == M_IDLE && was == M_TRANS) trans_dirty(was_p, 1.0f);
@@ -798,7 +908,7 @@ static void boot_text(void) {
 }
 
 void fx_boot(void) {
-    if (s_mode == M_SPLASH) return;
+    if (s_mode == M_SPLASH || s_mode == M_TUNNEL) return;
     if (!fx_on()) { vmfd_audio_play(VMFD_SND_BOOT); return; }
     boot_text();
     static const uint16_t dur[5] = {1500, 1100, 2000, 1500, 1500};
@@ -808,7 +918,7 @@ void fx_boot(void) {
 
 void fx_page_changed(lv_obj_t *content) {
     vmfd_audio_play(VMFD_SND_PAGE);
-    if (!fx_on() || !content || s_mode == M_BOOT || s_mode == M_EMP || s_mode == M_OFF || s_mode == M_SPLASH) return;
+    if (!fx_on() || !content || s_mode == M_BOOT || s_mode == M_EMP || s_mode == M_OFF || s_mode == M_SPLASH || s_mode == M_TUNNEL) return;
     int st = style().trans;
     if (st == TR_NONE) return;
     lv_obj_update_layout(content);
@@ -1037,6 +1147,20 @@ void fx_tick(void) {
 
     // Timed effects end; running ones redraw.
     if ((s_mode == M_BOOT || s_mode == M_TRANS || s_mode == M_FLASH) && !s_forced && now - s_t0 >= s_dur) set_mode(M_IDLE, 0);
+    // The quantum tunnel: on while travelling (unless tapped away), a white flash on the way out.
+    {
+        bool qt = live && veh && vmfd_i(VF_QT_STATE, 0) == 4;
+        if (!qt) { s_tunnel_skip = false; s_qt_total = 0; }
+        if (qt && !s_tunnel_skip && cinematics_on() && fx_on() && s_mode == M_IDLE) set_mode(M_TUNNEL, 0);
+        if (s_mode == M_TUNNEL && !qt) {
+            set_mode(M_FLASH, 260);
+            vmfd_audio_play(VMFD_SND_PAGE);
+        }
+        if (s_mode == M_TUNNEL) {
+            static uint32_t last;
+            if (now - last >= 66) { last = now; lv_obj_invalidate(s_full); }
+        }
+    }
     if (s_mode == M_SPLASH) {
         // Ends on its own clock (the still card when effects are off is frozen, so it times out here).
         if (now - s_t0 >= s_dur) { s_forced = false; set_mode(M_IDLE, 0); }
@@ -1088,6 +1212,7 @@ void vmfd_ui_fx_freeze(int which, float p) {
     if (which == 3) set_mode(M_EMP, 0);
     if (which == 4) set_mode(M_OFF, 0);
     if (which == 6) set_mode(M_SPLASH, SPLASH_TOTAL);
+    if (which == 8) set_mode(M_TUNNEL, 0);
     s_forced = true;
     s_forced_p = p;
     lv_obj_invalidate(s_full);
