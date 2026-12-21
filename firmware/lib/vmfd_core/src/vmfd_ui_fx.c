@@ -442,10 +442,6 @@ static void boot_dirty(float p0, float p1) {
 
 LV_FONT_DECLARE(vmfd_orb_12)
 LV_FONT_DECLARE(vmfd_orb_14)
-LV_FONT_DECLARE(vmfd_orb_20)
-LV_FONT_DECLARE(vmfd_orb_28)
-LV_FONT_DECLARE(vmfd_orb_40)
-LV_FONT_DECLARE(vmfd_orb_48)
 
 #define SPLASH_MS 2800u
 #define SP_BG 0x0A0F1C
@@ -492,7 +488,8 @@ static void blade(lv_layer_t *layer, const sp_pt o[4], const sp_pt in[4], float 
 }
 
 static void sp_line(lv_layer_t *layer, float x1, float y1, float x2, float y2, int w, uint32_t col, lv_opa_t opa) {
-    if (opa == 0) return;
+    // LVGL divides by the length of a slanted line: skip ones too short to see.
+    if (opa == 0 || fabsf(x2 - x1) + fabsf(y2 - y1) < 1.5f) return;
     lv_draw_line_dsc_t l;
     lv_draw_line_dsc_init(&l);
     l.color = C(col);
@@ -503,11 +500,30 @@ static void sp_line(lv_layer_t *layer, float x1, float y1, float x2, float y2, i
     lv_draw_line(layer, &l);
 }
 
-static const lv_font_t *sp_word_font(int maxw, int maxh) {
-    static const lv_font_t *const f[] = {&vmfd_orb_48, &vmfd_orb_40, &vmfd_orb_28, &vmfd_orb_20, &vmfd_orb_14};
-    for (size_t i = 0; i < sizeof f / sizeof f[0]; i++)
-        if (lv_text_get_width("STARSCREEN", 10, f[i], 2) <= maxw && lv_font_get_line_height(f[i]) <= maxh) return f[i];
-    return &vmfd_orb_12;
+// The wordmark itself: the brand's "Star" (bold) and "Screen" (light), slanted, as two alpha masks
+// (vmfd_splash_word.c, made by tools/make_splash_word.py) tinted here.
+extern const lv_image_dsc_t vmfd_splash_star, vmfd_splash_screen;
+extern const int vmfd_splash_word_w, vmfd_splash_star_x, vmfd_splash_screen_x;
+
+static void sp_word_part(lv_layer_t *layer, const lv_image_dsc_t *img, float x, float y, int scale, uint32_t col,
+                         lv_opa_t opa, int clip_x2) {
+    if (opa == 0) return;
+    lv_draw_image_dsc_t d;
+    lv_draw_image_dsc_init(&d);
+    d.src = img;
+    d.scale_x = d.scale_y = scale;
+    d.pivot.x = 0; d.pivot.y = 0;
+    d.recolor = C(col);
+    d.recolor_opa = LV_OPA_COVER;
+    d.opa = opa;
+    d.antialias = 1;
+    lv_area_t a = {(int)x, (int)y, (int)x + img->header.w - 1, (int)y + img->header.h - 1};
+    lv_area_t keep = layer->_clip_area, c = keep;
+    if (c.x2 > clip_x2) c.x2 = clip_x2;
+    if (c.x2 < c.x1) return;
+    layer->_clip_area = c;
+    lv_draw_image(layer, &d, &a);
+    layer->_clip_area = keep;
 }
 
 static void draw_splash(lv_layer_t *layer, float p) {
@@ -521,9 +537,13 @@ static void draw_splash(lv_layer_t *layer, float p) {
     // Layout: the mark above the wordmark, tagline and status under it; all centred.
     bool wide = w > h * 1.3f;
     bool round = g_layout == VMFD_LAYOUT_GAUGE;           // a round screen: keep clear of the rim
-    const lv_font_t *wf = sp_word_font((int)(w * (wide ? 0.62f : round ? 0.70f : 0.86f)), (int)(h * 0.16f));
+    float want = w * (wide ? 0.60f : round ? 0.72f : 0.86f);
+    float ksc = want / vmfd_splash_word_w;
+    if (ksc * vmfd_splash_star.header.h > h * 0.17f) ksc = h * 0.17f / vmfd_splash_star.header.h;
+    if (ksc > 1.4f) ksc = 1.4f;
+    int wscale = (int)(ksc * 256);
     const lv_font_t *tf = m >= 400 ? &vmfd_orb_14 : &vmfd_orb_12;
-    int wh = lv_font_get_line_height(wf), th = lv_font_get_line_height(tf);
+    int wh = (int)(vmfd_splash_star.header.h * ksc), th = lv_font_get_line_height(tf);
     float ms = m * (wide ? 0.36f : 0.32f);                 // mark size
     // Turned, the mark spans about 0.83 x 0.77 of its box, its middle 0.08 left of and 0.05 below
     // the box centre: offset so the drawn shape sits centred.
@@ -596,21 +616,18 @@ static void draw_splash(lv_layer_t *layer, float p) {
         }
     }
 
-    // 3. The wordmark: letters rise in one by one behind a bright scan edge. STAR bright, SCREEN soft.
-    static const char WORD[] = "STARSCREEN";
-    int ls = 2, total = lv_text_get_width(WORD, 10, wf, ls);
+    // 3. The wordmark: revealed behind a bright scan edge, Star sliding in first, then Screen.
+    int total = (int)(vmfd_splash_word_w * ksc);
     int x = (w - total) / 2;
     float wq = span(p, 0.42f, 0.74f);
     float edge = x + wq * (total + 20) - 10;
-    for (int i = 0; i < 10; i++) {
-        char ch[2] = {WORD[i], 0};
-        int cw = lv_font_get_glyph_width(wf, (uint32_t)WORD[i], 0);
-        float lq = smooth(span(p, 0.42f + i * 0.024f, 0.54f + i * 0.024f));
-        if (lq > 0) {
-            int dy = (int)((1 - lq) * wh * 0.45f);
-            text(layer, x, wy + dy, ch, i < 4 ? SP_STAR : SP_SCREEN, (lv_opa_t)(255 * lq * fade), wf);
-        }
-        x += cw + ls;
+    if (wq > 0) {
+        float q1 = smooth(span(p, 0.42f, 0.58f)), q2 = smooth(span(p, 0.50f, 0.72f));
+        int clip = wq < 1 ? (int)edge : w;
+        sp_word_part(layer, &vmfd_splash_star, x + vmfd_splash_star_x * ksc - (1 - q1) * wh * 0.6f, wy, wscale, SP_STAR,
+                     (lv_opa_t)(255 * q1 * fade), clip);
+        sp_word_part(layer, &vmfd_splash_screen, x + vmfd_splash_screen_x * ksc - (1 - q2) * wh * 0.6f, wy, wscale,
+                     SP_SCREEN, (lv_opa_t)(255 * q2 * fade), clip);
     }
     if (wq > 0 && wq < 1) {
         int ex = (int)edge;
@@ -620,7 +637,7 @@ static void draw_splash(lv_layer_t *layer, float p) {
 
     // 4. A rule draws out from the middle, the tagline fades up, then the status line and a bar.
     float rq = smooth(span(p, 0.60f, 0.76f));
-    int ry = wy + wh + 3, half = (int)(total * 0.5f * rq);
+    int ry = wy + wh + 3 + wh / 8, half = (int)(total * 0.5f * rq);
     if (half > 0) {
         fill(layer, w / 2 - half, ry, w / 2 + half, ry, SP_SCREEN, (lv_opa_t)(150 * fade));
         fill(layer, w / 2 - half / 3, ry, w / 2 + half / 3, ry, 0xFFFFFF, (lv_opa_t)(200 * fade));

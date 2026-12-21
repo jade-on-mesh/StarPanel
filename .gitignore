@@ -5,3 +5,4 @@ sim/build/
 build/
 *.wire
 shots/
+tools/__pycache__/
