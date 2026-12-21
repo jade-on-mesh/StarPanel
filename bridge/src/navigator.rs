@@ -149,6 +149,10 @@ pub struct Navigator {
     rows: Vec<Target>,
     total: usize,
     list_dirty: bool,
+    /// The destination list as the panels show it (kept between ticks: it's rebuilt every 5 s).
+    list_title: String,
+    list_rows: String,
+    list_hint: String,
     pub layer: u8,
     pub pois_on: bool,
     pts: Option<Arc<PlanetTex>>,
@@ -181,6 +185,9 @@ impl Navigator {
             rows: Vec::new(),
             total: 0,
             list_dirty: true,
+            list_title: String::new(),
+            list_rows: String::new(),
+            list_hint: String::new(),
             layer: 0,
             pois_on: true,
             pts: None,
@@ -362,17 +369,20 @@ impl Navigator {
             return;
         }
         let Some(c) = data.container(&p.planet) else { return };
-        let r_km = c.body.radius_m / 1000.0 + p.height_m / 1000.0;
-        let pos = nc::to_system_m(&c.body, nc::local_km(p.lat, p.lon, r_km), now);
+        // On a planet or moon: from latitude, longitude and height. A station in a belt or at a
+        // Lagrange point: StarMap gives its place in the segment's frame, in km.
+        let surface = c.body.is_surface();
+        let local = if surface { nc::local_km(p.lat, p.lon, c.body.radius_m / 1000.0 + p.height_m / 1000.0) } else { p.local_km };
+        let pos = nc::to_system_m(&c.body, local, now);
         let h = Here {
             pos,
             at: now,
-            body: Some(c.body.name.clone()),
+            body: surface.then(|| c.body.name.clone()),
             system: c.body.system.clone(),
             lat: p.lat,
             lon: p.lon,
             alt_m: p.height_m,
-            radius_m: c.body.radius_m,
+            radius_m: if surface { c.body.radius_m } else { 0.0 },
             estimated: true,
             placed: Some(p.name.clone()),
         };
@@ -703,8 +713,16 @@ impl Navigator {
     fn make_list(&mut self, live: &Snapshot, _now: f64, data: &Data) {
         self.list_dirty = false;
         let h = self.here.clone();
-        let system = h.as_ref().map(|h| h.system.clone()).filter(|s| !s.is_empty());
+        // Without a position, the game still names the system and the place: list what's there,
+        // the place's neighbours first.
+        let system = h.as_ref().map(|h| h.system.clone()).filter(|s| !s.is_empty()).or_else(|| s(live, id::LOC_SYSTEM).filter(|s| !s.is_empty()));
         let body = h.as_ref().and_then(|h| h.body.clone());
+        let anchor: Option<Poi> = if h.is_none() {
+            s(live, id::LOC_PLACE).and_then(|pl| match_place(data, &pl, s(live, id::LOC_BODY).as_deref()).cloned())
+        } else {
+            None
+        };
+        let group = |planet: &str| planet.trim_end_matches(|c: char| c.is_ascii_digit() || c == '_').to_lowercase();
         let fav: std::collections::HashSet<i64> = self.mine.favourites.iter().copied().collect();
         let mut cands: Vec<Target> = Vec::new();
         let on_body = |p: &&Poi| match (&body, &system) {
@@ -720,6 +738,26 @@ impl Navigator {
                     cands.extend(data.pois.iter().filter(|p| { let n = p.name.to_lowercase(); n.contains(w) || w.contains(&n) }).map(|p| Target::Poi(p.id)));
                     cands.extend(data.containers.iter().filter(|c| { let n = c.body.name.to_lowercase(); n == *w || w.contains(&n) }).map(|c| Target::Body(c.id)));
                 }
+                // The objective names a place StarMap doesn't have (mission sites spawn for the
+                // contract): the known places that share its words, in this system.
+                if cands.is_empty() {
+                    let text = [id::CONTRACT_OBJECTIVE, id::CONTRACT_TITLE].iter().filter_map(|&i| s(live, i)).collect::<Vec<_>>().join(" ");
+                    let words = mission_words(&text);
+                    let in_sys = |sys: &str| system.as_ref().is_none_or(|s| sys.eq_ignore_ascii_case(s));
+                    let mut hits: Vec<(usize, Target)> = Vec::new();
+                    for p in data.pois.iter().filter(|p| in_sys(&p.system)) {
+                        let hay = format!("{} {}", p.name, p.planet).to_lowercase();
+                        let n = words.iter().filter(|w| hay.contains(w.as_str())).count();
+                        if n > 0 {
+                            hits.push((n, Target::Poi(p.id)));
+                        }
+                    }
+                    hits.sort_by(|a, b| b.0.cmp(&a.0));
+                    if let Some(best) = hits.first().map(|h| h.0) {
+                        cands.extend(hits.iter().filter(|h| h.0 == best).map(|h| h.1));
+                        self.list_hint = format!("\"{}\" isn't on StarMap: places like it", mission_place(&text));
+                    }
+                }
             }
             2..=5 => cands.extend(data.pois.iter().filter(on_body).filter(|p| p.category() == self.cat).map(|p| Target::Poi(p.id))),
             6 => cands.extend(self.mine.favourites.iter().map(|&n| Target::Poi(n))),
@@ -733,9 +771,19 @@ impl Navigator {
         let mut seen = std::collections::HashSet::new();
         cands.retain(|t| seen.insert(*t));
         let mut scored: Vec<(Target, Option<f64>)> = cands.into_iter().map(|t| (t, h.as_ref().and_then(|h| self.distance_to(h, t, data).map(|d| d.0)))).collect();
+        // Closeness without a position: the same spot as where you are, then the same group of
+        // places (People's Service Stations share one), then the rest by name.
+        let rank = |t: &Target| -> u8 {
+            let (Some(a), Target::Poi(n)) = (&anchor, t) else { return 2 };
+            match data.poi(*n) {
+                Some(p) if p.id == a.id => 0,
+                Some(p) if p.planet.eq_ignore_ascii_case(&a.planet) || group(&p.planet) == group(&a.planet) => 1,
+                _ => 2,
+            }
+        };
         scored.sort_by(|a, b| match (a.1, b.1) {
             (Some(x), Some(y)) => x.total_cmp(&y),
-            _ => Self::name_of(a.0, data).cmp(&Self::name_of(b.0, data)),
+            _ => rank(&a.0).cmp(&rank(&b.0)).then_with(|| Self::name_of(a.0, data).cmp(&Self::name_of(b.0, data))),
         });
         self.total = scored.len();
         let pages = self.total.div_ceil(LIST_ROWS).max(1);
@@ -765,10 +813,15 @@ impl Navigator {
             if data.pois.is_empty() { "Getting StarMap's places…".to_owned() } else { format!("{}: nothing here", CATEGORIES[self.cat as usize]) }
         } else {
             let a = self.page * LIST_ROWS + 1;
-            format!("{} {}-{} of {}", CATEGORIES[self.cat as usize], a, a + rows.len() - 1, self.total)
+            let head = match (&h, &anchor, &system) {
+                (None, Some(p), _) if self.cat == 0 => format!("Near {}", p.name),
+                (None, None, Some(sys)) if self.cat == 0 => format!("In {sys}"),
+                _ => CATEGORIES[self.cat as usize].to_owned(),
+            };
+            format!("{} {}-{} of {}", head, a, a + rows.len() - 1, self.total)
         };
-        self.values.insert("list_title", Value::Str(title));
-        self.values.insert("list_rows", Value::Str(rows.join("\n")));
+        self.list_title = if self.cat == 1 && !self.list_hint.is_empty() { std::mem::take(&mut self.list_hint) } else { self.list_hint.clear(); title };
+        self.list_rows = rows.join("\n");
     }
 
     /// The places on the body you're on, for the globe: per place its latitude and longitude
@@ -864,13 +917,10 @@ impl Navigator {
         snap.put(id::NAV_QT_LOW, match self.values.get("qt_low") { Some(Value::Bool(b)) => Value::Bool(*b), _ => Value::Absent });
         snap.put(id::NAV_LOCATE, Value::U8(showloc::LOCATE.load(std::sync::atomic::Ordering::Relaxed)));
         snap.put(id::NAV_LIST_CAT, Value::U8(self.cat));
-        snap.put(id::NAV_LIST_TITLE, sv("list_title"));
+        snap.put(id::NAV_LIST_TITLE, if self.list_title.is_empty() { Value::Absent } else { Value::Str(truncate_utf8(&self.list_title, 62).to_owned()) });
         snap.put(id::NAV_SPEED, self.speed.map_or(Value::Absent, |v| Value::F32(v as f32)));
         snap.put(id::NAV_FAV, Value::Bool(matches!(self.dest, Some(Target::Poi(n)) if self.mine.favourites.contains(&n))));
-        let rows: Vec<String> = match self.values.get("list_rows") {
-            Some(Value::Str(s)) if !s.is_empty() => s.lines().map(str::to_owned).collect(),
-            _ => Vec::new(),
-        };
+        let rows: Vec<String> = self.list_rows.lines().map(str::to_owned).collect();
         snap.put(id::NAV_LIST_N, Value::U8(rows.len() as u8));
         for i in 0..LIST_ROWS {
             snap.put(id::NAV_LIST0 + i as u16, rows.get(i).map_or(Value::Absent, |r| Value::Str(r.clone())));
@@ -967,6 +1017,30 @@ fn space_step(poi: &Option<Poi>, t: Target, data: &Data, h: &Here) -> String {
 }
 
 /// StarMap's place for a name the game shows, on the body the game names (if it does).
+/// The place an objective names: "Go to Keeger Belt Wreck Site" -> "Keeger Belt Wreck Site".
+fn mission_place(text: &str) -> String {
+    let t = text.lines().next().unwrap_or(text).trim();
+    for lead in ["go to ", "travel to ", "head to ", "return to ", "deliver to ", "deliver ", "investigate ", "visit ", "reach "] {
+        if t.to_lowercase().starts_with(lead) {
+            return t[lead.len()..].trim().to_owned();
+        }
+    }
+    t.to_owned()
+}
+
+/// The words of an objective that can name a place (long, not "the", "site", "go"...).
+fn mission_words(text: &str) -> Vec<String> {
+    const SKIP: &[&str] = &["travel", "deliver", "collect", "return", "contract", "mission", "location", "inside", "around", "within", "items", "cargo", "package", "packages", "site", "sites", "area"];
+    let place = mission_place(text).to_lowercase();
+    let mut v: Vec<String> = place
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| w.len() >= 5 && !SKIP.contains(w))
+        .map(str::to_owned)
+        .collect();
+    v.dedup();
+    v
+}
+
 fn match_place<'a>(data: &'a Data, place: &str, body: Option<&str>) -> Option<&'a Poi> {
     let norm = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
     let want = norm(place);
@@ -1142,6 +1216,9 @@ mod tests {
                 rows: Vec::new(),
                 total: 0,
                 list_dirty: true,
+            list_title: String::new(),
+            list_rows: String::new(),
+            list_hint: String::new(),
                 layer: 0,
                 pois_on: true,
                 pts: None,
@@ -1152,6 +1229,45 @@ mod tests {
                 placed_for: String::new(),
             }
         }
+    }
+
+    fn nyx() -> Data {
+        let oc = json!([
+            {"item_id":10,"System":"Nyx","ObjectContainer":"keeger_segment_social_002","Type":"AsteroidBelt","XCoord":1.0e10,"YCoord":2.0e10,"ZCoord":0,"BodyRadius":0},
+            {"item_id":11,"System":"Nyx","ObjectContainer":"keeger_segment_outlaw_001","Type":"AsteroidBelt","XCoord":1.0e10,"YCoord":2.0e10,"ZCoord":5.0e7,"BodyRadius":0}
+        ]);
+        let pois = json!([
+            {"item_id":808,"System":"Nyx","Planet":"keeger_segment_social_002","PoiName":"People's Service Station Delta","Type":"RestStop","XCoord":14.4,"YCoord":-20.0,"ZCoord":7.1},
+            {"item_id":900,"System":"Nyx","Planet":"keeger_segment_outlaw_001","PoiName":"Moraine Base #001","Type":"RestStop","XCoord":1.0,"YCoord":2.0,"ZCoord":3.0},
+            {"item_id":4,"System":"Stanton","Planet":"Daymar","PoiName":"Sand Cave #001 [F]","Type":"Cave","Latitude":68.8,"Longitude":152.6,"Height":360,"XCoord":94.7,"YCoord":-48.9,"ZCoord":275.4}
+        ]);
+        Data { containers: starmap::parse_containers(&oc), pois: starmap::parse_pois(&pois), ..Default::default() }
+    }
+
+    #[test]
+    fn at_a_belt_station_by_name_with_real_distances_and_the_mission_site() {
+        let data = nyx();
+        let mut n = nav();
+        let mut live = Snapshot::empty();
+        live.put(id::LOC_SYSTEM, Value::Str("Nyx".into()));
+        live.put(id::LOC_BODY, Value::Str("People's Service Station Delta".into()));
+        live.put(id::LOC_PLACE, Value::Str("People's Service Station Delta".into()));
+        let t = 1_766_000_000.0;
+        n.place_by_name(&live, t, &data);
+        let h = n.here.clone().expect("placed at the station");
+        assert_eq!(h.body, None, "a belt segment isn't a planet");
+        assert_eq!(h.system, "Nyx");
+        n.make_list(&live, t, &data);
+        assert_eq!(n.rows.first(), Some(&Target::Poi(808)), "nearest first: where you are");
+        assert_eq!(n.total, 2, "only Nyx");
+        assert!(n.list_rows.lines().nth(1).is_some_and(|r| r.contains("50.0 Mm")), "{}", n.list_rows);
+        // The contract's site isn't on StarMap: the Keeger places stand in for it.
+        n.cat = 1;
+        live.put(id::CONTRACT_OBJECTIVE, Value::Str("Go to Keeger Belt Wreck Site".into()));
+        n.make_list(&live, t, &data);
+        assert_eq!(n.total, 2, "{}", n.list_rows);
+        assert!(n.list_title.contains("Keeger Belt Wreck Site"), "{}", n.list_title);
+        assert_eq!(mission_words("Go to Keeger Belt Wreck Site"), vec!["keeger".to_string(), "wreck".to_string()]);
     }
 
     #[test]
