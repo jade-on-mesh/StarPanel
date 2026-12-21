@@ -142,8 +142,34 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <button class="btn" id="r-add">Add order</button> <button class="btn ghost" id="r-clear">Take away the ready ones</button>
     </div>
     <div class="card"><h2>What's this rock?</h2>
-      <p class="dim">Type the number your scan shows. A signature is one kind of rock times how many there are. Known kinds: <span id="rs-bases"></span>. Hand-mining and ROC values come from the game's data as the Star Citizen Wiki publishes it; add ship-mining kinds in <code id="rs-file"></code> as <code>[{"name": "Quantanium rock", "rs": 1234}]</code>. On a panel, the OPS page in mining mode has the same keypad.</p>
-      <div class="row"><input type="text" id="rs-in" placeholder="Scan signature, e.g. 12000" style="max-width:240px"> <span id="rs-out" class="grow"></span></div>
+      <p class="dim">Type the number your scan shows. Each mineral has its own signature, and the number is one of them times how many rocks there are (two Gold rocks: 2 × 3585 = 7170). Built in: every ship-mining mineral, hand-mining (3000) and ROC (4000) deposits, salvage. Add your own in <code id="rs-file"></code> as <code>[{"name": "My rock", "rs": 1234}]</code><span id="rs-bases"></span>. On a panel, the OPS page in mining mode has the same keypad.</p>
+      <div class="row"><input type="text" id="rs-in" placeholder="Scan signature, e.g. 7170" style="max-width:240px"> <span id="rs-out" class="grow"></span></div>
+    </div>
+    <div class="card"><h2>Rock calculator</h2>
+      <p class="dim">Type what the scan shows. StarPanel works out whether your lasers break it (the community model: power ≥ mass ÷ (5 × (1 − resistance)); CIG never published theirs), the charge window, and what it's worth. Your gear is remembered.</p>
+      <div class="fields">
+        <label>Laser head <select id="mc-laser"></select></label>
+        <label>Modules <span class="row" style="gap:6px"><select id="mc-m1"></select><select id="mc-m2"></select><select id="mc-m3"></select></span></label>
+        <label>Gadget on the rock <select id="mc-gadget"></select></label>
+        <label>Lasers on the rock <input type="text" id="mc-n" value="1" style="width:70px"></label>
+        <label>Sell and refine in <select id="mc-sys"></select></label>
+      </div>
+      <div class="fields">
+        <label>Mass <input type="text" id="mc-mass" placeholder="e.g. 8420"></label>
+        <label>Resistance % <input type="text" id="mc-res" placeholder="e.g. 42"></label>
+        <label>Instability <input type="text" id="mc-inst" placeholder="e.g. 310"></label>
+        <label>Quality <input type="text" id="mc-q" placeholder="optional, 0–1000"></label>
+        <label>Volume SCU <span class="row" style="gap:6px"><input type="text" id="mc-scu" placeholder="if you know it" style="width:110px"> <label class="row" style="gap:4px;font-weight:normal"><input type="checkbox" id="mc-learn"> it's the real number: learn from it</label></span></label>
+      </div>
+      <div id="mc-parts"></div>
+      <button class="btn ghost" id="mc-addpart">Add a material</button> <button class="btn" id="mc-go">Work it out</button>
+      <div id="mc-out" style="margin-top:12px"></div>
+    </div>
+    <div class="card"><h2>Materials</h2>
+      <div class="row"><select id="mm-name" style="max-width:280px"></select> <span id="mm-here" class="dim grow"></span></div>
+      <div id="mm-out" style="margin-top:10px"></div>
+      <p class="dim" id="mm-status" style="margin-top:10px"></p>
+      <p class="dim">Game data from the <a href="https://api.star-citizen.wiki" target="_blank">Star Citizen Wiki API</a>; prices and refinery yields from <a href="https://uexcorp.space" target="_blank">UEX</a>, reported by players; mineral signatures and charge windows from Mallachi's <a href="https://github.com/Diftic/SC_Signature_Scanner" target="_blank">SC Signature Scanner</a> (MIT). All downloaded on this PC.</p>
     </div>
   </section>
 
@@ -542,7 +568,7 @@ async function refRefresh() {
   let r; try { r = await api("/api/refinery"); } catch (e) { return; }
   $("r-list").innerHTML = r.orders.length ? r.orders.map((o) => `<div class="row" style="border-top:1px solid var(--line);padding:8px 0"><div class="grow"><b>${esc(o.station || "Refinery")}</b> ${esc(o.ores)}${o.note ? ' <span class="dim">' + esc(o.note) + "</span>" : ""}</div><span class="${o.left_s <= 0 ? "ok" : "dim"}" style="min-width:110px;text-align:right">${fmtLeft(o.left_s)}</span> <button class="btn ghost" data-rdel="${o.id}">Remove</button></div>`).join("") : '<p class="dim">No orders.</p>';
   $("r-list").querySelectorAll("[data-rdel]").forEach((b) => b.onclick = () => api("/api/refinery", { op: "delete", id: +b.dataset.rdel }).then(refRefresh));
-  $("rs-bases").textContent = r.bases.map((b) => `${b.name} ${b.rs}`).join(", ");
+  $("rs-bases").textContent = r.bases.length ? ". Yours: " + r.bases.map((b) => `${b.name} ${b.rs}`).join(", ") : "";
   $("rs-file").textContent = r.mining_json;
 }
 $("r-add").onclick = async () => {
@@ -560,6 +586,83 @@ $("rs-in").oninput = async () => {
   $("rs-out").innerHTML = r.map((x) => { const [what, n, note] = x.split("|"); return `<div><b>${esc(n)} × ${esc(what)}</b> <span class="dim">${esc(note)}</span></div>`; }).join("");
 };
 document.querySelector('nav button[data-tab="refinery"]').addEventListener("click", refRefresh);
+// ---- Rock calculator and materials ----
+let MINE = null;
+const fmtN = (v, d = 0) => (v == null || isNaN(v)) ? "–" : Number(v).toLocaleString(undefined, { maximumFractionDigits: d, minimumFractionDigits: d });
+function mcPartRow(name = "", pct = "") {
+  const div = document.createElement("div");
+  div.className = "row mc-part";
+  div.style.gap = "6px";
+  div.style.margin = "4px 0";
+  div.innerHTML = `<select class="mcp-name" style="max-width:240px"><option value="">Material…</option><option value="Inert Materials">Inert material</option>${(MINE ? MINE.materials : []).map((m) => `<option>${esc(m)}</option>`).join("")}</select> <input type="text" class="mcp-pct" placeholder="%" style="width:80px"> <button class="btn ghost mcp-del">×</button>`;
+  div.querySelector(".mcp-name").value = name;
+  div.querySelector(".mcp-pct").value = pct;
+  div.querySelector(".mcp-del").onclick = () => div.remove();
+  $("mc-parts").appendChild(div);
+}
+async function mineLoad() {
+  try { MINE = await api("/api/mining"); } catch (e) { return; }
+  const opt = (list, none) => `<option value="">${none}</option>` + list.map((x) => `<option value="${esc(x.name)}">${esc(x.label || x.name)}</option>`).join("");
+  const keep = (id, html) => { const v = $(id).value; $(id).innerHTML = html; if (v) $(id).value = v; };
+  keep("mc-laser", opt(MINE.lasers.map((l) => ({ name: l.name, label: `S${l.size} ${l.name} · ${fmtN(l.power_max)}` })), "Pick your laser head"));
+  const mods = MINE.modifiers.filter((m) => !m.gadget).map((m) => ({ name: m.name, label: `${m.name}${m.active ? " (active)" : ""}` }));
+  ["mc-m1", "mc-m2", "mc-m3"].forEach((id) => keep(id, opt(mods, "–")));
+  keep("mc-gadget", opt(MINE.modifiers.filter((m) => m.gadget), "None"));
+  keep("mc-sys", `<option value="">Anywhere</option>` + MINE.systems.map((s) => `<option>${esc(s)}</option>`).join(""));
+  keep("mm-name", `<option value="">Look up a material…</option>` + MINE.materials.map((m) => `<option>${esc(m)}</option>`).join(""));
+  const g = MINE.saved.gear;
+  if (g && !$("mc-laser").dataset.loaded) {
+    $("mc-laser").value = g.laser || "";
+    ["mc-m1", "mc-m2", "mc-m3"].forEach((id, i) => $(id).value = (g.modules || [])[i] || "");
+    $("mc-gadget").value = g.gadget || "";
+    $("mc-n").value = g.lasers || 1;
+    $("mc-laser").dataset.loaded = "1";
+  }
+  if (!$("mc-sys").dataset.loaded && MINE.here_system) { $("mc-sys").value = MINE.here_system; $("mc-sys").dataset.loaded = "1"; }
+  if (!$("mc-parts").children.length) { mcPartRow(); mcPartRow(); }
+  $("mm-status").textContent = MINE.status + (MINE.saved.scu_per_mass ? ` · SCU estimate learnt from ${MINE.saved.samples} rock(s)` : "");
+  $("mm-here").innerHTML = MINE.here && MINE.spawns.length ? `At ${esc(MINE.here)}: ` + MINE.spawns.map((s) => `${esc(s.name)} <span class="dim">${esc(s.kind)} ${fmtN(s.pct, 1)}%</span>`).join(", ") : "";
+}
+$("mc-addpart").onclick = () => mcPartRow();
+$("mc-go").onclick = async () => {
+  const num = (id) => { const v = parseFloat($(id).value.replace(/[, ]/g, "")); return isNaN(v) ? null : v; };
+  const parts = [...document.querySelectorAll(".mc-part")].map((r) => [r.querySelector(".mcp-name").value, parseFloat(r.querySelector(".mcp-pct").value)]).filter((p) => p[0] && !isNaN(p[1]));
+  const rock = { mass: num("mc-mass") || 0, resistance: num("mc-res") || 0, instability: num("mc-inst") || 0, quality: num("mc-q"), scu: num("mc-scu"), parts };
+  const gear = { laser: $("mc-laser").value, modules: ["mc-m1", "mc-m2", "mc-m3"].map((id) => $(id).value).filter(Boolean), gadget: $("mc-gadget").value, lasers: parseInt($("mc-n").value, 10) || 1, system: $("mc-sys").value };
+  const a = await api("/api/mining/assess", { rock, gear, learn: $("mc-learn").checked });
+  $("mc-learn").checked = false;
+  const good = a.ratio >= 1 ? "ok" : a.ratio >= 0.7 ? "warn" : "caution";
+  let h = "";
+  if (a.verdict) h += `<p><b class="${good}">${esc(a.verdict)}</b> · ${fmtN(a.ratio * 100)} % of the power it needs (${fmtN(a.power_total)} of ${fmtN(a.min_power)}). Your lasers break up to ${fmtN(a.mass_max)} mass at this resistance.${a.best_gadget ? " Best gadget: " + esc(a.best_gadget) + "." : ""}</p>`;
+  h += `<p class="dim">Resistance ${fmtN(a.resistance * 100)} % → ${fmtN(a.resistance_eff * 100)} % with your gear · instability ${fmtN(a.instability_eff)}`;
+  if (a.window_mid) h += ` · optimal window centred near ${fmtN(a.window_mid)} % of the charge bar (moves ±${fmtN(a.window_random)} %)`;
+  if (a.window_size_change) h += `, window ${a.window_size_change > 0 ? "+" : ""}${fmtN(a.window_size_change)} % wider`;
+  h += `. Above the window is overcharge${a.overcharge_change ? ` (overcharge rate ${a.overcharge_change > 0 ? "+" : ""}${fmtN(a.overcharge_change)} %)` : ""}.</p>`;
+  if (a.parts.length) {
+    h += `<table><thead><tr><th>Material</th><th>%</th><th>SCU</th><th>Raw /SCU</th><th>Refined /SCU</th></tr></thead><tbody>` +
+      a.parts.map((p) => `<tr><td>${esc(p.name)}</td><td>${fmtN(p.pct, 1)}</td><td>${p.scu == null ? "–" : fmtN(p.scu, 1)}</td><td>${fmtN(p.raw_each)} <span class="dim">${esc(p.raw_where)}</span></td><td>${fmtN(p.refined_each)} <span class="dim">${esc(p.refined_where)}</span></td></tr>`).join("") +
+      `<tr><td class="dim">Inert</td><td>${fmtN(a.inert_pct, 1)}</td><td></td><td colspan="2" class="dim">${a.inert_change ? `${a.inert_change > 0 ? "+" : ""}${fmtN(a.inert_change)} % inert collected with your laser` : ""}</td></tr></tbody></table>`;
+    if (a.scu != null) h += `<p><b>${fmtN(a.scu, 1)} SCU</b>${a.scu_estimated ? ' <span class="dim">(estimated from mass)</span>' : ""} · raw ${fmtN(a.raw_total)} aUEC · refined ${fmtN(a.refined_total)} aUEC at ${esc(a.refinery)} <span class="dim">(yield bonus ${a.refinery_bonus_pct > 0 ? "+" : ""}${fmtN(a.refinery_bonus_pct, 1)} %; before the method's own loss and fee)</span></p>`;
+    else if (a.refinery) h += `<p>Best refinery for this mix: <b>${esc(a.refinery)}</b> <span class="dim">(yield bonus ${fmtN(a.refinery_bonus_pct, 1)} %)</span></p>`;
+  }
+  h += a.notes.map((n) => `<p class="dim">${esc(n)}</p>`).join("");
+  $("mc-out").innerHTML = h;
+  mineLoad();
+};
+$("mm-name").onchange = async () => {
+  const n = $("mm-name").value;
+  if (!n) { $("mm-out").innerHTML = ""; return; }
+  const m = await api("/api/mining/material?name=" + encodeURIComponent(n));
+  if (!m) { $("mm-out").textContent = "Nothing known about it yet."; return; }
+  let h = `<p><b>${esc(m.name)}</b> ${esc(m.tier)}${m.signature ? ` · signature ${m.signature} per rock` : ""} · instability ${fmtN(m.instability)} · resistance ${fmtN(m.resistance * 100)} %${m.density ? ` · density ${fmtN(m.density, 2)} g/cm³` : ""}</p>`;
+  if (m.window_mid) h += `<p class="dim">Optimal window centred near ${fmtN(m.window_mid * 100)} % (±${fmtN(m.window_random * 100)} %), thinness ${fmtN(m.window_thin, 1)}, explosion ×${fmtN(m.explosion, 1)}, cluster ${fmtN(m.cluster, 2)}</p>`;
+  h += `<p>Raw ${m.raw_best ? fmtN(m.raw_best[1]) + " at " + esc(m.raw_best[0]) : "–"} · refined ${m.refined_best ? fmtN(m.refined_best[1]) + " at " + esc(m.refined_best[0]) : "–"} · best refinery ${m.refinery_best ? esc(m.refinery_best[0]) + " (" + (m.refinery_best[1] > 0 ? "+" : "") + fmtN(m.refinery_best[1]) + " %)" : "–"}</p>`;
+  if (m.composition.length) h += `<p class="dim">A typical rock: ${m.composition.map((p) => `${esc(p.name)} ${fmtN(p.min, 1)}–${fmtN(p.max, 1)} %`).join(", ")}, the rest inert.</p>`;
+  if (m.places.length) h += `<table><thead><tr><th>Where</th><th>System</th><th>Mining</th><th>Chance a rock is this</th></tr></thead><tbody>${m.places.slice(0, 12).map((p) => `<tr><td>${esc(p[0])}</td><td>${esc(p[1])}</td><td>${esc(p[2])}</td><td>${fmtN(p[3], 2)} %</td></tr>`).join("")}</tbody></table>`;
+  $("mm-out").innerHTML = h;
+};
+document.querySelector('nav button[data-tab="refinery"]').addEventListener("click", mineLoad);
+
 setInterval(refRefresh, 5000);
 
 refresh();

@@ -181,45 +181,24 @@ impl Refinery {
     }
 }
 
-/// Base signatures: (what, per rock). From the game's data as the Star Citizen Wiki publishes it,
-/// then any the player adds in mining.json.
-pub fn bases() -> Vec<(String, u32)> {
-    let mut v = vec![("Hand-mining deposit".to_owned(), 3000), ("ROC rock".to_owned(), 4000)];
+/// Kinds the player added in mining.json: [{"name": "...", "rs": 1234}]. The game's own kinds
+/// are built in (see mining.rs).
+pub fn extra_kinds() -> Vec<(String, u32)> {
     #[derive(Deserialize)]
     struct Extra {
         name: String,
         rs: u32,
     }
-    if let Ok(b) = std::fs::read(crate::paths::data_dir().join("mining.json")) {
-        if let Ok(extra) = serde_json::from_slice::<Vec<Extra>>(&b) {
-            v.extend(extra.into_iter().filter(|e| e.rs > 0).map(|e| (e.name, e.rs)));
-        }
-    }
-    v
+    std::fs::read(crate::paths::data_dir().join("mining.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Vec<Extra>>(&b).ok())
+        .map(|v| v.into_iter().filter(|e| e.rs > 0).map(|e| (e.name, e.rs)).collect())
+        .unwrap_or_default()
 }
 
-/// What a scan signature could be: "what|how many|note", best fits first. A signature is a whole
-/// number of rocks of one kind (within 1%).
+/// What a scan signature could be: "what|how many|note", best fits first.
 pub fn lookup(rs: u32) -> Vec<String> {
-    let mut out: Vec<(f64, String)> = Vec::new();
-    for (name, base) in bases() {
-        if base == 0 || rs < base / 2 {
-            continue;
-        }
-        let n = (rs as f64 / base as f64).round();
-        if n < 1.0 || n > 60.0 {
-            continue;
-        }
-        let off = (rs as f64 - n * base as f64).abs() / rs as f64;
-        if off <= 0.01 {
-            out.push((off, format!("{name}|{n:.0}|{base} each")));
-        }
-    }
-    out.sort_by(|a, b| a.0.total_cmp(&b.0));
-    if out.is_empty() {
-        out.push((1.0, format!("Not a known kind|-|add it in mining.json")));
-    }
-    out.into_iter().map(|x| x.1).collect()
+    crate::mining::panel_lines(rs, &extra_kinds())
 }
 
 #[cfg(test)]
@@ -230,8 +209,9 @@ mod tests {
     fn signatures() {
         let a = lookup(12000);
         assert!(a.iter().any(|s| s == "Hand-mining deposit|4|3000 each"), "{a:?}");
-        assert!(a.iter().any(|s| s == "ROC rock|3|4000 each"), "{a:?}");
-        assert_eq!(lookup(4000)[0], "ROC rock|1|4000 each");
+        assert!(a.iter().any(|s| s == "ROC deposit|3|4000 each"), "{a:?}");
+        assert_eq!(lookup(4000)[0], "ROC deposit|1|4000 each");
+        assert!(lookup(3585 * 2)[0].starts_with("Gold|2|rare"), "{:?}", lookup(7170));
         assert!(lookup(4321)[0].starts_with("Not a known kind"));
     }
 

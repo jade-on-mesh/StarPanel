@@ -37,6 +37,8 @@ mod showloc;
 mod starmap;
 mod usercfg;
 mod refinery;
+mod mining;
+mod mining_table;
 mod weapons;
 mod flasher;
 mod starglance;
@@ -590,6 +592,7 @@ async fn main() -> Result<()> {
     let mut place_asked = placepics::Ask::default();
     // StarPanel's own navigation: /showlocation positions and StarMap's places.
     let mut refinery = refinery::Refinery::default();
+    mining::start();
     let mut nav = navigator::Navigator::start(!args.no_showlocation && !is_demo);
     if args.no_locate_keys || is_demo {
         showloc::LOCATE.store(0, std::sync::atomic::Ordering::Relaxed);

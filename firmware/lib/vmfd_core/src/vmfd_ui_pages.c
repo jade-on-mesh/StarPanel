@@ -1250,7 +1250,7 @@ static void build_ops(void) {
         }
         for (int i = 0; i < (g_compact ? 1 : 3); i++) {
             W.rk_ans[i] = ui_label(rk, g_compact ? &lv_font_montserrat_12 : F.small, i == 0 ? T->ok : T->text, "");
-            lv_label_set_long_mode(W.rk_ans[i], LV_LABEL_LONG_DOT);
+            lv_label_set_long_mode(W.rk_ans[i], i == 0 ? LV_LABEL_LONG_WRAP : LV_LABEL_LONG_DOT);
             lv_obj_set_width(W.rk_ans[i], LV_PCT(100));
         }
     }
@@ -1311,22 +1311,22 @@ static void update_ops(void) {
     if (W.rk_disp) {
         for (int i = 0; i < 4 && W.rk_ans[i]; i++) {
             const char *a = W.rk_buf[0] ? vmfd_get_s((uint16_t)(VF_MINE_ANS0 + i)) : NULL;
-            char line[96] = "";
+            char line[160] = "";
             if (a) {
-                char f[3][40] = {{0}};
+                char f[3][64] = {{0}};
                 int k = 0;
                 const char *q = a;
                 while (*q && k < 3) {
                     const char *e = strchr(q, '|');
                     size_t len = e ? (size_t)(e - q) : strlen(q);
-                    if (len > 39) len = 39;
+                    if (len > 63) len = 63;
                     memcpy(f[k], q, len);
                     k++;
                     if (!e) break;
                     q = e + 1;
                 }
-                if (f[1][0] && strcmp(f[1], "-")) snprintf(line, sizeof line, "%s x %s", f[1], f[0]);
-                else snprintf(line, sizeof line, "%s", f[0]);
+                if (f[1][0] && strcmp(f[1], "-")) snprintf(line, sizeof line, i == 0 ? "%s x %s\n%s" : "%s x %s   %s", f[1], f[0], f[2]);
+                else snprintf(line, sizeof line, i == 0 ? "%s\n%s" : "%s   %s", f[0], f[2]);
             }
             ui_set_text(W.rk_ans[i], line);
         }

@@ -816,7 +816,7 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             let now = chrono::Utc::now().timestamp();
             let b = crate::refinery::BOOK.lock().expect("refinery");
             let list: Vec<J> = b.orders.iter().map(|o| json!({"id": o.id, "station": o.station, "ores": o.ores, "note": o.note, "left_s": o.left(now)})).collect();
-            let bases: Vec<J> = crate::refinery::bases().into_iter().map(|(n, r)| json!({"name": n, "rs": r})).collect();
+            let bases: Vec<J> = crate::refinery::extra_kinds().into_iter().map(|(n, r)| json!({"name": n, "rs": r})).collect();
             json_ok(&stream, &json!({"orders": list, "bases": bases, "mining_json": data_dir().join("mining.json").display().to_string()}))
         }
         ("POST", "/api/refinery") => {
@@ -833,6 +833,61 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 _ => {}
             }
             json_ok(&stream, &json!({"ok": true}))
+        }
+        ("GET", "/api/mining") => {
+            crate::mining::start();
+            let d = crate::mining::DATA.read().expect("mining");
+            let sv = crate::mining::saved();
+            let mut names: Vec<String> = d.wiki.minerals.iter().filter(|m| !m.places.is_empty()).map(|m| m.name.clone()).collect();
+            if names.is_empty() {
+                names = crate::mining_table::ELEMENTS.iter().map(|e| e.0.to_owned()).collect();
+            }
+            names.sort();
+            names.dedup();
+            let mut systems: Vec<&str> = d.uex.yields.iter().map(|y| y.system.as_str()).collect();
+            systems.sort();
+            systems.dedup();
+            let (here, here_sys) = {
+                let v = crate::navigator::VIEW.lock().expect("nav view");
+                ((!v.body.is_empty()).then(|| v.body.clone()), v.system.clone())
+            };
+            let spawns: Vec<J> = here.as_deref().map(|b| crate::mining::spawns_at(&d, b)).unwrap_or_default().into_iter().take(12).map(|(n, k, p)| json!({"name": n, "kind": k, "pct": p})).collect();
+            json_ok(
+                &stream,
+                &json!({
+                    "status": d.status,
+                    "version": d.wiki.version,
+                    "wiki_fetched": d.wiki.fetched,
+                    "uex_fetched": d.uex.fetched,
+                    "lasers": d.wiki.lasers,
+                    "modifiers": d.wiki.modifiers,
+                    "materials": names,
+                    "systems": systems,
+                    "saved": { "gear": sv.gear.as_ref().map(|g| json!({"laser": g.laser, "modules": g.modules, "gadget": g.gadget, "lasers": g.lasers})), "scu_per_mass": sv.scu_per_mass, "samples": sv.samples },
+                    "here": here,
+                    "here_system": here_sys,
+                    "spawns": spawns,
+                }),
+            )
+        }
+        ("GET", "/api/mining/material") => {
+            let name = req.param("name").map(|v| url_decode(&v)).unwrap_or_default();
+            let d = crate::mining::DATA.read().expect("mining");
+            json_ok(&stream, &json!(crate::mining::material(&d, &name)))
+        }
+        ("POST", "/api/mining/assess") => {
+            let rock: crate::mining::RockIn = serde_json::from_value(body["rock"].clone()).unwrap_or_default();
+            let gear: crate::mining::GearIn = serde_json::from_value(body["gear"].clone()).unwrap_or_default();
+            let mut sv = crate::mining::saved();
+            if let Some(scu) = rock.scu.filter(|s| *s > 0.0) {
+                if body["learn"].as_bool().unwrap_or(false) {
+                    crate::mining::learn(&mut sv, rock.mass, scu);
+                }
+            }
+            sv.gear = Some(crate::mining::SavedGear { laser: gear.laser.clone(), modules: gear.modules.clone(), gadget: gear.gadget.clone(), lasers: gear.lasers });
+            crate::mining::save(&sv);
+            let d = crate::mining::DATA.read().expect("mining");
+            json_ok(&stream, &json!(crate::mining::assess(&d, &rock, &gear, sv.scu_per_mass)))
         }
         ("GET", "/api/rs") => {
             let rs: u32 = req.param("rs").and_then(|v| v.parse().ok()).unwrap_or(0);

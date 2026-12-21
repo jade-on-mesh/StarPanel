@@ -441,10 +441,32 @@ one is ready. With **Combat log from Game.log** on, a log line saying an order f
 ready too. **Collected** on the OPS page (or the app) takes the ready ones away.
 
 **What's this rock?** In mining mode the OPS page has a keypad: type the number your scan shows and
-it says how many rocks of which kind that is (a signature is one kind's value times how many).
-Hand-mining deposits (3000) and ROC rocks (4000) come from the game's data as the Star Citizen Wiki
-publishes it. Ship-mining rocks aren't in any open data StarPanel can use yet; add the ones you know
-in `mining.json` in the data folder: `[{"name": "Quantanium rock", "rs": 1234}]`.
+it says how many rocks of which mineral that is, with its tier, instability, resistance and best raw
+price. Since 4.7 every mineral has its own signature (Gold 3585, Quantainium 3170…), so a
+signature is one mineral's value times how many rocks there are. Hand-mining (3000), ROC (4000)
+deposits and salvage are built in too; add your own in `mining.json` in the data folder:
+`[{"name": "My rock", "rs": 1234}]`.
+
+**Rock calculator** (app, **Mining** page): pick your laser head, modules and gadget once; then type
+a rock's mass, resistance, instability and composition from the scan. StarPanel says whether it
+breaks (and with how many lasers or which gadget if not), your resistance and instability after
+modifiers, where the optimal charge window sits for the main mineral and how your gear widens it,
+the inert share, and what the rock is worth raw and refined at the best place, with the refinery
+whose yield bonuses suit this mix best (in the system you pick). The fracture maths is the community
+model, power ≥ mass ÷ (5 × (1 − resistance)); CIG never published theirs, so treat it as a guide.
+The game doesn't give a rock's SCU from mass, so type the real SCU once (from the scan or after
+extracting) and tick **learn**: StarPanel then estimates it for later rocks.
+
+**Materials**: every mineable material with its signature, tier, density, instability,
+resistance, charge window, typical rock composition, quality range, best raw and refined prices,
+best refinery, and every place it spawns with the game's chance. It also lists what spawns where you
+are.
+
+The data is downloaded on your PC: game data from the [Star Citizen Wiki API](https://api.star-citizen.wiki)
+(every three days; it follows the live game, 4.10.3 at the time of writing), prices and refinery
+yields from [UEX](https://uexcorp.space) (daily). Mineral signatures and charge windows are built in,
+from Mallachi's [SC Signature Scanner](https://github.com/Diftic/SC_Signature_Scanner) (MIT),
+checked unchanged in 4.10.3; `tools/gen_mining_table.py` regenerates them.
 
 ## VerseMFD and VerseGuide (optional)
 
@@ -510,7 +532,8 @@ page then shows a VerseGuide card. A development bridge doesn't update itself.
   nowhere else. Flights are recorded in `%LOCALAPPDATA%\StarPanel\flights` on your PC.
 - Nothing from the game leaves your PC. The network is used only when you ask: `--fetch-models`
   (FleetYards, ships you name, before you play), `--trade` (UEX, the whole market, on a timer),
-  `--wing` (your handle and pings, encrypted). Voice uses Windows' own speech engine, on your PC.
+  `--wing` (your handle and pings, encrypted). The mining helper downloads public game data
+  (Star Citizen Wiki API) and prices (UEX); nothing about you is sent. Voice uses Windows' own speech engine, on your PC.
 - If you share builds of StarPanel with others, add your own support and privacy contact here, as
   the Developer Terms ask.
 
@@ -595,7 +618,16 @@ On the SHIP page, drag the hologram to turn it (left and right) and tilt it (up 
   hierarchy's star level.
 - [FleetYards.net](https://fleetyards.net) for its public ship data and 3D models (with
   `--ship-models`). The models stay FleetYards'; the bridge keeps a cache on your PC only.
-- [UEX](https://uexcorp.space) for community trade prices (with `--trade`).
+- [UEX](https://uexcorp.space) for community trade prices (with `--trade`), ore prices and
+  refinery yields.
+- The [Star Citizen Wiki API](https://api.star-citizen.wiki) for mining data: materials, where they
+  spawn, rock compositions, laser heads, modules and gadgets (downloaded on your PC, credited in the
+  app).
+- [SC Signature Scanner](https://github.com/Diftic/SC_Signature_Scanner) by Mallachi (MIT,
+  Copyright (c) 2026 Mallachi) for the per-mineral scan signatures and charge-window values built
+  into `bridge/src/mining_table.rs`.
+- [WingRock](https://github.com/Sokren/wingrock) (MPL-2.0) for showing which Wiki API fields carry
+  mining gear; StarPanel's code is its own.
 - The [Star Citizen Wiki](https://starcitizen.tools)'s [scunpacked-data](https://github.com/StarCitizenWiki/scunpacked-data)
   for ship weapons' in-game names (the game's telemetry sends their class names for now).
 - The [Star Citizen Wiki](https://starcitizen.tools) for pictures of where you are on the NAV page:

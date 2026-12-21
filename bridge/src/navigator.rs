@@ -103,6 +103,9 @@ pub struct View {
     pub at: f64,
     #[serde(skip)]
     pub system: String,
+    /// The body you're on or near, for the mining helper.
+    #[serde(skip)]
+    pub body: String,
 }
 
 pub static VIEW: LazyLock<Mutex<View>> = LazyLock::new(|| Mutex::new(View::default()));
@@ -799,6 +802,7 @@ impl Navigator {
         v.pos = self.here.as_ref().map(|h| h.pos);
         v.at = self.here.as_ref().map(|h| h.at).unwrap_or(now);
         v.system = self.here.as_ref().map(|h| h.system.clone()).unwrap_or_default();
+        v.body = self.here.as_ref().and_then(|h| h.body.clone()).unwrap_or_default();
         v.here = match &self.here {
             Some(h) if h.radius_m > 0.0 => format!("{} {:.3}°, {:.3}°, {}{}", h.body.clone().unwrap_or_default(), h.lat, h.lon, nc::fmt_dist(h.alt_m), if h.estimated { " (estimated)" } else { "" }),
             Some(h) => format!("{} (in space)", h.body.clone().unwrap_or_else(|| h.system.clone())),
