@@ -343,6 +343,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
         <label><span class="win-only">Windows voice</span><span class="linux-only">Voice</span> <input type="text" data-t="tts_voice" placeholder="Default (or part of a name, e.g. Zira)"></label>
         <label>Voice volume <input type="number" data-t="tts_volume" min="0" max="100" step="5" placeholder="100"><span class="dim">0 to 100. The ElevenLabs voice has its own, under Voice companion.</span></label>
       </div>
+      <div class="row" style="gap:10px;align-items:center;margin-top:8px"><button class="btn ghost" id="mic-test" type="button">Test microphone</button><span id="mic-test-r" class="dim" aria-live="polite">Records 3 seconds from the microphone above: speak while it does.</span></div>
       <div id="v-diag" class="vdiag hide" aria-live="polite">
         <div class="row" style="gap:10px;align-items:center"><span>Microphone</span><div class="vbar"><div id="v-lvl"></div></div><span id="v-lvl-t" class="dim"></span></div>
         <div id="v-lines" class="dim"></div>
@@ -1024,6 +1025,13 @@ document.addEventListener("input", (e) => { if (e.target && e.target.id === "cp-
 document.addEventListener("click", async (e) => {
   const t = e.target;
   if (!t) return;
+  if (t.id === "mic-test") {
+    t.disabled = true; $("mic-test-r").textContent = "Listening for 3 seconds: say something…";
+    let r; try { r = await api("/api/mictest", {mic: $("mic-select").value}); } catch (err) { r = {ok: false, error: String(err)}; }
+    t.disabled = false;
+    $("mic-test-r").textContent = !r.ok ? "Couldn't open it: " + (r.error || "unknown error") : r.samples === 0 ? "Opened, but Windows sent no sound data at all." : r.peak === 0 ? "Sound data arrived, but it's all silence: the microphone is muted, or Windows' microphone privacy settings block desktop apps." : r.level < 8 ? `Very quiet (level ${r.level}). Raise its input level in Windows sound settings.` : `Heard you: level ${r.level} of 100. The microphone works; if commands still aren't recognised, try the Vosk engine.`;
+    return;
+  }
   if (t.id === "vosk-get") { await api("/api/vosk", {op: "install"}); voskRefresh(); }
   else if (t.id === "vosk-teach") { await api("/api/vosk", {op: "teach", command: $("vosk-cmd").value}); setTimeout(voskRefresh, 300); }
   else if (t.dataset && t.dataset.forget) { e.preventDefault(); await api("/api/vosk", {op: "forget", command: t.dataset.forget}); voskRefresh(); }

@@ -92,7 +92,13 @@ mod imp {
         unsafe {
             let mut h: HWAVEIN = std::ptr::null_mut();
             let fm = fmt(rate);
-            let r = waveInOpen(&mut h, device(mic), &fm, 0, 0, CALLBACK_NULL);
+            // A chosen device goes through the wave mapper (WAVE_MAPPED), which converts from its own
+            // format; many USB and wireless headsets only give 48 kHz stereo.
+            let dev = device(mic);
+            let mut r = waveInOpen(&mut h, dev, &fm, 0, 0, CALLBACK_NULL | if dev != WAVE_MAPPER { 0x0004 } else { 0 });
+            if r != 0 && dev != WAVE_MAPPER {
+                r = waveInOpen(&mut h, dev, &fm, 0, 0, CALLBACK_NULL);
+            }
             if r != 0 {
                 return Err(anyhow!("can't open the microphone (wave error {r})"));
             }

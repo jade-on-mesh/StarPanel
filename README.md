@@ -29,6 +29,8 @@
 
 ## New in 1.2
 
+1.2.5: a chosen microphone is opened through Windows' wave mapper, which converts from its own format (USB and wireless headsets that only give 48 kHz stereo sent silence before); **Test microphone** in Options › Voice records 3 seconds and says whether any sound arrives; the voice log says when a microphone gives no data or only silence.
+
 1.2.4: holograms from your game files are drawn clean: only what can be seen from outside the ship, and the outline taken from a simplified copy of each part, so interiors and struts no longer pile up into a white mass.
 
 1.2.3: Vosk, an offline speech engine for voice commands (Windows and Linux) that you can teach how you say a command; one threat level (calm, alert, danger) with a hazard stripe and a tone when it rises; warning bars flash; volume for the Windows and ElevenLabs voices; "Taking fire" only when the game's HIT light says so; the Hull A's and Hull B's cargo arms move on the hologram; Self Status names your ship and the target view names the target's ship; MISC and Gatac page arrows line up.

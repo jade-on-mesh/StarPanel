@@ -940,6 +940,23 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             }
             json_ok(&stream, &json!({"ok": true}))
         }
+        ("POST", "/api/mictest") => {
+            // Three seconds from the chosen microphone through StarScreen's own capture: whether any
+            // sound arrives at all, apart from any speech engine.
+            let v: serde_json::Value = serde_json::from_slice(&req.body).unwrap_or_default();
+            let mic = v["mic"].as_str().unwrap_or("").to_owned();
+            let (mut samples, mut peak) = (0usize, 0i32);
+            let t0 = std::time::Instant::now();
+            let r = crate::voiceaudio::stream(16000, Some(mic.as_str()).filter(|m| !m.is_empty()), &mut |s| {
+                samples += s.len();
+                for x in s {
+                    peak = peak.max((*x as i32).abs());
+                }
+                t0.elapsed() < std::time::Duration::from_secs(3)
+            });
+            let level = ((peak as f32 / 32767.0).sqrt() * 100.0).round() as i32;
+            json_ok(&stream, &json!({"ok": r.is_ok(), "error": r.err().map(|e| format!("{e:#}")), "samples": samples, "peak": peak, "level": level}))
+        }
         ("GET", "/api/mics") => {
             // Listing starts PowerShell (a second or two): only when the Options page asks.
             json_ok(&stream, &json!({"mics": crate::voice::list_mics(), "windows": cfg!(windows)}))

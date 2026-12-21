@@ -56,14 +56,21 @@ public static class SpMic {
         return -1;
     }
 
+    // What the capture got: bytes so far and the loudest sample since the last report.
+    public static long Bytes;
+    public static int Peak;
+
     // 16 kHz, 16-bit, mono from device `id` into the returned stream (Windows converts the rate).
     public static Stream Capture(int id) {
         var stream = new MicStream();
         var fmt = new WAVEFORMATEX { wFormatTag = 1, nChannels = 1, nSamplesPerSec = 16000, wBitsPerSample = 16, nBlockAlign = 2, nAvgBytesPerSec = 32000, cbSize = 0 };
         var ready = new AutoResetEvent(false);
         IntPtr h;
-        const uint CALLBACK_EVENT = 0x00050000;
-        int r = waveInOpen(out h, (uint)id, ref fmt, ready.SafeWaitHandle.DangerousGetHandle(), IntPtr.Zero, CALLBACK_EVENT);
+        const uint CALLBACK_EVENT = 0x00050000, WAVE_MAPPED = 0x0004;
+        // Through the wave mapper, so Windows converts from the device's own format (often 48 kHz
+        // stereo on USB and wireless headsets) rather than the device being asked for 16 kHz mono.
+        int r = waveInOpen(out h, (uint)id, ref fmt, ready.SafeWaitHandle.DangerousGetHandle(), IntPtr.Zero, CALLBACK_EVENT | WAVE_MAPPED);
+        if (r != 0) r = waveInOpen(out h, (uint)id, ref fmt, ready.SafeWaitHandle.DangerousGetHandle(), IntPtr.Zero, CALLBACK_EVENT);
         if (r != 0) throw new Exception("can't open the microphone (error " + r + ")");
         int hsz = Marshal.SizeOf(typeof(WAVEHDR));
         var hdrs = new IntPtr[4];
@@ -83,7 +90,14 @@ public static class SpMic {
                     var w = (WAVEHDR)Marshal.PtrToStructure(p, typeof(WAVEHDR));
                     if ((w.dwFlags & 1) == 0) continue;  // WHDR_DONE
                     int n = (int)w.dwBytesRecorded;
-                    if (n > 0) { Marshal.Copy(w.lpData, buf, 0, n); stream.Push(buf, n); }
+                    if (n > 0) {
+                        Marshal.Copy(w.lpData, buf, 0, n);
+                        stream.Push(buf, n);
+                        Bytes += n;
+                        for (int k = 0; k + 1 < n; k += 2) { int v = Math.Abs((int)BitConverter.ToInt16(buf, k)); if (v > Peak) Peak = v; }
+                    }
+                    w.dwFlags &= ~1u;   // not done: it goes back in the queue
+                    Marshal.StructureToPtr(w, p, false);
                     waveInAddBuffer(h, p, (uint)hsz);
                 }
             }
@@ -186,10 +200,23 @@ public static class SpRec {
                 Say("PROBLEM " + e.AudioSignalProblem);
         };
         rec.AudioLevelUpdated += (s, e) => { if (e.AudioLevel > levelPeak) levelPeak = e.AudioLevel; };
+        bool named = id >= 0;
         var t = new Thread(() => {
+            long lastBytes = 0;
             while (true) {
                 Thread.Sleep(5000);
-                Say("LEVEL " + levelPeak);
+                int lvl = levelPeak;
+                if (named) {
+                    // The microphone's own sound, as captured, whatever the recogniser makes of it.
+                    int raw = (int)Math.Min(100, Math.Sqrt(SpMic.Peak / 32767.0) * 100);
+                    long b = SpMic.Bytes;
+                    if (b == lastBytes) Say("INFO no sound data from " + SpMic.Names()[id] + " (Windows gives StarScreen nothing from it)");
+                    else if (SpMic.Peak == 0) Say("INFO " + SpMic.Names()[id] + " sends silence: check Windows' microphone privacy settings and that it isn't muted");
+                    lastBytes = b;
+                    SpMic.Peak = 0;
+                    if (raw > lvl) lvl = raw;
+                }
+                Say("LEVEL " + lvl);
                 levelPeak = 0;
             }
         });
