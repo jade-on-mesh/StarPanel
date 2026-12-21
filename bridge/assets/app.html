@@ -110,6 +110,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
     <div class="card"><h2>Panels</h2>
       <table><thead><tr><th>Panel</th><th>Port</th><th>Firmware</th><th></th></tr></thead><tbody id="panels"></tbody></table>
       <p id="no-panels" class="dim">No panels connected. Plug one in, or flash a new one.</p>
+      <div class="hide pjob" id="pjob-home" style="margin-top:12px"><div class="row" style="gap:10px"><b class="pj-title grow">Updating</b><span class="pj-pct dim"></span></div><div class="bar" style="margin-top:6px"><div class="pj-bar"></div></div><p class="pj-msg dim" style="margin:6px 0 0"></p></div>
     </div>
     <div class="card hide" id="upd-card"><div class="row"><div class="grow"><h2>Update available</h2><div id="upd-line" class="dim"></div></div>
       <button class="btn" data-go="updates">See updates</button></div></div>
@@ -316,7 +317,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <button class="btn ghost" id="b-check">Check now</button><button class="btn hide" id="b-upd">Update bridge</button></div>
       <div class="bar hide" id="u-bar-wrap" style="margin-top:12px"><div id="u-bar"></div></div></div>
     <div class="card"><h2>Panels</h2><p class="dim">Update a connected panel from its Settings › Updates, or here:</p>
-      <table><tbody id="u-panels"></tbody></table></div>
+      <table><tbody id="u-panels"></tbody></table><div class="hide pjob" id="pjob-upd" style="margin-top:12px"><div class="row" style="gap:10px"><b class="pj-title grow">Updating</b><span class="pj-pct dim"></span></div><div class="bar" style="margin-top:6px"><div class="pj-bar"></div></div><p class="pj-msg dim" style="margin:6px 0 0"></p></div></div>
   </section>
 
   <section id="about" class="hide">
@@ -389,6 +390,23 @@ async function refresh() {
   const fj = S.flash || {};
   const flashing = fj.state === "detecting" || fj.state === "flashing";
   // A panel's update button: starts the same flash as the Flash page, keeping the panel's settings.
+  // The flash job's progress bar, under the panel tables too (the panel drops off the list while it
+  // restarts, so the bar is the one place you can follow it). Stays a minute after it ends.
+  if (fj.state && fj.state !== "detected") {
+    if (fj.state === "done" || fj.state === "failed") { if (!window._fjEnd) window._fjEnd = Date.now(); } else window._fjEnd = 0;
+    const show = flashing || (window._fjEnd && Date.now() - window._fjEnd < 60000);
+    const title = { detecting: "Getting ready", flashing: "Updating", done: "Updated", failed: "That didn't work" }[fj.state] || "Updating";
+    const pct = fj.state === "done" ? 100 : Math.round(fj.pct || 0);
+    document.querySelectorAll(".pjob").forEach((c) => {
+      c.classList.toggle("hide", !show);
+      c.querySelector(".pj-title").textContent = `${title}${fj.port ? " · " + fj.port : ""}`;
+      c.querySelector(".pj-pct").textContent = `${pct}%`;
+      c.querySelector(".pj-bar").style.width = `${pct}%`;
+      const m = c.querySelector(".pj-msg");
+      m.textContent = fj.msg || "";
+      m.className = "pj-msg " + (fj.state === "failed" ? "warn" : fj.state === "done" ? "ok" : "dim");
+    });
+  } else document.querySelectorAll(".pjob").forEach((c) => c.classList.add("hide"));
   const updBtn = (p) => {
     const can = u.latest && newer(u.latest, p.fw) && (u.boards || "").split(",").includes(p.board);
     if (flashing && fj.port === p.port) return `<button class="pill" disabled>Updating ${Math.round(fj.pct || 0)}%</button>`;

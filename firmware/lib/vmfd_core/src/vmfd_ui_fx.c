@@ -443,7 +443,10 @@ static void boot_dirty(float p0, float p1) {
 LV_FONT_DECLARE(vmfd_orb_12)
 LV_FONT_DECLARE(vmfd_orb_14)
 
-#define SPLASH_MS 2800u
+#define SPLASH_MS 2800u   // the animation's clock (p = 0..1)
+#define SPLASH_HOLD 2000u // the finished card stays this long before the fade
+#define SPLASH_AT_FADE ((uint32_t)(SPLASH_MS * 0.86f))
+#define SPLASH_TOTAL (SPLASH_MS + SPLASH_HOLD)
 #define SP_BG 0x0A0F1C
 #define SP_STAR 0xF2F6FF
 #define SP_SCREEN 0x9FB4D6
@@ -660,7 +663,7 @@ static void draw_splash(lv_layer_t *layer, float p) {
         text_centered(layer, &sb, st, SP_TAG, (lv_opa_t)(220 * sq * fade), tf);
         int bw = (int)(w * 0.28f), bx = (w - bw) / 2, bby = by + th + 3;
         fill(layer, bx, bby, bx + bw, bby + 1, SP_BLADE2, (lv_opa_t)(70 * sq * fade));
-        float bp = span(p, 0.70f, 0.94f);
+        float bp = span(p, 0.70f, 0.86f);
         fill(layer, bx, bby, bx + (int)(bw * bp), bby + 1, SP_SCREEN, (lv_opa_t)(230 * sq * fade));
     }
 }
@@ -670,7 +673,7 @@ static void splash_tap_cb(lv_event_t *e) {
     // Skip straight to the fade.
     if (s_mode != M_SPLASH) return;
     if (s_forced) { s_dur = 0; return; }   // the still card: just end it
-    uint32_t now = vmfd_millis(), at = (uint32_t)(SPLASH_MS * 0.86f);
+    uint32_t now = vmfd_millis(), at = SPLASH_AT_FADE + SPLASH_HOLD;
     if (now - s_t0 < at) s_t0 = now - at;
 }
 
@@ -679,7 +682,19 @@ static void full_draw_cb(lv_event_t *e) {
     float p = progress();
     switch (s_mode) {
         case M_BOOT: draw_boot(layer, p); break;
-        case M_SPLASH: draw_splash(layer, p); break;
+        case M_SPLASH: {
+            // Wall-clock time to animation progress: play up to the fade, hold the finished card, fade.
+            float ap = p;
+            if (!s_forced) {
+                uint32_t ms = vmfd_millis() - s_t0;
+                ap = ms < SPLASH_AT_FADE ? (float)ms / SPLASH_MS
+                   : ms < SPLASH_AT_FADE + SPLASH_HOLD ? 0.86f
+                   : (float)(ms - SPLASH_HOLD) / SPLASH_MS;
+                if (ap > 1) ap = 1;
+            }
+            draw_splash(layer, ap);
+            break;
+        }
         case M_TRANS: draw_trans(layer, p); break;
         case M_EMP: {
             // Black, with static and the odd flash of the picture coming back.
@@ -739,7 +754,7 @@ void fx_build(lv_obj_t *content) {
     // bridge, say) keeps it running on the new layer.
     if (!s_splashed) {
         s_splashed = true;
-        set_mode(M_SPLASH, fx_on() ? SPLASH_MS : 1600);
+        set_mode(M_SPLASH, fx_on() ? SPLASH_TOTAL : 1600);
         if (!fx_on()) { s_forced = true; s_forced_p = 0.84f; }   // effects off: a still card, then off
         vmfd_audio_play(VMFD_SND_BOOT);
     } else if (s_mode == M_SPLASH) {
@@ -1072,7 +1087,7 @@ void vmfd_ui_fx_freeze(int which, float p) {
     }
     if (which == 3) set_mode(M_EMP, 0);
     if (which == 4) set_mode(M_OFF, 0);
-    if (which == 6) set_mode(M_SPLASH, SPLASH_MS);
+    if (which == 6) set_mode(M_SPLASH, SPLASH_TOTAL);
     s_forced = true;
     s_forced_p = p;
     lv_obj_invalidate(s_full);

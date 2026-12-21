@@ -269,7 +269,7 @@ link at boot. Add a theme by adding one entry to `firmware/lib/vmfd_core/src/vmf
 
 ## Cockpit feel: power-up, page changes, damage and sound
 
-- **StarScreen splash.** When you switch a panel on, it shows the StarScreen splash for about three
+- **StarScreen splash.** When you switch a panel on, it shows the StarScreen splash for about five
   seconds: a burst of stars, the mark sweeping in, the name, the firmware version and whether the
   bridge has answered yet. Tap to skip it. With effects off it is a still card for 1.6 seconds.
 - **Power-up.** When the ship's power comes on, each maker's screens start their own way: Drake,
