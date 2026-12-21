@@ -439,6 +439,8 @@ pub enum Heard {
     Problem(String),
     /// The loudest the microphone got in the last 5 s, 0..100.
     Level(u8),
+    /// The wake word was heard (the tone has played).
+    Wake,
 }
 
 /// What the app shows about voice commands, to find out why they don't work.
@@ -451,6 +453,11 @@ pub struct Diag {
     pub input: String,
     pub error: String,
     pub last: String,
+    /// Counts up each time the wake word is heard, and each time a command is acted on, so the app
+    /// can flash them; with the command itself.
+    pub wake_seq: u32,
+    pub cmd_seq: u32,
+    pub cmd: String,
 }
 
 pub static DIAG: std::sync::LazyLock<std::sync::Mutex<Diag>> = std::sync::LazyLock::new(|| std::sync::Mutex::new(Diag::default()));
@@ -512,6 +519,8 @@ impl Voice {
                 } else if let Some(h) = line.strip_prefix("MISSED ") {
                     let (text, conf) = h.rsplit_once('|').unwrap_or((h, "0"));
                     Heard::Missed(text.to_owned(), conf.replace(',', ".").parse().unwrap_or(0.0))
+                } else if line == "WAKE" {
+                    Heard::Wake
                 } else if let Some(p) = line.strip_prefix("PROBLEM ") {
                     Heard::Problem(p.to_owned())
                 } else if let Some(l) = line.strip_prefix("LEVEL ") {

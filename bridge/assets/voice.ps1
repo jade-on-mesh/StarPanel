@@ -146,6 +146,19 @@ public static class SpRec {
     static string wakeLower = "";
     static bool chimed;
     static int levelPeak;
+    static System.Speech.Recognition.Grammar wakeOnly, cmdOnly;
+    static System.Threading.Timer window;
+
+    // After the wake word alone: the commands alone are heard for 6 seconds.
+    static void OpenWindow() {
+        if (cmdOnly == null) return;
+        cmdOnly.Enabled = true;
+        if (window != null) window.Dispose();
+        window = new System.Threading.Timer(_ => CloseWindow(), null, 6000, System.Threading.Timeout.Infinite);
+    }
+    static void CloseWindow() {
+        if (cmdOnly != null && cmdOnly.Enabled) cmdOnly.Enabled = false;
+    }
     public static void Say(string line) { lock (gate) { Console.Out.WriteLine(line); Console.Out.Flush(); } }
 
     // The recogniser Windows is set to (Settings > Time & language > Speech), else one for the
@@ -167,13 +180,32 @@ public static class SpRec {
         rec = Make();
         if (rec == null) return "no speech recogniser is installed (Settings > Time & language > Speech, add a speech language)";
         Say("INFO using " + rec.RecognizerInfo.Description + " [" + rec.RecognizerInfo.Culture.Name + "]");
+        // Three grammars: the wake word with a command ("computer gear down"), the wake word alone
+        // (a tone, then the command within a few seconds), and the commands alone, switched on only
+        // in those few seconds so nothing else you say sets them off.
+        var culture = rec.RecognizerInfo.Culture;
         var choices = new System.Speech.Recognition.Choices();
         foreach (var p in phrases) if (p.Length > 0) choices.Add(p);
         var gb = new System.Speech.Recognition.GrammarBuilder();
-        gb.Culture = rec.RecognizerInfo.Culture;
+        gb.Culture = culture;
         if (wake.Length > 0) gb.Append(wake);
         gb.Append(choices);
-        rec.LoadGrammar(new System.Speech.Recognition.Grammar(gb));
+        var full = new System.Speech.Recognition.Grammar(gb);
+        full.Name = "full";
+        rec.LoadGrammar(full);
+        if (wake.Length > 0) {
+            var wb = new System.Speech.Recognition.GrammarBuilder(wake);
+            wb.Culture = culture;
+            wakeOnly = new System.Speech.Recognition.Grammar(wb);
+            wakeOnly.Name = "wake";
+            rec.LoadGrammar(wakeOnly);
+            var cb = new System.Speech.Recognition.GrammarBuilder(choices);
+            cb.Culture = culture;
+            cmdOnly = new System.Speech.Recognition.Grammar(cb);
+            cmdOnly.Name = "cmd";
+            cmdOnly.Enabled = false;
+            rec.LoadGrammar(cmdOnly);
+        }
         int id = mic.Length > 0 ? SpMic.Find(mic) : -1;
         if (id >= 0) {
             var fmt = new System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, System.Speech.AudioFormat.AudioBitsPerSample.Sixteen, System.Speech.AudioFormat.AudioChannel.Mono);
@@ -185,9 +217,24 @@ public static class SpRec {
             Say("INFO listening to the Windows default microphone (Settings > System > Sound > Input)");
         }
         wakeLower = wake.ToLowerInvariant();
-        rec.SpeechRecognized += (s, e) => { chimed = false; Say("HEARD " + e.Result.Text + "|" + e.Result.Confidence.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)); };
+        string wakeText = wake;
+        rec.SpeechRecognized += (s, e) => {
+            string conf = e.Result.Confidence.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+            string g = e.Result.Grammar != null ? e.Result.Grammar.Name : "full";
+            if (g == "wake") {
+                if (!chimed) SpChime.Play();
+                chimed = false;
+                Say("WAKE");
+                OpenWindow();
+                return;
+            }
+            chimed = false;
+            if (g == "cmd") { CloseWindow(); Say("HEARD " + wakeText + " " + e.Result.Text + "|" + conf); return; }
+            CloseWindow();
+            Say("HEARD " + e.Result.Text + "|" + conf);
+        };
         rec.SpeechHypothesized += (s, e) => {
-            if (!chimed && wakeLower.Length > 0 && e.Result.Text.ToLowerInvariant().StartsWith(wakeLower)) { SpChime.Play(); chimed = true; }
+            if (!chimed && wakeLower.Length > 0 && e.Result.Text.ToLowerInvariant().StartsWith(wakeLower)) { SpChime.Play(); chimed = true; Say("WAKE"); }
         };
         rec.SpeechRecognitionRejected += (s, e) => {
             chimed = false;

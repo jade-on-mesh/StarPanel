@@ -921,7 +921,7 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             let taught = crate::vosk::load_aliases(&dd);
             let (teaching, heard) = crate::vosk::TEACH_HEARD.lock().expect("teach").clone();
             let commands: Vec<&str> = crate::voice::phrases().iter().map(|(p, _)| *p).collect();
-            json_ok(&stream, &json!({"install": i, "taught": taught, "teaching": teaching, "heard": heard, "commands": commands}))
+            json_ok(&stream, &json!({"install": i, "taught": taught, "teaching": teaching, "heard": heard, "commands": commands, "listening": crate::vosk::LISTENING.load(std::sync::atomic::Ordering::Relaxed)}))
         }
         ("POST", "/api/vosk") => {
             let v: serde_json::Value = serde_json::from_slice(&req.body).unwrap_or_default();
@@ -930,6 +930,10 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 Some("install") => crate::vosk::install(dd),
                 Some("teach") => {
                     let c = v["command"].as_str().unwrap_or("").trim().to_lowercase();
+                    if !crate::vosk::LISTENING.load(std::sync::atomic::Ordering::Relaxed) {
+                        *crate::vosk::TEACH_HEARD.lock().expect("teach") = (String::new(), Vec::new());
+                        return json_ok(&stream, &json!({"ok": false, "error": "Vosk isn't listening yet. Pick Vosk as the speech engine (StarScreen restarts to switch), then teach."}));
+                    }
                     if crate::voice::phrases().iter().any(|(p, _)| *p == c) {
                         *crate::vosk::TEACH_HEARD.lock().expect("teach") = (c.clone(), Vec::new());
                         *crate::vosk::TEACH.lock().expect("teach") = Some(c);

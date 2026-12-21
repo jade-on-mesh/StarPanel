@@ -1148,6 +1148,10 @@ async fn main() -> Result<()> {
                         tracing::info!("voice: microphone {}", if p == "NoSignal" { "gives no sound" } else { "is very quiet" });
                     }
                     voice::Heard::Level(l) => voice::DIAG.lock().expect("voice diag").level = l,
+                    voice::Heard::Wake => {
+                        let mut d = voice::DIAG.lock().expect("voice diag");
+                        d.wake_seq = d.wake_seq.wrapping_add(1);
+                    }
                     voice::Heard::Phrase(text, conf) => {
                         voice::DIAG.lock().expect("voice diag").last = format!("\"{text}\" ({:.0}%)", conf * 100.0);
                         let Some((phrase, cmd)) = v.command_for(&text) else { continue };
@@ -1156,6 +1160,11 @@ async fn main() -> Result<()> {
                             continue;
                         }
                         tracing::info!("voice: {phrase}");
+                        {
+                            let mut d = voice::DIAG.lock().expect("voice diag");
+                            d.cmd_seq = d.cmd_seq.wrapping_add(1);
+                            d.cmd = phrase.to_owned();
+                        }
                         voice_state = 3;
                         voice_text = phrase.to_owned();
                         voice_seq = voice_seq.wrapping_add(1);

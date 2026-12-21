@@ -42,6 +42,9 @@ p.lead { color: var(--dim); margin: 0 0 20px; }
 .ok { color: var(--ok); } .warn { color: var(--warn); } .caution { color: var(--caution); }
 button.btn { font: inherit; font-weight: 600; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-text); padding: 9px 16px; border-radius: 8px; cursor: pointer; min-height: 40px; }
 .vdiag { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--text); }
+.vchip { padding: 3px 10px; border-radius: 12px; border: 1px solid var(--line); color: var(--dim); font-size: 13px; transition: background .2s, color .2s; }
+.vchip.on { background: #1f7a45; border-color: #1f7a45; color: #fff; }
+.vchip.wake.on { background: #2f6fd6; border-color: #2f6fd6; color: #fff; }
 .vbar { flex: 1; max-width: 260px; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
 .vbar div { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
 .cp-log { margin-top: 12px; max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
@@ -346,6 +349,10 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <div class="row" style="gap:10px;align-items:center;margin-top:8px"><button class="btn ghost" id="mic-test" type="button">Test microphone</button><span id="mic-test-r" class="dim" aria-live="polite">Records 3 seconds from the microphone above: speak while it does.</span></div>
       <div id="v-diag" class="vdiag hide" aria-live="polite">
         <div class="row" style="gap:10px;align-items:center"><span>Microphone</span><div class="vbar"><div id="v-lvl"></div></div><span id="v-lvl-t" class="dim"></span></div>
+        <div class="row" style="gap:8px;align-items:center;margin:8px 0 4px;flex-wrap:wrap" aria-live="polite">
+          <span id="v-wake" class="vchip">Wake word</span>
+          <span id="v-cmd" class="vchip">No command yet</span>
+        </div>
         <div id="v-lines" class="dim"></div>
       </div>
     </div>
@@ -577,19 +584,35 @@ async function voskRefresh() {
   $("vosk-get").classList.toggle("hide", !!i.installed || !!i.busy);
   const sel = $("vosk-cmd");
   if (!sel.options.length) for (const c of r.commands || []) { const o = document.createElement("option"); o.value = c; o.textContent = c; sel.appendChild(o); }
-  $("vosk-teach").disabled = !i.installed;
+  $("vosk-teach").disabled = !i.installed || !r.listening;
+  $("vosk-teach").title = r.listening ? "" : "Vosk has to be the speech engine listening first";
   const heard = r.heard || [];
   $("vosk-teaching").textContent = r.teaching ? `Teaching "${r.teaching}": say it ${Math.max(0, 3 - heard.length)} more time${3 - heard.length === 1 ? "" : "s"}, without the wake word.` + (heard.length ? " Heard: " + heard.map((h) => `"${h}"`).join(", ") : "") : "";
   const t = r.taught || {};
   const names = Object.keys(t);
   $("vosk-taught").innerHTML = names.length ? "Taught: " + names.map((n) => `${esc(n)} (${t[n].length}) <a href="#" data-forget="${esc(n)}">forget</a>`).join(" · ") : "";
   if (r.teaching && heard.length >= 3) r.teaching = "";
+  if (i.installed && !r.listening && !r.teaching) $("vosk-teaching").textContent = $("v-engine").value === "vosk" && S.settings.voice_engine !== "vosk"
+    ? "Switching to Vosk…" : "Vosk isn't the engine listening, so teaching is off. Pick Vosk above and turn on Voice commands.";
   clearTimeout(voskPoll);
   if (i.busy || (r.teaching && heard.length < 3)) voskPoll = setTimeout(voskRefresh, 1000);
 }
 
+let vSeen = null, vWakeT = 0, vCmdT = 0;
 function voiceDiag(v) {
   const on = v && v.running;
+  if (on) {
+    const now = Date.now();
+    if (vSeen && v.wake_seq !== vSeen.wake_seq) vWakeT = now + 3000;
+    if (vSeen && v.cmd_seq !== vSeen.cmd_seq) vCmdT = now + 5000;
+    vSeen = {wake_seq: v.wake_seq, cmd_seq: v.cmd_seq};
+    const w = $("v-wake"), c = $("v-cmd");
+    w.classList.add("wake");
+    w.classList.toggle("on", now < vWakeT);
+    w.textContent = now < vWakeT ? "Wake word heard" : "Wake word";
+    c.classList.toggle("on", now < vCmdT);
+    c.textContent = v.cmd ? (now < vCmdT ? "✓ " : "Last command: ") + v.cmd : "No command yet";
+  }
   $("v-diag").classList.toggle("hide", !on);
   if (!on) return;
   $("v-lvl").style.width = Math.min(100, v.level) + "%";
@@ -806,6 +829,13 @@ $("b-save").onclick = async () => {
   setTimeout(() => location.reload(), 2500);
 };
 $("b-models").onclick = () => api("/api/models", {});
+// Switching the speech engine takes a restart: do it straight away rather than wait for Save.
+$("v-engine").addEventListener("change", () => {
+  if ((S.settings.voice_engine || "") === $("v-engine").value) return;
+  $("v-engine-note").textContent = "Switching speech engine: StarScreen restarts in a moment…";
+  $("v-engine-note").classList.remove("hide");
+  $("b-save").onclick();
+});
 $("pf-setup").onclick = () => api("/api/planetfab", { op: "setup" }).then(refresh);
 $("pf-export").onclick = () => api("/api/planetfab", { op: "export", width: parseInt($("pf-width").value, 10) }).then(refresh);
 $("pf-stop").onclick = () => api("/api/planetfab", { op: "stop" }).then(refresh);
@@ -1033,7 +1063,11 @@ document.addEventListener("click", async (e) => {
     return;
   }
   if (t.id === "vosk-get") { await api("/api/vosk", {op: "install"}); voskRefresh(); }
-  else if (t.id === "vosk-teach") { await api("/api/vosk", {op: "teach", command: $("vosk-cmd").value}); setTimeout(voskRefresh, 300); }
+  else if (t.id === "vosk-teach") {
+    const r = await api("/api/vosk", {op: "teach", command: $("vosk-cmd").value});
+    if (r && r.ok === false) { $("vosk-teaching").textContent = r.error; return; }
+    setTimeout(voskRefresh, 300);
+  }
   else if (t.dataset && t.dataset.forget) { e.preventDefault(); await api("/api/vosk", {op: "forget", command: t.dataset.forget}); voskRefresh(); }
 });
 setTimeout(voskRefresh, 1500);

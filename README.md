@@ -29,6 +29,8 @@
 
 ## New in 1.2
 
+1.2.6: the wake word works on its own: say "computer", hear the tone, then say the command within 6 seconds (saying it all in one go still works), with Windows speech and Vosk. Options › Voice shows **Wake word heard** and a green **✓ command** when one is recognised. Picking a speech engine now switches to it straight away (before, it waited for Save and restart), and Teach says so if Vosk isn't the engine listening instead of waiting forever.
+
 1.2.5: a chosen microphone is opened through Windows' wave mapper, which converts from its own format (USB and wireless headsets that only give 48 kHz stereo sent silence before); **Test microphone** in Options › Voice records 3 seconds and says whether any sound arrives; the voice log says when a microphone gives no data or only silence.
 
 1.2.4: holograms from your game files are drawn clean: only what can be seen from outside the ship, and the outline taken from a simplified copy of each part, so interiors and struts no longer pile up into a white mass.

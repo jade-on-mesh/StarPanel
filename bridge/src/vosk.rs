@@ -57,6 +57,8 @@ pub struct Install {
 
 pub static INSTALL: LazyLock<Mutex<Install>> = LazyLock::new(|| Mutex::new(Install::default()));
 /// The command to teach, set by the app; the recogniser picks it up.
+/// Whether Vosk is the engine listening right now (teaching needs it).
+pub static LISTENING: AtomicBool = AtomicBool::new(false);
 pub static TEACH: LazyLock<Mutex<Option<String>>> = LazyLock::new(|| Mutex::new(None));
 /// What teaching has heard so far, for the app ("gear down": ["gear down", "here down"]).
 pub static TEACH_HEARD: LazyLock<Mutex<(String, Vec<String>)>> = LazyLock::new(|| Mutex::new((String::new(), Vec::new())));
@@ -333,12 +335,40 @@ pub fn parse_result(json: &str) -> (String, f32) {
     (text, conf)
 }
 
+/// How long after the wake word alone a command counts.
+const WAKE_WINDOW: Duration = Duration::from_secs(6);
+
+/// Two short rising notes, as the Windows helper plays, to say the wake word was heard.
+fn chime() {
+    std::thread::spawn(|| {
+        let rate = 22050u32;
+        let mut v = Vec::new();
+        for (f, ms) in [(880.0f32, 70u32), (1320.0, 90)] {
+            let n = rate * ms / 1000;
+            for i in 0..n {
+                let t = i as f32 / rate as f32;
+                let env = (i.min(n - i) as f32 / (rate as f32 * 0.008)).min(1.0);
+                v.push(((t * f * std::f32::consts::TAU).sin() * env * 9000.0) as i16);
+            }
+        }
+        let _ = crate::voiceaudio::play(&v, rate, &AtomicBool::new(false));
+    });
+}
+
 /// The grammar: the wake word with each command and each taught way of saying one, and "[unk]" so
 /// other speech comes out as unknown rather than as the nearest command.
 pub fn grammar(wake: &str, phrases: &[&str]) -> String {
     let wake = wake.trim().to_lowercase();
+    let aliases: Vec<String> = ALIASES.lock().expect("aliases").keys().cloned().collect();
     let mut all: Vec<String> = phrases.iter().map(|p| format!("{wake} {p}").trim().to_owned()).collect();
-    all.extend(ALIASES.lock().expect("aliases").keys().map(|a| format!("{wake} {a}").trim().to_owned()));
+    all.extend(aliases.iter().map(|a| format!("{wake} {a}").trim().to_owned()));
+    // The wake word alone (a tone, then the command) and the commands alone, which count only
+    // in the few seconds after it.
+    if !wake.is_empty() {
+        all.push(wake.clone());
+        all.extend(phrases.iter().map(|p| p.to_string()));
+        all.extend(aliases);
+    }
     all.push("[unk]".into());
     serde_json::to_string(&all).unwrap_or_default()
 }
@@ -389,7 +419,16 @@ fn listen(data_dir: &Path, wake: &str, phrases: &[&'static str], mic: Option<&st
         _ => "listening to the default microphone".into(),
     }));
     let _ = tx.send(Heard::Ready);
+    LISTENING.store(true, Ordering::Relaxed);
+    struct Off;
+    impl Drop for Off {
+        fn drop(&mut self) {
+            LISTENING.store(false, Ordering::Relaxed);
+        }
+    }
+    let _off = Off;
 
+    let mut awake_until: Option<Instant> = None;
     let mut teaching: Option<String> = None;
     let mut taught: Vec<String> = Vec::new();
     let mut peak = 0i32;
@@ -445,14 +484,27 @@ fn listen(data_dir: &Path, wake: &str, phrases: &[&'static str], mic: Option<&st
             let _ = tx.send(Heard::Missed(text.replace("[unk]", "…"), conf));
             return true;
         }
-        // A taught way of saying a command comes back as the command itself.
-        let wl = wake.to_lowercase();
-        let rest = text.strip_prefix(&format!("{wl} ")).unwrap_or(&text);
-        let cmd = ALIASES.lock().expect("aliases").get(rest).cloned();
-        let text = match cmd {
-            Some(c) => format!("{wl} {c}"),
-            None => text,
+        // The wake word alone: the tone, then a few seconds to say the command.
+        let wl = wake.trim().to_lowercase();
+        if !wl.is_empty() && text == wl {
+            chime();
+            let _ = tx.send(Heard::Wake);
+            awake_until = Some(Instant::now() + WAKE_WINDOW);
+            return true;
+        }
+        let rest = match text.strip_prefix(&format!("{wl} ")) {
+            Some(r) => {
+                let _ = tx.send(Heard::Wake);
+                r
+            }
+            // A command alone counts only just after the wake word.
+            None if wl.is_empty() || awake_until.is_some_and(|t| Instant::now() < t) => text.as_str(),
+            None => return true,
         };
+        awake_until = None;
+        // A taught way of saying a command comes back as the command itself.
+        let cmd = ALIASES.lock().expect("aliases").get(rest).cloned();
+        let text = format!("{wl} {}", cmd.as_deref().unwrap_or(rest)).trim().to_owned();
         let _ = tx.send(Heard::Phrase(text, conf));
         true
     })?;
