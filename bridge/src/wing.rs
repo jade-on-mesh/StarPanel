@@ -171,6 +171,19 @@ pub struct WingState {
     pub mates: HashMap<String, Mate>,
     pub ping_seq: i32,
     pub ping_from: String,
+    /// Crew mode: each member's seat and last call (what they pressed or typed, nothing from the game).
+    pub crew: HashMap<String, CrewMate>,
+    pub call_seq: i32,
+    pub call_text: String,
+    pub mark: String,
+    pub note: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct CrewMate {
+    pub seat: String,
+    pub call: String,
+    pub call_ts: u64,
 }
 
 pub struct Wing {
@@ -179,11 +192,18 @@ pub struct Wing {
     out: mpsc::UnboundedSender<Vec<u8>>,
     keys: Arc<Keys>,
     last_status: Option<Instant>,
+    /// Your seat in crew mode ("" = crew mode off).
+    pub seat: String,
 }
 
 /// Our presence: the handle the player typed, nothing from the game.
 pub fn hello_json(handle: &str) -> serde_json::Value {
     json!({"t": "hello", "ts": now_s(), "handle": handle})
+}
+
+/// Our presence with a crew seat: still only what the player chose.
+fn hello_seat_json(handle: &str, seat: &str) -> serde_json::Value {
+    json!({"t": "hello", "ts": now_s(), "handle": handle, "seat": seat})
 }
 
 impl Wing {
@@ -230,7 +250,7 @@ impl Wing {
                 tokio::time::sleep(Duration::from_secs(5)).await;
             }
         });
-        Wing { name, shared, out, keys, last_status: None }
+        Wing { name, shared, out, keys, last_status: None, seat: String::new() }
     }
 
     /// Says we're here every five seconds.
@@ -239,7 +259,33 @@ impl Wing {
             return;
         }
         self.last_status = Some(now);
-        let _ = self.out.send(self.keys.seal(hello_json(handle).to_string().as_bytes()));
+        let v = if self.seat.is_empty() { hello_json(handle) } else { hello_seat_json(handle, &self.seat) };
+        let _ = self.out.send(self.keys.seal(v.to_string().as_bytes()));
+    }
+
+    fn send(&self, v: serde_json::Value) {
+        let _ = self.out.send(self.keys.seal(v.to_string().as_bytes()));
+    }
+
+    /// Crew mode: a quick call ("Shields ready"), shown to everyone else.
+    pub fn call(&self, handle: &str, text: &str) {
+        self.send(json!({"t": "call", "ts": now_s(), "from": handle, "text": text}));
+        let mut w = self.shared.lock().expect("wing");
+        let me = w.crew.entry(handle.to_owned()).or_default();
+        me.call = text.to_owned();
+        me.call_ts = now_s();
+    }
+
+    /// Crew mode: the target you picked from your threat list ("" clears it).
+    pub fn mark(&self, handle: &str, name: &str) {
+        self.send(json!({"t": "mark", "ts": now_s(), "from": handle, "name": name}));
+        self.shared.lock().expect("wing").mark = name.to_owned();
+    }
+
+    /// Crew mode: the shared note (a plan, a checklist), typed in the app.
+    pub fn note(&self, handle: &str, text: &str) {
+        self.send(json!({"t": "note", "ts": now_s(), "from": handle, "text": text}));
+        self.shared.lock().expect("wing").note = text.to_owned();
     }
 
     pub fn ping(&self, handle: &str, to: &str) {
@@ -248,7 +294,9 @@ impl Wing {
     }
 
     pub fn publish(&self, snap: &mut Snapshot, my_handle: &str) {
-        publish_state(&self.shared.lock().expect("wing"), &self.name, snap, my_handle);
+        let w = self.shared.lock().expect("wing");
+        publish_state(&w, &self.name, snap, my_handle);
+        publish_crew(&w, &self.seat, snap, my_handle);
     }
 }
 
@@ -263,9 +311,28 @@ fn absorb(sh: &Mutex<WingState>, v: &serde_json::Value) {
         Some("hello") => {
             let handle = s("handle");
             if !handle.is_empty() {
+                let seat = s("seat");
+                if !seat.is_empty() {
+                    w.crew.entry(handle.clone()).or_default().seat = seat;
+                } else {
+                    w.crew.remove(&handle);
+                }
                 w.mates.insert(handle.clone(), Mate { handle, seen: Instant::now() });
             }
         }
+        Some("call") => {
+            let from = s("from");
+            let text = crate::wire::truncate_utf8(&s("text"), 40).to_owned();
+            if !from.is_empty() && !text.is_empty() {
+                let m = w.crew.entry(from.clone()).or_default();
+                m.call = text.clone();
+                m.call_ts = ts;
+                w.call_seq = w.call_seq.wrapping_add(1);
+                w.call_text = format!("{from}: {text}");
+            }
+        }
+        Some("mark") => w.mark = s("name"),
+        Some("note") => w.note = s("text"),
         Some("ping") => {
             w.ping_seq = w.ping_seq.wrapping_add(1);
             w.ping_from = s("from");
@@ -297,13 +364,52 @@ pub fn publish_state(w: &WingState, name: &str, snap: &mut Snapshot, my_handle: 
     snap.put(id::PING_FROM, Value::Str(w.ping_from.clone()));
 }
 
+/// Crew mode's fields: seats and calls from the crew, your seat, the shared note and target.
+pub fn publish_crew(w: &WingState, seat: &str, snap: &mut Snapshot, my_handle: &str) {
+    let on = !seat.is_empty() && w.state == 2;
+    snap.put(id::CREW_ON, Value::Bool(on));
+    snap.put(id::CREW_SEAT, if seat.is_empty() { Value::Absent } else { Value::Str(crate::wire::truncate_utf8(seat, 30).to_owned()) });
+    let mut crew: Vec<(&String, &CrewMate)> = w
+        .crew
+        .iter()
+        .filter(|(h, m)| *h != my_handle && !m.seat.is_empty() && w.mates.get(*h).is_some_and(|x| x.seen.elapsed() < Duration::from_secs(STALE_S * 4)))
+        .collect();
+    crew.sort_by_key(|(h, _)| h.to_lowercase());
+    for (i, f) in [id::CREW0, id::CREW1, id::CREW2, id::CREW3].into_iter().enumerate() {
+        snap.put(f, match crew.get(i) {
+            Some((h, m)) if on => Value::Str(crate::wire::truncate_utf8(&format!("{}|{}|{}|{}", h.replace('|', "/"), m.seat, m.call.replace('|', "/"), m.call_ts), 63).to_owned()),
+            _ => Value::Absent,
+        });
+    }
+    snap.put(id::CREW_CALL_SEQ, Value::I32(w.call_seq));
+    snap.put(id::CREW_CALL, Value::Str(crate::wire::truncate_utf8(&w.call_text, 63).to_owned()));
+    snap.put(id::CREW_NOTE, if w.note.is_empty() || !on { Value::Absent } else { Value::Str(crate::wire::truncate_utf8(&w.note, 63).to_owned()) });
+    if on && !w.mark.is_empty() {
+        snap.put(id::THR_MARK, Value::Str(crate::wire::truncate_utf8(&w.mark, 63).to_owned()));
+    }
+}
+
 /// A made-up wing for the demo.
 pub fn demo_state(t: f32) -> WingState {
     let mut mates = HashMap::new();
     for h in ["Vexa", "Ronin_77", "Mags"] {
         mates.insert(h.to_owned(), Mate { handle: h.into(), seen: Instant::now() });
     }
-    WingState { state: 2, mates, ping_seq: if t > 63.0 { 1 } else { 0 }, ping_from: if t > 63.0 { "Ronin_77".into() } else { String::new() } }
+    let mut crew = HashMap::new();
+    let now = now_s();
+    crew.insert("Vexa".to_owned(), CrewMate { seat: "Pilot".into(), call: "More power to shields".into(), call_ts: now.saturating_sub(12) });
+    crew.insert("Ronin_77".to_owned(), CrewMate { seat: "Gunner".into(), call: if t > 40.0 { "Target down".into() } else { String::new() }, call_ts: now.saturating_sub(3) });
+    WingState {
+        state: 2,
+        mates,
+        ping_seq: if t > 63.0 { 1 } else { 0 },
+        ping_from: if t > 63.0 { "Ronin_77".into() } else { String::new() },
+        crew,
+        call_seq: if t > 40.0 { 1 } else { 0 },
+        call_text: if t > 40.0 { "Ronin_77: Target down".into() } else { String::new() },
+        mark: String::new(),
+        note: "Haul to Lorville, then refuel at ARC-L1".into(),
+    }
 }
 
 #[cfg(test)]

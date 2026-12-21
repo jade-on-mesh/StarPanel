@@ -193,6 +193,10 @@ struct Args {
     /// The name your wing sees (typed here: nothing from the game is shared with your wing).
     #[arg(long, value_name = "NAME", default_value = "")]
     wing_handle: String,
+    /// Crew mode: your seat ("Pilot", "Gunner", "Engineer"...). Your crew sees your seat and the
+    /// calls you press; nothing from the game is shared.
+    #[arg(long, value_name = "SEAT", default_value = "")]
+    crew_seat: String,
     /// Also run a wing relay here, e.g. --wing-relay 0.0.0.0:7741 (others need to reach this PC).
     #[arg(long, value_name = "ADDR")]
     wing_relay: Option<String>,
@@ -647,7 +651,11 @@ async fn main() -> Result<()> {
     let vg = args.verseguide.then(|| verseguide::VerseGuide::start(args.verseguide_port));
     let sg = (args.starglance && !is_demo).then(|| starglance::Starglance::start(args.starglance_port, args.starglance_hub.clone(), args.starglance_show == "fleet"));
     let mut wing = match (&args.wing, &args.wing_key) {
-        (Some(addr), Some(key)) if !is_demo && !args.wing_handle.is_empty() => Some(wing::Wing::start(addr.clone(), key, args.wing_name.clone())),
+        (Some(addr), Some(key)) if !is_demo && !args.wing_handle.is_empty() => {
+            let mut w = wing::Wing::start(addr.clone(), key, args.wing_name.clone());
+            w.seat = args.crew_seat.clone();
+            Some(w)
+        }
         (Some(_), None) => bail!("--wing needs --wing-key (the phrase your wing shares)"),
         (Some(_), Some(_)) if args.wing_handle.is_empty() && !is_demo => bail!("--wing needs --wing-handle (the name your wing sees)"),
         _ => None,
@@ -747,6 +755,16 @@ async fn main() -> Result<()> {
                     }
                 }
                 wire::PanelCmd::TradeRefresh => trade_force = true,
+                wire::PanelCmd::Crew { op, text } => {
+                    if let Some(w) = wing.as_mut() {
+                        match op {
+                            1 => w.mark(&args.wing_handle, &text),
+                            2 => w.call(&args.wing_handle, &text),
+                            3 => w.seat = text,
+                            _ => {}
+                        }
+                    }
+                }
                 wire::PanelCmd::Update(op) => {
                     let _ = upd_tx.send(op);
                 }
@@ -947,6 +965,7 @@ async fn main() -> Result<()> {
             let w = wing::demo_state(t);
             snap.put(fields_gen::id::PING_SEQ, wire::Value::I32(w.ping_seq));
             snap.put(fields_gen::id::PING_FROM, wire::Value::Str(w.ping_from.clone()));
+            wing::publish_crew(&w, "Engineer", &mut snap, "Jade");
         }
         let class = match snap.get(fields_gen::id::VEH_CLASS) {
             wire::Value::Str(c) if !c.is_empty() => Some(c.clone()),

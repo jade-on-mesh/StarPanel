@@ -438,6 +438,8 @@ pub enum PanelCmd {
     Refinery(u8),
     /// What could a rock with this scan signature be (0: clear).
     Mine(i32),
+    /// Crew mode: 1 mark a target by name ("" clears), 2 a quick call, 3 take a seat ("" leaves).
+    Crew { op: u8, text: String },
 }
 
 pub mod cmd {
@@ -450,6 +452,7 @@ pub mod cmd {
     pub const NAV: u8 = 7;
     pub const REFINERY: u8 = 8;
     pub const MINE: u8 = 9;
+    pub const CREW: u8 = 10;
 }
 
 pub fn page(name: &str) -> Vec<u8> {
@@ -503,6 +506,7 @@ pub fn parse_from_panel(payload: &[u8]) -> Option<FromPanel> {
                 }
                 cmd::WING_PING => PanelCmd::WingPing(r.str().unwrap_or_default()),
                 cmd::TRADE_REFRESH => PanelCmd::TradeRefresh,
+                cmd::CREW => PanelCmd::Crew { op: r.u8()?, text: r.str().unwrap_or_default() },
                 cmd::UPDATE => PanelCmd::Update(r.u8()?),
                 cmd::RESEND_MODELS => PanelCmd::ResendModels,
                 cmd::REFINERY => PanelCmd::Refinery(r.u8()?),

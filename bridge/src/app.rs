@@ -87,6 +87,8 @@ pub struct Settings {
     pub wing_key: String,
     pub wing_handle: String,
     pub wing_name: String,
+    #[serde(default)]
+    pub crew_seat: String,
     pub wing_relay: String,
     #[serde(default)]
     pub wifi: bool,
@@ -141,6 +143,7 @@ impl Default for Settings {
             wing_key: String::new(),
             wing_handle: String::new(),
             wing_name: String::new(),
+            crew_seat: String::new(),
             wing_relay: String::new(),
             wifi: false,
             wifi_port: crate::wifi::DEFAULT_PORT,
@@ -244,6 +247,7 @@ pub fn args_for(s: &Settings) -> Vec<String> {
         opt("--wing-key", &s.wing_key);
         opt("--wing-handle", &s.wing_handle);
         opt("--wing-name", &s.wing_name);
+        opt("--crew-seat", &s.crew_seat);
     }
     opt("--wing-relay", &s.wing_relay);
     if s.wifi {
