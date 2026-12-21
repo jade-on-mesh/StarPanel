@@ -91,6 +91,10 @@ pub struct FlightCalc {
     arrive_seq: i32,
     arrive_title: String,
     arrive_sub: String,
+    arrive_env: String,
+    arrive_sun: String,
+    arrive_zone: String,
+    arrive_body: String,
     saved_at: Option<Instant>,
 }
 
@@ -269,6 +273,32 @@ impl FlightCalc {
                         }
                     }
                     self.arrive_sub = sub.join(", ");
+                    // The card's facts, as they are on arrival.
+                    let grav = f(snap, id::GRAVITY);
+                    let press = f(snap, id::PRESSURE);
+                    let breath = matches!(snap.get(id::BREATHABLE), Value::Bool(true));
+                    let mut env = Vec::new();
+                    if let Some(g) = grav.filter(|g| *g > 0.005) {
+                        env.push(format!("{g:.2} G"));
+                    }
+                    match press {
+                        Some(a) if a < 0.02 => env.push("no air".to_owned()),
+                        Some(a) if a < 0.5 => env.push(if breath { "thin air, breathable".to_owned() } else { "thin air, not breathable".to_owned() }),
+                        Some(_) => env.push(if breath { "breathable".to_owned() } else { "not breathable".to_owned() }),
+                        None => {}
+                    }
+                    self.arrive_env = env.join(", ");
+                    let dest = s(snap, id::VG_ROUTE_TO);
+                    self.arrive_sun = if !dest.is_empty() && (dest == *p || p.contains(&dest) || dest.contains(p.as_str())) { s(snap, id::NAV_DEST_SUN) } else { String::new() };
+                    let zone = s(snap, id::NAV_ZONE);
+                    self.arrive_zone = if !zone.is_empty() && !self.arrive_sun.is_empty() {
+                        zone
+                    } else if matches!(snap.get(id::ARMISTICE), Value::Bool(true)) {
+                        "Armistice".to_owned()
+                    } else {
+                        String::new()
+                    };
+                    self.arrive_body = if matches!(snap.get(id::NAV_NO_BODY), Value::Bool(true)) { String::new() } else { body.clone() };
                 }
                 let p = p.clone();
                 self.arrived.retain(|(q, _)| *q != p);
@@ -277,6 +307,11 @@ impl FlightCalc {
         }
         snap.put(id::ARRIVE_SEQ, Value::I32(self.arrive_seq));
         snap.put(id::ARRIVE_TITLE, if self.arrive_title.is_empty() { Value::Absent } else { Value::Str(crate::wire::truncate_utf8(&self.arrive_title, 62).to_owned()) });
+        let st = |v: &str| if v.is_empty() { Value::Absent } else { Value::Str(crate::wire::truncate_utf8(v, 62).to_owned()) };
+        snap.put(id::ARRIVE_ENV, st(&self.arrive_env));
+        snap.put(id::ARRIVE_SUN, st(&self.arrive_sun));
+        snap.put(id::ARRIVE_ZONE, st(&self.arrive_zone));
+        snap.put(id::ARRIVE_BODY, st(&self.arrive_body));
         snap.put(id::ARRIVE_SUB, if self.arrive_sub.is_empty() { Value::Absent } else { Value::Str(crate::wire::truncate_utf8(&self.arrive_sub, 62).to_owned()) });
     }
 }

@@ -387,6 +387,63 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_GND_BRAKE_G            0x184A  /* f32: How hard this ship can brake a descent, G (learned from your flying) */
 #define VF_CIG_STATUS             0x1850  /* u8: CIG's server status: 0 unknown, 1 operational, 2 degraded, 3 partial outage, 4 major outage */
 #define VF_CIG_STATUS_TEXT        0x1851  /* str: The status page's words for it */
+#define VF_HOLO_SCARS             0x1900  /* f32x4: Lasting damage per side 0..1 (front, back, left, right): where the hull loss came from; fades as it's repaired */
+#define VF_HOLO_WRECK             0x1901  /* u8: Your ship from Game.log: 0 whole, 1 disabled (soft death), 2 destroyed */
+#define VF_ARRIVE_ENV             0x1908  /* str: Arrival card: gravity and air there, e.g. "0.39 G, thin air, not breathable" */
+#define VF_ARRIVE_SUN             0x1909  /* str: Arrival card: day or night there, e.g. "Dusk, sunset in 12 min" */
+#define VF_ARRIVE_ZONE            0x190A  /* str: Arrival card: "Armistice", "No-fly zone"... (empty if none known) */
+#define VF_ARRIVE_BODY            0x190B  /* str: Arrival card: the planet or moon to draw (empty: a station or none) */
+#define VF_THR_DIR                0x1910  /* f32x4: Incoming fire over the last 30 s per side 0..1 (front, back, left, right) */
+#define VF_THR_RATE               0x1911  /* f32: Hits per minute over the last 30 s */
+#define VF_THR_TREND              0x1912  /* u8: 0 quiet, 1 easing, 2 steady, 3 rising */
+#define VF_THR_FIGHT_S            0x1913  /* f32: Seconds since this fight's first hit (absent: no fight) */
+#define VF_THR_HITS               0x1914  /* i32: Hits taken this fight */
+#define VF_THR0                   0x1915  /* str: Named in this fight by Game.log, newest first: "name|ship|what|unix s" */
+#define VF_THR1                   0x1916  /* str: See thr0 */
+#define VF_THR2                   0x1917  /* str: See thr0 */
+#define VF_THR3                   0x1918  /* str: See thr0 */
+#define VF_THR_MARK               0x1919  /* str: The target someone on your crew picked (a name from a threat list) */
+#define VF_DBF_SEQ                0x1920  /* i32: Changes when a crash debrief is ready */
+#define VF_DBF_ALT                0x1921  /* str: Crash debrief: altitude, 30 samples over the last 20 s, 2 hex digits each (00..FF of dbf_alt_max) */
+#define VF_DBF_SPD                0x1922  /* str: Crash debrief: speed, same coding (of dbf_spd_max) */
+#define VF_DBF_ALT_MAX            0x1923  /* f32: Altitude scale m */
+#define VF_DBF_SPD_MAX            0x1924  /* f32: Speed scale m/s */
+#define VF_DBF_SAFE               0x1925  /* u8: Sample index of the last safe pull-up (255: none, it was never safe) */
+#define VF_DBF_CAUSE              0x1926  /* str: What went wrong, line 1 */
+#define VF_DBF_CAUSE2             0x1927  /* str: What went wrong, line 2 */
+#define VF_DBF_AT                 0x1928  /* str: "Crashed the Gladius at 21:47:03" */
+#define VF_DBF_SAFE_ROW           0x1929  /* str: At the last safe pull-up: "speed|alt|shield%|warning" */
+#define VF_MINE_VERDICT           0x1930  /* u8: Mining advisor: 0 none, 1 skip it, 2 marginal, 3 crack it */
+#define VF_MINE_VALUE             0x1931  /* f32: Refined value of the scanned rock at the best refinery, aUEC */
+#define VF_MINE_WHY               0x1932  /* str: Why, e.g. "2 heads enough, high instability" */
+#define VF_MINE_REF0              0x1933  /* str: Refinery choice: "name|value aUEC|time min" (best first) */
+#define VF_MINE_REF1              0x1934  /* str: See mine_ref0 */
+#define VF_MINE_REF2              0x1935  /* str: See mine_ref0 */
+#define VF_MINE_DECAY             0x1936  /* bool: The rock holds quantanium: it decays once mined */
+#define VF_TRD_BEST               0x1940  /* str: Trade copilot best run: "Buy at → Sell at|commodity|profit|minutes|per hour|SCU" */
+#define VF_TRD_RUN1               0x1941  /* str: Next best run, same coding */
+#define VF_TRD_RUN2               0x1942  /* str: See trd_run1 */
+#define VF_TRD_RUN3               0x1943  /* str: See trd_run1 */
+#define VF_TRD_CHAIN              0x1944  /* str: Two runs chained back to here: "run A + run B|per hour" */
+#define VF_TRD_FIT                0x1945  /* str: How the best run's cargo fits your hold, e.g. "46 of 46 SCU" */
+#define VF_CON_SEQ                0x1950  /* i32: Contract planner: changes when the ranking changes */
+#define VF_CON0                   0x1951  /* str: Ranked contract: "title|pay|minutes|per min|blueprint %|note" (best first) */
+#define VF_CON1                   0x1952  /* str: See con0 */
+#define VF_CON2                   0x1953  /* str: See con0 */
+#define VF_CON3                   0x1954  /* str: See con0 */
+#define VF_WALL_HIT_SEQ           0x1960  /* i32: Panel wall: changes on a hit that should sweep across the panels */
+#define VF_WALL_HIT_SIDE          0x1961  /* u8: Side of that hit: 0 front, 1 back, 2 left, 3 right */
+#define VF_CREW_ON                0x1970  /* bool: Crew mode is on (Wing relay joined with a seat) */
+#define VF_CREW_SEAT              0x1971  /* str: Your seat: Pilot, Gunner, Engineer, Cargo, Medic... */
+#define VF_CREW0                  0x1972  /* str: A crew member: "name|seat|last call|unix s" */
+#define VF_CREW1                  0x1973  /* str: See crew0 */
+#define VF_CREW2                  0x1974  /* str: See crew0 */
+#define VF_CREW3                  0x1975  /* str: See crew0 */
+#define VF_CREW_CALL_SEQ          0x1976  /* i32: Changes when a crew call arrives (the panels chime) */
+#define VF_CREW_CALL              0x1977  /* str: The newest call: "name: Shields ready" */
+#define VF_CREW_NOTE              0x1978  /* str: The crew's shared note (typed in the app) */
+#define VF_PATCH_OK               0x1980  /* u8: Patch check: 0 not yet, 1 all fine, 2 something stopped working */
+#define VF_PATCH_TEXT             0x1981  /* str: What the patch check found, e.g. "Game.log: contract lines missing since 4.5" */
 
-#define VMFD_FIELD_COUNT 381
+#define VMFD_FIELD_COUNT 438
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

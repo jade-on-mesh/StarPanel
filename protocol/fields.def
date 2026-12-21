@@ -436,3 +436,62 @@
 0x184A  gnd_brake_g          f32     How hard this ship can brake a descent, G (learned from your flying)
 0x1850  cig_status           u8      CIG's server status: 0 unknown, 1 operational, 2 degraded, 3 partial outage, 4 major outage
 0x1851  cig_status_text      str     The status page's words for it
+
+# --- 1.0: living hologram, arrival cards, threats, crash debrief, advisors, crew, patch check -------
+0x1900  holo_scars           f32x4   Lasting damage per side 0..1 (front, back, left, right): where the hull loss came from; fades as it's repaired
+0x1901  holo_wreck           u8      Your ship from Game.log: 0 whole, 1 disabled (soft death), 2 destroyed
+0x1908  arrive_env           str     Arrival card: gravity and air there, e.g. "0.39 G, thin air, not breathable"
+0x1909  arrive_sun           str     Arrival card: day or night there, e.g. "Dusk, sunset in 12 min"
+0x190A  arrive_zone          str     Arrival card: "Armistice", "No-fly zone"... (empty if none known)
+0x190B  arrive_body          str     Arrival card: the planet or moon to draw (empty: a station or none)
+0x1910  thr_dir              f32x4   Incoming fire over the last 30 s per side 0..1 (front, back, left, right)
+0x1911  thr_rate             f32     Hits per minute over the last 30 s
+0x1912  thr_trend            u8      0 quiet, 1 easing, 2 steady, 3 rising
+0x1913  thr_fight_s          f32     Seconds since this fight's first hit (absent: no fight)
+0x1914  thr_hits             i32     Hits taken this fight
+0x1915  thr0                 str     Named in this fight by Game.log, newest first: "name|ship|what|unix s"
+0x1916  thr1                 str     See thr0
+0x1917  thr2                 str     See thr0
+0x1918  thr3                 str     See thr0
+0x1919  thr_mark             str     The target someone on your crew picked (a name from a threat list)
+0x1920  dbf_seq              i32     Changes when a crash debrief is ready
+0x1921  dbf_alt              str     Crash debrief: altitude, 30 samples over the last 20 s, 2 hex digits each (00..FF of dbf_alt_max)
+0x1922  dbf_spd              str     Crash debrief: speed, same coding (of dbf_spd_max)
+0x1923  dbf_alt_max          f32     Altitude scale m
+0x1924  dbf_spd_max          f32     Speed scale m/s
+0x1925  dbf_safe             u8      Sample index of the last safe pull-up (255: none, it was never safe)
+0x1926  dbf_cause            str     What went wrong, line 1
+0x1927  dbf_cause2           str     What went wrong, line 2
+0x1928  dbf_at               str     "Crashed the Gladius at 21:47:03"
+0x1929  dbf_safe_row         str     At the last safe pull-up: "speed|alt|shield%|warning"
+0x1930  mine_verdict         u8      Mining advisor: 0 none, 1 skip it, 2 marginal, 3 crack it
+0x1931  mine_value           f32     Refined value of the scanned rock at the best refinery, aUEC
+0x1932  mine_why             str     Why, e.g. "2 heads enough, high instability"
+0x1933  mine_ref0            str     Refinery choice: "name|value aUEC|time min" (best first)
+0x1934  mine_ref1            str     See mine_ref0
+0x1935  mine_ref2            str     See mine_ref0
+0x1936  mine_decay           bool    The rock holds quantanium: it decays once mined
+0x1940  trd_best             str     Trade copilot best run: "Buy at → Sell at|commodity|profit|minutes|per hour|SCU"
+0x1941  trd_run1             str     Next best run, same coding
+0x1942  trd_run2             str     See trd_run1
+0x1943  trd_run3             str     See trd_run1
+0x1944  trd_chain            str     Two runs chained back to here: "run A + run B|per hour"
+0x1945  trd_fit              str     How the best run's cargo fits your hold, e.g. "46 of 46 SCU"
+0x1950  con_seq              i32     Contract planner: changes when the ranking changes
+0x1951  con0                 str     Ranked contract: "title|pay|minutes|per min|blueprint %|note" (best first)
+0x1952  con1                 str     See con0
+0x1953  con2                 str     See con0
+0x1954  con3                 str     See con0
+0x1960  wall_hit_seq         i32     Panel wall: changes on a hit that should sweep across the panels
+0x1961  wall_hit_side        u8      Side of that hit: 0 front, 1 back, 2 left, 3 right
+0x1970  crew_on              bool    Crew mode is on (Wing relay joined with a seat)
+0x1971  crew_seat            str     Your seat: Pilot, Gunner, Engineer, Cargo, Medic...
+0x1972  crew0                str     A crew member: "name|seat|last call|unix s"
+0x1973  crew1                str     See crew0
+0x1974  crew2                str     See crew0
+0x1975  crew3                str     See crew0
+0x1976  crew_call_seq        i32     Changes when a crew call arrives (the panels chime)
+0x1977  crew_call            str     The newest call: "name: Shields ready"
+0x1978  crew_note            str     The crew's shared note (typed in the app)
+0x1980  patch_ok             u8      Patch check: 0 not yet, 1 all fine, 2 something stopped working
+0x1981  patch_text           str     What the patch check found, e.g. "Game.log: contract lines missing since 4.5"

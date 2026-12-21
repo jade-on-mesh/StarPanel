@@ -767,6 +767,120 @@ pub mod id {
     pub const CIG_STATUS: u16 = 0x1850;
     /// The status page's words for it
     pub const CIG_STATUS_TEXT: u16 = 0x1851;
+    /// Lasting damage per side 0..1 (front, back, left, right): where the hull loss came from; fades as it's repaired
+    pub const HOLO_SCARS: u16 = 0x1900;
+    /// Your ship from Game.log: 0 whole, 1 disabled (soft death), 2 destroyed
+    pub const HOLO_WRECK: u16 = 0x1901;
+    /// Arrival card: gravity and air there, e.g. "0.39 G, thin air, not breathable"
+    pub const ARRIVE_ENV: u16 = 0x1908;
+    /// Arrival card: day or night there, e.g. "Dusk, sunset in 12 min"
+    pub const ARRIVE_SUN: u16 = 0x1909;
+    /// Arrival card: "Armistice", "No-fly zone"... (empty if none known)
+    pub const ARRIVE_ZONE: u16 = 0x190A;
+    /// Arrival card: the planet or moon to draw (empty: a station or none)
+    pub const ARRIVE_BODY: u16 = 0x190B;
+    /// Incoming fire over the last 30 s per side 0..1 (front, back, left, right)
+    pub const THR_DIR: u16 = 0x1910;
+    /// Hits per minute over the last 30 s
+    pub const THR_RATE: u16 = 0x1911;
+    /// 0 quiet, 1 easing, 2 steady, 3 rising
+    pub const THR_TREND: u16 = 0x1912;
+    /// Seconds since this fight's first hit (absent: no fight)
+    pub const THR_FIGHT_S: u16 = 0x1913;
+    /// Hits taken this fight
+    pub const THR_HITS: u16 = 0x1914;
+    /// Named in this fight by Game.log, newest first: "name|ship|what|unix s"
+    pub const THR0: u16 = 0x1915;
+    /// See thr0
+    pub const THR1: u16 = 0x1916;
+    /// See thr0
+    pub const THR2: u16 = 0x1917;
+    /// See thr0
+    pub const THR3: u16 = 0x1918;
+    /// The target someone on your crew picked (a name from a threat list)
+    pub const THR_MARK: u16 = 0x1919;
+    /// Changes when a crash debrief is ready
+    pub const DBF_SEQ: u16 = 0x1920;
+    /// Crash debrief: altitude, 30 samples over the last 20 s, 2 hex digits each (00..FF of dbf_alt_max)
+    pub const DBF_ALT: u16 = 0x1921;
+    /// Crash debrief: speed, same coding (of dbf_spd_max)
+    pub const DBF_SPD: u16 = 0x1922;
+    /// Altitude scale m
+    pub const DBF_ALT_MAX: u16 = 0x1923;
+    /// Speed scale m/s
+    pub const DBF_SPD_MAX: u16 = 0x1924;
+    /// Sample index of the last safe pull-up (255: none, it was never safe)
+    pub const DBF_SAFE: u16 = 0x1925;
+    /// What went wrong, line 1
+    pub const DBF_CAUSE: u16 = 0x1926;
+    /// What went wrong, line 2
+    pub const DBF_CAUSE2: u16 = 0x1927;
+    /// "Crashed the Gladius at 21:47:03"
+    pub const DBF_AT: u16 = 0x1928;
+    /// At the last safe pull-up: "speed|alt|shield%|warning"
+    pub const DBF_SAFE_ROW: u16 = 0x1929;
+    /// Mining advisor: 0 none, 1 skip it, 2 marginal, 3 crack it
+    pub const MINE_VERDICT: u16 = 0x1930;
+    /// Refined value of the scanned rock at the best refinery, aUEC
+    pub const MINE_VALUE: u16 = 0x1931;
+    /// Why, e.g. "2 heads enough, high instability"
+    pub const MINE_WHY: u16 = 0x1932;
+    /// Refinery choice: "name|value aUEC|time min" (best first)
+    pub const MINE_REF0: u16 = 0x1933;
+    /// See mine_ref0
+    pub const MINE_REF1: u16 = 0x1934;
+    /// See mine_ref0
+    pub const MINE_REF2: u16 = 0x1935;
+    /// The rock holds quantanium: it decays once mined
+    pub const MINE_DECAY: u16 = 0x1936;
+    /// Trade copilot best run: "Buy at → Sell at|commodity|profit|minutes|per hour|SCU"
+    pub const TRD_BEST: u16 = 0x1940;
+    /// Next best run, same coding
+    pub const TRD_RUN1: u16 = 0x1941;
+    /// See trd_run1
+    pub const TRD_RUN2: u16 = 0x1942;
+    /// See trd_run1
+    pub const TRD_RUN3: u16 = 0x1943;
+    /// Two runs chained back to here: "run A + run B|per hour"
+    pub const TRD_CHAIN: u16 = 0x1944;
+    /// How the best run's cargo fits your hold, e.g. "46 of 46 SCU"
+    pub const TRD_FIT: u16 = 0x1945;
+    /// Contract planner: changes when the ranking changes
+    pub const CON_SEQ: u16 = 0x1950;
+    /// Ranked contract: "title|pay|minutes|per min|blueprint %|note" (best first)
+    pub const CON0: u16 = 0x1951;
+    /// See con0
+    pub const CON1: u16 = 0x1952;
+    /// See con0
+    pub const CON2: u16 = 0x1953;
+    /// See con0
+    pub const CON3: u16 = 0x1954;
+    /// Panel wall: changes on a hit that should sweep across the panels
+    pub const WALL_HIT_SEQ: u16 = 0x1960;
+    /// Side of that hit: 0 front, 1 back, 2 left, 3 right
+    pub const WALL_HIT_SIDE: u16 = 0x1961;
+    /// Crew mode is on (Wing relay joined with a seat)
+    pub const CREW_ON: u16 = 0x1970;
+    /// Your seat: Pilot, Gunner, Engineer, Cargo, Medic...
+    pub const CREW_SEAT: u16 = 0x1971;
+    /// A crew member: "name|seat|last call|unix s"
+    pub const CREW0: u16 = 0x1972;
+    /// See crew0
+    pub const CREW1: u16 = 0x1973;
+    /// See crew0
+    pub const CREW2: u16 = 0x1974;
+    /// See crew0
+    pub const CREW3: u16 = 0x1975;
+    /// Changes when a crew call arrives (the panels chime)
+    pub const CREW_CALL_SEQ: u16 = 0x1976;
+    /// The newest call: "name: Shields ready"
+    pub const CREW_CALL: u16 = 0x1977;
+    /// The crew's shared note (typed in the app)
+    pub const CREW_NOTE: u16 = 0x1978;
+    /// Patch check: 0 not yet, 1 all fine, 2 something stopped working
+    pub const PATCH_OK: u16 = 0x1980;
+    /// What the patch check found, e.g. "Game.log: contract lines missing since 4.5"
+    pub const PATCH_TEXT: u16 = 0x1981;
 }
 
 pub const FIELDS: &[(u16, &str, Ty)] = &[
@@ -1151,4 +1265,61 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x184A, "gnd_brake_g", Ty::F32),
     (0x1850, "cig_status", Ty::U8),
     (0x1851, "cig_status_text", Ty::Str),
+    (0x1900, "holo_scars", Ty::F32x4),
+    (0x1901, "holo_wreck", Ty::U8),
+    (0x1908, "arrive_env", Ty::Str),
+    (0x1909, "arrive_sun", Ty::Str),
+    (0x190A, "arrive_zone", Ty::Str),
+    (0x190B, "arrive_body", Ty::Str),
+    (0x1910, "thr_dir", Ty::F32x4),
+    (0x1911, "thr_rate", Ty::F32),
+    (0x1912, "thr_trend", Ty::U8),
+    (0x1913, "thr_fight_s", Ty::F32),
+    (0x1914, "thr_hits", Ty::I32),
+    (0x1915, "thr0", Ty::Str),
+    (0x1916, "thr1", Ty::Str),
+    (0x1917, "thr2", Ty::Str),
+    (0x1918, "thr3", Ty::Str),
+    (0x1919, "thr_mark", Ty::Str),
+    (0x1920, "dbf_seq", Ty::I32),
+    (0x1921, "dbf_alt", Ty::Str),
+    (0x1922, "dbf_spd", Ty::Str),
+    (0x1923, "dbf_alt_max", Ty::F32),
+    (0x1924, "dbf_spd_max", Ty::F32),
+    (0x1925, "dbf_safe", Ty::U8),
+    (0x1926, "dbf_cause", Ty::Str),
+    (0x1927, "dbf_cause2", Ty::Str),
+    (0x1928, "dbf_at", Ty::Str),
+    (0x1929, "dbf_safe_row", Ty::Str),
+    (0x1930, "mine_verdict", Ty::U8),
+    (0x1931, "mine_value", Ty::F32),
+    (0x1932, "mine_why", Ty::Str),
+    (0x1933, "mine_ref0", Ty::Str),
+    (0x1934, "mine_ref1", Ty::Str),
+    (0x1935, "mine_ref2", Ty::Str),
+    (0x1936, "mine_decay", Ty::Bool),
+    (0x1940, "trd_best", Ty::Str),
+    (0x1941, "trd_run1", Ty::Str),
+    (0x1942, "trd_run2", Ty::Str),
+    (0x1943, "trd_run3", Ty::Str),
+    (0x1944, "trd_chain", Ty::Str),
+    (0x1945, "trd_fit", Ty::Str),
+    (0x1950, "con_seq", Ty::I32),
+    (0x1951, "con0", Ty::Str),
+    (0x1952, "con1", Ty::Str),
+    (0x1953, "con2", Ty::Str),
+    (0x1954, "con3", Ty::Str),
+    (0x1960, "wall_hit_seq", Ty::I32),
+    (0x1961, "wall_hit_side", Ty::U8),
+    (0x1970, "crew_on", Ty::Bool),
+    (0x1971, "crew_seat", Ty::Str),
+    (0x1972, "crew0", Ty::Str),
+    (0x1973, "crew1", Ty::Str),
+    (0x1974, "crew2", Ty::Str),
+    (0x1975, "crew3", Ty::Str),
+    (0x1976, "crew_call_seq", Ty::I32),
+    (0x1977, "crew_call", Ty::Str),
+    (0x1978, "crew_note", Ty::Str),
+    (0x1980, "patch_ok", Ty::U8),
+    (0x1981, "patch_text", Ty::Str),
 ];

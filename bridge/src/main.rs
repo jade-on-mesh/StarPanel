@@ -15,6 +15,8 @@ mod datacore;
 mod p4k;
 mod gamedata;
 mod flightcalc;
+mod combat;
+mod debrief;
 mod cigstatus;
 mod panels;
 mod planet;
@@ -587,6 +589,8 @@ async fn main() -> Result<()> {
     let (log_tx, log_rx) = std::sync::mpsc::channel::<gamelog::LogEvent>();
     let mut logbook = logbook::Logbook::new(&paths::data_dir());
     let mut flightcalc = flightcalc::FlightCalc::new(&paths::data_dir());
+    let mut combat = combat::Combat::new();
+    let mut debrief = debrief::Debrief::new();
     let cig = cigstatus::start();
     let (history_tx, history_rx) = std::sync::mpsc::channel::<usize>();
     if args.game_log && matches!(source, Source::Game) {
@@ -812,6 +816,16 @@ async fn main() -> Result<()> {
                             d.note_kill(std::time::Instant::now());
                         }
                     }
+                    let unix_s = gamelog::utc_of(&e).unwrap_or(game_ms) / 1000;
+                    combat.note_log(&e, &logbook.handle, logbook.geid, unix_s);
+                    let clock = {
+                        use chrono::TimeZone;
+                        match chrono::Local.timestamp_opt(unix_s, 0) {
+                            chrono::LocalResult::Single(t) => t.format("%H:%M:%S").to_string(),
+                            _ => String::new(),
+                        }
+                    };
+                    debrief.note_log(&e, logbook.geid, &clock, now);
                     if let Some((kind, text)) = gamelog::describe(&e, &player, logbook.geid) {
                         extras.push_log(gamelog::utc_of(&e).unwrap_or(game_ms), kind, text);
                     }
@@ -849,6 +863,9 @@ async fn main() -> Result<()> {
                 extras.apply(&mut snap, now);
                 logbook.publish(&mut snap);
                 flightcalc.apply(&mut snap, now);
+                combat.apply(&mut snap, now);
+                debrief.sample(&snap, now);
+                debrief.publish(&mut snap);
                 cigstatus::publish(&cig.lock().expect("cig status"), &mut snap);
                 if is_demo {
                     let (_, t) = demo::lap_time(game_ms);
