@@ -1,5 +1,5 @@
 //! VerseMFD link: receives VerseGuide's values from VerseMFD's "StarScreen touchscreens" module
-//! (integrations/versemfd-module/starpanel) and shows them on the panels, as the MSN page's
+//! (integrations/versemfd-module/starscreen) and shows them on the panels, as the MSN page's
 //! VerseGuide card.
 //!
 //! VerseMFD's own VerseGuide module reads VerseGuide Desktop and publishes its values inside

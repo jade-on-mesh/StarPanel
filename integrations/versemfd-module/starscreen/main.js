@@ -72,7 +72,7 @@ vmfd.onWs(function (e) {
   if (e.id !== ws) return;
   if (e.type === "open") {
     connecting = false;
-    send({ t: "hello", app: "VerseMFD module starscreen", version: "0.1.2" });
+    send({ t: "hello", app: "VerseMFD module starscreen", version: "1.0.0" });
     send({ t: "vg", snapshot: true, values: full });
     vmfd.status(paths.length ? "Sending VerseGuide to StarScreen" : "Connected; waiting for the VerseGuide module");
   } else if (e.type === "message") {

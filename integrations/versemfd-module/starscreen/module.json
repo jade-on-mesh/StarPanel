@@ -1,7 +1,7 @@
 {
-  "id": "starpanel",
+  "id": "starscreen",
   "name": "StarScreen touchscreens",
-  "version": "0.1.3",
+  "version": "1.0.0",
   "author": "JadeStarwatcher",
   "author_url": "https://github.com/jade-on-mesh",
   "license": "MIT",
