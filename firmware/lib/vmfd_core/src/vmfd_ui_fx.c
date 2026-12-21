@@ -14,7 +14,7 @@
 
 enum { BOOT_CRT, BOOT_SWEEP, BOOT_TEXT, BOOT_HOLO, BOOT_LCARS };
 enum { TR_NONE, TR_CHEVRON, TR_ROLL, TR_SHUTTER, TR_IRIS, TR_FADE, TR_LCARS };
-enum { M_IDLE, M_BOOT, M_EMP, M_OFF, M_TRANS, M_FLASH };
+enum { M_IDLE, M_BOOT, M_EMP, M_OFF, M_TRANS, M_FLASH, M_SPLASH };
 
 typedef struct {
     const char *code;
@@ -435,11 +435,234 @@ static void boot_dirty(float p0, float p1) {
     (void)cx;
 }
 
+// ---- The StarScreen splash: once, when the panel powers on ----------------------------------------
+// Our own mark (two swept blades meeting at a bright tip, the same shapes as assets/brand) and the
+// wordmark, drawn in code. Fixed brand colours on a fixed dark ground, so it reads the same under
+// every theme. About 2.8 s; a tap skips to the fade.
+
+LV_FONT_DECLARE(vmfd_orb_12)
+LV_FONT_DECLARE(vmfd_orb_14)
+LV_FONT_DECLARE(vmfd_orb_20)
+LV_FONT_DECLARE(vmfd_orb_28)
+LV_FONT_DECLARE(vmfd_orb_40)
+LV_FONT_DECLARE(vmfd_orb_48)
+
+#define SPLASH_MS 2800u
+#define SP_BG 0x0A0F1C
+#define SP_STAR 0xF2F6FF
+#define SP_SCREEN 0x9FB4D6
+#define SP_BLADE2 0x7F96BC
+#define SP_TAG 0x7D8FB0
+
+static bool s_splashed;
+static void set_mode(int mode, uint32_t dur);
+
+static float clamp01(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+static float span(float p, float a, float b) { return clamp01((p - a) / (b - a)); }
+static float smooth(float q) { return q * q * (3 - 2 * q); }
+static float back_out(float q) { float c = 1.6f; q -= 1; return 1 + (c + 1) * q * q * q + c * q * q; }
+
+typedef struct { float x, y; } sp_pt;
+static sp_pt bez(sp_pt a, sp_pt b, sp_pt c, sp_pt d, float u) {
+    float v = 1 - u;
+    sp_pt r = {v * v * v * a.x + 3 * v * v * u * b.x + 3 * v * u * u * c.x + u * u * u * d.x,
+               v * v * v * a.y + 3 * v * v * u * b.y + 3 * v * u * u * c.y + u * u * u * d.y};
+    return r;
+}
+
+// One blade, grown from the tip to fraction g of its length. Outer and inner edges are the logo's
+// two curves, both run from the tip; the blade is a thin sliver, so a fan from the tip fills it.
+static void blade(lv_layer_t *layer, const sp_pt o[4], const sp_pt in[4], float g, float cx, float cy, float sc,
+                  uint32_t col, lv_opa_t opa) {
+    if (g <= 0.01f || opa == 0) return;
+    // Logo space is 0..100 around (50,50), turned -45 degrees.
+    const float cs = 0.70710678f, sn = -0.70710678f;
+    enum { N = 10 };
+    sp_pt pts[2 * N + 2];
+    int n = 0;
+    for (int i = 0; i <= N; i++) pts[n++] = bez(o[0], o[1], o[2], o[3], g * i / N);
+    for (int i = N; i >= 1; i--) pts[n++] = bez(in[0], in[1], in[2], in[3], g * i / N);
+    float sx[2 * N + 2], sy[2 * N + 2];
+    for (int i = 0; i < n; i++) {
+        float x = pts[i].x - 50, y = pts[i].y - 50;
+        sx[i] = cx + (x * cs - y * sn) * sc;
+        sy[i] = cy + (x * sn + y * cs) * sc;
+    }
+    for (int i = 1; i + 1 < n; i++) tri(layer, sx[0], sy[0], sx[i], sy[i], sx[i + 1], sy[i + 1], col, opa);
+}
+
+static void sp_line(lv_layer_t *layer, float x1, float y1, float x2, float y2, int w, uint32_t col, lv_opa_t opa) {
+    if (opa == 0) return;
+    lv_draw_line_dsc_t l;
+    lv_draw_line_dsc_init(&l);
+    l.color = C(col);
+    l.opa = opa;
+    l.width = w;
+    l.round_start = l.round_end = 1;
+    l.p1.x = x1; l.p1.y = y1; l.p2.x = x2; l.p2.y = y2;
+    lv_draw_line(layer, &l);
+}
+
+static const lv_font_t *sp_word_font(int maxw, int maxh) {
+    static const lv_font_t *const f[] = {&vmfd_orb_48, &vmfd_orb_40, &vmfd_orb_28, &vmfd_orb_20, &vmfd_orb_14};
+    for (size_t i = 0; i < sizeof f / sizeof f[0]; i++)
+        if (lv_text_get_width("STARSCREEN", 10, f[i], 2) <= maxw && lv_font_get_line_height(f[i]) <= maxh) return f[i];
+    return &vmfd_orb_12;
+}
+
+static void draw_splash(lv_layer_t *layer, float p) {
+    int w = g_w, h = g_h;
+    float m = (float)(w < h ? w : h);
+    float fade = 1 - smooth(span(p, 0.86f, 1.0f));   // the whole splash fades to the panel underneath
+    lv_opa_t base = (lv_opa_t)(255 * fade);
+    fill(layer, 0, 0, w - 1, h - 1, SP_BG, base);
+    if (fade <= 0.01f) return;
+
+    // Layout: the mark above the wordmark, tagline and status under it; all centred.
+    bool wide = w > h * 1.3f;
+    bool round = g_layout == VMFD_LAYOUT_GAUGE;           // a round screen: keep clear of the rim
+    const lv_font_t *wf = sp_word_font((int)(w * (wide ? 0.62f : round ? 0.70f : 0.86f)), (int)(h * 0.16f));
+    const lv_font_t *tf = m >= 400 ? &vmfd_orb_14 : &vmfd_orb_12;
+    int wh = lv_font_get_line_height(wf), th = lv_font_get_line_height(tf);
+    float ms = m * (wide ? 0.36f : 0.32f);                 // mark size
+    // Turned, the mark spans about 0.83 x 0.77 of its box, its middle 0.08 left of and 0.05 below
+    // the box centre: offset so the drawn shape sits centred.
+    float block = ms * 0.80f + wh + th * 2.6f;
+    float top = (h - block) / 2;
+    float mcx = w / 2.0f + ms * 0.08f, mcy = top + ms * 0.40f - ms * 0.05f;
+    int wy = (int)(top + ms * 0.80f + 4);
+    float cxs = w / 2.0f, cys = h / 2.0f;
+
+    // 1. Warp: stars stream out from the centre, then slow to a still field.
+    uint32_t seed = 0x9E3779B9u;
+    float warp = 1 - smooth(span(p, 0.05f, 0.42f));
+    float appear = span(p, 0.0f, 0.10f);
+    for (int i = 0; i < 70; i++) {
+        seed = seed * 1664525u + 1013904223u;
+        float a = (seed >> 8) * (6.2831853f / 16777216.0f);
+        seed = seed * 1664525u + 1013904223u;
+        float r0 = 0.08f + (seed >> 8) * (1.0f / 16777216.0f) * 0.95f;
+        seed = seed * 1664525u + 1013904223u;
+        float bri = 0.35f + (seed >> 8) * (0.65f / 16777216.0f);
+        float r = r0 * (0.55f + 0.45f * smooth(span(p, 0, 0.42f)));
+        float rx = cosf(a), ry = sinf(a), R = m * 0.75f + (w > h ? w : h) * 0.25f;
+        float x = cxs + rx * r * R, y = cys + ry * r * R;
+        float len = warp * r * R * 0.35f;
+        lv_opa_t o = (lv_opa_t)(255 * bri * appear * fade * (0.55f + 0.45f * (1 - warp)));
+        if (len > 2) sp_line(layer, x - rx * len, y - ry * len, x, y, 1 + (bri > 0.8f), SP_STAR, o);
+        else fill(layer, (int)x, (int)y, (int)x + (bri > 0.8f), (int)y + (bri > 0.8f), SP_STAR, o);
+    }
+
+    // 2. The mark: the blades sweep out from the tip and settle with a little overshoot.
+    static const sp_pt O1[4] = {{97, 50}, {72, 37}, {42, 27}, {4, 26}}, I1[4] = {{97, 50}, {72, 46}, {48, 43}, {26, 42}};
+    static const sp_pt O2[4] = {{97, 50}, {74, 57}, {50, 66}, {18, 80}}, I2[4] = {{97, 50}, {78, 52}, {58, 55}, {36, 60}};
+    float g1 = smooth(span(p, 0.18f, 0.44f)), g2 = smooth(span(p, 0.24f, 0.50f));
+    float pop = back_out(span(p, 0.18f, 0.50f));
+    float sc = ms / 100 * (0.80f + 0.20f * pop);
+    lv_opa_t mo = (lv_opa_t)(255 * fade);
+    blade(layer, O1, I1, g1, mcx, mcy, sc, SP_SCREEN, mo);
+    blade(layer, O2, I2, g2, mcx, mcy, sc, SP_BLADE2, mo);
+    // The two speed lines, and the bright tip with a flare as the blades land.
+    {
+        const float cs = 0.70710678f, sn = -0.70710678f;
+        #define SPX(X, Y) (mcx + (((X) - 50) * cs - ((Y) - 50) * sn) * sc)
+        #define SPY(X, Y) (mcy + (((X) - 50) * sn + ((Y) - 50) * cs) * sc)
+        float s1 = smooth(span(p, 0.40f, 0.56f)), s2 = smooth(span(p, 0.44f, 0.60f));
+        if (s1 > 0) sp_line(layer, SPX(62, 50), SPY(62, 50), SPX(62 - 32 * s1, 50), SPY(62 - 32 * s1, 50), m > 300 ? 3 : 2, SP_SCREEN, (lv_opa_t)(190 * fade));
+        if (s2 > 0) sp_line(layer, SPX(50, 44.5f), SPY(50, 44.5f), SPX(50 - 30 * s2, 44.5f - 0.5f * s2), SPY(50 - 30 * s2, 44.5f - 0.5f * s2), 2, SP_SCREEN, (lv_opa_t)(115 * fade));
+        float tx = SPX(97, 50), ty = SPY(97, 50);
+        #undef SPX
+        #undef SPY
+        float tip = span(p, 0.14f, 0.22f);
+        if (tip > 0) {
+            int tr = (int)(ms * 0.028f) + 2;
+            lv_draw_rect_dsc_t d;
+            lv_draw_rect_dsc_init(&d);
+            d.radius = LV_RADIUS_CIRCLE;
+            d.bg_color = C(0xFFFFFF);
+            d.bg_opa = (lv_opa_t)(255 * tip * fade);
+            float flare = span(p, 0.44f, 0.62f);
+            float glow = flare > 0 && flare < 1 ? sinf(flare * 3.14159f) : 0;
+            d.shadow_width = (int32_t)(tr * (3 + 6 * glow));
+            d.shadow_color = C(SP_SCREEN);
+            d.shadow_opa = (lv_opa_t)(200 * fade);
+            lv_area_t a = {(int)tx - tr, (int)ty - tr, (int)tx + tr, (int)ty + tr};
+            lv_draw_rect(layer, &d, &a);
+            if (glow > 0) {
+                float L = ms * 0.5f * glow;
+                sp_line(layer, tx - L, ty, tx + L, ty, 1, 0xFFFFFF, (lv_opa_t)(220 * glow * fade));
+                sp_line(layer, tx, ty - L * 0.6f, tx, ty + L * 0.6f, 1, 0xFFFFFF, (lv_opa_t)(160 * glow * fade));
+            }
+        }
+    }
+
+    // 3. The wordmark: letters rise in one by one behind a bright scan edge. STAR bright, SCREEN soft.
+    static const char WORD[] = "STARSCREEN";
+    int ls = 2, total = lv_text_get_width(WORD, 10, wf, ls);
+    int x = (w - total) / 2;
+    float wq = span(p, 0.42f, 0.74f);
+    float edge = x + wq * (total + 20) - 10;
+    for (int i = 0; i < 10; i++) {
+        char ch[2] = {WORD[i], 0};
+        int cw = lv_font_get_glyph_width(wf, (uint32_t)WORD[i], 0);
+        float lq = smooth(span(p, 0.42f + i * 0.024f, 0.54f + i * 0.024f));
+        if (lq > 0) {
+            int dy = (int)((1 - lq) * wh * 0.45f);
+            text(layer, x, wy + dy, ch, i < 4 ? SP_STAR : SP_SCREEN, (lv_opa_t)(255 * lq * fade), wf);
+        }
+        x += cw + ls;
+    }
+    if (wq > 0 && wq < 1) {
+        int ex = (int)edge;
+        fill(layer, ex - 1, wy - 2, ex + 1, wy + wh + 2, 0xFFFFFF, (lv_opa_t)(230 * fade));
+        fill(layer, ex - 14, wy - 2, ex - 2, wy + wh + 2, SP_SCREEN, (lv_opa_t)(40 * fade));
+    }
+
+    // 4. A rule draws out from the middle, the tagline fades up, then the status line and a bar.
+    float rq = smooth(span(p, 0.60f, 0.76f));
+    int ry = wy + wh + 3, half = (int)(total * 0.5f * rq);
+    if (half > 0) {
+        fill(layer, w / 2 - half, ry, w / 2 + half, ry, SP_SCREEN, (lv_opa_t)(150 * fade));
+        fill(layer, w / 2 - half / 3, ry, w / 2 + half / 3, ry, 0xFFFFFF, (lv_opa_t)(200 * fade));
+    }
+    float tq = smooth(span(p, 0.64f, 0.80f));
+    lv_area_t tb = {0, ry + 4, w - 1, ry + 4 + th};
+    const char *tag = (m >= 300 && w >= 400) ? "PHYSICAL COCKPIT DISPLAYS FOR STAR CITIZEN" : "COCKPIT DISPLAYS";
+    if (tq > 0) text_centered(layer, &tb, tag, SP_TAG, (lv_opa_t)(255 * tq * fade), tf);
+
+    // Status: the firmware version, and whether the bridge has answered yet.
+    float sq = smooth(span(p, 0.70f, 0.82f));
+    if (sq > 0) {
+        char st[48];
+        vmfd_link_t lk = vmfd_link();
+        const char *ls_t = lk == VMFD_LINK_LIVE ? "LINKED" : lk == VMFD_LINK_NO_GAME ? "BRIDGE FOUND" : "LOOKING FOR BRIDGE";
+        snprintf(st, sizeof st, "V%s  -  %s", VMFD_FW_VERSION, ls_t);
+        int by = (int)(h - th * 2.2f);
+        if (by < tb.y2 + 4 || round) by = tb.y2 + (int)(th * 0.9f);
+        lv_area_t sb = {0, by, w - 1, by + th};
+        text_centered(layer, &sb, st, SP_TAG, (lv_opa_t)(220 * sq * fade), tf);
+        int bw = (int)(w * 0.28f), bx = (w - bw) / 2, bby = by + th + 3;
+        fill(layer, bx, bby, bx + bw, bby + 1, SP_BLADE2, (lv_opa_t)(70 * sq * fade));
+        float bp = span(p, 0.70f, 0.94f);
+        fill(layer, bx, bby, bx + (int)(bw * bp), bby + 1, SP_SCREEN, (lv_opa_t)(230 * sq * fade));
+    }
+}
+
+static void splash_tap_cb(lv_event_t *e) {
+    (void)e;
+    // Skip straight to the fade.
+    if (s_mode != M_SPLASH) return;
+    if (s_forced) { s_dur = 0; return; }   // the still card: just end it
+    uint32_t now = vmfd_millis(), at = (uint32_t)(SPLASH_MS * 0.86f);
+    if (now - s_t0 < at) s_t0 = now - at;
+}
+
 static void full_draw_cb(lv_event_t *e) {
     lv_layer_t *layer = lv_event_get_layer(e);
     float p = progress();
     switch (s_mode) {
         case M_BOOT: draw_boot(layer, p); break;
+        case M_SPLASH: draw_splash(layer, p); break;
         case M_TRANS: draw_trans(layer, p); break;
         case M_EMP: {
             // Black, with static and the odd flash of the picture coming back.
@@ -481,6 +704,7 @@ void fx_build(lv_obj_t *content) {
     lv_obj_set_size(s_full, g_w, g_h);
     lv_obj_set_pos(s_full, 0, 0);
     lv_obj_add_event_cb(s_full, full_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
+    lv_obj_add_event_cb(s_full, splash_tap_cb, LV_EVENT_PRESSED, NULL);
     s_veil = layer_obj();
     lv_obj_set_style_bg_color(s_veil, C(T->bg), 0);
     lv_obj_set_style_bg_opa(s_veil, LV_OPA_80, 0);
@@ -494,6 +718,16 @@ void fx_build(lv_obj_t *content) {
     lv_obj_remove_flag(s_full, LV_OBJ_FLAG_HIDDEN);
     vmfd_audio_set_profile(fx_sound_profile());
     vmfd_audio_set_volume(g_settings.volume);
+    // The StarScreen splash, once per power-on. A rebuild during it (the first theme from the
+    // bridge, say) keeps it running on the new layer.
+    if (!s_splashed) {
+        s_splashed = true;
+        set_mode(M_SPLASH, fx_on() ? SPLASH_MS : 1600);
+        if (!fx_on()) { s_forced = true; s_forced_p = 0.84f; }   // effects off: a still card, then off
+        vmfd_audio_play(VMFD_SND_BOOT);
+    } else if (s_mode == M_SPLASH) {
+        lv_obj_add_flag(s_full, LV_OBJ_FLAG_CLICKABLE);
+    }
 }
 
 static void set_mode(int mode, uint32_t dur) {
@@ -508,6 +742,9 @@ static void set_mode(int mode, uint32_t dur) {
     // The layer stays visible (drawing nothing when idle): hiding or showing it would redraw the
     // whole screen. Only what the change touches is invalidated.
     lv_obj_remove_flag(s_full, LV_OBJ_FLAG_HIDDEN);
+    // Only the splash takes touches (a tap skips it); every other effect lets them through.
+    if (mode == M_SPLASH) lv_obj_add_flag(s_full, LV_OBJ_FLAG_CLICKABLE);
+    else lv_obj_remove_flag(s_full, LV_OBJ_FLAG_CLICKABLE);
     if (mode == M_TRANS) lv_obj_invalidate_area(s_full, &s_trans_area);
     else if (mode == M_IDLE && was == M_TRANS) trans_dirty(was_p, 1.0f);
     else if (mode == M_IDLE && was == M_IDLE) return;
@@ -529,6 +766,7 @@ static void boot_text(void) {
 }
 
 void fx_boot(void) {
+    if (s_mode == M_SPLASH) return;
     if (!fx_on()) { vmfd_audio_play(VMFD_SND_BOOT); return; }
     boot_text();
     static const uint16_t dur[5] = {1500, 1100, 2000, 1500, 1500};
@@ -538,7 +776,7 @@ void fx_boot(void) {
 
 void fx_page_changed(lv_obj_t *content) {
     vmfd_audio_play(VMFD_SND_PAGE);
-    if (!fx_on() || !content || s_mode == M_BOOT || s_mode == M_EMP || s_mode == M_OFF) return;
+    if (!fx_on() || !content || s_mode == M_BOOT || s_mode == M_EMP || s_mode == M_OFF || s_mode == M_SPLASH) return;
     int st = style().trans;
     if (st == TR_NONE) return;
     lv_obj_update_layout(content);
@@ -741,12 +979,12 @@ void fx_tick(void) {
     // Power and EMP.
     if (emp && !s_emp_prev) {
         vmfd_audio_play(VMFD_SND_EMP);
-        if (fx_on()) set_mode(M_EMP, 0);
+        if (fx_on() && s_mode != M_SPLASH) set_mode(M_EMP, 0);
     }
     if (pwr_known) {
         if (s_pwr_prev == 1 && !pwr && !emp) {
             vmfd_audio_play(VMFD_SND_POWER_DOWN);
-            if (fx_on()) set_mode(M_OFF, 0);
+            if (fx_on() && s_mode != M_SPLASH) set_mode(M_OFF, 0);
         }
         if ((s_pwr_prev == 0 || (s_emp_prev && !emp)) && pwr) fx_boot();
         s_pwr_prev = pwr ? 1 : 0;
@@ -756,7 +994,7 @@ void fx_tick(void) {
     if (veh && !s_veh_prev && pwr_known && pwr) fx_boot();   // a panel joining a powered ship
     if (s_mode == M_EMP && !emp) set_mode(M_IDLE, 0);
     if (s_mode == M_OFF && (pwr || !pwr_known || emp)) set_mode(emp ? M_EMP : M_IDLE, 0);
-    if (!s_veh_prev && veh && pwr_known && !pwr && fx_on()) set_mode(M_OFF, 0);
+    if (!s_veh_prev && veh && pwr_known && !pwr && fx_on() && s_mode != M_SPLASH) set_mode(M_OFF, 0);
     if (!veh && (s_mode == M_OFF || s_mode == M_EMP)) set_mode(M_IDLE, 0);
     s_emp_prev = emp;
     s_veh_prev = veh;
@@ -767,6 +1005,14 @@ void fx_tick(void) {
 
     // Timed effects end; running ones redraw.
     if ((s_mode == M_BOOT || s_mode == M_TRANS || s_mode == M_FLASH) && !s_forced && now - s_t0 >= s_dur) set_mode(M_IDLE, 0);
+    if (s_mode == M_SPLASH) {
+        // Ends on its own clock (the still card when effects are off is frozen, so it times out here).
+        if (now - s_t0 >= s_dur) { s_forced = false; set_mode(M_IDLE, 0); }
+        else if (!s_forced) {
+            static uint32_t last;
+            if (now - last >= 30) { last = now; lv_obj_invalidate(s_full); }
+        }
+    }
     if (s_mode == M_TRANS || s_mode == M_BOOT) {
         float p = progress();
         if (s_mode == M_TRANS) trans_dirty(s_prev_p, p);
@@ -787,9 +1033,15 @@ void fx_tick(void) {
 
 // ---- Test hooks (simulator) -----------------------------------------------------------------------
 
-// Shows an effect frozen at progress p: 1 boot, 2 transition, 3 EMP, 4 power off, 5 damage bars.
+// Shows an effect frozen at progress p: 1 boot, 2 transition, 3 EMP, 4 power off, 5 damage bars,
+// 6 the StarScreen splash, 7 end the splash.
 void vmfd_ui_fx_freeze(int which, float p) {
     if (!s_full) return;
+    if (which == 7) {   // no splash (screenshots of pages at rest)
+        s_splashed = true;
+        if (s_mode == M_SPLASH) { s_forced = false; set_mode(M_IDLE, 0); }
+        return;
+    }
     if (which == 5) {
         glitch(0.9f, 0.2f, true);
         return;
@@ -803,6 +1055,7 @@ void vmfd_ui_fx_freeze(int which, float p) {
     }
     if (which == 3) set_mode(M_EMP, 0);
     if (which == 4) set_mode(M_OFF, 0);
+    if (which == 6) set_mode(M_SPLASH, SPLASH_MS);
     s_forced = true;
     s_forced_p = p;
     lv_obj_invalidate(s_full);

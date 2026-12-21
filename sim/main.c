@@ -476,6 +476,8 @@ int main(int argc, char **argv) {
     s_now = 10000;
     bool gauge = !strcmp(layout, "gauge"), panel = gauge || !strcmp(layout, "panel");
     vmfd_core_init(gauge ? VMFD_LAYOUT_GAUGE : panel ? VMFD_LAYOUT_PANEL : VMFD_LAYOUT_MFD, w, h, "sim");
+    // The power-on splash covers the screen for a few seconds: only shown when asked for (--fx 6 p).
+    if (fx_which != 6) vmfd_ui_fx_freeze(7, 0);
     if (trip_mirror) vmfd_ui_set_trip_mirror(true);
     if (gauge && gauge_sel >= 0) vmfd_ui_gauge_select(gauge_sel);
     if (!gauge && panel && panel_tab >= 0) vmfd_ui_panel_tab(panel_tab);
