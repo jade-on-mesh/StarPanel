@@ -29,7 +29,7 @@ static struct {
     char rk_buf[8];
     lv_obj_t *v_bars[4], *v_hr, *v_temp, *v_intox, *v_ext, *v_rad, *v_press, *v_grav, *v_breath, *v_arm;
     lv_obj_t *n_sys, *n_body, *n_place, *n_juris, *n_arm, *n_cs, *n_uec, *c_title, *c_giver, *c_obj, *c_prog, *c_time, *c_none;
-    lv_obj_t *g_tape, *g_arrow, *g_instr, *g_to, *g_dist, *g_eta, *g_hdg, *g_msg, *g_steer, *g_planet, *g_lat, *g_lon, *g_alt, *g_sun,
+    lv_obj_t *g_tape, *g_arrow, *g_instr, *g_to, *g_dist, *g_eta, *g_hdg, *g_msg, *g_steer, *g_planet, *g_surf, *g_lat, *g_lon, *g_alt, *g_sun,
         *g_route, *g_src, *g_pic, *g_credit, *g_card, *g_zone, *g_here, *g_layer, *g_pois;
     lv_obj_t *pk, *pk_title, *pk_cats[8], *pk_rows[8], *pk_name[8], *pk_dist[8], *pk_fav, *pk_layer, *pk_pois;
     lv_obj_t *p_fps, *p_frame, *p_gpu, *p_main, *p_render, *p_ping, *p_loss, *p_srv, *p_vram, *p_shard, *p_off;
@@ -1833,6 +1833,9 @@ static void build_nav(void) {
     lv_obj_set_flex_grow(row, 1);
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
     lv_obj_t *bp = grow_panel(row, "surface", 2);
+    // The whole panel (frame and title) is what hides at a station.
+    W.g_surf = bp;
+    while (lv_obj_get_parent(W.g_surf) && lv_obj_get_parent(W.g_surf) != row) W.g_surf = lv_obj_get_parent(W.g_surf);
     lv_obj_set_flex_flow(bp, LV_FLEX_FLOW_ROW);
     lv_obj_set_style_pad_column(bp, gap, 0);
     lv_obj_set_flex_align(bp, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -1952,6 +1955,8 @@ static void update_nav(void) {
     lv_obj_invalidate(W.g_tape);
     lv_obj_invalidate(W.g_arrow);
 
+    // At a station or in a belt there's no planet to draw: the place card takes the row.
+    if (W.g_surf) show(W.g_surf, !vmfd_b(VF_NAV_NO_BODY));
     ui_planet_update(W.g_planet);
     float lat = vmfd_f(VF_VG_LAT, NAN), lon = vmfd_f(VF_VG_LON, NAN), alt = vmfd_f(VF_VG_ALT, NAN);
     fmt_latlon(b, sizeof b, lat, 'N', 'S');

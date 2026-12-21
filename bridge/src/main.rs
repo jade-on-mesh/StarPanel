@@ -918,7 +918,10 @@ async fn main() -> Result<()> {
             }
             let maps = planet_maps.lock().expect("maps");
             // The body VerseGuide places you on, else the one the game says you're at.
-            let body = s(&snap, id::VG_BODY).or_else(|| s(&snap, id::LOC_BODY)).filter(|b| !b.is_empty());
+            // A station or belt the game names as the body isn't one: no globe for it.
+            let not_body = |b: &String| starmap::DATA.lock().expect("starmap").is_not_a_body(b);
+            let body = s(&snap, id::VG_BODY).or_else(|| s(&snap, id::LOC_BODY).filter(|b| !not_body(b))).filter(|b| !b.is_empty());
+            snap.put(id::NAV_NO_BODY, wire::Value::Bool(body.is_none() && s(&snap, id::LOC_BODY).is_some_and(|b| !b.is_empty())));
             let radius = maps.radius_km.or_else(|| body.as_deref().and_then(planet::known_radius_km));
             if let Some(r) = radius {
                 snap.put(id::VG_RADIUS_KM, wire::Value::F32(r as f32));
@@ -964,7 +967,8 @@ async fn main() -> Result<()> {
             let place = match snap.get(id::LOC_PLACE) { wire::Value::Str(v) => v.clone(), _ => String::new() };
             let body = match snap.get(id::LOC_BODY) { wire::Value::Str(v) => v.clone(), _ => String::new() };
             // StarMap's screenshot of where you're going, else the wiki's picture of where you are.
-            let ask = placepics::Ask { place, body, starmap: nav.dest_picture() };
+            let starmap = nav.dest_picture().or_else(|| navigator::Navigator::here_picture(&place, &body));
+            let ask = placepics::Ask { place, body, starmap };
             if ask != place_asked && !(ask.place.is_empty() && ask.body.is_empty() && ask.starmap.is_none()) {
                 let _ = place_tx.send(ask.clone());
                 place_asked = ask;

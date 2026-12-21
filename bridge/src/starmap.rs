@@ -131,6 +131,20 @@ impl Data {
         let n = name.to_lowercase();
         self.containers.iter().find(|c| c.body.name.to_lowercase() == n)
     }
+    /// Whether a name the game gives as the "body" you're at is really somewhere else: a station,
+    /// rest stop or other place StarMap lists, or a belt or Lagrange point (no surface to draw).
+    /// Unknown names count as bodies, so a planet StarMap spells differently keeps its globe.
+    pub fn is_not_a_body(&self, name: &str) -> bool {
+        let norm = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
+        let n = norm(name);
+        if n.is_empty() {
+            return false;
+        }
+        if let Some(c) = self.containers.iter().find(|c| norm(&c.body.name) == n) {
+            return c.body.radius_m < 50_000.0;
+        }
+        self.pois.iter().any(|p| norm(&p.name) == n)
+    }
     pub fn container_by_id(&self, id: i64) -> Option<&Container> {
         self.containers.iter().find(|c| c.id == id)
     }

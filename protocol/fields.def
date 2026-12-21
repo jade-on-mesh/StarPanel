@@ -374,6 +374,7 @@
 0x161F  nav_fav              bool    The destination is a favourite
 0x1620  nav_speed            f32     Speed over the ground between the last two positions, m/s
 0x1621  nav_step             str     What to do next in space, e.g. "Quantum to Daymar OM-3, then fly 127° for 1.8 km"
+0x1622  nav_no_body          bool    Where you are isn't a planet or moon (a station, rest stop or belt): no globe to draw
 
 # --- refinery orders (entered in the app; done ones from Game.log too) and the rock signature helper --
 0x1700  ref_n                u8      Refinery orders listed (0..4)

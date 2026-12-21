@@ -651,6 +651,8 @@ pub mod id {
     pub const NAV_SPEED: u16 = 0x1620;
     /// What to do next in space, e.g. "Quantum to Daymar OM-3, then fly 127° for 1.8 km"
     pub const NAV_STEP: u16 = 0x1621;
+    /// Where you are isn't a planet or moon (a station, rest stop or belt): no globe to draw
+    pub const NAV_NO_BODY: u16 = 0x1622;
     /// Refinery orders listed (0..4)
     pub const REF_N: u16 = 0x1700;
     /// Refinery order: "station|ores|seconds left" (seconds -1: ready)
@@ -1003,6 +1005,7 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x161F, "nav_fav", Ty::Bool),
     (0x1620, "nav_speed", Ty::F32),
     (0x1621, "nav_step", Ty::Str),
+    (0x1622, "nav_no_body", Ty::Bool),
     (0x1700, "ref_n", Ty::U8),
     (0x1701, "ref0", Ty::Str),
     (0x1702, "ref1", Ty::Str),

@@ -203,6 +203,13 @@ impl Navigator {
         DATA.lock().expect("starmap").poi(n).map(|p| (p.planet.clone(), n))
     }
 
+    /// StarMap's screenshot of the place the game says you're at, if StarMap knows it.
+    pub fn here_picture(place: &str, body: &str) -> Option<(String, i64)> {
+        let data = DATA.lock().expect("starmap");
+        let body = (!body.is_empty()).then_some(body);
+        match_place(&data, place, body).or_else(|| match_place(&data, body?, None)).map(|p| (p.planet.clone(), p.id))
+    }
+
     pub fn body(&self) -> Option<String> {
         self.here.as_ref().and_then(|h| h.body.clone())
     }
@@ -966,6 +973,8 @@ fn match_place<'a>(data: &'a Data, place: &str, body: Option<&str>) -> Option<&'
     if want.len() < 4 {
         return None;
     }
+    // The game's "body" is sometimes the place itself (a station in a belt): then look everywhere.
+    let body = body.filter(|b| !data.is_not_a_body(b));
     let on_body = |p: &&Poi| body.is_none_or(|b| p.planet.eq_ignore_ascii_case(b));
     let pool: Vec<&Poi> = match body {
         Some(b) if data.by_body.contains_key(&b.to_lowercase()) => data.pois_on(b).collect(),
@@ -1143,6 +1152,18 @@ mod tests {
                 placed_for: String::new(),
             }
         }
+    }
+
+    #[test]
+    fn a_station_named_as_the_body_is_not_a_planet() {
+        let mut d = sample();
+        let extra = json!([{"item_id":900,"System":"Nyx","Planet":"keeger_segment_social_002","PoiName":"People's Service Station Delta","Type":"RestStop","XCoord":14.4,"YCoord":-20.0,"ZCoord":7.1}]);
+        d.pois.extend(starmap::parse_pois(&extra));
+        assert!(d.is_not_a_body("People's Service Station Delta"));
+        assert!(!d.is_not_a_body("Daymar"));
+        assert!(!d.is_not_a_body("Nyx I"), "a name StarMap doesn't know stays a body");
+        let p = match_place(&d, "People's Service Station Delta", Some("People's Service Station Delta")).expect("found anyway");
+        assert_eq!(p.id, 900);
     }
 
     #[test]
