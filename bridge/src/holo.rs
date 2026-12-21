@@ -92,7 +92,7 @@ fn normalised(m: &Mesh) -> (Vec<V3>, Vec<[u32; 3]>) {
 }
 
 /// How many of the directions each triangle can be seen from (orthographic ID buffers).
-fn exposure(pos: &[V3], tri: &[[u32; 3]]) -> (Vec<u16>, u16) {
+pub(crate) fn exposure(pos: &[V3], tri: &[[u32; 3]]) -> (Vec<u16>, u16) {
     let n = tri.len();
     let mut seen = vec![0u16; n];
     let mut stamp = vec![u32::MAX; n];

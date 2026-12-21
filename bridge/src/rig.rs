@@ -18,7 +18,7 @@ use crate::gamedata::VehicleFiles;
 use crate::p4k::Entry;
 use crate::scfiles::{self as sc, Q, V3};
 
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 4;
 /// Samples kept per animation track, across its length.
 const SAMPLES: usize = 33;
 /// The most moving parts a panel is told about (part 0 is the ship itself).
@@ -282,6 +282,12 @@ fn load_piece(f: &Files, cga_path: &str, adb_path: &str, prefer_lod: &[&str]) ->
     }
     Ok(Piece { nodes, mesh, anims, alias, adb })
 }
+
+/// The grid the outline is simplified on, in the panel's −127..127 units.
+const OUTLINE_CELL: f32 = 12.0;
+/// Outline lines for a game model: fewer than a FleetYards model gets, as a game model has more
+/// small creases that read as clutter.
+const OUTLINE_BUDGET: usize = 450;
 
 /// Animations that change a ship's shape when its animation list doesn't name them.
 const SHAPE_ANIMS: &[&str] = &["cargo_deploy", "wings_deploy", "nacelles_deploy", "transform_deploy", "spindle_deploy"];
@@ -589,7 +595,7 @@ pub fn build_with(f: &Files, class: &str, v: &VehicleFiles, key: &str, gear_adb:
 
     // Triangles in model space (as built), in the panel's axes.
     let wb = worlds(&rig.nodes, &HashMap::new());
-    let model: Vec<([V3; 3], u8)> = tris.iter().map(|(ni, t)| (t.map(|v| to_panel(apply(wb[*ni as usize], v))), part_for(*ni))).collect();
+    let mut model: Vec<([V3; 3], u8)> = tris.iter().map(|(ni, t)| (t.map(|v| to_panel(apply(wb[*ni as usize], v))), part_for(*ni))).collect();
 
     // The frame: every pose the states can reach (each fully in or out) fits.
     let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
@@ -625,12 +631,56 @@ pub fn build_with(f: &Files, class: &str, v: &VehicleFiles, key: &str, gear_adb:
     let k = 254.0 / size;
     let u = |v: V3| -> V3 { [0, 1, 2].map(|i| (v[i] - centre[i]) * k) };
 
-    // Outline: crease edges within each part, the longest kept.
-    let mut by_part: HashMap<u8, crate::shipmodel::Mesh> = HashMap::new();
+    // Only what can be seen from outside: a game model has its rooms, corridors and layered panels
+    // inside, and drawn in the hologram they pile up into a white mass. A triangle stays if it's
+    // seen from at least two of the directions the hologram can be turned to.
+    {
+        let pos: Vec<V3> = model.iter().flat_map(|(t, _)| t.iter().map(|v| u(*v))).collect();
+        let tri: Vec<[u32; 3]> = (0..model.len() as u32).map(|i| [i * 3, i * 3 + 1, i * 3 + 2]).collect();
+        let (seen, _) = crate::holo::exposure(&pos, &tri);
+        let before = model.len();
+        let mut i = 0;
+        model.retain(|_| {
+            let keep = seen[i] >= 2;
+            i += 1;
+            keep
+        });
+        tracing::debug!("{class}: {} of {before} triangles seen from outside", model.len());
+    }
+
+    // Outline: crease edges within each part, the longest kept, found on a simplified copy of the
+    // part: every corner moved to the middle of the corners near it (a 12-unit grid on the panel's
+    // −127..127 scale). A game model is far finer than the panel can show, and its longest creases
+    // are struts and panel seams; simplified, they're the ship's own lines, as on a FleetYards model.
+    let outline_cell: f32 = std::env::var("STARSCREEN_OUTLINE_CELL").ok().and_then(|v| v.parse().ok()).unwrap_or(OUTLINE_CELL);
+    let cell_of = |p: u8, v: V3| -> (u8, [i32; 3]) { (p, u(v).map(|x| (x / outline_cell).floor() as i32)) };
+    let mut sums: HashMap<(u8, [i32; 3]), (V3, f32)> = HashMap::new();
     for (t, p) in &model {
+        for v in t {
+            let e = sums.entry(cell_of(*p, *v)).or_insert(([0.0; 3], 0.0));
+            e.0 = add(e.0, *v);
+            e.1 += 1.0;
+        }
+    }
+    let mut by_part: HashMap<u8, crate::shipmodel::Mesh> = HashMap::new();
+    let mut seen_tri = HashSet::new();
+    for (t, p) in &model {
+        let c = t.map(|v| cell_of(*p, v));
+        if c[0] == c[1] || c[1] == c[2] || c[0] == c[2] {
+            continue;
+        }
+        let mut key = [c[0].1, c[1].1, c[2].1];
+        key.sort_unstable();
+        if !seen_tri.insert((*p, key)) {
+            continue;
+        }
+        let snapped = c.map(|k| {
+            let (sum, n) = sums[&k];
+            sum.map(|x| x / n)
+        });
         let m = by_part.entry(*p).or_insert_with(|| crate::shipmodel::Mesh { pos: Vec::new(), tri: Vec::new() });
         let b = m.pos.len() as u32;
-        m.pos.extend_from_slice(t);
+        m.pos.extend_from_slice(&snapped);
         m.tri.push([b, b + 1, b + 2]);
     }
     let mut edges: Vec<(V3, V3, f32, u8)> = Vec::new();
@@ -656,7 +706,7 @@ pub fn build_with(f: &Files, class: &str, v: &VehicleFiles, key: &str, gear_adb:
         }
         rig.segs.push(s);
         rig.seg_part.push(p);
-        if rig.segs.len() >= crate::shipmodel::BUDGET {
+        if rig.segs.len() >= OUTLINE_BUDGET.min(crate::shipmodel::BUDGET) {
             break;
         }
     }
