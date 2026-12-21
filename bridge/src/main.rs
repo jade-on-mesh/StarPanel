@@ -37,6 +37,8 @@ mod window;
 mod snapshot;
 mod trade;
 mod voice;
+mod voiceaudio;
+mod companion;
 mod wifi;
 mod wing;
 mod update;
@@ -722,6 +724,13 @@ async fn main() -> Result<()> {
     } else {
         None
     };
+    // The voice companion (ElevenLabs voice, your choice of brain); settings from the app.
+    let data_dir = paths::data_dir();
+    let mut companion = companion::load_settings(&data_dir).config().map(|c| companion::Companion::start(c, data_dir.clone()));
+    if companion.is_some() && voice.is_none() {
+        // Answers about your own game are said by the Windows voice, so start it to speak.
+        voice = voice::Voice::start(&args.wake, false, args.tts_voice.as_deref(), args.mic.as_deref()).ok();
+    }
     let mut announcer = voice::Announcer::default();
     let mut director = (!args.no_situation).then(situation::Director::new);
     let (mut voice_state, mut voice_text, mut voice_seq) = (0u8, String::new(), 0i32);
@@ -957,14 +966,49 @@ async fn main() -> Result<()> {
                 }
                 rec.record(&snap, now);
                 if let Some(a) = announcer.check(&snap, now) {
-                    if let Some(v) = &mut voice {
-                        v.say(&a);
+                    match &companion {
+                        Some(c) if c.takes_warning(&a) => {
+                            let _ = c.tx.send(companion::Req::Fixed(a));
+                        }
+                        _ => {
+                            if let Some(v) = &mut voice {
+                                v.say(&a);
+                            }
+                        }
                     }
                 }
                 live = Arc::new(snap);
             }
         } else if contract.clear() {
             live = Arc::new(snapshot::Snapshot::empty());
+        }
+
+        // The voice companion: settings changed in the app, push-to-talk, and its local questions.
+        if companion::RELOAD.swap(false, std::sync::atomic::Ordering::Relaxed) {
+            companion = companion::load_settings(&data_dir).config().map(|c| companion::Companion::start(c, data_dir.clone()));
+            if companion.is_none() {
+                companion::STATUS.lock().expect("companion").state = 0;
+            } else if voice.is_none() {
+                voice = voice::Voice::start(&args.wake, false, args.tts_voice.as_deref(), args.mic.as_deref()).ok();
+            }
+        }
+        if let Some(c) = &mut companion {
+            c.poll_ptt();
+            if companion::TEST.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                let _ = c.tx.send(companion::Req::Test);
+            }
+            while let Ok(o) = c.rx.try_recv() {
+                let text = match o {
+                    companion::Out::WindowsSay(t) => t,
+                    companion::Out::Local(companion::Local::Ask(q)) => voice::answer(q, &live),
+                    companion::Out::Local(companion::Local::WhereAmI) => navigator::spoken(),
+                    companion::Out::Local(companion::Local::Status) => voice::status_report(&live),
+                };
+                companion::note_ship(&text);
+                if let Some(v) = &mut voice {
+                    v.say(&text);
+                }
+            }
         }
 
         // Voice commands.
@@ -996,6 +1040,12 @@ async fn main() -> Result<()> {
                             voice::Cmd::Status => v.say(&voice::status_report(&live)),
                             voice::Cmd::Locate => nav.command(navigator::Cmd::Locate),
                             voice::Cmd::WhereAmI => v.say(&navigator::spoken()),
+                            voice::Cmd::Talk => match &companion {
+                                Some(c) => {
+                                    let _ = c.tx.send(companion::Req::Listen { ptt: false });
+                                }
+                                None => v.say("The voice companion isn't set up. Add your ElevenLabs key in the app."),
+                            },
                             voice::Cmd::Ask(q) => v.say(&voice::answer(q, &live)),
                             voice::Cmd::Action { action, field, want } => {
                                 if want.is_some_and(|w| field != 0 && voice::already(&live, field, w)) {

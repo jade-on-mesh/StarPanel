@@ -834,6 +834,58 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             }
             json_ok(&stream, &json!({"ok": true}))
         }
+        ("GET", "/api/companion") => {
+            // Keys are never sent back to the page: only whether each one is set.
+            let c = crate::companion::load_settings(&data_dir());
+            let st = crate::companion::STATUS.lock().expect("companion").clone();
+            json_ok(&stream, &json!({
+                "windows": cfg!(windows),
+                "has_eleven_key": !c.eleven_key.is_empty(), "has_claude_key": !c.claude_key.is_empty(), "has_openai_key": !c.openai_key.is_empty(),
+                "voice_id": c.voice_id, "brain": c.brain, "agent_id": c.agent_id, "claude_model": c.claude_model,
+                "openai_base": c.openai_base, "openai_model": c.openai_model, "ptt": c.ptt, "name": c.name, "warnings": c.warnings,
+                "ready": c.config().is_some(), "state": st.state, "error": st.error, "log": st.log,
+            }))
+        }
+        ("POST", "/api/companion") => {
+            let mut c = crate::companion::load_settings(&data_dir());
+            let txt = |k: &str, max: usize| body[k].as_str().map(|v| crate::wire::truncate_utf8(v.trim(), max).to_owned());
+            // A key left empty keeps the saved one; "clear" removes them all.
+            if body["clear"].as_bool() == Some(true) {
+                c = crate::companion::Settings::default();
+            } else {
+                for (k, slot) in [("eleven_key", &mut c.eleven_key), ("claude_key", &mut c.claude_key), ("openai_key", &mut c.openai_key)] {
+                    if let Some(v) = txt(k, 300).filter(|v| !v.is_empty()) {
+                        *slot = v;
+                    }
+                }
+                for (k, slot) in [("voice_id", &mut c.voice_id), ("brain", &mut c.brain), ("agent_id", &mut c.agent_id), ("claude_model", &mut c.claude_model),
+                                  ("openai_base", &mut c.openai_base), ("openai_model", &mut c.openai_model), ("ptt", &mut c.ptt), ("name", &mut c.name)] {
+                    if let Some(v) = txt(k, 200) {
+                        *slot = v;
+                    }
+                }
+                if let Some(w) = body["warnings"].as_bool() {
+                    c.warnings = w;
+                }
+            }
+            crate::companion::save_settings(&data_dir(), &c)?;
+            crate::companion::RELOAD.store(true, std::sync::atomic::Ordering::Relaxed);
+            json_ok(&stream, &json!({"ok": true, "ready": c.config().is_some()}))
+        }
+        ("GET", "/api/companion/voices") => {
+            let c = crate::companion::load_settings(&data_dir());
+            if c.eleven_key.is_empty() {
+                return json_ok(&stream, &json!({"ok": false, "msg": "Add your ElevenLabs API key first"}));
+            }
+            match crate::companion::voices(&c.eleven_key) {
+                Ok(v) => json_ok(&stream, &json!({"ok": true, "voices": v.iter().map(|(id, n)| json!({"id": id, "name": n})).collect::<Vec<_>>()})),
+                Err(e) => json_ok(&stream, &json!({"ok": false, "msg": format!("{e:#}")})),
+            }
+        }
+        ("POST", "/api/companion/test") => {
+            crate::companion::TEST.store(true, std::sync::atomic::Ordering::Relaxed);
+            json_ok(&stream, &json!({"ok": true}))
+        }
         ("GET", "/api/mics") => {
             // Listing starts PowerShell (a second or two): only when the Options page asks.
             json_ok(&stream, &json!({"mics": crate::voice::list_mics(), "windows": cfg!(windows)}))

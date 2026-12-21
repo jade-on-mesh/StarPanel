@@ -103,3 +103,16 @@ build time by `firmware-p4-guition/fetch_drivers.sh` and are not kept in this re
 Copyright Espressif Systems (Shanghai) CO LTD. Licensed under the Apache License, Version 2.0
 (https://www.apache.org/licenses/LICENSE-2.0). Distributed on an "AS IS" basis, without warranties
 or conditions of any kind.
+
+## Star Citizen Wiki (voice companion lore)
+
+The voice companion fetches article introductions from the Star Citizen Wiki
+(https://starcitizen.tools) while you talk, to give the AI its facts. Wiki text is by the wiki's
+contributors under the Creative Commons Attribution-ShareAlike 4.0 licence
+(https://creativecommons.org/licenses/by-sa/4.0/). It is fetched on demand, not shipped with
+StarScreen.
+
+## rustls and webpki-roots (voice companion connection to ElevenLabs Agents)
+
+rustls is licensed under Apache-2.0, ISC or MIT. webpki-roots is licensed under
+CDLA-Permissive-2.0 and carries Mozilla's root certificate list.

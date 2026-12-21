@@ -1,6 +1,6 @@
 [package]
 name = "starscreen-bridge"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
 rust-version = "1.88"
 description = "Unofficial bridge from the Star Citizen telemetry service to StarScreen ESP32 touchscreen panels"
@@ -32,6 +32,8 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 ring = "0.17"
 espflash = { version = "4", default-features = false, features = ["serialport"] }
 tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+webpki-roots = "1"
 image-webp = "0.2"
 jpeg-decoder = { version = "0.3", default-features = false }
 
@@ -40,7 +42,7 @@ embed-resource = "3"
 
 [target.'cfg(windows)'.dependencies]
 # The clipboard (/showlocation) and the Locate button's keys.
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_Media", "Win32_Media_Audio"] }
 # StarScreen.exe's own window (Microsoft WebView2), with the app feature.
 wry = { version = "0.53", optional = true }
 tao = { version = "0.34", optional = true }

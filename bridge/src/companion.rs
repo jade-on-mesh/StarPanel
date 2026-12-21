@@ -1,0 +1,697 @@
+//! The voice companion: talk with an AI about the Star Citizen universe in an ElevenLabs voice.
+//!
+//! Hold the push-to-talk key (or say the wake word, then "let's talk") and ask. What you said is
+//! turned to text by ElevenLabs, answered by the brain you picked (an ElevenLabs Agent, Claude, a
+//! model on this PC, or any OpenAI-compatible service, each with your own key), with excerpts from
+//! the Star Citizen Wiki for the lore, and spoken back in your ElevenLabs voice.
+//!
+//! Game data never goes out: the brain gets your words and wiki text, nothing from the telemetry.
+//! Questions about your own ship and session (fuel, arrival, threats, where you are...) are caught
+//! first and answered on this PC by the Windows voice. The cockpit warnings can use the ElevenLabs
+//! voice too, as fixed phrases made once and kept on this PC: no game numbers are ever sent.
+
+use std::collections::VecDeque;
+use std::io::Read;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use anyhow::{anyhow, bail, Context, Result};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value as J};
+
+use crate::voiceaudio;
+
+const ELEVEN: &str = "https://api.elevenlabs.io";
+const RATE: u32 = 16000;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Brain {
+    /// An ElevenLabs Conversational AI agent the user made (its knowledge and voice set there).
+    Agent { agent_id: String },
+    /// Claude through the Anthropic API.
+    Claude { key: String, model: String },
+    /// Any OpenAI-compatible chat API: OpenAI, OpenRouter, or a model on this PC (Ollama, LM Studio).
+    OpenAi { base: String, key: String, model: String },
+}
+
+#[derive(Clone, Debug)]
+pub struct Config {
+    pub eleven_key: String,
+    pub voice_id: String,
+    pub brain: Brain,
+    /// Push-to-talk key (virtual-key code).
+    pub ptt: Option<i32>,
+    /// What the companion calls itself.
+    pub name: String,
+    /// Speak the fixed cockpit warnings in the ElevenLabs voice too.
+    pub warnings: bool,
+}
+
+/// What the app shows.
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct Status {
+    /// 0 off, 1 ready, 2 listening, 3 thinking, 4 speaking.
+    pub state: u8,
+    pub error: String,
+    /// The conversation: ("you" | "ai" | "ship", text), newest last.
+    pub log: VecDeque<(String, String)>,
+}
+
+/// Set by the app when the settings change, or to say a test line.
+pub static RELOAD: AtomicBool = AtomicBool::new(false);
+pub static TEST: AtomicBool = AtomicBool::new(false);
+
+/// Adds the ship's own (local) answer to the conversation shown in the app.
+pub fn note_ship(text: &str) {
+    log_line("ship", text);
+}
+
+pub static STATUS: std::sync::LazyLock<Mutex<Status>> = std::sync::LazyLock::new(|| Mutex::new(Status::default()));
+
+fn set_state(s: u8) {
+    STATUS.lock().expect("companion").state = s;
+}
+fn log_line(who: &str, text: &str) {
+    let mut st = STATUS.lock().expect("companion");
+    st.log.push_back((who.to_owned(), text.to_owned()));
+    while st.log.len() > 40 {
+        st.log.pop_front();
+    }
+}
+fn set_error(e: &str) {
+    STATUS.lock().expect("companion").error = e.to_owned();
+    if !e.is_empty() {
+        tracing::warn!("voice companion: {e}");
+    }
+}
+
+/// A question about your own ship or session, answered on this PC.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Local {
+    Ask(crate::voice::Question),
+    WhereAmI,
+    Status,
+}
+
+/// Catches questions about the player's own game, so they never go to the cloud.
+pub fn local_question(text: &str) -> Option<Local> {
+    use crate::voice::Question as Q;
+    // Whole words only ("eta" isn't in "interplanetary"), apostrophes kept ("who's").
+    let t: String = text.to_lowercase().chars().map(|c| if c.is_alphanumeric() || c == '\'' { c } else { ' ' }).collect();
+    let t = format!(" {} ", t.split_whitespace().collect::<Vec<_>>().join(" "));
+    let has = |w: &[&str]| w.iter().any(|x| t.contains(&format!(" {x} ")));
+    let mine = has(&["my", "our", "we", "i", "this ship", "the ship", "here", "right now"]);
+    if has(&["fuel", "jumps left", "how many jumps"]) {
+        return Some(Local::Ask(Q::Fuel));
+    }
+    if has(&["when do we arrive", "time to arrival", "how far", "how long until", "eta"]) {
+        return Some(Local::Ask(Q::Arrival));
+    }
+    if has(&["who is shooting", "who's shooting", "taking fire", "threat", "under attack"]) {
+        return Some(Local::Ask(Q::Threats));
+    }
+    if has(&["where am i", "where are we", "my location"]) {
+        return Some(Local::WhereAmI);
+    }
+    if has(&["status report", "ship status", "damage report", "hull"]) && mine {
+        return Some(Local::Status);
+    }
+    if has(&["best contract", "which contract", "what should i do next"]) {
+        return Some(Local::Ask(Q::Contract));
+    }
+    if has(&["trade run", "what should i haul", "best run"]) {
+        return Some(Local::Ask(Q::Trade));
+    }
+    if has(&["this rock", "worth mining", "crack it"]) {
+        return Some(Local::Ask(Q::Rock));
+    }
+    if has(&["server status", "are the servers"]) {
+        return Some(Local::Ask(Q::Server));
+    }
+    None
+}
+
+/// The cockpit warnings that may be spoken in the ElevenLabs voice: fixed text, no game numbers.
+pub const FIXED_PHRASES: &[&str] = &[
+    "Warning. Power failure.",
+    "Warning. Incoming missile.",
+    "Warning. Hull integrity critical.",
+    "Hull integrity fifty percent.",
+    "Shields down.",
+    "Hydrogen fuel low.",
+    "Quantum fuel low.",
+    "Quantum drive calibrated.",
+    "Arriving.",
+    "Taking fire from the front.",
+    "Taking fire from behind.",
+    "Taking fire from the left.",
+    "Taking fire from the right.",
+];
+
+pub enum Req {
+    /// Listen and answer: `ptt` records while the key is held, else until you stop speaking.
+    Listen { ptt: bool },
+    /// A fixed warning in the ElevenLabs voice (falls back to the Windows voice if it can't).
+    Fixed(String),
+    /// Say this (from the app's test button).
+    Test,
+}
+
+/// What the companion hands back to the bridge's voice loop.
+pub enum Out {
+    /// Answer this on this PC with the Windows voice.
+    Local(Local),
+    /// Say this with the Windows voice (a warning that couldn't be made in the ElevenLabs voice).
+    WindowsSay(String),
+}
+
+pub struct Companion {
+    pub tx: mpsc::Sender<Req>,
+    pub rx: mpsc::Receiver<Out>,
+    pub cfg: Config,
+    ptt_was: bool,
+}
+
+impl Companion {
+    pub fn start(cfg: Config, data_dir: PathBuf) -> Companion {
+        let (tx, req_rx) = mpsc::channel::<Req>();
+        let (out_tx, rx) = mpsc::channel::<Out>();
+        let c = cfg.clone();
+        std::thread::spawn(move || worker(c, data_dir, req_rx, out_tx));
+        set_state(1);
+        tracing::info!("voice companion ready ({})", match &cfg.brain {
+            Brain::Agent { .. } => "ElevenLabs Agent",
+            Brain::Claude { .. } => "Claude",
+            Brain::OpenAi { base, .. } if base.contains("localhost") || base.contains("127.0.0.1") => "a model on this PC",
+            Brain::OpenAi { .. } => "an OpenAI-compatible service",
+        });
+        Companion { tx, rx, cfg, ptt_was: false }
+    }
+
+    /// Call often: starts listening when the push-to-talk key goes down.
+    pub fn poll_ptt(&mut self) {
+        let Some(vk) = self.cfg.ptt else { return };
+        let down = voiceaudio::key_down(vk);
+        if down && !self.ptt_was && STATUS.lock().expect("companion").state == 1 {
+            let _ = self.tx.send(Req::Listen { ptt: true });
+        }
+        self.ptt_was = down;
+    }
+
+    /// Whether a warning should go to the ElevenLabs voice.
+    pub fn takes_warning(&self, text: &str) -> bool {
+        self.cfg.warnings && FIXED_PHRASES.contains(&text)
+    }
+}
+
+fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Sender<Out>) {
+    let stop = Arc::new(AtomicBool::new(false));
+    let mut history: Vec<(String, String)> = Vec::new(); // (user, assistant)
+    while let Ok(req) = rx.recv() {
+        let r = match req {
+            Req::Fixed(text) => fixed(&cfg, &data_dir, &text, &stop).or_else(|e| {
+                let _ = out.send(Out::WindowsSay(text));
+                Err(e)
+            }),
+            Req::Test => {
+                let hello = format!("Hello. I'm {}. Ask me anything about the 'verse.", cfg.name);
+                speak(&cfg, &hello, &stop).map(|_| log_line("ai", &hello))
+            }
+            Req::Listen { ptt } => converse(&cfg, ptt, &mut history, &out, &stop),
+        };
+        match r {
+            Ok(()) => set_error(""),
+            Err(e) => set_error(&format!("{e:#}")),
+        }
+        set_state(1);
+        // Drop listens that queued up meanwhile (a key held through a long reply).
+        while let Ok(Req::Listen { .. }) = rx.try_recv() {}
+    }
+}
+
+fn converse(cfg: &Config, ptt: bool, history: &mut Vec<(String, String)>, out: &mpsc::Sender<Out>, stop: &AtomicBool) -> Result<()> {
+    set_state(2);
+    let vk = cfg.ptt;
+    let mut heard = false;
+    let mut quiet_since: Option<Duration> = None;
+    let audio = voiceaudio::record(RATE, &mut |s, t| {
+        if ptt {
+            // Until the key is let go (at least half a second, at most 30 s).
+            return t > Duration::from_secs(30) || (t > Duration::from_millis(500) && !vk.is_some_and(voiceaudio::key_down));
+        }
+        // Wake word: until you've stopped speaking for 1.2 s, or 4 s of nothing, or 15 s.
+        let lvl = voiceaudio::level(s, (RATE / 10) as usize);
+        if lvl > 0.02 {
+            heard = true;
+            quiet_since = None;
+        } else if heard && quiet_since.is_none() {
+            quiet_since = Some(t);
+        }
+        t > Duration::from_secs(15) || (!heard && t > Duration::from_secs(4)) || quiet_since.is_some_and(|q| t - q > Duration::from_millis(1200))
+    })?;
+    if audio.len() < (RATE / 3) as usize || voiceaudio::level(&audio, audio.len()) < 0.004 {
+        return Ok(()); // nothing said
+    }
+    set_state(3);
+    let text = transcribe(cfg, &audio)?;
+    let text = text.trim().to_owned();
+    if text.is_empty() {
+        return Ok(());
+    }
+    log_line("you", &text);
+    if let Some(l) = local_question(&text) {
+        let _ = out.send(Out::Local(l));
+        return Ok(());
+    }
+    let lore = lore_for(&text).unwrap_or_default();
+    match &cfg.brain {
+        Brain::Agent { agent_id } => {
+            let reply = agent_turn(cfg, agent_id, &text, &lore, history, stop)?;
+            log_line("ai", &reply);
+            history.push((text, reply));
+        }
+        _ => {
+            let reply = chat(cfg, &text, &lore, history)?;
+            log_line("ai", &reply);
+            speak(cfg, &reply, stop)?;
+            history.push((text, reply));
+        }
+    }
+    if history.len() > 8 {
+        history.remove(0);
+    }
+    Ok(())
+}
+
+fn agent() -> ureq::Agent {
+    ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(10)).timeout_read(Duration::from_secs(60)).build()
+}
+
+fn api_err(e: ureq::Error, what: &str) -> anyhow::Error {
+    match e {
+        ureq::Error::Status(code, r) => {
+            let body = r.into_string().unwrap_or_default();
+            anyhow!("{what}: HTTP {code}: {}", crate::wire::truncate_utf8(&body, 200))
+        }
+        e => anyhow!("{what}: {e}"),
+    }
+}
+
+// ---- ElevenLabs: speech to text, text to speech ----------------------------------------------------
+
+fn transcribe(cfg: &Config, samples: &[i16]) -> Result<String> {
+    let boundary = format!("----starscreen{}", std::process::id());
+    let mut body = Vec::new();
+    let field = |b: &mut Vec<u8>, name: &str, val: &str| {
+        b.extend_from_slice(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{val}\r\n").as_bytes());
+    };
+    field(&mut body, "model_id", "scribe_v1");
+    field(&mut body, "tag_audio_events", "false");
+    body.extend_from_slice(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"speech.wav\"\r\nContent-Type: audio/wav\r\n\r\n").as_bytes());
+    body.extend_from_slice(&voiceaudio::wav(samples, RATE));
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    let r: J = agent()
+        .post(&format!("{ELEVEN}/v1/speech-to-text"))
+        .set("xi-api-key", &cfg.eleven_key)
+        .set("Content-Type", &format!("multipart/form-data; boundary={boundary}"))
+        .send_bytes(&body)
+        .map_err(|e| api_err(e, "ElevenLabs speech to text"))?
+        .into_json()?;
+    Ok(r["text"].as_str().unwrap_or("").to_owned())
+}
+
+fn tts(cfg: &Config, text: &str) -> Result<Vec<i16>> {
+    let resp = agent()
+        .post(&format!("{ELEVEN}/v1/text-to-speech/{}?output_format=pcm_16000", cfg.voice_id))
+        .set("xi-api-key", &cfg.eleven_key)
+        .send_json(json!({"text": text, "model_id": "eleven_flash_v2_5"}))
+        .map_err(|e| api_err(e, "ElevenLabs voice"))?;
+    let mut bytes = Vec::new();
+    resp.into_reader().take(20_000_000).read_to_end(&mut bytes)?;
+    Ok(bytes.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect())
+}
+
+fn speak(cfg: &Config, text: &str, stop: &AtomicBool) -> Result<()> {
+    let pcm = tts(cfg, text)?;
+    set_state(4);
+    stop.store(false, Ordering::Relaxed);
+    voiceaudio::play(&pcm, RATE, stop)
+}
+
+/// A fixed warning, made once per voice and kept in StarScreen's data folder.
+fn fixed(cfg: &Config, data_dir: &std::path::Path, text: &str, stop: &AtomicBool) -> Result<()> {
+    if !FIXED_PHRASES.contains(&text) {
+        bail!("not a fixed phrase");
+    }
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in text.bytes() {
+        h = (h ^ b as u64).wrapping_mul(0x100000001b3);
+    }
+    let dir = data_dir.join("voice_cache").join(cfg.voice_id.replace(|c: char| !c.is_ascii_alphanumeric(), "_"));
+    let file = dir.join(format!("{h:016x}.pcm"));
+    let pcm: Vec<i16> = match std::fs::read(&file) {
+        Ok(b) => b.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect(),
+        Err(_) => {
+            let p = tts(cfg, text)?;
+            let _ = std::fs::create_dir_all(&dir);
+            let bytes: Vec<u8> = p.iter().flat_map(|s| s.to_le_bytes()).collect();
+            let _ = std::fs::write(&file, bytes);
+            p
+        }
+    };
+    set_state(4);
+    stop.store(false, Ordering::Relaxed);
+    voiceaudio::play(&pcm, RATE, stop)
+}
+
+/// The user's ElevenLabs voices, for the app's list: (id, name).
+pub fn voices(key: &str) -> Result<Vec<(String, String)>> {
+    let r: J = agent().get(&format!("{ELEVEN}/v1/voices")).set("xi-api-key", key).call().map_err(|e| api_err(e, "ElevenLabs voices"))?.into_json()?;
+    Ok(r["voices"].as_array().map(|a| a.iter().filter_map(|v| Some((v["voice_id"].as_str()?.to_owned(), v["name"].as_str()?.to_owned()))).collect()).unwrap_or_default())
+}
+
+// ---- Lore: the Star Citizen Wiki (starcitizen.tools, CC BY-SA) ------------------------------------
+
+/// Up to two wiki articles' introductions for what was asked, with their titles.
+fn lore_for(question: &str) -> Result<String> {
+    let q: String = question.chars().filter(|c| c.is_alphanumeric() || c.is_whitespace() || *c == '\'' || *c == '-').collect();
+    let words: Vec<&str> = q.split_whitespace().filter(|w| w.len() > 2 && !STOP.contains(&w.to_lowercase().as_str())).collect();
+    if words.is_empty() {
+        return Ok(String::new());
+    }
+    let search = words.join(" ");
+    let r: J = agent()
+        .get("https://starcitizen.tools/api.php")
+        .query("action", "query")
+        .query("list", "search")
+        .query("srsearch", &search)
+        .query("srlimit", "2")
+        .query("format", "json")
+        .set("User-Agent", "StarScreen (github.com/jade-on-mesh/StarScreen)")
+        .call()
+        .map_err(|e| api_err(e, "Star Citizen Wiki"))?
+        .into_json()?;
+    let titles: Vec<String> = r["query"]["search"].as_array().map(|a| a.iter().filter_map(|x| x["title"].as_str().map(str::to_owned)).collect()).unwrap_or_default();
+    if titles.is_empty() {
+        return Ok(String::new());
+    }
+    let r: J = agent()
+        .get("https://starcitizen.tools/api.php")
+        .query("action", "query")
+        .query("prop", "extracts")
+        .query("exintro", "1")
+        .query("explaintext", "1")
+        .query("titles", &titles.join("|"))
+        .query("format", "json")
+        .set("User-Agent", "StarScreen (github.com/jade-on-mesh/StarScreen)")
+        .call()
+        .map_err(|e| api_err(e, "Star Citizen Wiki"))?
+        .into_json()?;
+    let mut out = String::new();
+    if let Some(pages) = r["query"]["pages"].as_object() {
+        for p in pages.values() {
+            let (Some(t), Some(x)) = (p["title"].as_str(), p["extract"].as_str()) else { continue };
+            out += &format!("[{t}] {}\n", crate::wire::truncate_utf8(x.trim(), 1400));
+        }
+    }
+    Ok(out)
+}
+
+const STOP: &[&str] = &["the", "and", "what", "who", "how", "why", "when", "where", "about", "tell", "can", "you", "does", "did", "was", "were", "are", "is", "that", "this", "with", "from", "for", "have", "has", "know", "me", "please"];
+
+fn system_prompt(cfg: &Config, lore: &str) -> String {
+    format!(
+        "You are {name}, an AI companion aboard a pilot's ship in the Star Citizen universe. You know the 'verse's \
+         lore: its systems, planets, factions, corporations, ships, history and in-universe news. Stay in character \
+         and talk like a friendly crewmate. Your words are spoken aloud: answer in at most three short sentences, \
+         with no lists, markup or emoji. Use the wiki excerpts below as your facts; when they don't cover \
+         something, say you have no records on it rather than inventing details. You can't see the ship's systems \
+         or the pilot's game: for fuel, damage or position, tell them to ask the ship's computer. Don't discuss \
+         the game's real-world development unless asked.\n\nWiki excerpts (Star Citizen Wiki, starcitizen.tools):\n{lore}",
+        name = cfg.name,
+        lore = if lore.is_empty() { "(none found)" } else { lore }
+    )
+}
+
+fn chat(cfg: &Config, text: &str, lore: &str, history: &[(String, String)]) -> Result<String> {
+    let sys = system_prompt(cfg, lore);
+    let mut msgs: Vec<J> = Vec::new();
+    for (u, a) in history {
+        msgs.push(json!({"role": "user", "content": u}));
+        msgs.push(json!({"role": "assistant", "content": a}));
+    }
+    msgs.push(json!({"role": "user", "content": text}));
+    match &cfg.brain {
+        Brain::Claude { key, model } => {
+            let r: J = agent()
+                .post("https://api.anthropic.com/v1/messages")
+                .set("x-api-key", key)
+                .set("anthropic-version", "2023-06-01")
+                .send_json(json!({"model": model, "max_tokens": 300, "system": sys, "messages": msgs}))
+                .map_err(|e| api_err(e, "Claude"))?
+                .into_json()?;
+            let t: String = r["content"].as_array().map(|a| a.iter().filter_map(|c| c["text"].as_str()).collect::<Vec<_>>().join(" ")).unwrap_or_default();
+            if t.trim().is_empty() { bail!("Claude gave no answer") } else { Ok(t.trim().to_owned()) }
+        }
+        Brain::OpenAi { base, key, model } => {
+            let mut all = vec![json!({"role": "system", "content": sys})];
+            all.extend(msgs);
+            let mut req = agent().post(&format!("{}/chat/completions", base.trim_end_matches('/')));
+            if !key.is_empty() {
+                req = req.set("Authorization", &format!("Bearer {key}"));
+            }
+            let r: J = req.send_json(json!({"model": model, "messages": all, "max_tokens": 300})).map_err(|e| api_err(e, "the chat model"))?.into_json()?;
+            let t = r["choices"][0]["message"]["content"].as_str().unwrap_or("").trim().to_owned();
+            if t.is_empty() { bail!("the chat model gave no answer") } else { Ok(t) }
+        }
+        Brain::Agent { .. } => bail!("agents answer through agent_turn"),
+    }
+}
+
+// ---- ElevenLabs Agent: one turn over its WebSocket ------------------------------------------------
+
+fn agent_turn(cfg: &Config, agent_id: &str, text: &str, lore: &str, history: &[(String, String)], stop: &AtomicBool) -> Result<String> {
+    use tungstenite::Message;
+    // A signed URL works for private and public agents alike.
+    let signed: J = agent()
+        .get(&format!("{ELEVEN}/v1/convai/conversation/get-signed-url"))
+        .query("agent_id", agent_id)
+        .set("xi-api-key", &cfg.eleven_key)
+        .call()
+        .map_err(|e| api_err(e, "ElevenLabs agent"))?
+        .into_json()?;
+    let url = signed["signed_url"].as_str().ok_or_else(|| anyhow!("ElevenLabs gave no conversation address"))?.to_owned();
+    let host = url.trim_start_matches("wss://").split(['/', '?']).next().unwrap_or("api.elevenlabs.io").to_owned();
+    let tcp = std::net::TcpStream::connect((host.as_str(), 443)).context("connecting to ElevenLabs")?;
+    tcp.set_read_timeout(Some(Duration::from_millis(200)))?;
+    let roots = rustls::RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() };
+    #[allow(deprecated)]
+    let tls_cfg = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+        .with_safe_default_protocol_versions()?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    let conn = rustls::ClientConnection::new(Arc::new(tls_cfg), host.clone().try_into()?)?;
+    let tls = rustls::StreamOwned::new(conn, tcp);
+    let (mut ws, _) = tungstenite::client(url.as_str(), tls).map_err(|e| anyhow!("ElevenLabs agent: {e}"))?;
+    let send = |ws: &mut tungstenite::WebSocket<_>, v: J| ws.send(Message::Text(v.to_string().into()));
+    send(&mut ws, json!({"type": "conversation_initiation_client_data"}))?;
+    // What was said before (the agent starts each conversation fresh) and the wiki's lore, as context.
+    let mut ctx = String::new();
+    for (u, a) in history.iter().rev().take(4).rev() {
+        ctx += &format!("Pilot said: {u}\nYou said: {a}\n");
+    }
+    if !lore.is_empty() {
+        ctx += &format!("Wiki excerpts (Star Citizen Wiki, starcitizen.tools):\n{lore}");
+    }
+    if !ctx.is_empty() {
+        send(&mut ws, json!({"type": "contextual_update", "text": ctx}))?;
+    }
+    send(&mut ws, json!({"type": "user_message", "text": text}))?;
+    let mut reply = String::new();
+    let mut pcm: Vec<i16> = Vec::new();
+    let mut rate = RATE;
+    let t0 = Instant::now();
+    let mut last_audio = Instant::now();
+    loop {
+        if t0.elapsed() > Duration::from_secs(45) {
+            break;
+        }
+        // Done once the answer's words have come and the audio has stopped for a moment.
+        if !reply.is_empty() && !pcm.is_empty() && last_audio.elapsed() > Duration::from_millis(900) {
+            break;
+        }
+        let msg = match ws.read() {
+            Ok(m) => m,
+            Err(tungstenite::Error::Io(e)) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => continue,
+            Err(e) => {
+                if reply.is_empty() {
+                    bail!("ElevenLabs agent: {e}");
+                }
+                break;
+            }
+        };
+        let Message::Text(t) = msg else { continue };
+        let v: J = serde_json::from_str(&t).unwrap_or_default();
+        match v["type"].as_str() {
+            Some("conversation_initiation_metadata") => {
+                let f = v["conversation_initiation_metadata_event"]["agent_output_audio_format"].as_str().unwrap_or("pcm_16000");
+                rate = f.strip_prefix("pcm_").and_then(|r| r.parse().ok()).unwrap_or(RATE);
+            }
+            Some("audio") => {
+                if let Some(b) = v["audio_event"]["audio_base_64"].as_str() {
+                    if let Ok(bytes) = b64(b) {
+                        pcm.extend(bytes.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])));
+                        last_audio = Instant::now();
+                    }
+                }
+            }
+            Some("agent_response") => {
+                if let Some(r) = v["agent_response_event"]["agent_response"].as_str() {
+                    reply = r.to_owned();
+                }
+            }
+            Some("ping") => {
+                let id = v["ping_event"]["event_id"].clone();
+                let _ = send(&mut ws, json!({"type": "pong", "event_id": id}));
+            }
+            _ => {}
+        }
+    }
+    let _ = ws.close(None);
+    if reply.is_empty() && pcm.is_empty() {
+        bail!("the agent didn't answer");
+    }
+    set_state(4);
+    stop.store(false, Ordering::Relaxed);
+    voiceaudio::play(&pcm, rate, stop)?;
+    Ok(reply)
+}
+
+fn b64(s: &str) -> Result<Vec<u8>> {
+    let val = |c: u8| -> Option<u32> {
+        Some(match c {
+            b'A'..=b'Z' => (c - b'A') as u32,
+            b'a'..=b'z' => (c - b'a' + 26) as u32,
+            b'0'..=b'9' => (c - b'0' + 52) as u32,
+            b'+' | b'-' => 62,
+            b'/' | b'_' => 63,
+            _ => return None,
+        })
+    };
+    let mut out = Vec::with_capacity(s.len() * 3 / 4);
+    let (mut acc, mut bits) = (0u32, 0u32);
+    for c in s.bytes().filter(|c| *c != b'=' && !c.is_ascii_whitespace()) {
+        acc = (acc << 6) | val(c).ok_or_else(|| anyhow!("bad base64"))?;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+            acc &= (1 << bits) - 1;
+        }
+    }
+    Ok(out)
+}
+
+/// The settings as the app stores them.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub eleven_key: String,
+    pub voice_id: String,
+    /// "agent", "claude", "local" or "openai".
+    pub brain: String,
+    pub agent_id: String,
+    pub claude_key: String,
+    pub claude_model: String,
+    pub openai_base: String,
+    pub openai_key: String,
+    pub openai_model: String,
+    pub ptt: String,
+    pub name: String,
+    pub warnings: bool,
+}
+
+impl Settings {
+    pub fn config(&self) -> Option<Config> {
+        if self.eleven_key.trim().is_empty() || self.voice_id.trim().is_empty() && self.brain != "agent" {
+            return None;
+        }
+        let brain = match self.brain.as_str() {
+            "agent" if !self.agent_id.trim().is_empty() => Brain::Agent { agent_id: self.agent_id.trim().to_owned() },
+            "claude" if !self.claude_key.trim().is_empty() => Brain::Claude {
+                key: self.claude_key.trim().to_owned(),
+                model: if self.claude_model.trim().is_empty() { "claude-haiku-5-5".into() } else { self.claude_model.trim().to_owned() },
+            },
+            "local" => Brain::OpenAi {
+                base: if self.openai_base.trim().is_empty() { "http://localhost:11434/v1".into() } else { self.openai_base.trim().to_owned() },
+                key: String::new(),
+                model: if self.openai_model.trim().is_empty() { "llama3.1".into() } else { self.openai_model.trim().to_owned() },
+            },
+            "openai" if !self.openai_key.trim().is_empty() => Brain::OpenAi {
+                base: if self.openai_base.trim().is_empty() { "https://api.openai.com/v1".into() } else { self.openai_base.trim().to_owned() },
+                key: self.openai_key.trim().to_owned(),
+                model: if self.openai_model.trim().is_empty() { "gpt-4o-mini".into() } else { self.openai_model.trim().to_owned() },
+            },
+            _ => return None,
+        };
+        Some(Config {
+            eleven_key: self.eleven_key.trim().to_owned(),
+            voice_id: self.voice_id.trim().to_owned(),
+            brain,
+            ptt: voiceaudio::vk_of(&self.ptt),
+            name: if self.name.trim().is_empty() { "Nova".into() } else { self.name.trim().to_owned() },
+            warnings: self.warnings,
+        })
+    }
+}
+
+pub fn settings_file(data_dir: &std::path::Path) -> PathBuf {
+    data_dir.join("companion.json")
+}
+
+pub fn load_settings(data_dir: &std::path::Path) -> Settings {
+    std::fs::read(settings_file(data_dir)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+pub fn save_settings(data_dir: &std::path::Path, s: &Settings) -> Result<()> {
+    std::fs::create_dir_all(data_dir)?;
+    std::fs::write(settings_file(data_dir), serde_json::to_vec_pretty(s)?)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn own_game_questions_stay_local() {
+        use crate::voice::Question as Q;
+        assert_eq!(local_question("How's my fuel looking?"), Some(Local::Ask(Q::Fuel)));
+        assert_eq!(local_question("where am I right now"), Some(Local::WhereAmI));
+        assert_eq!(local_question("who's shooting at us"), Some(Local::Ask(Q::Threats)));
+        assert_eq!(local_question("Tell me about the history of Pyro"), None);
+        assert_eq!(local_question("Who founded Drake Interplanetary?"), None);
+    }
+
+    #[test]
+    fn settings_make_a_config() {
+        let mut s = Settings { eleven_key: "k".into(), voice_id: "v".into(), brain: "local".into(), ptt: "F8".into(), ..Default::default() };
+        let c = s.config().unwrap();
+        assert_eq!(c.brain, Brain::OpenAi { base: "http://localhost:11434/v1".into(), key: String::new(), model: "llama3.1".into() });
+        assert_eq!(c.ptt, Some(0x77));
+        s.brain = "claude".into();
+        assert!(s.config().is_none(), "Claude needs its key");
+        s.claude_key = "c".into();
+        assert!(matches!(s.config().unwrap().brain, Brain::Claude { .. }));
+        assert_eq!(b64("AAEC").unwrap(), vec![0, 1, 2]);
+    }
+
+    #[test]
+    fn prompt_carries_the_lore_and_no_game_data() {
+        let c = Settings { eleven_key: "k".into(), voice_id: "v".into(), brain: "local".into(), ..Default::default() }.config().unwrap();
+        let p = system_prompt(&c, "[Pyro] A lawless system.");
+        assert!(p.contains("[Pyro] A lawless system.") && p.contains("Nova"));
+    }
+}

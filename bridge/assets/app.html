@@ -41,6 +41,13 @@ p.lead { color: var(--dim); margin: 0 0 20px; }
 .dim { color: var(--dim); }
 .ok { color: var(--ok); } .warn { color: var(--warn); } .caution { color: var(--caution); }
 button.btn { font: inherit; font-weight: 600; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-text); padding: 9px 16px; border-radius: 8px; cursor: pointer; min-height: 40px; }
+.cp-log { margin-top: 12px; max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.cp-log:empty { display: none; }
+.cp-log div { padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); max-width: 85%; color: var(--text); }
+.cp-log .you { align-self: flex-end; }
+.cp-log .ai { border-color: var(--accent); }
+.cp-log .ship { border-style: dashed; }
+.cp-log b { display: block; font-size: 12px; opacity: .75; }
 button.btn.ghost { background: transparent; color: var(--text); border-color: var(--line); }
 button.btn:disabled { opacity: .5; cursor: default; }
 button.btn:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
@@ -316,6 +323,32 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       </div>
     </div>
 
+    <div class="card" id="cp-card"><h2>Voice companion</h2>
+      <p class="dim">Talk with an AI crewmate about the Star Citizen universe in one of your ElevenLabs voices. Hold the talk key (or say the wake word, then "let's talk") and ask about places, factions, ships, history or in-universe news. <span class="linux-only"><b>Listening and speaking need Windows.</b></span></p>
+      <p class="dim">Your words go to ElevenLabs and to the brain you pick, with your own keys; lore comes from the <a href="https://starcitizen.tools" target="_blank" rel="noopener">Star Citizen Wiki</a> (CC BY-SA). Nothing from your game goes out: questions about your own ship (fuel, arrival, threats, where you are) are answered on this PC by the Windows voice. Use voices you have the rights to: ElevenLabs needs the speaker's consent for a cloned voice.</p>
+      <div class="fields">
+        <label>ElevenLabs API key <input type="password" id="cp-ekey" autocomplete="off" placeholder="sk_…"><span class="dim" id="cp-ekey-note"></span></label>
+        <label>Voice <span class="row" style="gap:6px"><select id="cp-voice" style="flex:1"><option value="">Pick a voice</option></select><button class="btn ghost" id="cp-voices" type="button">Load my voices</button></span></label>
+        <label>Brain <select id="cp-brain">
+          <option value="claude">Claude (Anthropic API key)</option>
+          <option value="agent">ElevenLabs Agent (made on ElevenLabs)</option>
+          <option value="local">Model on this PC (Ollama, LM Studio)</option>
+          <option value="openai">OpenAI-compatible service</option>
+        </select></label>
+        <label class="cp-b cp-agent">Agent ID <input type="text" id="cp-agent" placeholder="From the agent's page on ElevenLabs"></label>
+        <label class="cp-b cp-claude">Anthropic API key <input type="password" id="cp-ckey" autocomplete="off" placeholder="sk-ant-…"><span class="dim" id="cp-ckey-note"></span></label>
+        <label class="cp-b cp-claude">Claude model <input type="text" id="cp-cmodel" placeholder="claude-haiku-5-5"></label>
+        <label class="cp-b cp-local cp-openai">Address <input type="text" id="cp-base" placeholder="http://localhost:11434/v1"></label>
+        <label class="cp-b cp-openai">API key <input type="password" id="cp-okey" autocomplete="off"><span class="dim" id="cp-okey-note"></span></label>
+        <label class="cp-b cp-local cp-openai">Model <input type="text" id="cp-omodel" placeholder="llama3.1"></label>
+        <label>Talk key <input type="text" id="cp-ptt" placeholder="e.g. F8, Mouse4, CapsLock"><span class="dim">Hold it while you speak; works while the game has focus.</span></label>
+        <label>Companion's name <input type="text" id="cp-name" placeholder="Nova"></label>
+      </div>
+      <label class="sw"><input type="checkbox" id="cp-warn"><span><b>Warnings in this voice</b><span class="dim">The fixed cockpit warnings ("Shields down.", "Incoming missile.") are made once in your ElevenLabs voice and kept on this PC. No game numbers are sent; anything else is said by Windows.</span></span></label>
+      <div class="row" style="gap:8px;margin-top:10px"><button class="btn" id="cp-save" type="button">Save</button><button class="btn ghost" id="cp-test" type="button">Say hello</button><button class="btn ghost" id="cp-clear" type="button">Remove keys</button><span id="cp-msg" class="dim grow"></span></div>
+      <div id="cp-log" class="cp-log" aria-live="polite"></div>
+    </div>
+
     <div class="card"><h2>Navigation</h2>
       <label class="sw"><input type="checkbox" data-k="nav_showlocation"><span><b>Positions from /showlocation</b><span class="dim">StarScreen's own navigation: when you type /showlocation in the game's chat, the game copies your position to the clipboard and StarScreen reads it (only that text; nothing else on the clipboard is read or kept). Places and directions come from StarMap.</span></span></label>
       <label class="sw"><input type="checkbox" data-k="nav_locate_keys"><span><b>Locate button types /showlocation</b><span class="dim">The Locate button (here and on the panels) presses Enter, types /showlocation, presses Enter and Esc in the game for you. Only when you press it.</span></span></label>
@@ -409,7 +442,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <p class="dim">Star Citizen®, Squadron 42®, Roberts Space Industries® and Cloud Imperium® are registered trademarks of Cloud Imperium Rights LLC. The Made by the Community logo is Cloud Imperium's fan logo, used unaltered under RSI's Fankit and Fandom FAQ.</p></div></div>
     </div>
     <div class="card"><h2>Star Citizen SDK</h2><p class="dim">The bridge uses the Star Citizen SDK's telemetry crates under the Star Citizen Developer Terms and Licence. Its licence and notice are in the <code>licenses</code> folder next to <span class="win-only">StarScreen.exe</span><span class="linux-only">StarScreen</span>.</p></div>
-    <div class="card"><h2>StarScreen</h2><p class="dim">MIT licence. Source: <a href="https://github.com/jade-on-mesh/StarScreen" target="_blank" rel="noopener">github.com/jade-on-mesh/StarScreen</a>. Fonts under the SIL Open Font License; LVGL (MIT), LovyanGFX (FreeBSD), espflash (MIT/Apache-2.0). Trade data from UEX; ship models from FleetYards.net; weapon names and Creative Commons pictures of places from the Star Citizen Wiki. Places, bodies and screenshots from <a href="https://starmap.space" target="_blank" rel="noopener">StarMap</a> (by Graupunkt and its contributors); with thanks to Project Jericho and SC Org Navigator for working out the game's coordinates. Location and directions from VerseGuide through VerseMFD (optional), and planet maps you export with <a href="https://gitlab.com/LordSkippy/PlanetFab" target="_blank" rel="noopener">PlanetFab</a>, all by LordSkippy. Game.log patterns after SC Bridge Companion (MIT) and QuantumWake's log notes (Apache-2.0); the Data.p4k and game-database readers are ports of sc-cockpit-relay's (MIT); CIG's server status from status.robertsspaceindustries.com. Non-commercial: nothing in StarScreen is sold.</p></div>
+    <div class="card"><h2>StarScreen</h2><p class="dim">MIT licence. Source: <a href="https://github.com/jade-on-mesh/StarScreen" target="_blank" rel="noopener">github.com/jade-on-mesh/StarScreen</a>. Fonts under the SIL Open Font License; LVGL (MIT), LovyanGFX (FreeBSD), espflash (MIT/Apache-2.0). Trade data from UEX; ship models from FleetYards.net; weapon names and Creative Commons pictures of places from the Star Citizen Wiki. Places, bodies and screenshots from <a href="https://starmap.space" target="_blank" rel="noopener">StarMap</a> (by Graupunkt and its contributors); with thanks to Project Jericho and SC Org Navigator for working out the game's coordinates. Location and directions from VerseGuide through VerseMFD (optional), and planet maps you export with <a href="https://gitlab.com/LordSkippy/PlanetFab" target="_blank" rel="noopener">PlanetFab</a>, all by LordSkippy. Game.log patterns after SC Bridge Companion (MIT) and QuantumWake's log notes (Apache-2.0); the Data.p4k and game-database readers are ports of sc-cockpit-relay's (MIT); CIG's server status from status.robertsspaceindustries.com. The voice companion uses ElevenLabs with your own key, and lore from the Star Citizen Wiki (CC BY-SA). Non-commercial: nothing in StarScreen is sold.</p></div>
   </section>
 
   <section id="log" class="hide">
@@ -856,6 +889,65 @@ setInterval(refRefresh, 5000);
 
 refresh();
 setInterval(refresh, 1000);
+
+// Voice companion.
+let cpLoaded = false, cpLogLen = -1;
+const cpBrain = () => document.querySelectorAll(".cp-b").forEach((e) => e.classList.toggle("hide", !e.classList.contains("cp-" + $("cp-brain").value)));
+$("cp-brain").onchange = () => {
+  cpBrain();
+  const b = $("cp-brain").value;
+  $("cp-base").placeholder = b === "openai" ? "https://api.openai.com/v1" : "http://localhost:11434/v1 (LM Studio: http://localhost:1234/v1)";
+  $("cp-omodel").placeholder = b === "openai" ? "gpt-4o-mini" : "llama3.1";
+};
+const CP_STATE = ["Off", "Ready", "Listening…", "Thinking…", "Speaking…"];
+async function cpLoad(full) {
+  const c = await api("/api/companion");
+  if (full || !cpLoaded) {
+    cpLoaded = true;
+    $("cp-ekey-note").textContent = c.has_eleven_key ? "Saved. Leave empty to keep it." : "";
+    $("cp-ckey-note").textContent = c.has_claude_key ? "Saved. Leave empty to keep it." : "";
+    $("cp-okey-note").textContent = c.has_openai_key ? "Saved. Leave empty to keep it." : "";
+    if (c.voice_id && ![...$("cp-voice").options].some((o) => o.value === c.voice_id)) $("cp-voice").add(new Option(c.voice_id, c.voice_id));
+    $("cp-voice").value = c.voice_id || "";
+    $("cp-brain").value = c.brain || "claude";
+    $("cp-agent").value = c.agent_id || ""; $("cp-cmodel").value = c.claude_model || "";
+    $("cp-base").value = c.openai_base || ""; $("cp-omodel").value = c.openai_model || "";
+    $("cp-ptt").value = c.ptt || ""; $("cp-name").value = c.name || ""; $("cp-warn").checked = !!c.warnings;
+    $("cp-brain").onchange();
+  }
+  $("cp-msg").textContent = c.error ? c.error : (c.ready ? CP_STATE[c.state] || "" : "Add your keys and a voice, then Save.");
+  if (c.log.length !== cpLogLen) {
+    cpLogLen = c.log.length;
+    const who = { you: "You", ai: $("cp-name").value || "Nova", ship: "Ship (Windows voice)" };
+    $("cp-log").innerHTML = c.log.map(([w, t]) => `<div class="${esc(w)}"><b>${esc(who[w] || w)}</b>${esc(t)}</div>`).join("");
+    $("cp-log").scrollTop = 1e6;
+  }
+}
+$("cp-voices").onclick = async () => {
+  if ($("cp-ekey").value.trim()) await api("/api/companion", { eleven_key: $("cp-ekey").value.trim() });
+  $("cp-msg").textContent = "Loading voices…";
+  const r = await api("/api/companion/voices");
+  if (!r.ok) { $("cp-msg").textContent = r.msg; return; }
+  const cur = $("cp-voice").value;
+  $("cp-voice").innerHTML = '<option value="">Pick a voice</option>' + r.voices.map((v) => `<option value="${esc(v.id)}">${esc(v.name)}</option>`).join("");
+  $("cp-voice").value = cur;
+  $("cp-msg").textContent = `${r.voices.length} voices`;
+  cpLoad(true);
+};
+$("cp-save").onclick = async () => {
+  const r = await api("/api/companion", {
+    eleven_key: $("cp-ekey").value, claude_key: $("cp-ckey").value, openai_key: $("cp-okey").value,
+    voice_id: $("cp-voice").value, brain: $("cp-brain").value, agent_id: $("cp-agent").value, claude_model: $("cp-cmodel").value,
+    openai_base: $("cp-base").value, openai_model: $("cp-omodel").value, ptt: $("cp-ptt").value, name: $("cp-name").value, warnings: $("cp-warn").checked,
+  });
+  ["cp-ekey", "cp-ckey", "cp-okey"].forEach((i) => $(i).value = "");
+  await cpLoad(true);
+  $("cp-msg").textContent = r.ready ? "Saved. The companion is on." : "Saved, but something's missing: an ElevenLabs key, a voice, and the brain's key or agent ID.";
+};
+$("cp-test").onclick = () => api("/api/companion/test", {});
+$("cp-clear").onclick = async () => { await api("/api/companion", { clear: true }); cpLogLen = -1; await cpLoad(true); $("cp-msg").textContent = "Keys removed; the companion is off."; };
+setInterval(() => { if (!$("options").classList.contains("hide")) cpLoad(false); }, 1000);
+
 </script>
 </body>
 </html>

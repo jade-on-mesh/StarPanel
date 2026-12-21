@@ -33,6 +33,8 @@ pub enum Cmd {
     Locate,
     /// Say where you are and the way to the destination.
     WhereAmI,
+    /// Start a conversation with the voice companion.
+    Talk,
     /// Copilot questions, answered from what the bridge knows (see `answer`).
     Ask(Question),
 }
@@ -78,6 +80,8 @@ pub fn phrases() -> Vec<(&'static str, Cmd)> {
     let mut v: Vec<(&'static str, Cmd)> = vec![
         ("locate", Locate),
         ("where am i", WhereAmI),
+        ("let's talk", Talk),
+        ("i have a question", Talk),
         ("directions", WhereAmI),
         ("show flight", Page("FLT")),
         ("show ship", Page("SHIP")),

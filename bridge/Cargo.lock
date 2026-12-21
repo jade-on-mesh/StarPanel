@@ -3272,7 +3272,7 @@ checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
 
 [[package]]
 name = "starscreen-bridge"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -3284,6 +3284,7 @@ dependencies = [
  "jpeg-decoder",
  "png",
  "ring",
+ "rustls",
  "ruzstd",
  "sc-telemetry-client",
  "sc-telemetry-mock",
@@ -3297,6 +3298,7 @@ dependencies = [
  "tracing-subscriber",
  "tungstenite",
  "ureq",
+ "webpki-roots 1.0.12",
  "windows-sys 0.59.0",
  "wry",
 ]

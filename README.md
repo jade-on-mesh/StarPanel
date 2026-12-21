@@ -27,6 +27,14 @@
 > the old file names: a StarPanel app or panel older than 0.9.0 needs one update by hand from the
 > Releases page (its settings, ship models and places still move over the first time it starts).
 
+## New in 1.1
+
+- **Voice companion.** Talk with an AI crewmate about the Star Citizen universe in one of your own
+  ElevenLabs voices. Hold the talk key (or say *computer, let's talk*) and ask about places,
+  factions, ships, history or in-universe news. Pick the brain: Claude, an ElevenLabs Agent, a model
+  on your PC (Ollama, LM Studio) or any OpenAI-compatible service, each with your own key. See
+  **Voice companion**.
+
 ## New in 1.0
 
 - **Living hologram.** The ship hologram keeps scorch marks where the hull loss came from, fading
@@ -377,6 +385,29 @@ missile, hull at half and critical, shields down, hydrogen and quantum fuel low,
 calibrated, arriving. The panel shows what it heard. If Windows has no recogniser for your
 language, the bridge says so and keeps the spoken warnings.
 
+## Voice companion
+
+In the app, **Options › Voice companion**: add your ElevenLabs API key, press **Load my voices**,
+pick one, pick a brain and add its key (or agent ID, or the address of a model on your PC), set a
+talk key, and **Save**. Windows only for listening and speaking.
+
+- **Talk:** hold the talk key (F8, Mouse4, CapsLock...) while you speak, or with voice commands on
+  say *computer, let's talk* and then your question.
+- **What it knows:** each question pulls the matching articles' introductions from the
+  [Star Citizen Wiki](https://starcitizen.tools) (CC BY-SA) and hands them to the brain, which
+  answers in character in a sentence or three. The conversation shows in the app.
+- **Your own game stays home.** Questions about your ship and session (fuel, arrival, who is
+  shooting, where you are, status, best contract, trade run, this rock, servers) are caught before
+  anything is sent and answered on your PC by the Windows voice. The brain gets your words and the
+  wiki text, never telemetry.
+- **Warnings in this voice** (optional): the fixed warnings (*Shields down.*, *Incoming missile.*...)
+  are made once in your ElevenLabs voice and kept in `%LOCALAPPDATA%\StarScreen\voice_cache`.
+  They're fixed phrases, so no game numbers are ever sent.
+- Your words go to ElevenLabs (speech to text and the voice) and to the brain you chose, under
+  their terms and on your account. Keys are kept in `companion.json` in StarScreen's data folder
+  and never shown back in the app; **Remove keys** deletes them.
+- Use voices you have the rights to: ElevenLabs needs the speaker's consent for a cloned voice.
+
 ## Flight recorder
 
 Every flight is recorded on your PC: what the panels were shown, 20 times a second, from taking a
@@ -647,7 +678,7 @@ page then shows a VerseGuide card. A development bridge doesn't update itself.
 - Nothing from the game leaves your PC. The network is used only when you ask: `--fetch-models`
   (FleetYards, ships you name, before you play), `--trade` (UEX, the whole market, on a timer),
   `--wing` (your handle and pings, encrypted). The mining helper downloads public game data
-  (Star Citizen Wiki API) and prices (UEX); nothing about you is sent. Voice uses Windows' own speech engine, on your PC.
+  (Star Citizen Wiki API) and prices (UEX); nothing about you is sent. Voice commands use Windows' own speech engine, on your PC. The voice companion, if you set it up, sends what you say (never game data) to ElevenLabs and the brain you chose.
 - If you share builds of StarScreen with others, add your own support and privacy contact here, as
   the Developer Terms ask.
 
