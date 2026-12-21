@@ -375,7 +375,7 @@ int main(int argc, char **argv) {
     int w = 800, h = 480, link_test = 0, dead = 0, check_only = 0, map_view = 0;
     float hyaw = 0, hpitch = 52, hzoom = 1, mrot = 0, mtilt = 0.42f, mzoom = 1;
     int drag[4] = {0}, dragging = 0;
-    const char *place_pic = NULL; int pic_w = 0, pic_h = 0, npts = 0;
+    const char *place_pic = NULL; int pic_w = 0, pic_h = 0, npts = 0, extra_frames = 0;
     int fx_which = 0, effects = 0;
     const char *bridge_page = NULL;
     int vgqr = 0;
@@ -401,6 +401,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--map-camera") && i + 3 < argc) { mrot = atof(argv[++i]); mtilt = atof(argv[++i]); mzoom = atof(argv[++i]); }
         else if (!strcmp(argv[i], "--drag") && i + 4 < argc) { for (int k = 0; k < 4; k++) drag[k] = atoi(argv[++i]); dragging = 1; }
         else if (!strcmp(argv[i], "--pts") && i + 1 < argc) npts = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--frames") && i + 1 < argc) extra_frames = atoi(argv[++i]);   // run longer (animations)
         else if (!strcmp(argv[i], "--place-pic") && i + 3 < argc) { place_pic = argv[++i]; pic_w = atoi(argv[++i]); pic_h = atoi(argv[++i]); }
         else if (!strcmp(argv[i], "--check")) check_only = 1;
         else if (!strcmp(argv[i], "--overflow")) s_overflow = 1;
@@ -581,7 +582,7 @@ int main(int argc, char **argv) {
         vmfd_ui_force_theme(strcmp(theme, "auto") ? ti : -1);
         for (int pi = p0; pi < p1; pi++) {
             if (!panel && pi >= 0) vmfd_ui_show_page(pi);
-            settle(4);
+            settle(4 + extra_frames);
             if (s_scroll) { scroll_first(lv_screen_active()); settle(2); }
             if (vgqr) { shipmap_open_verseguide(); settle(2); }
             if (wifi_setup) { vmfd_ui_test_wifi_setup(wifi_setup - 1); settle(8); }

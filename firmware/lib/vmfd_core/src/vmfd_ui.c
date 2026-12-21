@@ -939,6 +939,14 @@ typedef struct {
     uint8_t zones[5];   // annunciator state per area: nose, centre, wings, tail, drive
     int16_t aspect;
     uint8_t pulse;
+    // Flying with the ship (your own ship only): bank and climb in degrees, smoothed.
+    float bank, climb, hdg_prev;
+    uint32_t hdg_at, last_ms;
+    float turn_rate;
+    // Damage: how hurt (0..1), a fresh hit (0..1, fading), the hull before.
+    float hurt, hit, hull_prev;
+    // Destroyed: when it broke apart (0: whole).
+    uint32_t boom_at;
 } holo_t;
 
 // Areas of the ship the annunciators colour on the solid hologram.
@@ -973,6 +981,15 @@ static solid_scratch_t *s_solid;   // allocated on first use (PSRAM on the board
 #define s_tshade (s_solid->shade)
 #define s_tzone (s_solid->zone)
 
+// The ship's own attitude on the hologram: climb (nose up, about x) then bank (right wing down,
+// about z), applied to the model before the camera. Set per draw.
+static float s_mc = 1, s_ms = 0, s_bc = 1, s_bs = 0;
+static inline void model_xf(float *x, float *y, float *z) {
+    float y1 = *y * s_mc - *z * s_ms, z1 = *y * s_ms + *z * s_mc;   // nose (−z) up
+    float x2 = *x * s_bc + y1 * s_bs, y2 = -*x * s_bs + y1 * s_bc;  // right wing (+x) down
+    *x = x2; *y = y2; *z = z1;
+}
+
 static void draw_solid(lv_layer_t *layer, const holo_t *h, const int8_t (*tris)[9], int n, int cx, int cy, float k,
                        float cy_, float sy_, float cp, float sp, uint32_t hull) {
     if (n > HOLO_TRIS) n = HOLO_TRIS;
@@ -986,6 +1003,7 @@ static void draw_solid(lv_layer_t *layer, const holo_t *h, const int8_t (*tris)[
         for (int e = 0; e < 3; e++) {
             float x = tris[i][e * 3], y = tris[i][e * 3 + 1], z = tris[i][e * 3 + 2];
             mx += x; mz += z;
+            model_xf(&x, &y, &z);
             float x1 = x * cy_ + z * sy_, z1 = -x * sy_ + z * cy_;
             float up = y * cp - z1 * sp, depth = y * sp + z1 * cp;
             float persp = 1.0f / (1.0f + depth * 0.0014f);
@@ -1042,6 +1060,137 @@ void vmfd_ui_holo_view(float yaw, float pitch, float zoom) {
 
 static void holo_del_cb(lv_event_t *e) { lv_free(lv_event_get_user_data(e)); }
 
+// ---- Quantum travel on the hologram and the QT page ------------------------------------------------
+// One shared state, stepped by time: rings spin up with the spool, line up as calibration fills,
+// pulse when ready; in travel, streaks rush past and the jump flashes.
+static struct { float spin, align, ready, warp, flash, flow, phase; uint32_t t; int state; } s_qfx;
+
+static bool qfx_step(void) {
+    uint32_t now = vmfd_millis();
+    float dt = s_qfx.t ? (now - s_qfx.t) / 1000.0f : 0;
+    if (dt > 0.2f) dt = 0.2f;
+    s_qfx.t = now;
+    int st = vmfd_i(VF_QT_STATE, 0);
+    float spool = vmfd_f(VF_QT_SPOOL, 0), cal = vmfd_f(VF_QT_CALIB, 0);
+    spool = spool < 0 ? 0 : spool > 1 ? 1 : spool;
+    cal = cal < 0 ? 0 : cal > 1 ? 1 : cal;
+    bool charging = (st == 2 || st == 3) && (spool > 0.01f || st == 3);
+    float want_spin = charging ? 0.35f + 0.65f * spool : 0;
+    float want_align = charging ? (st == 3 ? (cal > 0.02f ? cal : 0.02f) : cal) : 0;
+    float want_ready = charging && spool >= 0.99f && (st == 2 || cal >= 0.999f) ? 1 : 0;
+    float want_warp = st == 4 ? 1 : 0;
+    float k = 1 - expf(-dt * 2.4f);
+    s_qfx.spin += (want_spin - s_qfx.spin) * k;
+    s_qfx.align += (want_align - s_qfx.align) * (1 - expf(-dt * 6));
+    s_qfx.ready += (want_ready - s_qfx.ready) * (1 - expf(-dt * 3));
+    float before = s_qfx.warp;
+    s_qfx.warp += (want_warp - s_qfx.warp) * (1 - expf(-dt * (want_warp > 0 ? 1.2f : 0.8f)));
+    if (before < 0.08f && s_qfx.warp >= 0.08f && want_warp > 0) s_qfx.flash = 1;
+    s_qfx.flash -= dt * 2.2f;
+    if (s_qfx.flash < 0) s_qfx.flash = 0;
+    s_qfx.flow += dt * (1.5f + 60 * s_qfx.warp * s_qfx.warp);
+    s_qfx.phase += dt * (0.6f + 4.5f * s_qfx.spin);
+    s_qfx.state = st;
+    return s_qfx.spin > 0.01f || s_qfx.warp > 0.01f || s_qfx.flash > 0;
+}
+
+bool ui_qfx_active(void) { return s_qfx.spin > 0.01f || s_qfx.warp > 0.01f || s_qfx.flash > 0; }
+
+// A tiny repeatable random number per (i, salt), 0..1.
+static float qrnd(int i, int salt) {
+    uint32_t x = (uint32_t)i * 2654435761u ^ (uint32_t)salt * 40503u;
+    x ^= x >> 13; x *= 0x5bd1e995u; x ^= x >> 15;
+    return (x & 0xFFFF) / 65535.0f;
+}
+
+typedef struct { float cy, sy, cp, sp, k; int cx, cy0; } holo_cam_t;
+
+static bool cam_project(const holo_cam_t *c, float x, float y, float z, float *ox, float *oy) {
+    float x1 = x * c->cy + z * c->sy, z1 = -x * c->sy + z * c->cy;
+    float up = y * c->cp - z1 * c->sp, depth = y * c->sp + z1 * c->cp;
+    float persp = 1.0f / (1.0f + depth * 0.0014f);
+    if (persp <= 0.05f) return false;
+    *ox = c->cx + x1 * c->k * persp;
+    *oy = c->cy0 - up * c->k * persp;
+    return true;
+}
+
+static void holo_qfx(lv_layer_t *layer, const holo_cam_t *c, int r) {
+    lv_draw_line_dsc_t l;
+    lv_draw_line_dsc_init(&l);
+    l.round_start = l.round_end = 1;
+    uint32_t col = T->accent, hot = T->ok;
+    // Spool rings: four tilted loops around the ship, each a comet with a fading tail.
+    float glow = s_qfx.spin * (1 - s_qfx.warp);
+    if (glow > 0.01f) {
+        float beat = s_qfx.ready * (0.5f + 0.5f * sinf(s_qfx.phase * 3.0f));
+        for (int ring = 0; ring < 4; ring++) {
+            // Line up as calibration fills: each ring lights in turn.
+            float lit = s_qfx.align * 4 - ring;
+            lit = lit < 0.15f ? 0.15f : lit > 1 ? 1 : lit;
+            float tilt = (qrnd(ring, 1) - 0.5f) * 1.6f, roll = qrnd(ring, 2) * 3.1416f;
+            float R = 92 + 14 * ring - 10 * s_qfx.ready;
+            float dir = ring & 1 ? -1 : 1;
+            float head = s_qfx.phase * (1.1f + 0.3f * ring) * dir + qrnd(ring, 3) * 6.283f;
+            float ct = cosf(tilt), st = sinf(tilt), cr = cosf(roll), sr = sinf(roll);
+            float px = 0, py = 0;
+            bool pv = false;
+            const int N = 22;
+            for (int i = 0; i <= N; i++) {
+                float a = head - dir * i * 0.09f;
+                float x = cosf(a) * R, y = 0, z = sinf(a) * R;
+                float y1 = y * ct - z * st, z1 = y * st + z * ct;      // tilt
+                float x2 = x * cr - y1 * sr, y2 = x * sr + y1 * cr;    // roll
+                float qx, qy;
+                bool qv = cam_project(c, x2, y2, z1, &qx, &qy);
+                if (qv && pv && (fabsf(qx - px) >= 1 || fabsf(qy - py) >= 1)) {
+                    float fade = 1.0f - (float)i / N;
+                    l.color = C(i < 3 ? hot : col);
+                    l.width = i < 3 ? 3 : 2;
+                    int op = (int)(255 * glow * lit * fade * (0.7f + 0.5f * beat));
+                    l.opa = (lv_opa_t)(op > 255 ? 255 : op);
+                    l.p1.x = (int32_t)px; l.p1.y = (int32_t)py; l.p2.x = (int32_t)qx; l.p2.y = (int32_t)qy;
+                    if (l.opa > 4 && !(l.p1.x == l.p2.x && l.p1.y == l.p2.y)) lv_draw_line(layer, &l);
+                }
+                px = qx; py = qy; pv = qv;
+            }
+        }
+    }
+    // Travel: streaks rushing past along the ship, nose to tail.
+    if (s_qfx.warp > 0.01f) {
+        l.width = 2;
+        for (int i = 0; i < 70; i++) {
+            float ang = qrnd(i, 5) * 6.283f, rad = 30 + powf(qrnd(i, 6), 0.7f) * 110;
+            float sp = 0.6f + 0.8f * qrnd(i, 7);
+            float span = 700;
+            float z = fmodf(qrnd(i, 8) * span + s_qfx.flow * 60 * sp, span) - span / 2;
+            float len = 20 + 260 * s_qfx.warp * s_qfx.warp * sp;
+            float x = cosf(ang) * rad, y = sinf(ang) * rad * 0.8f;
+            float ax, ay, bx, by;
+            if (!cam_project(c, x, y, z, &ax, &ay) || !cam_project(c, x, y, z + len, &bx, &by)) continue;
+            float edge = 1 - fabsf(z) / (span / 2);
+            int op = (int)(230 * s_qfx.warp * edge);
+            if (op < 6 || (fabsf(ax - bx) < 1 && fabsf(ay - by) < 1)) continue;
+            l.color = C(qrnd(i, 9) > 0.75f ? hot : col);
+            l.opa = (lv_opa_t)op;
+            l.p1.x = (int32_t)ax; l.p1.y = (int32_t)ay; l.p2.x = (int32_t)bx; l.p2.y = (int32_t)by;
+            if (l.p1.x == l.p2.x && l.p1.y == l.p2.y) continue;
+            lv_draw_line(layer, &l);
+        }
+    }
+    // The jump: a flash that fades.
+    if (s_qfx.flash > 0) {
+        lv_draw_rect_dsc_t d;
+        lv_draw_rect_dsc_init(&d);
+        d.bg_color = C(0xFFFFFF);
+        d.bg_opa = (lv_opa_t)(160 * s_qfx.flash);
+        d.radius = LV_RADIUS_CIRCLE;
+        int rr = (int)(r * (0.4f + 0.8f * (1 - s_qfx.flash)));
+        lv_area_t a = {c->cx - rr, c->cy0 - rr, c->cx + rr, c->cy0 + rr};
+        lv_draw_rect(layer, &d, &a);
+    }
+}
+
 static uint32_t face_color(int v) {
     if (v < 0) return T->line;
     return v < 250 ? T->warning : v < 500 ? T->caution : T->accent;
@@ -1057,6 +1206,18 @@ static void holo_draw_cb(lv_event_t *e) {
     int cx = a.x1 + w / 2, cy = a.y1 + hh / 2;
     int r = (w < hh ? w : hh) / 2;
     bool aegis = T->chrome == VT_CHROME_STD;
+    uint32_t now_ms = vmfd_millis();
+    // A fresh hit shakes the ship (not the shield ring).
+    int shx = 0, shy = 0;
+    if (!h->target && h->hit > 0.02f) {
+        float m = h->hit * (r / 25.0f + 1);
+        shx = (int)(sinf(now_ms * 0.09f) * m);
+        shy = (int)(cosf(now_ms * 0.13f) * m);
+    }
+    // Your ship banks and climbs as it flies; the target and a hand-turned view don't.
+    float bank = h->target ? 0 : h->bank, climb = h->target ? 0 : h->climb;
+    s_mc = cosf(climb * 0.0174533f); s_ms = sinf(climb * 0.0174533f);
+    s_bc = cosf(bank * 0.0174533f); s_bs = sinf(bank * 0.0174533f);
 
     if (h->show_shields) {
         // Front, back, left, right as arcs around the ship (LVGL angles: 0 = right, clockwise).
@@ -1119,26 +1280,53 @@ static void holo_draw_cb(lv_event_t *e) {
     float ya = yaw * 0.0174533f, pa = pitch * 0.0174533f;
     float cy_ = cosf(ya), sy_ = sinf(ya), cp = cosf(pa), sp = sinf(pa);
     float k = (float)r / 127.0f * zoom * 0.95f;
+    holo_cam_t cam = {cy_, sy_, cp, sp, k, cx, cy};
+    // Quantum: behind the ship.
+    if (!h->target && ui_qfx_active()) holo_qfx(layer, &cam, r);
+    cx += shx;
+    cy += shy;
     lv_draw_line_dsc_t l;
     lv_draw_line_dsc_init(&l);
     uint32_t hull = aegis ? (T->variant == VT_VAR_ANVIL ? 0xF0E4E2 : 0xEDE6D2) : (T->frame == VT_FRAME_GLASS ? T->text : T->accent2);
     if (T->flags & VT_FLAG_LIGHT) hull = T->text;
+    // Damage: the hull reddens as it's worn down, and flashes red on a fresh hit.
+    if (!h->target) {
+        int t = (int)(h->hurt * 150 + h->hit * 220);
+        if (t > 240) t = 240;
+        if (t > 0) hull = mix_rgb(hull, T->warning, t);
+    }
+    // Broken apart: every edge flies out from the middle and fades over 2.5 s.
+    float boom = 0;
+    if (!h->target && h->boom_at) {
+        boom = (now_ms - h->boom_at) / 2500.0f;
+        if (boom >= 1) return;
+    }
     l.color = C(hull);
     bool dense = n > 300;
     // The solid ship under its outline (not on wireframe themes, and not for the target).
     const int8_t (*tris)[9];
-    int nt = (h->target || (T->flags & VT_FLAG_OUTLINE)) ? 0 : vmfd_faces(&tris, NULL);
+    int nt = (h->target || boom > 0 || (T->flags & VT_FLAG_OUTLINE)) ? 0 : vmfd_faces(&tris, NULL);
     if (nt) draw_solid(layer, h, tris, nt, cx, cy, k, cy_, sy_, cp, sp, mix_rgb(T->text, hull, 90));
     // Project every segment once into a small stack buffer per batch.
     for (int pass = 0; pass < 2; pass++) {
         l.width = pass == 0 ? 3 : 1;
         l.opa = pass == 0 ? LV_OPA_10 : (dense || nt ? LV_OPA_60 : LV_OPA_90);
+        if (boom > 0) l.opa = (lv_opa_t)(l.opa * (1 - boom));
         if (pass == 0 && nt) continue;
         if (pass == 0 && (T->flags & VT_FLAG_LIGHT)) continue;
         for (int i = 0; i < n; i++) {
             float sx[2], sy2[2];
+            // Breaking apart: the edge moves out along its middle's direction, and tumbles a little.
+            float ox = 0, oy = 0, oz = 0;
+            if (boom > 0) {
+                float mx = (segs[i][0] + segs[i][3]) * 0.5f, my = (segs[i][1] + segs[i][4]) * 0.5f, mz = (segs[i][2] + segs[i][5]) * 0.5f;
+                float d = sqrtf(mx * mx + my * my + mz * mz) + 1;
+                float push = boom * (80 + 140 * qrnd(i, 11));
+                ox = mx / d * push; oy = my / d * push + boom * 30 * (qrnd(i, 12) - 0.5f); oz = mz / d * push;
+            }
             for (int e = 0; e < 2; e++) {
-                float x = segs[i][e * 3], y = segs[i][e * 3 + 1], z = segs[i][e * 3 + 2];
+                float x = segs[i][e * 3] + ox, y = segs[i][e * 3 + 1] + oy, z = segs[i][e * 3 + 2] + oz;
+                model_xf(&x, &y, &z);
                 float x1 = x * cy_ + z * sy_, z1 = -x * sy_ + z * cy_;
                 float up = y * cp - z1 * sp;      // up on screen
                 float depth = y * sp + z1 * cp;   // toward the viewer
@@ -1270,6 +1458,64 @@ lv_obj_t *ui_holo(lv_obj_t *parent, int w, int h, bool shields) {
     return o;
 }
 
+// Your ship's motion and damage on the hologram: bank from how fast the heading turns, climb from
+// the vertical speed, a red tint as the hull wears, a shake and flash on a hit, and breaking apart
+// when the hull is gone. True when it needs drawing again.
+static bool holo_fly(holo_t *st) {
+    uint32_t now = vmfd_millis();
+    float dt = st->last_ms ? (now - st->last_ms) / 1000.0f : 0;
+    if (dt > 0.3f) dt = 0.3f;
+    st->last_ms = now;
+    bool moving = false;
+    float hdg = vmfd_f(VF_HEADING, NAN), spd = vmfd_f(VF_SPEED, 0), vsi = vmfd_f(VF_VSI, 0);
+    bool landed = vmfd_b(VF_LANDED) || !vmfd_b(VF_VEH_PRESENT);
+    if (!isnan(hdg)) {
+        if (st->hdg_at && hdg != st->hdg_prev) {
+            float dh = hdg - st->hdg_prev;
+            if (dh > 180) dh -= 360;
+            if (dh < -180) dh += 360;
+            float span = (now - st->hdg_at) / 1000.0f;
+            if (span > 0.03f && span < 3) st->turn_rate = dh / span;
+            st->hdg_at = now;
+        } else if (!st->hdg_at) st->hdg_at = now;
+        st->hdg_prev = hdg;
+    }
+    if (st->hdg_at && now - st->hdg_at > 1200) st->turn_rate *= 0.8f;   // the heading stopped changing
+    float want_bank = 0, want_climb = 0;
+    if (!landed && spd > 5) {
+        want_bank = st->turn_rate * 1.1f;
+        if (want_bank > 38) want_bank = 38;
+        if (want_bank < -38) want_bank = -38;
+        float horiz = sqrtf(fmaxf(1, spd * spd - vsi * vsi));
+        want_climb = atan2f(vsi, horiz) * 57.2958f * 0.8f;
+        if (want_climb > 30) want_climb = 30;
+        if (want_climb < -30) want_climb = -30;
+    }
+    float kk = 1 - expf(-dt * 3.0f);
+    float nb = st->bank + (want_bank - st->bank) * kk, nc = st->climb + (want_climb - st->climb) * kk;
+    if (fabsf(nb - st->bank) > 0.15f || fabsf(nc - st->climb) > 0.15f) moving = true;
+    st->bank = nb;
+    st->climb = nc;
+    // Damage.
+    float hull;
+    if (vmfd_get_f(VF_HULL, &hull)) {
+        float hurt = 1 - hull;
+        if (hurt < 0) hurt = 0;
+        if (fabsf(hurt - st->hurt) > 0.01f) { st->hurt = hurt; moving = true; }
+        if (st->hull_prev > 0 && hull < st->hull_prev - 0.005f) {
+            st->hit += 0.6f + (st->hull_prev - hull) * 4;
+            if (st->hit > 1) st->hit = 1;
+        }
+        // Destroyed: the hull hit zero while flying.
+        if (hull <= 0.005f && st->hull_prev > 0.02f && !st->boom_at) st->boom_at = now | 1;
+        if (hull > 0.05f && st->boom_at) st->boom_at = 0;   // a new ship, or repaired
+        st->hull_prev = hull;
+    }
+    if (st->hit > 0) { st->hit -= dt * 1.1f; if (st->hit < 0) st->hit = 0; moving = true; }
+    if (st->boom_at && now - st->boom_at < 2600) moving = true;
+    return moving;
+}
+
 void ui_holo_update(lv_obj_t *o) {
     if (!o) return;
     holo_t *st = lv_obj_get_user_data(o);
@@ -1302,6 +1548,8 @@ void ui_holo_update(lv_obj_t *o) {
         // Warning areas pulse.
         uint8_t ph = (uint8_t)((vmfd_millis() / 300) & 1);
         if (warn && ph != st->pulse) { st->pulse = ph; dirty = true; }
+        if (holo_fly(st)) dirty = true;
+        if (qfx_step()) dirty = true;
     } else {
         int a = (int)vmfd_f(VF_TGT_ASPECT, 0);
         if (abs(a - st->aspect) >= 2) { st->aspect = (int16_t)a; dirty = true; }
@@ -1316,6 +1564,89 @@ void ui_holo_update(lv_obj_t *o) {
     if (!st->target) vmfd_get_b(VF_PWR_SHIELD_GEN, &on);
     if (on != st->shields_on) { st->shields_on = on; dirty = true; }
     if (dirty) lv_obj_invalidate(o);
+}
+
+// ---- The QT page's warp: behind the spool and calibration rings ------------------------------------
+// While the drive spools, short arcs circle the gauges, faster as it spools; ready, they pulse; in
+// travel, streaks fly out from the middle like stars going past, after a flash at the jump.
+static void warp_draw_cb(lv_event_t *e) {
+    lv_obj_t *o = lv_event_get_target(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_content_coords(o, &a);
+    int w = lv_area_get_width(&a), hh = lv_area_get_height(&a);
+    int cx = a.x1 + w / 2, cy = a.y1 + hh / 2, r = (w < hh ? w : hh) / 2;
+    if (!ui_qfx_active()) return;
+    lv_draw_line_dsc_t l;
+    lv_draw_line_dsc_init(&l);
+    l.round_start = l.round_end = 1;
+    float glow = s_qfx.spin * (1 - s_qfx.warp);
+    if (glow > 0.01f) {
+        lv_draw_arc_dsc_t d;
+        lv_draw_arc_dsc_init(&d);
+        d.center.x = cx; d.center.y = cy;
+        d.rounded = 1;
+        float beat = s_qfx.ready * (0.5f + 0.5f * sinf(s_qfx.phase * 3.0f));
+        for (int ring = 0; ring < 3; ring++) {
+            float lit = s_qfx.align * 3 - ring;
+            lit = lit < 0.2f ? 0.2f : lit > 1 ? 1 : lit;
+            d.radius = (uint16_t)(r * (0.32f + 0.1f * ring));
+            d.width = (uint16_t)(r > 80 ? 3 : 2);
+            d.color = C(ring == 1 ? T->accent2 : T->accent);
+            d.opa = (lv_opa_t)(220 * glow * lit * (0.7f + 0.5f * beat) > 255 ? 255 : 220 * glow * lit * (0.7f + 0.5f * beat));
+            int start = (int)(s_qfx.phase * (ring & 1 ? -70 : 90) * (1 + 0.3f * ring)) % 360;
+            if (start < 0) start += 360;
+            for (int q = 0; q < 3; q++) {
+                int a0 = (start + q * 120) % 360;
+                d.start_angle = a0;
+                d.end_angle = (a0 + 40 + (int)(30 * s_qfx.align)) % 360;
+                lv_draw_arc(layer, &d);
+            }
+        }
+    }
+    if (s_qfx.warp > 0.01f) {
+        for (int i = 0; i < 64; i++) {
+            float ang = qrnd(i, 21) * 6.283f, sp = 0.5f + qrnd(i, 22);
+            float t = fmodf(qrnd(i, 23) + s_qfx.flow * 0.05f * sp, 1.0f);   // 0 at the middle, 1 at the edge
+            float d0 = r * (0.1f + 0.9f * t * t), len = r * (0.05f + 0.35f * s_qfx.warp * t);
+            float x0 = cx + cosf(ang) * d0, y0 = cy + sinf(ang) * d0;
+            float x1 = cx + cosf(ang) * (d0 + len), y1 = cy + sinf(ang) * (d0 + len);
+            if (fabsf(x1 - x0) < 1 && fabsf(y1 - y0) < 1) continue;
+            l.color = C(qrnd(i, 24) > 0.7f ? T->ok : T->accent);
+            l.width = t > 0.6f ? 2 : 1;
+            l.opa = (lv_opa_t)(220 * s_qfx.warp * t);
+            l.p1.x = (int32_t)x0; l.p1.y = (int32_t)y0; l.p2.x = (int32_t)x1; l.p2.y = (int32_t)y1;
+            if (l.p1.x == l.p2.x && l.p1.y == l.p2.y) continue;
+            lv_draw_line(layer, &l);
+        }
+    }
+    if (s_qfx.flash > 0) {
+        lv_draw_rect_dsc_t d;
+        lv_draw_rect_dsc_init(&d);
+        d.bg_color = C(0xFFFFFF);
+        d.bg_opa = (lv_opa_t)(150 * s_qfx.flash);
+        d.radius = LV_RADIUS_CIRCLE;
+        int rr = (int)(r * (0.3f + 0.7f * (1 - s_qfx.flash)));
+        lv_area_t fa = {cx - rr, cy - rr, cx + rr, cy + rr};
+        lv_draw_rect(layer, &d, &fa);
+    }
+}
+
+lv_obj_t *ui_warp(lv_obj_t *parent, int size) {
+    lv_obj_t *o = ui_box(parent);
+    lv_obj_set_size(o, size, size);
+    lv_obj_add_flag(o, LV_OBJ_FLAG_FLOATING);
+    lv_obj_center(o);
+    lv_obj_add_event_cb(o, warp_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
+    return o;
+}
+
+void ui_warp_update(lv_obj_t *o) {
+    if (!o) return;
+    static bool was;
+    bool on = qfx_step();
+    if (on || was) lv_obj_invalidate(o);
+    was = on;
 }
 
 // A hologram of the target: its outline turned to its aspect, with its shield faces.

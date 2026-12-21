@@ -35,6 +35,8 @@ mod navcore;
 mod navigator;
 mod showloc;
 mod starmap;
+mod usercfg;
+mod refinery;
 mod weapons;
 mod flasher;
 mod starglance;
@@ -587,6 +589,7 @@ async fn main() -> Result<()> {
     let (place_tx, place_shown) = placepics::start();
     let mut place_asked = placepics::Ask::default();
     // StarPanel's own navigation: /showlocation positions and StarMap's places.
+    let mut refinery = refinery::Refinery::default();
     let mut nav = navigator::Navigator::start(!args.no_showlocation && !is_demo);
     if args.no_locate_keys || is_demo {
         showloc::LOCATE.store(0, std::sync::atomic::Ordering::Relaxed);
@@ -699,6 +702,9 @@ async fn main() -> Result<()> {
                 wire::PanelCmd::Update(op) => {
                     let _ = upd_tx.send(op);
                 }
+                wire::PanelCmd::Refinery(1) => refinery::BOOK.lock().expect("refinery").clear_ready(),
+                wire::PanelCmd::Refinery(_) => {}
+                wire::PanelCmd::Mine(rs) => refinery.ask_rs(rs),
                 wire::PanelCmd::Nav { op, arg } => {
                     if let Some(c) = navigator::Cmd::from_panel(op, arg) {
                         nav.command(c);
@@ -739,9 +745,14 @@ async fn main() -> Result<()> {
                     _ => 0,
                 };
                 while let Ok(e) = log_rx.try_recv() {
+                    if let gamelog::LogEvent::RefineryDone(line) = &e {
+                        refinery::BOOK.lock().expect("refinery").log_says_done(line);
+                        continue;
+                    }
                     if let Some((kind, text)) = gamelog::describe(&e, &player) {
                         let at = match &e {
                             gamelog::LogEvent::ActorDeath { utc_ms, .. } | gamelog::LogEvent::VehicleDestroyed { utc_ms, .. } => *utc_ms,
+                            gamelog::LogEvent::RefineryDone(_) => 0,
                         };
                         extras.push_log(if at > 0 { at } else { game_ms }, kind, text);
                     }
@@ -874,6 +885,14 @@ async fn main() -> Result<()> {
             nav.publish(&mut snap, vg_live, &maps);
         }
         published.planet[3] = nav.points();
+        // Refinery orders, and the rock signature helper.
+        if let Some(say) = refinery.tick() {
+            tracing::info!("{say}");
+            if let Some(v) = &mut voice {
+                v.say(&say);
+            }
+        }
+        refinery.publish(&mut snap);
         // Where VerseGuide's destination is, and the PlanetFab pictures of the body you're on.
         {
             use fields_gen::id;

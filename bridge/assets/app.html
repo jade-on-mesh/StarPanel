@@ -79,6 +79,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
   <div class="tag">Physical cockpit displays</div>
   <button data-tab="home" aria-current="page">Status</button>
   <button data-tab="navigate">Navigation</button>
+  <button data-tab="refinery">Mining</button>
   <button data-tab="flash">Flash a panel</button>
   <button data-tab="options">Options</button>
   <button data-tab="updates">Updates</button>
@@ -98,6 +99,11 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
     </div>
     <div class="card"><div class="row"><div class="grow"><h2>Game</h2><div id="g-link" class="dim">…</div><div id="g-ship"></div></div>
       <button class="btn ghost" id="b-restart">Restart bridge</button></div></div>
+    <div class="card hide" id="tcfg-card"><h2>Game telemetry</h2>
+      <p class="dim">StarPanel needs the game's telemetry switched on in its USER.cfg. This adds the three lines below (your old file is kept as USER.cfg.starpanel.bak); then restart the game.</p>
+      <div id="tcfg-rows"></div>
+      <p id="tcfg-msg" class="dim"></p>
+    </div>
     <div class="card"><h2>Panels</h2>
       <table><thead><tr><th>Panel</th><th>Port</th><th>Firmware</th><th></th></tr></thead><tbody id="panels"></tbody></table>
       <p id="no-panels" class="dim">No panels connected. Plug one in, or flash a new one.</p>
@@ -119,6 +125,26 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <div id="n-res" style="margin-top:10px"></div>
     </div>
     <div class="card"><h2>About the data</h2><p class="dim">Places, bodies and screenshots come from <a href="https://starmap.space" target="_blank" rel="noopener">StarMap</a> (by Graupunkt and its contributors), downloaded at most once a day and kept on this PC. Screenshots are fetched only for your destination and credited to whoever uploaded them. Spotted a missing or wrong place? Add it on StarMap.</p></div>
+  </section>
+
+  <section id="refinery" class="hide">
+    <h1>Mining</h1>
+    <p class="lead">Refinery orders counting down on your panels' OPS page, and what a scan signature could be.</p>
+    <div class="card"><h2>Refinery orders</h2>
+      <p class="dim">The game's log doesn't say when you place an order, so add it here with the time the refinery terminal shows. StarPanel counts down, says when it's ready, and lists it on the OPS page. If Game.log says an order finished (with <b>Combat log from Game.log</b> on), that counts too.</p>
+      <div id="r-list"></div>
+      <div class="fields">
+        <label>Station <input type="text" id="r-station" placeholder="CRU-L1"></label>
+        <label>Ores <input type="text" id="r-ores" placeholder="Quantanium, Gold"></label>
+        <label>Time left <span class="row" style="gap:6px"><input type="text" id="r-h" placeholder="hours" style="width:90px"> <input type="text" id="r-m" placeholder="minutes" style="width:90px"></span></label>
+        <label>Note <input type="text" id="r-note" placeholder="optional"></label>
+      </div>
+      <button class="btn" id="r-add">Add order</button> <button class="btn ghost" id="r-clear">Take away the ready ones</button>
+    </div>
+    <div class="card"><h2>What's this rock?</h2>
+      <p class="dim">Type the number your scan shows. A signature is one kind of rock times how many there are. Known kinds: <span id="rs-bases"></span>. Hand-mining and ROC values come from the game's data as the Star Citizen Wiki publishes it; add ship-mining kinds in <code id="rs-file"></code> as <code>[{"name": "Quantanium rock", "rs": 1234}]</code>. On a panel, the OPS page in mining mode has the same keypad.</p>
+      <div class="row"><input type="text" id="rs-in" placeholder="Scan signature, e.g. 12000" style="max-width:240px"> <span id="rs-out" class="grow"></span></div>
+    </div>
   </section>
 
   <section id="flash" class="hide">
@@ -317,6 +343,19 @@ async function refresh() {
   $("g-link").textContent = S.game.link || "Starting…";
   $("g-link").className = /Connected|Demo/.test(S.game.link) ? "ok" : "dim";
   $("g-ship").textContent = S.game.ship ? `${S.game.ship}${S.game.place ? " · " + S.game.place : ""}` : "";
+  // Telemetry in USER.cfg, per game channel: shown only while something's off.
+  {
+    const tc = S.telemetry_cfg || [];
+    const off = tc.filter((c) => c.missing.length);
+    $("tcfg-card").classList.toggle("hide", off.length === 0);
+    $("tcfg-rows").innerHTML = off.map((c) => `<div class="row" style="padding:6px 0"><div class="grow"><b>${esc(c.name)}</b> <span class="dim">off: ${esc(c.missing.join(", "))}</span><div class="dim" style="font-size:13px">${esc(c.dir)}</div></div><button class="btn" data-tcfg="${esc(c.dir)}">Switch on telemetry</button></div>`).join("");
+    $("tcfg-rows").querySelectorAll("[data-tcfg]").forEach((b) => b.onclick = async () => {
+      b.disabled = true;
+      const r = await api("/api/telemetry", { dir: b.dataset.tcfg });
+      $("tcfg-msg").textContent = r.ok ? "Done. Restart Star Citizen to use it." : r.error;
+      refresh();
+    });
+  }
   const u = S.update;
   const rows = S.panels.map((p) => {
     const can = u.latest && newer(u.latest, p.fw) && (u.boards || "").split(",").includes(p.board);
@@ -495,6 +534,33 @@ $("n-locate").onclick = () => api("/api/nav", { op: "locate" });
 $("n-clear").onclick = () => api("/api/nav", { op: "clear" }).then(() => setTimeout(navRefresh, 300));
 document.querySelector('nav button[data-tab="navigate"]').addEventListener("click", () => { navRefresh(); navSearch(); });
 setInterval(navRefresh, 1000);
+
+// ---- Mining ----
+const fmtLeft = (s) => s <= 0 ? "READY" : s >= 3600 ? `${Math.floor(s / 3600)} h ${String(Math.floor(s % 3600 / 60)).padStart(2, "0")} min` : `${Math.ceil(s / 60)} min`;
+async function refRefresh() {
+  if ($("refinery").classList.contains("hide")) return;
+  let r; try { r = await api("/api/refinery"); } catch (e) { return; }
+  $("r-list").innerHTML = r.orders.length ? r.orders.map((o) => `<div class="row" style="border-top:1px solid var(--line);padding:8px 0"><div class="grow"><b>${esc(o.station || "Refinery")}</b> ${esc(o.ores)}${o.note ? ' <span class="dim">' + esc(o.note) + "</span>" : ""}</div><span class="${o.left_s <= 0 ? "ok" : "dim"}" style="min-width:110px;text-align:right">${fmtLeft(o.left_s)}</span> <button class="btn ghost" data-rdel="${o.id}">Remove</button></div>`).join("") : '<p class="dim">No orders.</p>';
+  $("r-list").querySelectorAll("[data-rdel]").forEach((b) => b.onclick = () => api("/api/refinery", { op: "delete", id: +b.dataset.rdel }).then(refRefresh));
+  $("rs-bases").textContent = r.bases.map((b) => `${b.name} ${b.rs}`).join(", ");
+  $("rs-file").textContent = r.mining_json;
+}
+$("r-add").onclick = async () => {
+  const minutes = (parseInt($("r-h").value, 10) || 0) * 60 + (parseInt($("r-m").value, 10) || 0);
+  if (!minutes) { alert("How long is left? Hours and/or minutes."); return; }
+  await api("/api/refinery", { op: "add", station: $("r-station").value, ores: $("r-ores").value, minutes, note: $("r-note").value });
+  ["r-ores", "r-h", "r-m", "r-note"].forEach((k) => $(k).value = "");
+  refRefresh();
+};
+$("r-clear").onclick = () => api("/api/refinery", { op: "clear" }).then(refRefresh);
+$("rs-in").oninput = async () => {
+  const v = parseInt($("rs-in").value, 10);
+  if (!v) { $("rs-out").textContent = ""; return; }
+  const r = await api("/api/rs?rs=" + v);
+  $("rs-out").innerHTML = r.map((x) => { const [what, n, note] = x.split("|"); return `<div><b>${esc(n)} × ${esc(what)}</b> <span class="dim">${esc(note)}</span></div>`; }).join("");
+};
+document.querySelector('nav button[data-tab="refinery"]').addEventListener("click", refRefresh);
+setInterval(refRefresh, 5000);
 
 refresh();
 setInterval(refresh, 1000);

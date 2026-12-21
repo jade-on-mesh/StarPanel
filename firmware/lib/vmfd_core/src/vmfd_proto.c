@@ -527,6 +527,17 @@ void vmfd_send_nav(uint8_t op, int16_t arg) {
     send_payload(p, 5);
 }
 
+void vmfd_send_refinery(uint8_t op) {
+    uint8_t p[3] = {0x0B, 8, op};
+    send_payload(p, 3);
+}
+
+void vmfd_send_mine(int32_t rs) {
+    uint32_t u = (uint32_t)rs;
+    uint8_t p[6] = {0x0B, 9, (uint8_t)u, (uint8_t)(u >> 8), (uint8_t)(u >> 16), (uint8_t)(u >> 24)};
+    send_payload(p, 6);
+}
+
 void vmfd_send_trade_refresh(void) {
     uint8_t p[2] = {0x0B, 4};
     send_payload(p, 2);

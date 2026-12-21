@@ -20,11 +20,13 @@ static struct {
     lv_obj_t *faces[4];
     int face_count;
     lv_obj_t *shield_pct, *hull, *pwr[9];
-    lv_obj_t *qt_spool, *qt_calib, *qt_state, *qt_pct, *qt_dest, *qt_eta, *qt_dist, *qt_fuel, *qt_speed;
+    lv_obj_t *qt_warp, *qt_spool, *qt_calib, *qt_state, *qt_pct, *qt_dest, *qt_eta, *qt_dist, *qt_fuel, *qt_speed;
     lv_obj_t *w_preset, *w_ready, *w_rows[8], *w_decoy, *w_noise, *w_set[5];
     lv_obj_t *tiles[12], *i_chips[3];
     lv_obj_t *o_mode;
-    int o_built_op;
+    int o_built_op, o_built_ref;
+    lv_obj_t *rk_disp, *rk_ans[4], *rf_rows[4], *rf_left[4];
+    char rk_buf[8];
     lv_obj_t *v_bars[4], *v_hr, *v_temp, *v_intox, *v_ext, *v_rad, *v_press, *v_grav, *v_breath, *v_arm;
     lv_obj_t *n_sys, *n_body, *n_place, *n_juris, *n_arm, *n_cs, *n_uec, *c_title, *c_giver, *c_obj, *c_prog, *c_time, *c_none;
     lv_obj_t *g_tape, *g_arrow, *g_instr, *g_to, *g_dist, *g_eta, *g_hdg, *g_msg, *g_steer, *g_planet, *g_lat, *g_lon, *g_alt, *g_sun,
@@ -875,6 +877,7 @@ static void build_qt(void) {
     (void)ch;
     lv_obj_t *box = ui_box(drive);
     lv_obj_set_size(box, d, d);
+    W.qt_warp = ui_warp(box, d);   // behind the rings
     int w = T->frame == VT_FRAME_GLASS ? (g_compact ? 5 : 8) : (g_compact ? 10 : 16);
     W.qt_spool = ring(box, d, w, T->accent);
     W.qt_calib = ring(box, d - 2 * w - 8, w, T->accent2);
@@ -889,6 +892,7 @@ static void build_qt(void) {
         lv_obj_set_size(box, dd, dd);
         lv_obj_set_size(W.qt_spool, dd, dd);
         lv_obj_set_size(W.qt_calib, dd - 2 * w - 8, dd - 2 * w - 8);
+        lv_obj_set_size(W.qt_warp, dd, dd);
     }
     W.qt_state = ui_label(col, g_compact ? F.body : F.value, T->text, "--");
     W.qt_pct = ui_label(col, F.small, T->dim, "");
@@ -913,6 +917,7 @@ static void build_qt(void) {
 
 static void update_qt(void) {
     char b[32];
+    ui_warp_update(W.qt_warp);
     int32_t s = vmfd_i(VF_QT_STATE, 0);
     static const char *names[] = {"--", "OFF", "IDLE", "ALIGNING", "TRAVELING", "COOLDOWN"};
     float spool = vmfd_f(VF_QT_SPOOL, 0), calib = vmfd_f(VF_QT_CALIB, 0);
@@ -1183,19 +1188,94 @@ static const char *op_name(int op) {
     }
 }
 
+// ---- OPS: the operator mode's actions; in mining mode the rock signature keypad; refinery orders --
+
+static void rk_show(void) {
+    ui_set_text(W.rk_disp, W.rk_buf[0] ? W.rk_buf : "RS ----");
+}
+static void rk_key_cb(lv_event_t *e) {
+    int k = (int)(intptr_t)lv_event_get_user_data(e);
+    size_t n = strlen(W.rk_buf);
+    if (k == 10) { if (n) W.rk_buf[n - 1] = 0; }            // back
+    else if (k == 11) { W.rk_buf[0] = 0; }                  // clear
+    else if (n < 6 && !(n == 0 && k == 0)) { W.rk_buf[n] = (char)('0' + k); W.rk_buf[n + 1] = 0; }
+    rk_show();
+    vmfd_send_mine(W.rk_buf[0] ? atoi(W.rk_buf) : 0);
+}
+static void rf_clear_cb(lv_event_t *e) { (void)e; vmfd_send_refinery(1); ui_toast("Ready orders taken away", SEV_NONE); }
+
 static void build_ops(void) {
     int op = vmfd_i(VF_OP_MODE, 0);
+    int nref = vmfd_i(VF_REF_N, 0);
     W.o_built_op = op;
-    const op_btn_t *set = op == 7 ? OPS_MINING : op == 11 ? OPS_SALVAGE : op == 6 ? OPS_SCAN : OPS_GENERAL;
-    lv_obj_t *p = ui_panel(s_content, "operator mode");
+    W.o_built_ref = nref > 0;
+    bool mining = op == 7;
+    const op_btn_t *set = mining ? OPS_MINING : op == 11 ? OPS_SALVAGE : op == 6 ? OPS_SCAN : OPS_GENERAL;
+    int gap = UI_PAD;
+    lv_obj_t *col = ui_col(s_content, gap);
+    lv_obj_set_size(col, LV_PCT(100), LV_PCT(100));
+    lv_obj_t *top = ui_row(col, gap);
+    lv_obj_set_width(top, LV_PCT(100));
+    // With refinery orders, they get the bottom part; the actions keep most of the page.
+    if (nref > 0) lv_obj_set_height(top, LV_PCT(g_compact ? 74 : 70));
+    else lv_obj_set_flex_grow(top, 1);
+    lv_obj_set_flex_align(top, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_t *p = grow_panel(top, "operator mode", mining ? 3 : 1);
     lv_obj_t *pp = lv_obj_get_parent(p);
-    lv_obj_set_size(pp, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_height(pp, LV_PCT(100));
     lv_obj_set_flex_flow(p, LV_FLEX_FLOW_ROW_WRAP);
     lv_obj_set_flex_align(p, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
     lv_obj_set_style_pad_row(p, UI_PAD, 0);
     W.o_mode = ui_label(p, F.big, T->accent, ui_up(op_name(op)));
     lv_obj_set_width(W.o_mode, LV_PCT(100));
-    lv_obj_update_layout(pp);
+    // The rock signature keypad, beside the mining actions.
+    if (mining) {
+        lv_obj_t *rk = grow_panel(top, "rock signature", 2);
+        lv_obj_set_height(lv_obj_get_parent(rk), LV_PCT(100));
+        lv_obj_set_flex_flow(rk, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_style_pad_row(rk, g_compact ? 1 : 3, 0);
+        W.rk_disp = ui_label(rk, g_compact ? F.value : F.big, T->text, "");
+        snprintf(W.rk_buf, sizeof W.rk_buf, "%d", (int)vmfd_i(VF_MINE_RS, 0));
+        if (!strcmp(W.rk_buf, "0")) W.rk_buf[0] = 0;
+        rk_show();
+        lv_obj_t *keys = ui_row(rk, 3);
+        lv_obj_set_width(keys, LV_PCT(100));
+        lv_obj_set_flex_flow(keys, LV_FLEX_FLOW_ROW_WRAP);
+        lv_obj_set_style_pad_row(keys, 3, 0);
+        static const char *lab[12] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", LV_SYMBOL_BACKSPACE};
+        static const int val[12] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 0, 10};
+        for (int i = 0; i < 12; i++) {
+            lv_obj_t *b = ui_nav_btn(keys, lab[i], rk_key_cb, (void *)(intptr_t)val[i], false);
+            lv_obj_set_size(b, LV_PCT(31), g_compact ? 18 : 30);
+        }
+        for (int i = 0; i < (g_compact ? 1 : 3); i++) {
+            W.rk_ans[i] = ui_label(rk, g_compact ? &lv_font_montserrat_12 : F.small, i == 0 ? T->ok : T->text, "");
+            lv_label_set_long_mode(W.rk_ans[i], LV_LABEL_LONG_DOT);
+            lv_obj_set_width(W.rk_ans[i], LV_PCT(100));
+        }
+    }
+    // Refinery orders, soonest first.
+    if (nref > 0) {
+        lv_obj_t *rf = ui_panel(col, "refinery");
+        lv_obj_t *rfp = lv_obj_get_parent(rf);
+        lv_obj_set_width(rfp, LV_PCT(100));
+        lv_obj_set_flex_grow(rfp, 1);
+        lv_obj_set_flex_flow(rf, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_style_pad_row(rf, 1, 0);
+        int rows = g_compact ? 1 : 3;
+        for (int i = 0; i < rows; i++) {
+            lv_obj_t *r = ui_row(rf, gap);
+            lv_obj_set_height(r, LV_SIZE_CONTENT);
+            lv_obj_set_width(r, LV_PCT(100));
+            W.rf_rows[i] = ui_label(r, g_compact ? &lv_font_montserrat_12 : F.small, T->text, "");
+            lv_label_set_long_mode(W.rf_rows[i], LV_LABEL_LONG_DOT);
+            lv_obj_set_flex_grow(W.rf_rows[i], 1);
+            lv_obj_set_width(W.rf_rows[i], 1);
+            W.rf_left[i] = ui_label(r, g_compact ? &lv_font_montserrat_12 : F.small, T->dim, "");
+        }
+        ui_nav_btn(s_rail, "Collected", rf_clear_cb, NULL, false);
+    }
+    lv_obj_update_layout(col);
     int cw = lv_obj_get_content_width(p);
     int n = 0;
     while (set[n].name) n++;
@@ -1203,6 +1283,7 @@ static void build_ops(void) {
     int rows = (n + 1) / 2;
     int bh = (lv_obj_get_content_height(p) - lv_obj_get_height(W.o_mode) - UI_PAD * (rows + 1)) / (rows > 0 ? rows : 1);
     if (bh > (g_compact ? 48 : 70)) bh = g_compact ? 48 : 70;
+    if (bh < 20) bh = 20;
     for (int i = 0; i < n; i++) {
         lv_obj_t *b = ui_action_btn(p, set[i].name, set[i].action, NULL, set[i].kind);
         lv_obj_set_size(b, bw, bh);
@@ -1221,11 +1302,60 @@ static void build_ops(void) {
 }
 
 static void update_ops(void) {
-    if (vmfd_i(VF_OP_MODE, 0) != W.o_built_op) { pages_build(PG_OPS, s_content, s_rail); return; }
+    if (vmfd_i(VF_OP_MODE, 0) != W.o_built_op || (vmfd_i(VF_REF_N, 0) > 0) != W.o_built_ref) { pages_build(PG_OPS, s_content, s_rail); return; }
     lv_obj_t *p = lv_obj_get_parent(W.o_mode);
     for (uint32_t i = 0; i < lv_obj_get_child_count(p); i++) {
         lv_obj_t *b = lv_obj_get_child(p, (int32_t)i);
         if (lv_obj_check_type(b, &lv_button_class)) ui_action_btn_update(b);
+    }
+    if (W.rk_disp) {
+        for (int i = 0; i < 4 && W.rk_ans[i]; i++) {
+            const char *a = W.rk_buf[0] ? vmfd_get_s((uint16_t)(VF_MINE_ANS0 + i)) : NULL;
+            char line[96] = "";
+            if (a) {
+                char f[3][40] = {{0}};
+                int k = 0;
+                const char *q = a;
+                while (*q && k < 3) {
+                    const char *e = strchr(q, '|');
+                    size_t len = e ? (size_t)(e - q) : strlen(q);
+                    if (len > 39) len = 39;
+                    memcpy(f[k], q, len);
+                    k++;
+                    if (!e) break;
+                    q = e + 1;
+                }
+                if (f[1][0] && strcmp(f[1], "-")) snprintf(line, sizeof line, "%s x %s", f[1], f[0]);
+                else snprintf(line, sizeof line, "%s", f[0]);
+            }
+            ui_set_text(W.rk_ans[i], line);
+        }
+    }
+    for (int i = 0; i < 4 && W.rf_rows[i]; i++) {
+        const char *r = vmfd_get_s((uint16_t)(VF_REF0 + i));
+        char f[3][48] = {{0}};
+        int k = 0;
+        const char *q = r ? r : "";
+        while (*q && k < 3) {
+            const char *e = strchr(q, '|');
+            size_t len = e ? (size_t)(e - q) : strlen(q);
+            if (len > 47) len = 47;
+            memcpy(f[k], q, len);
+            k++;
+            if (!e) break;
+            q = e + 1;
+        }
+        char line[110];
+        snprintf(line, sizeof line, "%s%s%s", f[0], f[0][0] && f[1][0] ? ": " : "", f[1]);
+        ui_set_text(W.rf_rows[i], r ? line : "");
+        long left = atol(f[2]);
+        char lt[24];
+        if (!r) lt[0] = 0;
+        else if (left < 0) snprintf(lt, sizeof lt, "READY");
+        else if (left >= 3600) snprintf(lt, sizeof lt, "%ldh %02ldm", left / 3600, (left % 3600) / 60);
+        else snprintf(lt, sizeof lt, "%ld min", (left + 59) / 60);
+        ui_set_text(W.rf_left[i], lt);
+        ui_set_color(W.rf_left[i], left < 0 ? T->ok : T->dim);
     }
 }
 

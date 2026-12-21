@@ -374,3 +374,18 @@
 0x161F  nav_fav              bool    The destination is a favourite
 0x1620  nav_speed            f32     Speed over the ground between the last two positions, m/s
 0x1621  nav_step             str     What to do next in space, e.g. "Quantum to Daymar OM-3, then fly 127° for 1.8 km"
+
+# --- refinery orders (entered in the app; done ones from Game.log too) and the rock signature helper --
+0x1700  ref_n                u8      Refinery orders listed (0..4)
+0x1701  ref0                 str     Refinery order: "station|ores|seconds left" (seconds -1: ready)
+0x1702  ref1                 str     Refinery order
+0x1703  ref2                 str     Refinery order
+0x1704  ref3                 str     Refinery order
+0x1705  ref_ready            u8      Orders ready to collect
+0x1706  ref_seq              i32     Changes when an order becomes ready
+0x1707  ref_last             str     The order that just became ready, e.g. "CRU-L1: Quantanium"
+0x1710  mine_rs              i32     The scan signature asked about (0: none)
+0x1711  mine_ans0            str     What it could be: "what|how many|note"
+0x1712  mine_ans1            str     What it could be
+0x1713  mine_ans2            str     What it could be
+0x1714  mine_ans3            str     What it could be

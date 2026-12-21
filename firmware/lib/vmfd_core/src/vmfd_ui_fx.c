@@ -550,7 +550,7 @@ void fx_page_changed(lv_obj_t *content) {
 // ---- Alerts and sounds ------------------------------------------------------------------------
 
 static int8_t s_ann_prev[10];
-static int32_t s_hit_prev = -1, s_ping_prev = -1, s_voice_prev = -1;
+static int32_t s_hit_prev = -1, s_ping_prev = -1, s_voice_prev = -1, s_ref_prev = -1;
 static uint32_t s_missile_next, s_last_hit_snd;
 static int8_t s_pwr_prev = -1;
 static bool s_emp_prev, s_veh_prev;
@@ -590,6 +590,16 @@ static void alerts(void) {
         ui_toast(t, SEV_CAUTION);
     }
     s_ping_prev = ps;
+    // A refinery order is ready.
+    int32_t rs = vmfd_i(VF_REF_SEQ, 0);
+    if (s_ref_prev >= 0 && rs != s_ref_prev) {
+        vmfd_audio_play(VMFD_SND_PING);
+        const char *what = vmfd_get_s(VF_REF_LAST);
+        char t[112];
+        snprintf(t, sizeof t, "Refinery ready: %s", what && *what ? what : "an order");
+        ui_toast(t, SEV_GOOD);
+    }
+    s_ref_prev = rs;
     int32_t vs = vmfd_i(VF_VOICE_SEQ, 0);
     if (s_voice_prev >= 0 && vs != s_voice_prev) {
         vmfd_audio_play(VMFD_SND_VOICE);

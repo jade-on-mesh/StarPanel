@@ -329,6 +329,19 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_NAV_FAV                0x161F  /* bool: The destination is a favourite */
 #define VF_NAV_SPEED              0x1620  /* f32: Speed over the ground between the last two positions, m/s */
 #define VF_NAV_STEP               0x1621  /* str: What to do next in space, e.g. "Quantum to Daymar OM-3, then fly 127° for 1.8 km" */
+#define VF_REF_N                  0x1700  /* u8: Refinery orders listed (0..4) */
+#define VF_REF0                   0x1701  /* str: Refinery order: "station|ores|seconds left" (seconds -1: ready) */
+#define VF_REF1                   0x1702  /* str: Refinery order */
+#define VF_REF2                   0x1703  /* str: Refinery order */
+#define VF_REF3                   0x1704  /* str: Refinery order */
+#define VF_REF_READY              0x1705  /* u8: Orders ready to collect */
+#define VF_REF_SEQ                0x1706  /* i32: Changes when an order becomes ready */
+#define VF_REF_LAST               0x1707  /* str: The order that just became ready, e.g. "CRU-L1: Quantanium" */
+#define VF_MINE_RS                0x1710  /* i32: The scan signature asked about (0: none) */
+#define VF_MINE_ANS0              0x1711  /* str: What it could be: "what|how many|note" */
+#define VF_MINE_ANS1              0x1712  /* str: What it could be */
+#define VF_MINE_ANS2              0x1713  /* str: What it could be */
+#define VF_MINE_ANS3              0x1714  /* str: What it could be */
 
-#define VMFD_FIELD_COUNT 323
+#define VMFD_FIELD_COUNT 336
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

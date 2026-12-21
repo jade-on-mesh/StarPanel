@@ -62,7 +62,10 @@ us how they do.
 
 ## Quick start (Windows 11)
 
-1. **Turn on telemetry in the game.** Add to `user.cfg` in your game folder (for example
+1. **Turn on telemetry in the game.** The StarPanel app checks this for you: if a game folder is
+   missing a setting, its Status page shows **Switch on telemetry**, which adds the lines below
+   (keeping your old file as `USER.cfg.starpanel.bak`). By hand: add to `user.cfg` in your game
+   folder (for example
    `C:\Program Files\Roberts Space Industries\StarCitizen\LIVE\user.cfg`):
 
    ```
@@ -429,6 +432,20 @@ The Locate button presses Enter, types `/showlocation`, then Enter and Esc in th
 press. Turn it off (**Options → Navigation**) if you'd rather type it, and turn off **Positions from
 /showlocation** to stop reading the clipboard.
 
+## Refinery and mining
+
+**Refinery orders:** the game's log doesn't say when you place an order, so add it in the app's
+**Mining** page (station, ores, time left). StarPanel counts down, lists the orders on the OPS page,
+says "Refinery order ready at …" (with spoken warnings on) and shows a note on every panel when
+one is ready. With **Combat log from Game.log** on, a log line saying an order finished marks it
+ready too. **Collected** on the OPS page (or the app) takes the ready ones away.
+
+**What's this rock?** In mining mode the OPS page has a keypad: type the number your scan shows and
+it says how many rocks of which kind that is (a signature is one kind's value times how many).
+Hand-mining deposits (3000) and ROC rocks (4000) come from the game's data as the Star Citizen Wiki
+publishes it. Ship-mining rocks aren't in any open data StarPanel can use yet; add the ones you know
+in `mining.json` in the data folder: `[{"name": "Quantanium rock", "rs": 1234}]`.
+
 ## VerseMFD and VerseGuide (optional)
 
 [VerseMFD](https://mfd.verseguide.com) users can feed StarPanel's touchscreens through the module in
@@ -560,6 +577,12 @@ against each vendor's published pins and timings but haven't run on the hardware
   2.0.17) but haven't been flashed to a board yet.
 
 ## Hologram and star map controls
+
+The ship hologram flies with you: it banks into turns and pitches with climbs, reddens as the hull
+wears, shakes and flashes on a hit, and breaks apart if the ship is destroyed. While the quantum
+drive spools, rings spin up around it and line up as calibration fills, pulsing when ready; in
+travel, streaks rush past after a flash at the jump. The QT page shows the same behind its gauges.
+
 
 On the SHIP page, drag the hologram to turn it (left and right) and tilt it (up and down). The + and - buttons zoom; the circular arrow resets the view. The MAP page works the same way: drag to rotate the system and change its tilt, and use + and - to zoom.
 

@@ -14,6 +14,8 @@ pub enum LogEvent {
     ActorDeath { utc_ms: i64, victim: String, killer: String, weapon: String, damage: String },
     /// A vehicle reached destruction level `level` (1 disabled, 2 destroyed).
     VehicleDestroyed { utc_ms: i64, vehicle: String, driver: String, cause: String, level: u8 },
+    /// A line saying a refinery order finished (the whole line, to match the station).
+    RefineryDone(String),
 }
 
 fn quoted_after<'a>(line: &'a str, marker: &str) -> Option<&'a str> {
@@ -56,6 +58,8 @@ pub fn parse_line(line: &str) -> Option<LogEvent> {
             cause: quoted_after(line, "caused by").unwrap_or("").to_owned(),
             level,
         })
+    } else if crate::refinery::is_done_line(line) {
+        Some(LogEvent::RefineryDone(line.chars().take(400).collect()))
     } else {
         None
     }
@@ -97,6 +101,7 @@ pub fn describe(e: &LogEvent, player: &str) -> Option<(char, String)> {
                 None
             }
         }
+        LogEvent::RefineryDone(_) => None,
         LogEvent::VehicleDestroyed { vehicle, driver, cause, level, .. } => {
             let v = tidy_name(vehicle);
             let what = if *level >= 2 { "destroyed" } else { "disabled" };

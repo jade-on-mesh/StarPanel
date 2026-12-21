@@ -651,6 +651,32 @@ pub mod id {
     pub const NAV_SPEED: u16 = 0x1620;
     /// What to do next in space, e.g. "Quantum to Daymar OM-3, then fly 127° for 1.8 km"
     pub const NAV_STEP: u16 = 0x1621;
+    /// Refinery orders listed (0..4)
+    pub const REF_N: u16 = 0x1700;
+    /// Refinery order: "station|ores|seconds left" (seconds -1: ready)
+    pub const REF0: u16 = 0x1701;
+    /// Refinery order
+    pub const REF1: u16 = 0x1702;
+    /// Refinery order
+    pub const REF2: u16 = 0x1703;
+    /// Refinery order
+    pub const REF3: u16 = 0x1704;
+    /// Orders ready to collect
+    pub const REF_READY: u16 = 0x1705;
+    /// Changes when an order becomes ready
+    pub const REF_SEQ: u16 = 0x1706;
+    /// The order that just became ready, e.g. "CRU-L1: Quantanium"
+    pub const REF_LAST: u16 = 0x1707;
+    /// The scan signature asked about (0: none)
+    pub const MINE_RS: u16 = 0x1710;
+    /// What it could be: "what|how many|note"
+    pub const MINE_ANS0: u16 = 0x1711;
+    /// What it could be
+    pub const MINE_ANS1: u16 = 0x1712;
+    /// What it could be
+    pub const MINE_ANS2: u16 = 0x1713;
+    /// What it could be
+    pub const MINE_ANS3: u16 = 0x1714;
 }
 
 pub const FIELDS: &[(u16, &str, Ty)] = &[
@@ -977,4 +1003,17 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x161F, "nav_fav", Ty::Bool),
     (0x1620, "nav_speed", Ty::F32),
     (0x1621, "nav_step", Ty::Str),
+    (0x1700, "ref_n", Ty::U8),
+    (0x1701, "ref0", Ty::Str),
+    (0x1702, "ref1", Ty::Str),
+    (0x1703, "ref2", Ty::Str),
+    (0x1704, "ref3", Ty::Str),
+    (0x1705, "ref_ready", Ty::U8),
+    (0x1706, "ref_seq", Ty::I32),
+    (0x1707, "ref_last", Ty::Str),
+    (0x1710, "mine_rs", Ty::I32),
+    (0x1711, "mine_ans0", Ty::Str),
+    (0x1712, "mine_ans1", Ty::Str),
+    (0x1713, "mine_ans2", Ty::Str),
+    (0x1714, "mine_ans3", Ty::Str),
 ];

@@ -434,6 +434,10 @@ pub enum PanelCmd {
     /// category `arg`, 4 picker page by `arg`, 5 clear the destination, 6 favourite it, 7 the
     /// picker opened, 8 next globe layer, 9 locations on the globe on/off.
     Nav { op: u8, arg: i16 },
+    /// Refinery: 1 take away the orders that are ready.
+    Refinery(u8),
+    /// What could a rock with this scan signature be (0: clear).
+    Mine(i32),
 }
 
 pub mod cmd {
@@ -444,6 +448,8 @@ pub mod cmd {
     pub const UPDATE: u8 = 5;
     pub const RESEND_MODELS: u8 = 6;
     pub const NAV: u8 = 7;
+    pub const REFINERY: u8 = 8;
+    pub const MINE: u8 = 9;
 }
 
 pub fn page(name: &str) -> Vec<u8> {
@@ -499,6 +505,8 @@ pub fn parse_from_panel(payload: &[u8]) -> Option<FromPanel> {
                 cmd::TRADE_REFRESH => PanelCmd::TradeRefresh,
                 cmd::UPDATE => PanelCmd::Update(r.u8()?),
                 cmd::RESEND_MODELS => PanelCmd::ResendModels,
+                cmd::REFINERY => PanelCmd::Refinery(r.u8()?),
+                cmd::MINE => PanelCmd::Mine(r.u32()? as i32),
                 cmd::NAV => {
                     let op = r.u8()?;
                     let arg = r.u16().unwrap_or(0) as i16;

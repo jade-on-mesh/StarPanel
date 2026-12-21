@@ -84,6 +84,9 @@ void ui_radio_set(lv_obj_t *r, bool on);
 lv_obj_t *ui_holo(lv_obj_t *parent, int w, int h, bool shields);  // ship outline with shield arcs
 void ui_holo_update(lv_obj_t *o);
 lv_obj_t *ui_holo_target(lv_obj_t *parent, int w, int h);  // the target, turned to its aspect
+bool ui_qfx_active(void);           // quantum spooling, travelling or just jumped
+lv_obj_t *ui_warp(lv_obj_t *parent, int size);   // the QT page's warp: rings and streaks behind its gauges
+void ui_warp_update(lv_obj_t *o);
 void ui_holo_buttons_beside(lv_obj_t *holo);
 lv_obj_t *ui_planet(lv_obj_t *parent, int size, int mode);   // the body you're on: 0 globe, 1 close-up first
 void ui_planet_update(lv_obj_t *o);

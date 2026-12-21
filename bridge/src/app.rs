@@ -646,6 +646,8 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
     let body: J = serde_json::from_slice(&req.body).unwrap_or(J::Null);
     match (req.method.as_str(), req.path.as_str()) {
         ("GET", "/api/status") => {
+            let gd = load_settings().game_dir;
+            let tcfg = crate::usercfg::status((!gd.trim().is_empty()).then(|| std::path::Path::new(gd.trim())));
             let mut v = json!({
                 "version": env!("CARGO_PKG_VERSION"),
                 "os": if cfg!(windows) { "windows" } else { "linux" },
@@ -660,6 +662,7 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 "flash": *JOB.lock().expect("job"),
                 "models": *MODELS.lock().expect("models"),
                 "planetfab": crate::planetfab::status(&load_settings().planetfab_dir),
+                "telemetry_cfg": tcfg,
                 "settings": load_settings(),
                 "log": LOG.lock().expect("log").iter().rev().take(150).rev().cloned().collect::<Vec<_>>(),
             });
@@ -808,6 +811,45 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 APP_CMDS.lock().expect("nav cmds").push(c);
             }
             json_ok(&stream, &json!({"ok": true}))
+        }
+        ("GET", "/api/refinery") => {
+            let now = chrono::Utc::now().timestamp();
+            let b = crate::refinery::BOOK.lock().expect("refinery");
+            let list: Vec<J> = b.orders.iter().map(|o| json!({"id": o.id, "station": o.station, "ores": o.ores, "note": o.note, "left_s": o.left(now)})).collect();
+            let bases: Vec<J> = crate::refinery::bases().into_iter().map(|(n, r)| json!({"name": n, "rs": r})).collect();
+            json_ok(&stream, &json!({"orders": list, "bases": bases, "mining_json": data_dir().join("mining.json").display().to_string()}))
+        }
+        ("POST", "/api/refinery") => {
+            let mut b = crate::refinery::BOOK.lock().expect("refinery");
+            let st = body["station"].as_str().unwrap_or("");
+            let ores = body["ores"].as_str().unwrap_or("");
+            let note = body["note"].as_str().unwrap_or("");
+            let minutes = body["minutes"].as_i64().unwrap_or(0);
+            match body["op"].as_str() {
+                Some("add") => b.add(st, ores, minutes, note),
+                Some("edit") => b.edit(body["id"].as_u64().unwrap_or(0), st, ores, minutes, note),
+                Some("delete") => b.remove(body["id"].as_u64().unwrap_or(0)),
+                Some("clear") => b.clear_ready(),
+                _ => {}
+            }
+            json_ok(&stream, &json!({"ok": true}))
+        }
+        ("GET", "/api/rs") => {
+            let rs: u32 = req.param("rs").and_then(|v| v.parse().ok()).unwrap_or(0);
+            json_ok(&stream, &json!(crate::refinery::lookup(rs)))
+        }
+        ("POST", "/api/telemetry") => {
+            // Only one of the game's own channel folders, as listed in the status.
+            let gd = load_settings().game_dir;
+            let known = crate::usercfg::status((!gd.trim().is_empty()).then(|| std::path::Path::new(gd.trim())));
+            let want = body["dir"].as_str().unwrap_or("");
+            match known.iter().find(|c| c.dir == want) {
+                Some(c) => match crate::usercfg::switch_on(std::path::Path::new(&c.dir)) {
+                    Ok(()) => json_ok(&stream, &json!({"ok": true})),
+                    Err(e) => json_ok(&stream, &json!({"ok": false, "error": format!("{e:#}")})),
+                },
+                None => json_ok(&stream, &json!({"ok": false, "error": "That isn't one of the game's folders."})),
+            }
         }
         ("POST", "/api/planetfab") => {
             let s = load_settings();
