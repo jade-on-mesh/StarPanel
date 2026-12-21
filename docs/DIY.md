@@ -16,7 +16,8 @@ them from StarScreen's **Flash a panel** page.
 | 4.3" 480x272 | Guition JC4827W543C | A small MFD |
 | 5" 800x480 | Guition JC8048W550C or Sunton ESP32-8048S050C | A full MFD |
 | 7" 800x480 | Elecrow CrowPanel Advance 7.0, Sunton ESP32-8048S070C, Waveshare ESP32-S3-Touch-LCD-7 | A full MFD |
-| 7" 1024x600 | Guition JC1060P470 (ESP32-P4) | A big, fast MFD |
+| 5" 1280x720 | M5Stack Tab5 (ESP32-P4) | A sharp MFD in a finished case, battery optional |
+| 7" 1024x600 | Guition JC1060P470 or Waveshare ESP32-P4-WIFI6-Touch-LCD-7B (ESP32-P4) | A big, fast MFD |
 | 2.1" round | Waveshare ESP32-S3-Touch-LCD-2.1 | A round gauge |
 
 No screen at all? **StarScreen Panel** (StarScreen-Panel.exe, in the Windows download) shows a

@@ -35,6 +35,8 @@ pub const BOARDS: &[Board] = &[
     Board { id: "wsamoled241", name: "Waveshare ESP32-S3-Touch-AMOLED-2.41", chip: Chip::Esp32s3 },
     Board { id: "tdisplayp4", name: "LILYGO T-Display-P4 (TFT or AMOLED)", chip: Chip::Esp32p4 },
     Board { id: "guitionp4", name: "Guition JC1060P470 (7\" ESP32-P4, 1024x600)", chip: Chip::Esp32p4 },
+    Board { id: "tab5", name: "M5Stack Tab5 (5\" ESP32-P4, 1280x720)", chip: Chip::Esp32p4 },
+    Board { id: "ws7b", name: "Waveshare ESP32-P4-WIFI6-Touch-LCD-7B (7\", 1024x600)", chip: Chip::Esp32p4 },
 ];
 
 pub fn board(id: &str) -> Option<&'static Board> {

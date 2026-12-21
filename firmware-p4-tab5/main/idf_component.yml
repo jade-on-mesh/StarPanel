@@ -1,0 +1,4 @@
+dependencies:
+  idf: ">=5.5.4"
+  lvgl:
+    path: "../third_party/lvgl"

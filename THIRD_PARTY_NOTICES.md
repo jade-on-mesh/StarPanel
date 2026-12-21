@@ -94,7 +94,7 @@ The Game.log reader also draws on QuantumWake's documentation of the log's line 
 the Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0).
 [QuantumWake](https://github.com/peans99/QuantumWake).
 
-## Espressif esp_lcd_jd9165 and esp_lcd_touch / esp_lcd_touch_gt911 (Guition JC1060P470 firmware)
+## Espressif esp_lcd_jd9165 and esp_lcd_touch / esp_lcd_touch_gt911 (Guition JC1060P470 and M5Stack Tab5 firmware)
 
 The Guition JC1060P470 firmware (`firmware-p4-guition/`) is built with Espressif's JD9165 MIPI-DSI
 screen driver (from esp-iot-solution) and GT911 touch driver (from esp-bsp). They are fetched at
@@ -103,6 +103,50 @@ build time by `firmware-p4-guition/fetch_drivers.sh` and are not kept in this re
 Copyright Espressif Systems (Shanghai) CO LTD. Licensed under the Apache License, Version 2.0
 (https://www.apache.org/licenses/LICENSE-2.0). Distributed on an "AS IS" basis, without warranties
 or conditions of any kind.
+
+## Espressif esp_lcd_ek79007 (Waveshare ESP32-P4-WIFI6-Touch-LCD-7B firmware) and Waveshare's board support
+
+The Waveshare 7B firmware (`firmware-p4-ws7b/`) is built with Espressif's EK79007 MIPI-DSI screen
+driver (from esp-iot-solution) and the GT911 touch driver (from esp-bsp), fetched at build time by
+`firmware-p4-ws7b/fetch_drivers.sh` and not kept in this repository. Its pins, lane rate, backlight
+and screen orientation follow Waveshare's board support package for the board
+(waveshareteam/Waveshare-ESP32-components, `bsp/esp32_p4_wifi6_touch_lcd_7b`).
+
+Copyright Espressif Systems (Shanghai) CO LTD and Waveshare. Licensed under the Apache License,
+Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0). Distributed on an "AS IS" basis, without
+warranties or conditions of any kind.
+
+## espp m5stack-tab5 and display_drivers (M5Stack Tab5 firmware)
+
+The M5Stack Tab5 firmware (`firmware-p4-tab5/`) uses facts and code from espp
+(https://github.com/esp-cpp/espp, commit b1c3dd93): the Tab5's pins, IO expander settings, screen
+detection and timings (from `components/m5stack-tab5`), the ST7123 touch report format (from
+`components/st7123touch`), and the ILI9881C, ST7123 and ST7121 start-up tables, converted to C in
+`firmware-p4-tab5/main/tab5_init.h` by `tools/gen_tab5_init.py` (from `components/display_drivers`).
+
+```
+MIT License
+
+Copyright (c) 2022 esp-cpp
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
 
 ## Star Citizen Wiki (voice companion lore)
 

@@ -98,7 +98,7 @@ jobs:
 
   # The ESP32-P4 boards build with ESP-IDF, not PlatformIO. Their screen drivers are fetched at
   # build time: LilyGo's for the T-Display-P4 (GPL-3.0, so that firmware file is GPL-3.0 as a whole),
-  # Espressif's (Apache-2.0) for the Guition JC1060P470.
+  # Espressif's (Apache-2.0) for the Guition JC1060P470, the M5Stack Tab5 and the Waveshare 7B.
   firmware-p4:
     runs-on: ubuntu-latest
     container: espressif/idf:v5.5.7
@@ -110,6 +110,10 @@ jobs:
             id: tdisplayp4
           - dir: firmware-p4-guition
             id: guitionp4
+          - dir: firmware-p4-tab5
+            id: tab5
+          - dir: firmware-p4-ws7b
+            id: ws7b
     steps:
       - uses: actions/checkout@v4
       - name: Fetch the board drivers and LVGL

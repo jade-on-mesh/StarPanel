@@ -108,6 +108,8 @@ Telemetry stays on your PC and the panels plugged into it. Support and privacy q
 | Sunton ESP32-8048S050C (5", 800×480) | Full MFD | None | Its USB-C port (CH340) |
 | Guition JC8048W550C (5", 800×480) | Full MFD (the Sunton 5" wiring) | None | Its USB-C port |
 | Guition JC1060P470 (7" ESP32-P4, 1024×600) | Full MFD. Built with ESP-IDF (`firmware-p4-guition/`) with Espressif's JD9165 and GT911 drivers | None | Its USB-C port |
+| M5Stack Tab5 (5" ESP32-P4, 1280×720) | Full MFD in landscape. Built with ESP-IDF (`firmware-p4-tab5/`). Finds which of the Tab5's three screens it has (ILI9881C + GT911, ST7123 or ST7121) at start-up; board details and screen tables from espp (MIT) | None | Its USB-C port |
+| Waveshare ESP32-P4-WIFI6-Touch-LCD-7B (7", 1024×600) | Full MFD. Built with ESP-IDF (`firmware-p4-ws7b/`) with Espressif's EK79007 and GT911 drivers | None | Either USB-C port |
 | StarScreen Panel (Windows, any size) | Full MFD, button panel or round gauge in a window, on any monitor or a small USB/HDMI screen | None | Runs on the PC: open one from the app's Wall layout page |
 | Guition JC4827W543C (4.3", 480×272) | Full MFD, short layout. 4 MB flash: updates through the PC only | None | Its USB-C port |
 | Waveshare ESP32-S3-Touch-LCD-2.1 / 2.1B (round, 480×480) | Round gauge: speed, altitude, heading, shields, hull, hydrogen, quantum, G, health. Tap for the next, hold for the previous; the bezel flashes on cautions | None | Its USB-C port |
@@ -119,7 +121,7 @@ Telemetry stays on your PC and the panels plugged into it. Support and privacy q
 Every panel shows its firmware version at the top of **Settings** (the round gauge shows it for a
 few seconds after starting).
 
-The Sunton, Guition, round, 2.8", 2.41" AMOLED and T-Display-P4 boards are new in 0.3.4 and 0.3.5, and the Guition 5" and 7" P4 in 1.0; they haven't all been tried on the hardware
+The Sunton, Guition, round, 2.8", 2.41" AMOLED and T-Display-P4 boards are new in 0.3.4 and 0.3.5, the Guition 5" and 7" P4 in 1.0, and the M5Stack Tab5 and Waveshare 7B in 1.3; they haven't all been tried on the hardware
 yet: their pins and timings come from the makers' examples and community board definitions. Tell
 us how they do. To build a panel from loose parts, see [docs/DIY.md](docs/DIY.md).
 
