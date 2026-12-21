@@ -2936,6 +2936,105 @@ static void arrive_disc_cb(lv_event_t *e) {
     lv_draw_arc(layer, &ar);
 }
 
+// ---- Crash debrief: the last 20 s before a crash, from the bridge ----------------------------------
+
+static lv_obj_t *s_dbf, *s_dbf_at, *s_dbf_graph, *s_dbf_c1, *s_dbf_c2, *s_dbf_row;
+static int32_t s_dbf_prev = -1;
+static bool s_dbf_open;
+
+static int hexv(char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'A' && c <= 'F' ? c - 'A' + 10 : c >= 'a' && c <= 'f' ? c - 'a' + 10 : 0; }
+
+static void dbf_graph_cb(lv_event_t *e) {
+    lv_obj_t *o = lv_event_get_target(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_content_coords(o, &a);
+    int w = lv_area_get_width(&a), h = lv_area_get_height(&a);
+    const char *al = vmfd_get_s(VF_DBF_ALT);
+    if (!al || strlen(al) < 8 || w < 40 || h < 20) return;
+    int n = (int)strlen(al) / 2;
+    if (n > 30) n = 30;
+    int safe = vmfd_i(VF_DBF_SAFE, 255);
+    // The ground, then the path down to it.
+    lv_draw_rect_dsc_t g;
+    lv_draw_rect_dsc_init(&g);
+    g.bg_color = C(T->panel2);
+    g.bg_opa = LV_OPA_COVER;
+    lv_area_t ga = {a.x1, a.y2 - h / 8, a.x2, a.y2};
+    lv_draw_rect(layer, &g, &ga);
+    int top = a.y1 + 4, bot = a.y2 - h / 8;
+    lv_draw_line_dsc_t l;
+    lv_draw_line_dsc_init(&l);
+    l.width = 3;
+    l.round_start = l.round_end = 1;
+    for (int i = 0; i + 1 < n; i++) {
+        int v0 = hexv(al[i * 2]) * 16 + hexv(al[i * 2 + 1]), v1 = hexv(al[i * 2 + 2]) * 16 + hexv(al[i * 2 + 3]);
+        l.p1.x = a.x1 + (w - 1) * i / (n - 1);
+        l.p2.x = a.x1 + (w - 1) * (i + 1) / (n - 1);
+        l.p1.y = bot - (bot - top) * v0 / 255;
+        l.p2.y = bot - (bot - top) * v1 / 255;
+        l.color = C(safe != 255 && i >= safe ? T->warning : T->accent);
+        lv_draw_line(layer, &l);
+    }
+    // The last safe pull-up and the impact.
+    lv_draw_rect_dsc_t d;
+    lv_draw_rect_dsc_init(&d);
+    d.radius = LV_RADIUS_CIRCLE;
+    int r = g_compact ? 4 : 6;
+    if (safe != 255 && safe < n) {
+        int v = hexv(al[safe * 2]) * 16 + hexv(al[safe * 2 + 1]);
+        int x = a.x1 + (w - 1) * safe / (n - 1), y = bot - (bot - top) * v / 255;
+        d.bg_color = C(T->caution);
+        lv_area_t c = {x - r, y - r, x + r, y + r};
+        lv_draw_rect(layer, &d, &c);
+    }
+    d.bg_color = C(T->warning);
+    lv_area_t c = {a.x2 - r * 2, bot - r, a.x2, bot + r};
+    lv_draw_rect(layer, &d, &c);
+}
+
+static void dbf_tap_cb(lv_event_t *e) {
+    (void)e;
+    s_dbf_open = false;
+    if (s_dbf) lv_obj_add_flag(s_dbf, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void debrief_card(bool live) {
+    if (!s_dbf) return;
+    int32_t seq = vmfd_i(VF_DBF_SEQ, 0);
+    if (s_dbf_prev >= 0 && seq != s_dbf_prev && live && seq) {
+        s_dbf_open = true;
+        lv_obj_invalidate(s_dbf_graph);
+    }
+    s_dbf_prev = seq;
+    if (!s_dbf_open) { lv_obj_add_flag(s_dbf, LV_OBJ_FLAG_HIDDEN); return; }
+    const char *at = vmfd_get_s(VF_DBF_AT), *c1 = vmfd_get_s(VF_DBF_CAUSE), *c2 = vmfd_get_s(VF_DBF_CAUSE2), *row = vmfd_get_s(VF_DBF_SAFE_ROW);
+    ui_set_text(s_dbf_at, at ? ui_up(at) : "");
+    ui_set_text(s_dbf_c1, c1 ? c1 : "");
+    ui_set_text(s_dbf_c2, c2 ? c2 : "");
+    char b[96] = "";
+    if (row && *row) {
+        // "speed|alt|shield|warning"
+        char f[4][20] = {{0}};
+        const char *p = row;
+        for (int i = 0; i < 4; i++) {
+            const char *q = strchr(p, '|');
+            size_t k = q ? (size_t)(q - p) : strlen(p);
+            if (k > 19) k = 19;
+            memcpy(f[i], p, k);
+            if (!q) break;
+            p = q + 1;
+        }
+        for (char *c = f[3]; *c; c++) if (*c >= 'A' && *c <= 'Z') *c = (char)(*c + 32);
+        if (g_compact) snprintf(b, sizeof b, "Safe until: %s, %s", f[0], f[1]);
+        else snprintf(b, sizeof b, "Last safe pull-up: %s at %s, before the %s warning", f[0], f[1], f[3]);
+    } else {
+        snprintf(b, sizeof b, "There was no safe moment to pull up in the last 20 s");
+    }
+    ui_set_text(s_dbf_row, b);
+    lv_obj_remove_flag(s_dbf, LV_OBJ_FLAG_HIDDEN);
+}
+
 static void arrival_title(bool live) {
     if (!s_arrive) return;
     int32_t seq = vmfd_i(VF_ARRIVE_SEQ, 0);
@@ -5491,6 +5590,43 @@ static void build_overlays(void) {
     lv_obj_add_event_cb(s_dead_tint, dead_tap_cb, LV_EVENT_CLICKED, NULL);
     lv_obj_add_flag(s_dead_tint, LV_OBJ_FLAG_HIDDEN);
 
+    // The crash debrief (from the bridge), over the KIA card.
+    s_dbf = ui_box(top);
+    lv_obj_set_pos(s_dbf, ox + ow / 20, oy + (g_compact ? 2 : oh / 14));
+    lv_obj_set_size(s_dbf, ow * 9 / 10, g_compact ? oh - 4 : oh * 6 / 7);
+    lv_obj_set_flex_flow(s_dbf, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_all(s_dbf, g_compact ? 6 : 12, 0);
+    lv_obj_set_style_pad_row(s_dbf, g_compact ? 2 : 4, 0);
+    lv_obj_set_style_bg_color(s_dbf, C(T->panel), 0);
+    lv_obj_set_style_bg_opa(s_dbf, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(s_dbf, 2, 0);
+    lv_obj_set_style_border_color(s_dbf, C(T->warning), 0);
+    lv_obj_set_style_radius(s_dbf, T->radius, 0);
+    s_dbf_at = ui_label(s_dbf, g_compact ? F.body : F.value, T->warning, "");
+    lv_label_set_long_mode(s_dbf_at, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(s_dbf_at, LV_PCT(100));
+    lv_obj_t *cap = ui_label(s_dbf, F.small, T->dim, ui_up("Debrief: the last 20 seconds"));
+    s_dbf_graph = ui_box(s_dbf);
+    lv_obj_set_width(s_dbf_graph, LV_PCT(100));
+    lv_obj_set_flex_grow(s_dbf_graph, 1);
+    lv_obj_set_height(s_dbf_graph, 1);
+    lv_obj_add_event_cb(s_dbf_graph, dbf_graph_cb, LV_EVENT_DRAW_MAIN, NULL);
+    s_dbf_c1 = ui_label(s_dbf, g_compact ? F.small : F.body, T->text, "");
+    lv_label_set_long_mode(s_dbf_c1, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(s_dbf_c1, LV_PCT(100));
+    s_dbf_c2 = ui_label(s_dbf, F.small, T->text, "");
+    lv_label_set_long_mode(s_dbf_c2, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(s_dbf_c2, LV_PCT(100));
+    if (g_compact) lv_obj_add_flag(s_dbf_c2, LV_OBJ_FLAG_HIDDEN);   // room for the graph
+    if (g_compact) lv_obj_add_flag(cap, LV_OBJ_FLAG_HIDDEN);
+    s_dbf_row = ui_label(s_dbf, F.small, T->caution, "");
+    lv_label_set_long_mode(s_dbf_row, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(s_dbf_row, LV_PCT(100));
+    ui_label(s_dbf, F.small, T->dim, "Tap to close");
+    lv_obj_add_flag(s_dbf, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(s_dbf, dbf_tap_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_add_flag(s_dbf, LV_OBJ_FLAG_HIDDEN);
+
     // The ground warning from the bridge (SINK RATE, PULL UP), over whatever page is showing.
     s_gnd = ui_label(top, F.huge, T->warning, "PULL UP");
     lv_obj_set_style_bg_color(s_gnd, C(T->bg), 0);
@@ -5711,6 +5847,7 @@ static void update_chrome(void) {
         }
     }
     arrival_title(link == VMFD_LINK_LIVE && !s_dead);
+    debrief_card(link == VMFD_LINK_LIVE);
     if (s_gnd) {
         int w = vmfd_i(VF_GND_WARN, 0);
         bool show_it = link == VMFD_LINK_LIVE && !s_dead && w >= 2 && vmfd_b(VF_VEH_PRESENT) && !vmfd_b(VF_LANDED);

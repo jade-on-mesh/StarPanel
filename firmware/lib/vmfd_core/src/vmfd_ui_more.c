@@ -270,6 +270,9 @@ static struct {
     lv_obj_t *t_none, *t_body, *t_name, *t_maker, *t_holo, *t_range, *t_close, *t_aspect, *t_hull, *t_sub[6], *t_note;
     lv_obj_t *ring, *ring_lbl, *timeline, *log[8], *kd;
     uint32_t tl_gen;
+    // threat board (shown while there's no target)
+    lv_obj_t *th_status, *th_radar, *th_rate, *th_trend, *th_fight, *th_names[4], *th_name_lbl[4];
+    char th_who[4][40];
     // mission
     lv_obj_t *m_none, *m_body, *m_title, *m_giver, *m_prog, *m_due, *m_age, *m_obj, *m_place, *m_place_row, *m_prev[4];
     lv_obj_t *l_sys, *l_place, *l_juris, *l_arm, *l_cs, *l_uec, *l_mon, *l_priv, *l_restr, *m_haul, *m_bp, *w_crew;
@@ -289,18 +292,210 @@ static struct {
 
 static const char *SUB_NAMES[6] = {"PWR", "WPN", "THR", "SHD", "QDR", "CLR"};
 
+
+static void val_set(lv_obj_t *o, const char *text, int sev);
+
+// ---- Threat board: where fire comes from, how hard, and who Game.log names ------------------------
+
+static void threat_radar_cb(lv_event_t *e) {
+    lv_obj_t *o = lv_event_get_target(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_content_coords(o, &a);
+    int w = lv_area_get_width(&a), h = lv_area_get_height(&a);
+    int r = (w < h ? w : h) / 2 - 2;
+    if (r < 12) return;
+    int cx = a.x1 + w / 2, cy = a.y1 + h / 2;
+    float dir[4] = {0};
+    vmfd_get_f4(VF_THR_DIR, dir);
+    lv_draw_rect_dsc_t bg;
+    lv_draw_rect_dsc_init(&bg);
+    bg.radius = LV_RADIUS_CIRCLE;
+    bg.bg_color = C(T->panel2);
+    bg.bg_opa = LV_OPA_60;
+    bg.border_color = C(T->line);
+    bg.border_width = 1;
+    lv_area_t c = {cx - r, cy - r, cx + r, cy + r};
+    lv_draw_rect(layer, &bg, &c);
+    // Sectors: front at the top, as on the hologram.
+    static const int16_t ang[4][2] = {{225, 315}, {45, 135}, {135, 225}, {315, 45}};
+    for (int i = 0; i < 4; i++) {
+        lv_draw_arc_dsc_t d;
+        lv_draw_arc_dsc_init(&d);
+        d.center.x = cx; d.center.y = cy;
+        d.start_angle = ang[i][0]; d.end_angle = ang[i][1];
+        d.radius = (uint16_t)(r - 1);
+        d.width = (uint16_t)(r * 2 / 3);
+        d.color = C(T->warning);
+        d.opa = (lv_opa_t)(dir[i] * 200);
+        if (dir[i] > 0.02f) lv_draw_arc(layer, &d);
+    }
+    for (int k = 1; k <= 2; k++) {
+        lv_draw_rect_dsc_t rg;
+        lv_draw_rect_dsc_init(&rg);
+        rg.radius = LV_RADIUS_CIRCLE;
+        rg.bg_opa = LV_OPA_TRANSP;
+        rg.border_color = C(T->line);
+        rg.border_width = 1;
+        rg.border_opa = LV_OPA_50;
+        int rr = r * k / 3;
+        lv_area_t q = {cx - rr, cy - rr, cx + rr, cy + rr};
+        lv_draw_rect(layer, &rg, &q);
+    }
+    // You, in the middle, nose up.
+    lv_draw_triangle_dsc_t t;
+    lv_draw_triangle_dsc_init(&t);
+    t.bg_color = C(T->text);
+    t.bg_opa = LV_OPA_COVER;
+    int s = r / 7 + 3;
+    t.p[0].x = cx; t.p[0].y = cy - s;
+    t.p[1].x = cx - s * 2 / 3; t.p[1].y = cy + s * 2 / 3;
+    t.p[2].x = cx + s * 2 / 3; t.p[2].y = cy + s * 2 / 3;
+    lv_draw_triangle(layer, &t);
+}
+
+static void threat_name_cb(lv_event_t *e) {
+    int i = (int)(intptr_t)lv_event_get_user_data(e);
+    if (i < 0 || i > 3 || !M.th_who[i][0]) return;
+    const char *mark = vmfd_get_s(VF_THR_MARK);
+    bool same = mark && !strcmp(mark, M.th_who[i]);
+    if (vmfd_b(VF_CREW_ON)) {
+        vmfd_send_crew(1, same ? "" : M.th_who[i]);
+        ui_toast(same ? "Mark cleared" : "Marked for the crew", SEV_NONE);
+    } else {
+        ui_toast("Crew mode is off: marks go to your crew", SEV_NONE);
+    }
+}
+
+static void build_threats(lv_obj_t *box) {
+    lv_obj_set_flex_align(box, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_set_style_pad_row(box, g_compact ? 2 : 4, 0);
+    M.th_status = ui_label(box, g_compact ? F.body : F.value, T->text, "");
+    one_line(M.th_status);
+    lv_obj_set_width(M.th_status, LV_PCT(100));
+    lv_obj_t *row = ui_box(box);
+    lv_obj_set_width(row, LV_PCT(100));
+    lv_obj_set_flex_grow(row, 1);
+    lv_obj_set_height(row, 1);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(row, UI_PAD, 0);
+    M.th_radar = ui_box(row);
+    lv_obj_set_size(M.th_radar, 60, 60);
+    lv_obj_add_event_cb(M.th_radar, threat_radar_cb, LV_EVENT_DRAW_MAIN, NULL);
+    lv_obj_t *col = ui_box(row);
+    lv_obj_set_height(col, LV_PCT(100));
+    lv_obj_set_flex_grow(col, 1);
+    lv_obj_set_width(col, 1);
+    lv_obj_set_flex_flow(col, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(col, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    const lv_font_t *kf = g_compact ? F.small : F.body;
+    lv_obj_t *k;
+    k = kv(col, kf, &M.th_rate); ui_set_text(k, ui_up(g_compact ? "/min" : "Hits / min"));
+    k = kv(col, kf, &M.th_trend); ui_set_text(k, ui_up("Trend"));
+    if (!g_compact) { k = kv(col, kf, &M.th_fight); ui_set_text(k, ui_up("Fight")); }
+    int nn = g_compact ? 1 : 4;
+    for (int i = 0; i < nn; i++) {
+        M.th_names[i] = lv_button_create(box);
+        lv_obj_remove_style_all(M.th_names[i]);
+        lv_obj_set_size(M.th_names[i], LV_PCT(100), LV_SIZE_CONTENT);
+        lv_obj_set_style_pad_ver(M.th_names[i], g_compact ? 2 : 5, 0);
+        lv_obj_set_style_pad_hor(M.th_names[i], 6, 0);
+        lv_obj_set_style_bg_color(M.th_names[i], C(T->panel2), 0);
+        lv_obj_set_style_bg_opa(M.th_names[i], LV_OPA_COVER, 0);
+        lv_obj_set_style_border_side(M.th_names[i], LV_BORDER_SIDE_LEFT, 0);
+        lv_obj_set_style_border_width(M.th_names[i], 3, 0);
+        lv_obj_set_style_border_color(M.th_names[i], C(T->caution), 0);
+        lv_obj_set_style_radius(M.th_names[i], T->radius > 4 ? 4 : T->radius, 0);
+        lv_obj_add_event_cb(M.th_names[i], threat_name_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+        M.th_name_lbl[i] = ui_label(M.th_names[i], F.small, T->text, "");
+        lv_obj_set_width(M.th_name_lbl[i], LV_PCT(100));
+        one_line(M.th_name_lbl[i]);
+        ui_set_text(M.th_name_lbl[i], "-");
+    }
+    // The radar takes the height its row has.
+    lv_obj_update_layout(s_content);
+    int rs = lv_obj_get_content_height(row), rw = lv_obj_get_content_width(row) / 2;
+    if (rs > rw) rs = rw;
+    if (rs > 150) rs = 150;
+    if (rs < 24) rs = 24;
+    lv_obj_set_size(M.th_radar, rs, rs);
+    // Measured with the name rows in place; they show once Game.log names someone.
+    for (int i = 0; i < nn; i++) lv_obj_add_flag(M.th_names[i], LV_OBJ_FLAG_HIDDEN);
+}
+
+static void update_threats(void) {
+    if (!M.th_status) return;
+    float dir[4] = {0};
+    vmfd_get_f4(VF_THR_DIR, dir);
+    float rate = vmfd_f(VF_THR_RATE, 0), fight = vmfd_f(VF_THR_FIGHT_S, NAN);
+    int top = 0;
+    for (int i = 1; i < 4; i++) if (dir[i] > dir[top]) top = i;
+    static const char *SIDE[4] = {"front", "behind", "left", "right"};
+    char b[64];
+    if (rate > 0.1f) {
+        static const char *LONG_[4] = {"Under fire from the front", "Under fire from behind", "Under fire from the left", "Under fire from the right"};
+        static const char *SHORT_[4] = {"Fire: front", "Fire: behind", "Fire: left", "Fire: right"};
+        snprintf(b, sizeof b, "%s", ui_up(dir[top] > 0.05f ? (g_compact ? SHORT_[top] : LONG_[top]) : "Under fire"));
+        ui_set_text(M.th_status, b);
+        ui_set_color(M.th_status, T->warning);
+    } else if (isfinite(fight)) {
+        ui_set_text(M.th_status, ui_up("Fire stopped"));
+        ui_set_color(M.th_status, T->caution);
+    } else {
+        ui_set_text(M.th_status, ui_up(g_compact ? "Quiet" : "Quiet: no incoming fire"));
+        ui_set_color(M.th_status, T->dim);
+    }
+    (void)SIDE;
+    snprintf(b, sizeof b, "%.0f", rate);
+    val_set(M.th_rate, b, rate > 20 ? SEV_WARNING : rate > 5 ? SEV_CAUTION : SEV_NONE);
+    int tr = vmfd_i(VF_THR_TREND, 0);
+    static const char *TR[4] = {"--", "Easing", "Steady", "Rising"};
+    val_set(M.th_trend, TR[tr & 3], tr == 3 ? SEV_WARNING : tr == 1 ? SEV_GOOD : SEV_NONE);
+    if (isfinite(fight)) snprintf(b, sizeof b, "%d:%02d, %d hits", (int)fight / 60, (int)fight % 60, (int)vmfd_i(VF_THR_HITS, 0));
+    else snprintf(b, sizeof b, "--");
+    if (g_compact && isfinite(fight)) snprintf(b, sizeof b, "%d:%02d", (int)fight / 60, (int)fight % 60);
+    if (M.th_fight) val_set(M.th_fight, b, SEV_NONE);
+    lv_obj_invalidate(M.th_radar);
+    // Names from Game.log: "name|ship|what|unix s".
+    const char *mark = vmfd_get_s(VF_THR_MARK);
+    for (int i = 0; i < 4; i++) {
+        if (!M.th_names[i]) continue;
+        const char *l = vmfd_get_s((uint16_t)(VF_THR0 + i));
+        if (!l || !*l) { show(M.th_names[i], false); M.th_who[i][0] = 0; continue; }
+        char who[40] = "", ship[40] = "", what[40] = "";
+        const char *p = l;
+        char *outs[3] = {who, ship, what};
+        for (int f = 0; f < 3; f++) {
+            const char *q = strchr(p, '|');
+            size_t n = q ? (size_t)(q - p) : strlen(p);
+            if (n > 39) n = 39;
+            memcpy(outs[f], p, n);
+            outs[f][n] = 0;
+            if (!q) break;
+            p = q + 1;
+        }
+        snprintf(M.th_who[i], sizeof M.th_who[i], "%s", who);
+        bool marked = mark && *mark && !strcmp(mark, who);
+        char line[160];
+        snprintf(line, sizeof line, "%s%s%s%s  %s", marked ? "> " : "", who, *ship ? ", " : "", ship, what);
+        ui_set_text(M.th_name_lbl[i], line);
+        bool hostile = strstr(what, "you") && strncmp(what, "killed by", 9) != 0;
+        lv_obj_set_style_border_color(M.th_names[i], C(marked ? T->accent : hostile ? T->warning : T->caution), 0);
+        show(M.th_names[i], true);
+    }
+}
+
 static void build_cmbt(void) {
     int gap = UI_PAD;
     lv_obj_t *cols = columns(s_content, gap);
-    lv_obj_t *tp = panel(cols, "target", 3, false);
+    lv_obj_t *tp = panel(cols, "threats", 3, false);
     M.t_none = ui_box(tp);
     lv_obj_set_size(M.t_none, LV_PCT(100), LV_PCT(100));
     lv_obj_set_flex_flow(M.t_none, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(M.t_none, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_t *nt = ui_label(M.t_none, F.value, T->dim, ui_up("No target"));
-    (void)nt;
-    M.t_note = wrap_label(M.t_none, F.small, T->dim, "The game's telemetry doesn't share targets yet; the demo shows how this page will look.");
-    lv_obj_set_style_text_align(M.t_note, LV_TEXT_ALIGN_CENTER, 0);
+    // No target data in the game's telemetry yet: the threat board takes this space.
+    M.t_note = NULL;
+    build_threats(M.t_none);
 
     M.t_body = ui_box(tp);
     lv_obj_set_size(M.t_body, LV_PCT(100), LV_PCT(100));
@@ -426,7 +621,8 @@ static void update_cmbt(void) {
     bool tgt = vmfd_b(VF_TGT_PRESENT);
     show(M.t_none, !tgt);
     show(M.t_body, tgt);
-    show(M.t_note, vmfd_i(VF_TGT_SOURCE, 0) == 0);
+    if (M.t_note) show(M.t_note, vmfd_i(VF_TGT_SOURCE, 0) == 0);
+    if (!tgt) update_threats();
     char b[48];
     if (tgt) {
         const char *n = vmfd_get_s(VF_TGT_NAME);

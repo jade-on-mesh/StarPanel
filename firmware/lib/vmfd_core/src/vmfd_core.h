@@ -128,6 +128,7 @@ void vmfd_send_action(const char *action, uint16_t hold_ms);
 void vmfd_send_page_shown(const char *page);
 void vmfd_send_recorder(uint8_t op, uint8_t arg, float pos);
 void vmfd_send_wing_ping(const char *handle);
+void vmfd_send_crew(uint8_t op, const char *text);   // crew mode: 1 mark a target, 2 a quick call, 3 take a seat
 void vmfd_send_trade_refresh(void);
 void vmfd_send_nav(uint8_t op, int16_t arg);   // navigation: see vmfd_proto.c
 void vmfd_send_refinery(uint8_t op);   // 1: take away the ready orders

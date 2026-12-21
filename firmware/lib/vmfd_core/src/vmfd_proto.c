@@ -521,6 +521,16 @@ void vmfd_send_wing_ping(const char *handle) {
     send_payload(p, 3 + n);
 }
 
+// Crew mode: 1 mark a target by name ("" clears), 2 a quick call, 3 take a seat ("" leaves).
+void vmfd_send_crew(uint8_t op, const char *text) {
+    uint8_t p[72];
+    size_t n = text ? strlen(text) : 0;
+    if (n > 63) n = 63;
+    p[0] = 0x0B; p[1] = 10; p[2] = op; p[3] = (uint8_t)n;
+    if (n) memcpy(p + 4, text, n);
+    send_payload(p, 4 + n);
+}
+
 // Navigation: op 1 locate, 2 pick picker row arg, 3 picker category arg, 4 picker page by arg,
 // 5 clear the destination, 6 favourite it, 7 the picker opened, 8 next globe layer, 9 places on/off.
 void vmfd_send_nav(uint8_t op, int16_t arg) {
