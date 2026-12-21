@@ -23,6 +23,8 @@ pub mod msg {
     /// Bridge to panel: a picture of the body the player is on (from their PlanetFab maps), in
     /// chunks: see planet.rs.
     pub const PLANET: u8 = 0x0D;
+    /// Bridge to panel: a setting the app changed for this panel (`key:u8 ‖ value:u8`).
+    pub const SETTING: u8 = 0x0E;
 }
 
 /// Link state sent in every STATE message.
@@ -440,6 +442,8 @@ pub enum PanelCmd {
     Mine(i32),
     /// Crew mode: 1 mark a target by name ("" clears), 2 a quick call, 3 take a seat ("" leaves).
     Crew { op: u8, text: String },
+    /// Where the panel sits in a panel wall: 0 none, 1 left, 2 centre, 3 right, 4 overhead, 5 low.
+    Place(u8),
 }
 
 pub mod cmd {
@@ -453,6 +457,12 @@ pub mod cmd {
     pub const REFINERY: u8 = 8;
     pub const MINE: u8 = 9;
     pub const CREW: u8 = 10;
+    pub const PLACE: u8 = 11;
+}
+
+/// A setting the app changed for one panel: key 1 = its place in a panel wall (value as PLACE).
+pub fn setting(key: u8, value: u8) -> Vec<u8> {
+    vec![msg::SETTING, key, value]
 }
 
 pub fn page(name: &str) -> Vec<u8> {
@@ -507,6 +517,7 @@ pub fn parse_from_panel(payload: &[u8]) -> Option<FromPanel> {
                 cmd::WING_PING => PanelCmd::WingPing(r.str().unwrap_or_default()),
                 cmd::TRADE_REFRESH => PanelCmd::TradeRefresh,
                 cmd::CREW => PanelCmd::Crew { op: r.u8()?, text: r.str().unwrap_or_default() },
+                cmd::PLACE => PanelCmd::Place(r.u8()?),
                 cmd::UPDATE => PanelCmd::Update(r.u8()?),
                 cmd::RESEND_MODELS => PanelCmd::ResendModels,
                 cmd::REFINERY => PanelCmd::Refinery(r.u8()?),

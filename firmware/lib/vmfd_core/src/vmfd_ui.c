@@ -3096,6 +3096,14 @@ static void dead_tap_cb(lv_event_t *e) {
     if (s_dead_tint) lv_obj_add_flag(s_dead_tint, LV_OBJ_FLAG_HIDDEN);
 }
 vmfd_settings_t *vmfd_core_settings(void) { return &g_settings; }
+void vmfd_ui_setting(uint8_t key, uint8_t value) {
+    if (key == 1 && value <= 5 && g_settings.reserved[3] != value) {
+        g_settings.reserved[3] = value;
+        vmfd_board_save_settings(&g_settings);
+        vmfd_send_place(value);
+        if (s_page == PG_SET) ui_rebuild();
+    }
+}
 void vmfd_ui_set_effects(int on) { g_settings.effects = (uint8_t)(on ? 1 : 0); }
 
 void ui_save_settings(void) { vmfd_board_save_settings(&g_settings); }

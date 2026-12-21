@@ -776,7 +776,7 @@ async fn main() -> Result<()> {
                         nav.command(c);
                     }
                 }
-                wire::PanelCmd::PageShown(_) | wire::PanelCmd::ResendModels => {}
+                wire::PanelCmd::PageShown(_) | wire::PanelCmd::ResendModels | wire::PanelCmd::Place(_) => {}
             }
         }
 

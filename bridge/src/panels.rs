@@ -24,7 +24,13 @@ pub struct PanelInfo {
     pub kind: u8,
     pub fw: String,
     pub board: String,
+    /// Where it sits in a panel wall: 0 none, 1 left, 2 centre, 3 right, 4 overhead, 5 low.
+    pub place: u8,
 }
+
+/// Places the app set for panels (by port), waiting to be sent to them.
+pub static PLACE_SET: std::sync::LazyLock<Mutex<std::collections::HashMap<String, u8>>> =
+    std::sync::LazyLock::new(|| Mutex::new(std::collections::HashMap::new()));
 
 /// The panels connected now, by port.
 pub static PANELS: std::sync::LazyLock<Mutex<std::collections::BTreeMap<String, PanelInfo>>> =
@@ -274,7 +280,7 @@ fn run_session_inner(
                     board = b;
                     PANELS.lock().expect("panels").insert(
                         port.clone(),
-                        PanelInfo { port: port.clone(), name: name.clone(), kind, fw: fw.clone(), board: board.clone() },
+                        PanelInfo { port: port.clone(), name: name.clone(), kind, fw: fw.clone(), board: board.clone(), place: 0 },
                     );
                     wants_models = kind == 1;
                     if kind == 1 && name != "recorder" && coord_id.is_none() {
@@ -318,6 +324,14 @@ fn run_session_inner(
                     planet_sent = [0; 5];
                     planet_queue.iter_mut().for_each(|q| q.clear());
                 }
+                Some(FromPanel::Cmd(wire::PanelCmd::Place(place))) => {
+                    if let Some(pi) = PANELS.lock().expect("panels").get_mut(&port) {
+                        pi.place = place;
+                    }
+                    if let Some(id) = *coord_id {
+                        shared.coord.lock().expect("coord").place(id, place);
+                    }
+                }
                 Some(FromPanel::Cmd(wire::PanelCmd::PageShown(page))) => {
                     if let Some(id) = *coord_id {
                         shared.coord.lock().expect("coord").shown(id, &page);
@@ -354,6 +368,9 @@ fn run_session_inner(
         let mut out: Vec<u8> = Vec::new();
         for reply in replies.lock().expect("replies").drain(..) {
             out.extend(wire::frame(&reply));
+        }
+        if let Some(place) = PLACE_SET.lock().expect("places").remove(&port) {
+            out.extend(wire::frame(&wire::setting(1, place)));
         }
 
         // State: changes at most every 33 ms (30 a second), everything every 2 s.

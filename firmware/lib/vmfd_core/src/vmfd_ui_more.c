@@ -281,6 +281,7 @@ static struct {
     // wing
     lv_obj_t *w_msg, *w_state, *w_cards[6], *w_handle[6], *w_seen[6], *w_ship[6], *w_place[6], *w_bars[6], *w_hull[6], *w_shd[6],
         *w_bell[6], *w_pingall, *w_note;
+    lv_obj_t *c_box, *c_title, *c_rows[4], *c_note;
     char w_names[6][FLEN];
     // recorder
     lv_obj_t *r_state, *r_name, *r_time, *r_bar, *r_play, *r_flights[6], *r_dbf[8][2], *r_rec;
@@ -997,6 +998,41 @@ static lv_obj_t *mini_bar(lv_obj_t *parent, uint32_t col) {
     return b;
 }
 
+static void crew_call_cb(lv_event_t *e) {
+    const char *t = lv_event_get_user_data(e);
+    vmfd_send_crew(2, t);
+    ui_toast("Sent to your crew", SEV_NONE);
+}
+
+static void update_crew(void) {
+    bool on = vmfd_b(VF_CREW_ON);
+    show(M.c_box, on);
+    if (!on) return;
+    const char *seat = vmfd_get_s(VF_CREW_SEAT);
+    char b[128];
+    snprintf(b, sizeof b, "%s %s", ui_up("Crew, your seat:"), seat && *seat ? ui_up(seat) : "--");
+    ui_set_text(M.c_title, b);
+    int64_t gms = 0;
+    vmfd_get_l(VF_GAME_TIME_MS, &gms);
+    long nowu = (long)(gms / 1000);
+    for (int i = 0; i < 4; i++) {
+        if (!M.c_rows[i]) continue;
+        char f[FMAX][FLEN];
+        int k = split(vmfd_get_s((uint16_t)(VF_CREW0 + i)), f);
+        if (k < 2) { show(M.c_rows[i], false); continue; }
+        long ts = k >= 4 ? atol(f[3]) : 0;
+        long ago = nowu > 0 && ts > 0 ? nowu - ts : -1;
+        if (k >= 3 && f[2][0] && ago >= 0 && ago < 600) snprintf(b, sizeof b, "%s (%s): %s, %lds ago", f[0], f[1], f[2], ago);
+        else if (k >= 3 && f[2][0]) snprintf(b, sizeof b, "%s (%s): %s", f[0], f[1], f[2]);
+        else snprintf(b, sizeof b, "%s (%s)", f[0], f[1]);
+        ui_set_text(M.c_rows[i], b);
+        show(M.c_rows[i], true);
+    }
+    const char *note = vmfd_get_s(VF_CREW_NOTE);
+    ui_set_text(M.c_note, note ? note : "");
+    show(M.c_note, note && *note);
+}
+
 static void build_wing(void) {
     int gap = UI_PAD;
     lv_obj_t *col = ui_box(s_content);
@@ -1014,6 +1050,23 @@ static void build_wing(void) {
     one_line(M.w_state);
     M.w_pingall = cmd_btn(head, "Ping all", ping_cb, (void *)(intptr_t)-1, g_compact ? 84 : 110, g_compact ? 26 : 34);
     M.w_msg = wrap_label(col, F.body, T->dim, "");
+
+    // Crew mode: seats, calls and the crew's note; the call buttons send what you press.
+    M.c_box = ui_box(col);
+    lv_obj_set_size(M.c_box, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(M.c_box, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(M.c_box, 2, 0);
+    M.c_title = line_label(M.c_box, F.label, T->accent, "");
+    for (int i = 0; i < (g_compact ? 2 : 4); i++) M.c_rows[i] = line_label(M.c_box, F.small, T->text, "");
+    M.c_note = wrap_label(M.c_box, F.small, T->caution, "");
+    lv_obj_t *calls = ui_box(M.c_box);
+    lv_obj_set_size(calls, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(calls, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_style_pad_column(calls, 4, 0);
+    lv_obj_set_style_pad_row(calls, 4, 0);
+    static const char *CALLS[4] = {"Shields ready", "Need repairs", "Target down", "On my way"};
+    for (int i = 0; i < (g_compact ? 2 : 4); i++) cmd_btn(calls, CALLS[i], crew_call_cb, (void *)CALLS[i], g_compact ? 110 : 140, g_compact ? 26 : 34);
+    lv_obj_add_flag(M.c_box, LV_OBJ_FLAG_HIDDEN);
 
     lv_obj_t *grid = ui_box(col);
     lv_obj_set_width(grid, LV_PCT(100));
@@ -1068,6 +1121,7 @@ static void build_wing(void) {
 }
 
 static void update_wing(void) {
+    update_crew();
     int st = vmfd_i(VF_WING_STATE, 0);
     int src = vmfd_i(VF_WING_SRC, 0);
     bool sg = src == 2;

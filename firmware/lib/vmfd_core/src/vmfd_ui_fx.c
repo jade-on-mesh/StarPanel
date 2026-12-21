@@ -971,6 +971,42 @@ static void alerts(void) {
         ui_toast(t, SEV_CAUTION);
     }
     s_ping_prev = ps;
+    // Crew mode: a call from someone on your crew.
+    {
+        static int32_t prev = -1;
+        int32_t cs = vmfd_i(VF_CREW_CALL_SEQ, 0);
+        if (prev >= 0 && cs != prev && vmfd_b(VF_CREW_ON)) {
+            vmfd_audio_play(VMFD_SND_PING);
+            vmfd_audio_haptic_pulse(200);
+            const char *c = vmfd_get_s(VF_CREW_CALL);
+            if (c && *c) ui_toast(c, SEV_CAUTION);
+        }
+        prev = cs;
+    }
+    // Panel wall: a hit sweeps across the panels from the side it came from. Each panel knows its
+    // place (Settings) and flashes a little later the further it sits from that side.
+    {
+        static int32_t prev = -1;
+        static uint32_t due;
+        int32_t ws = vmfd_i(VF_WALL_HIT_SEQ, 0);
+        int pos = g_settings.reserved[3];   // 0 none, 1 left, 2 centre, 3 right, 4 overhead, 5 low
+        if (prev >= 0 && ws != prev && pos && fx_on() && s_mode == M_IDLE) {
+            int side = vmfd_i(VF_WALL_HIT_SIDE, 0);
+            // Steps from the hit side: left/right hits cross the wall; front/back start overhead.
+            static const uint8_t steps[4][6] = {
+                {0, 1, 1, 1, 0, 2},   // front
+                {0, 1, 1, 1, 2, 0},   // back
+                {0, 0, 1, 2, 1, 1},   // left
+                {0, 2, 1, 0, 1, 1},   // right
+            };
+            due = now + 1 + steps[side & 3][pos < 6 ? pos : 0] * 110;
+        }
+        prev = ws;
+        if (due && (int32_t)(now - due) >= 0) {
+            due = 0;
+            if (s_mode == M_IDLE) set_mode(M_FLASH, 140);
+        }
+    }
     // A refinery order is ready.
     int32_t rs = vmfd_i(VF_REF_SEQ, 0);
     if (s_ref_prev >= 0 && rs != s_ref_prev) {

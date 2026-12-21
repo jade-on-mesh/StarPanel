@@ -521,6 +521,11 @@ void vmfd_send_wing_ping(const char *handle) {
     send_payload(p, 3 + n);
 }
 
+void vmfd_send_place(uint8_t place) {
+    uint8_t p[3] = {0x0B, 11, place};
+    send_payload(p, 3);
+}
+
 // Crew mode: 1 mark a target by name ("" clears), 2 a quick call, 3 take a seat ("" leaves).
 void vmfd_send_crew(uint8_t op, const char *text) {
     uint8_t p[72];
@@ -623,6 +628,8 @@ static void handle_payload(const uint8_t *p, size_t len) {
                     asked = true;
                     vmfd_send_update(4);
                 }
+                // Where this panel sits in a panel wall, for the app and the page picks.
+                vmfd_send_place(vmfd_core_settings()->reserved[3]);
             }
             break;
         case 0x03:
@@ -659,6 +666,9 @@ static void handle_payload(const uint8_t *p, size_t len) {
             break;
         case 0x0D:
             apply_planet(p, len);
+            break;
+        case 0x0E:  // SETTING from the app: key 1 = place in a panel wall
+            if (len >= 3) vmfd_ui_setting(p[1], p[2]);
             break;
         default: break;  // PING and unknown
     }

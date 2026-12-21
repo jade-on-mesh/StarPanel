@@ -86,6 +86,35 @@ impl Coord {
         id
     }
 
+    /// A panel told us where it sits in a panel wall (1 left, 2 centre, 3 right, 4 overhead,
+    /// 5 low). Without a role and before the player picks a page, it starts on the page that suits
+    /// the place, unless another panel shows it already.
+    pub fn place(&mut self, id: u64, place: u8) {
+        let pick: &[&str] = match place {
+            1 => &["SHIP", "SYS"],
+            2 => &["FLT", "NAV"],
+            3 => &["CMBT", "WPN"],
+            4 => &["SYS", "QT"],
+            5 => &["NAV", "MAP"],
+            _ => return,
+        };
+        let Some(i) = self.panels.iter().position(|p| p.id == id) else { return };
+        if self.role_for(&self.panels[i].port).is_some() || self.panels[i].user_at.is_some() {
+            return;
+        }
+        let used: Vec<String> = self.panels.iter().filter(|p| p.id != id).map(|p| p.page.clone()).collect();
+        if let Some(page) = pick.iter().find(|p| !used.iter().any(|u| u == *p)) {
+            let page = page.to_string();
+            let pn = &mut self.panels[i];
+            if pn.page != page {
+                pn.page = page.clone();
+                pn.pending = Some(page.clone());
+                pn.pending_why = None;
+                pn.requested = Some(page);
+            }
+        }
+    }
+
     pub fn leave(&mut self, id: u64) {
         self.panels.retain(|p| p.id != id);
     }

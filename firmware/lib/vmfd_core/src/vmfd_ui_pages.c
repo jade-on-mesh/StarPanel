@@ -2379,6 +2379,36 @@ static void fallback_cb(lv_event_t *e) {
     lv_async_call(rebuild_settings, NULL);  // after this click has been handled
 }
 
+static void place_cb(lv_event_t *e) {
+    uint32_t row = lv_dropdown_get_selected(lv_event_get_target(e));
+    if (row <= 5) {
+        g_settings.reserved[3] = (uint8_t)row;
+        ui_save_settings();
+        vmfd_send_place((uint8_t)row);
+    }
+}
+
+static void style_dropdown(lv_obj_t *dd) {
+    lv_obj_set_style_text_font(dd, F.body, 0);
+    lv_obj_set_style_text_color(dd, C(T->text), 0);
+    lv_obj_set_style_bg_color(dd, C(T->panel2), 0);
+    lv_obj_set_style_bg_opa(dd, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(dd, C(T->accent), 0);
+    lv_obj_set_style_border_width(dd, 1, 0);
+    lv_obj_set_style_radius(dd, T->radius ? 6 : 0, 0);
+    lv_obj_set_style_pad_ver(dd, g_compact ? 4 : 8, 0);
+    lv_obj_t *ddl = lv_dropdown_get_list(dd);
+    lv_obj_set_style_text_font(ddl, F.body, 0);
+    lv_obj_set_style_text_color(ddl, C(T->text), 0);
+    lv_obj_set_style_bg_color(ddl, C(T->panel), 0);
+    lv_obj_set_style_bg_opa(ddl, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(ddl, C(T->accent), 0);
+    lv_obj_set_style_bg_color(ddl, C(T->accent), LV_PART_SELECTED | LV_STATE_CHECKED);
+    lv_obj_set_style_text_color(ddl, C(T->bg), LV_PART_SELECTED | LV_STATE_CHECKED);
+    lv_obj_set_style_bg_color(ddl, C(T->panel2), LV_PART_SELECTED | LV_STATE_PRESSED);
+    lv_obj_set_style_max_height(ddl, g_h * 2 / 3, 0);
+}
+
 static void toggle_cb(lv_event_t *e) {
     uint8_t *flag = lv_event_get_user_data(e);
     lv_obj_t *sw = lv_event_get_current_target(e);
@@ -3052,6 +3082,19 @@ void settings_build(lv_obj_t *content) {
         if (*toggles[i].flag) lv_obj_add_state(sw, LV_STATE_CHECKED);
         lv_obj_add_event_cb(sw, i == 3 ? mirror_cb : toggle_cb, LV_EVENT_VALUE_CHANGED, toggles[i].flag);
         ui_label(r, F.body, T->text, toggles[i].name);
+    }
+    {
+        // Where this panel sits in a panel wall (also set from the app's Wall layout page).
+        lv_obj_t *pr = ui_row(opts, 8);
+        lv_obj_set_width(pr, LV_PCT(100));
+        lv_obj_set_flex_align(pr, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        ui_label(pr, F.body, T->text, ui_up("Place in a panel wall:"));
+        lv_obj_t *pd = lv_dropdown_create(pr);
+        lv_dropdown_set_options(pd, "None\nLeft\nCentre\nRight\nOverhead\nLow");
+        lv_dropdown_set_selected(pd, g_settings.reserved[3] <= 5 ? g_settings.reserved[3] : 0);
+        lv_obj_set_flex_grow(pd, 1);
+        style_dropdown(pd);
+        lv_obj_add_event_cb(pd, place_cb, LV_EVENT_VALUE_CHANGED, NULL);
     }
     lv_obj_t *r = ui_row(opts, 8);
     ui_label(r, F.body, T->text, ui_up("Brightness"));
