@@ -369,7 +369,11 @@ static void fit_own_free_cb(lv_event_t *e) { ((fit_own_t *)lv_event_get_user_dat
 // go back to.
 static void remember_own(lv_obj_t *l) {
     if (lv_obj_get_user_data(l)) return;
+#ifdef VMFD_LV_BUILTIN_MEM
+    static fit_own_t owns[136];   // the CYDs: fewer labels, and little RAM
+#else
     static fit_own_t owns[160];
+#endif
     static int n_owns;
     fit_own_t *o = NULL;
     for (int i = 0; i < n_owns; i++) if (!owns[i].label) { o = &owns[i]; break; }

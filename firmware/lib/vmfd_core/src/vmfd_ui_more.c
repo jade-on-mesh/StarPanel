@@ -272,7 +272,6 @@ static struct {
     uint32_t tl_gen;
     // threat board (shown while there's no target)
     lv_obj_t *th_status, *th_radar, *th_rate, *th_trend, *th_fight, *th_names[4], *th_name_lbl[4];
-    char th_who[4][40];
     // mission
     lv_obj_t *m_none, *m_body, *m_title, *m_giver, *m_prog, *m_due, *m_age, *m_obj, *m_place, *m_place_row, *m_prev[4];
     lv_obj_t *pl_head, *pl_t[4], *pl_s[4];
@@ -359,11 +358,18 @@ static void threat_radar_cb(lv_event_t *e) {
 
 static void threat_name_cb(lv_event_t *e) {
     int i = (int)(intptr_t)lv_event_get_user_data(e);
-    if (i < 0 || i > 3 || !M.th_who[i][0]) return;
+    if (i < 0 || i > 3) return;
+    // The name as the row shows it now: the first field of "name|ship|what|time".
+    const char *l = vmfd_get_s((uint16_t)(VF_THR0 + i));
+    char who[40];
+    size_t n = 0;
+    while (l && l[n] && l[n] != '|' && n < sizeof who - 1) { who[n] = l[n]; n++; }
+    who[n] = 0;
+    if (!who[0]) return;
     const char *mark = vmfd_get_s(VF_THR_MARK);
-    bool same = mark && !strcmp(mark, M.th_who[i]);
+    bool same = mark && !strcmp(mark, who);
     if (vmfd_b(VF_CREW_ON)) {
-        vmfd_send_crew(1, same ? "" : M.th_who[i]);
+        vmfd_send_crew(1, same ? "" : who);
         ui_toast(same ? "Mark cleared" : "Marked for the crew", SEV_NONE);
     } else {
         ui_toast("Crew mode is off: marks go to your crew", SEV_NONE);
@@ -464,7 +470,7 @@ static void update_threats(void) {
     for (int i = 0; i < 4; i++) {
         if (!M.th_names[i]) continue;
         const char *l = vmfd_get_s((uint16_t)(VF_THR0 + i));
-        if (!l || !*l) { show(M.th_names[i], false); M.th_who[i][0] = 0; continue; }
+        if (!l || !*l) { show(M.th_names[i], false); continue; }
         char who[40] = "", ship[40] = "", what[40] = "";
         const char *p = l;
         char *outs[3] = {who, ship, what};
@@ -477,7 +483,6 @@ static void update_threats(void) {
             if (!q) break;
             p = q + 1;
         }
-        snprintf(M.th_who[i], sizeof M.th_who[i], "%s", who);
         bool marked = mark && *mark && !strcmp(mark, who);
         char line[160];
         snprintf(line, sizeof line, "%s%s%s%s  %s", marked ? "> " : "", who, *ship ? ", " : "", ship, what);

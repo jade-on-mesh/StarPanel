@@ -93,3 +93,13 @@ The Game.log reader also draws on QuantumWake's documentation of the log's line 
 (`docs/log-format-reference.md`, `docs/untapped-signals.md`), Copyright 2026 nekron, licensed under
 the Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0).
 [QuantumWake](https://github.com/peans99/QuantumWake).
+
+## Espressif esp_lcd_jd9165 and esp_lcd_touch / esp_lcd_touch_gt911 (Guition JC1060P470 firmware)
+
+The Guition JC1060P470 firmware (`firmware-p4-guition/`) is built with Espressif's JD9165 MIPI-DSI
+screen driver (from esp-iot-solution) and GT911 touch driver (from esp-bsp). They are fetched at
+build time by `firmware-p4-guition/fetch_drivers.sh` and are not kept in this repository.
+
+Copyright Espressif Systems (Shanghai) CO LTD. Licensed under the Apache License, Version 2.0
+(https://www.apache.org/licenses/LICENSE-2.0). Distributed on an "AS IS" basis, without warranties
+or conditions of any kind.

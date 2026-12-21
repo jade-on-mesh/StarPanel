@@ -3063,7 +3063,10 @@ void settings_build(lv_obj_t *content) {
     lv_obj_set_width(fr, LV_PCT(100));
     lv_obj_set_flex_align(fr, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     ui_label(fr, F.body, T->text, ui_up("On foot and unknown ships:"));
-    static char opts_txt[VMFD_THEME_MAX * 24];
+    // On the heap while it's built (the drop-down keeps its own copy): RAM is tight on the CYDs.
+    const size_t opts_cap = VMFD_THEME_MAX * 24;
+    char *opts_txt = lv_malloc(opts_cap);
+    if (!opts_txt) return;
     int n = 0, sel = 0;
     opts_txt[0] = 0;
     for (int pass = 0; pass < 2; pass++)
@@ -3071,11 +3074,12 @@ void settings_build(lv_obj_t *content) {
             if (theme_is_generic(i) != (pass == 0)) continue;
             if (i == g_settings.fallback % VMFD_THEME_COUNT) sel = n;
             s_fallback_order[n++] = (uint8_t)i;
-            if (opts_txt[0]) strncat(opts_txt, "\n", sizeof opts_txt - strlen(opts_txt) - 1);
-            strncat(opts_txt, VMFD_THEMES[i].name, sizeof opts_txt - strlen(opts_txt) - 1);
+            if (opts_txt[0]) strncat(opts_txt, "\n", opts_cap - strlen(opts_txt) - 1);
+            strncat(opts_txt, VMFD_THEMES[i].name, opts_cap - strlen(opts_txt) - 1);
         }
     lv_obj_t *dd = lv_dropdown_create(fr);
     lv_dropdown_set_options(dd, opts_txt);
+    lv_free(opts_txt);
     lv_dropdown_set_selected(dd, (uint32_t)sel);
     lv_obj_set_flex_grow(dd, 1);
     lv_obj_set_style_text_font(dd, F.body, 0);
