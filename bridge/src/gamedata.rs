@@ -1,0 +1,608 @@
+//! What StarScreen reads from the game's own files on your PC (Data.p4k: the database Game2.dcb and
+//! the English texts global.ini), matched to the build you have installed. Nothing is downloaded,
+//! and nothing from the game is shipped with StarScreen: it's read on your PC, once per game build,
+//! and kept in StarScreen's folder (gamedata/).
+//!
+//! - **Contracts and their blueprints**: every contract's title and the blueprint pools it can
+//!   reward (with the chance and each blueprint's weight), so the panels can say what the tracked
+//!   contract can give you that you don't have yet. The walk through ContractGenerator records
+//!   follows sc-cockpit-relay's missions plugin (MIT).
+//! - **Blueprints**: the item each makes, by its in-game name (as "Received Blueprint" names it).
+//! - **Rocks**: each deposit's minerals, their share and how likely each is (MineableComposition),
+//!   and the mining constants (MiningGlobalParams).
+//! - **Item names**: the game's own name for an item class (shop purchases in the log).
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::{Path, PathBuf};
+
+use anyhow::{anyhow, Context, Result};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::datacore::{ref_id, DataCore};
+
+const VERSION: u32 = 1;
+const CONTRACT_TYPES: [&str; 3] = ["CareerContract", "Contract", "ContractLegacy"];
+
+#[derive(Default, Clone, Serialize, Deserialize)]
+pub struct Pool {
+    /// The chance this reward is given at all when the contract is completed.
+    pub chance: f32,
+    /// Blueprint item names and their weights.
+    pub items: Vec<(String, f32)>,
+}
+
+#[derive(Default, Clone, Serialize, Deserialize)]
+pub struct Contract {
+    /// The title as the game writes it, with ~mission(Location) placeholders.
+    pub title: String,
+    /// Titles of its steps, which the log can show too.
+    #[serde(default)]
+    pub alt: Vec<String>,
+    pub pools: Vec<Pool>,
+}
+
+#[derive(Default, Clone, Serialize, Deserialize)]
+pub struct Part {
+    pub mineral: String,
+    pub min: f32,
+    pub max: f32,
+    pub chance: f32,
+}
+
+#[derive(Default, Clone, Serialize, Deserialize)]
+pub struct Deposit {
+    /// The class, e.g. "Asteroid_PType", and the HUD's name, e.g. "Asteroid (P-Type)".
+    pub class: String,
+    pub name: String,
+    pub parts: Vec<Part>,
+}
+
+#[derive(Default, Clone, Serialize, Deserialize)]
+pub struct GameData {
+    pub version: u32,
+    /// Data.p4k's size and modification time when read: a new build changes them.
+    pub key: String,
+    pub contracts: Vec<Contract>,
+    pub blueprints: Vec<String>,
+    pub deposits: Vec<Deposit>,
+    /// MiningGlobalParams for ships, by field name.
+    pub mining: BTreeMap<String, f64>,
+    /// Item class (lowercase) -> the game's name for it.
+    pub names: HashMap<String, String>,
+}
+
+/// global.ini: "key=value" lines; keys lowercase, without a ",P" suffix.
+pub fn parse_ini(text: &str) -> HashMap<String, String> {
+    text.trim_start_matches('\u{feff}')
+        .lines()
+        .filter_map(|l| {
+            let (k, v) = l.split_once('=')?;
+            let k = k.split(',').next()?.trim().to_lowercase();
+            (!k.is_empty()).then(|| (k, v.trim().to_owned()))
+        })
+        .collect()
+}
+
+struct Reader<'a> {
+    dc: &'a mut DataCore,
+    labels: &'a HashMap<String, String>,
+    items: HashMap<String, Option<String>>,
+    pools: HashMap<String, Vec<(String, f32)>>,
+    names: HashMap<String, String>,
+}
+
+/// "~mission(Location)" placeholders kept; empty or placeholder texts are "".
+fn is_empty_text(s: &str) -> bool {
+    let t = s.trim();
+    t.is_empty() || (t.starts_with("<=") && t.ends_with("=>")) || t.to_lowercase().starts_with("@loc_") || t.to_lowercase().starts_with("loc_")
+}
+
+impl Reader<'_> {
+    fn text(&self, key: &Value) -> String {
+        let Some(k) = key.as_str().map(str::trim).filter(|k| !k.is_empty()) else { return String::new() };
+        let s = match self.labels.get(&k.trim_start_matches('@').to_lowercase()) {
+            Some(v) => v.clone(),
+            None if k.starts_with('@') => String::new(),
+            None => k.to_owned(),
+        };
+        if is_empty_text(&s) {
+            String::new()
+        } else {
+            s
+        }
+    }
+
+    /// An item's in-game name: SAttachableComponentParams.AttachDef.Localization.Name, else the
+    /// item_Name<class> text, else the class.
+    fn item(&mut self, r: &Value) -> Option<String> {
+        let id = ref_id(r)?.to_owned();
+        if let Some(v) = self.items.get(&id) {
+            return v.clone();
+        }
+        let rec = self.dc.find(r, 0);
+        let out = rec.map(|rec| {
+            let cls = rec["_record"].as_str().unwrap_or("").split_once('.').map_or("", |x| x.1).to_owned();
+            let mut name = String::new();
+            if let (Some(comps), Some(&si)) = (rec["Components"].as_array(), self.dc.struct_index.get("SAttachableComponentParams")) {
+                if let Some(inst) = comps.iter().find(|c| c["_ptr"] == "SAttachableComponentParams").and_then(|c| c["_inst"].as_u64()) {
+                    let a = self.dc.instance(si, inst as usize, 3);
+                    name = self.text(&a["AttachDef"]["Localization"]["Name"]);
+                }
+            }
+            if name.is_empty() {
+                name = self.labels.get(&format!("item_name{}", cls.to_lowercase())).or_else(|| self.labels.get(&format!("item_name_{}", cls.to_lowercase()))).cloned().unwrap_or_default();
+            }
+            if !name.is_empty() {
+                self.names.insert(cls.to_lowercase(), name.clone());
+            }
+            if name.is_empty() {
+                cls
+            } else {
+                name
+            }
+        });
+        self.items.insert(id, out.clone());
+        out
+    }
+
+    /// The item a blueprint makes, by name.
+    fn blueprint(&mut self, r: &Value) -> Option<String> {
+        let rec = self.dc.find(r, 3)?;
+        let p = &rec["blueprint"]["processSpecificData"];
+        (p["_type"] == "CraftingProcess_Creation").then(|| self.item(&p["entityClass"])).flatten()
+    }
+
+    fn pool(&mut self, r: &Value) -> Vec<(String, f32)> {
+        let Some(id) = ref_id(r).map(str::to_owned) else { return Vec::new() };
+        if let Some(p) = self.pools.get(&id) {
+            return p.clone();
+        }
+        let rec = self.dc.find(r, 2).unwrap_or(Value::Null);
+        let mut out = Vec::new();
+        for e in rec["blueprintRewards"].as_array().into_iter().flatten() {
+            if let Some(name) = self.blueprint(&e["blueprintRecord"]) {
+                out.push((name, e["weight"].as_f64().unwrap_or(1.0) as f32));
+            }
+        }
+        self.pools.insert(id, out.clone());
+        out
+    }
+
+    fn title_in(params: &Value) -> Option<&str> {
+        params["stringParamOverrides"].as_array()?.iter().find(|p| p["param"].as_str().is_some_and(|x| x.eq_ignore_ascii_case("title"))).and_then(|p| p["value"].as_str())
+    }
+
+    fn display_title(&mut self, template: &Value) -> String {
+        let Some(t) = self.dc.find(template, 2) else { return String::new() };
+        for x in t["contractDisplayInfo"]["displayString"].as_array().into_iter().flatten() {
+            let s = self.text(x);
+            if !s.is_empty() {
+                return s;
+            }
+        }
+        String::new()
+    }
+}
+
+/// Contracts inside a handler: its contract lists and the subContracts in those.
+fn contracts_in<'v>(v: &'v Value, out: &mut Vec<&'v Value>) {
+    match v {
+        Value::Object(m) => {
+            if m.get("_type").and_then(Value::as_str).is_some_and(|t| CONTRACT_TYPES.contains(&t)) {
+                out.push(v);
+                for s in m.get("subContracts").and_then(Value::as_array).into_iter().flatten() {
+                    contracts_in(s, out);
+                }
+                return;
+            }
+            for (k, x) in m {
+                if k != "defaultAvailability" && k != "contractParams" && (x.is_object() || x.is_array()) {
+                    contracts_in(x, out);
+                }
+            }
+        }
+        Value::Array(a) => a.iter().for_each(|x| contracts_in(x, out)),
+        _ => {}
+    }
+}
+
+fn released(v: &Value) -> bool {
+    !(v["notForRelease"].as_bool().unwrap_or(false) || v["workInProgress"].as_bool().unwrap_or(false))
+}
+
+/// Reads everything StarScreen uses from the database and the texts.
+pub fn extract(dcb: Vec<u8>, ini: &str, key: &str) -> Result<GameData> {
+    let labels = parse_ini(ini);
+    let mut dc = DataCore::new(dcb)?;
+    let mut rd = Reader { dc: &mut dc, labels: &labels, items: HashMap::new(), pools: HashMap::new(), names: HashMap::new() };
+    let mut gd = GameData { version: VERSION, key: key.to_owned(), ..Default::default() };
+
+    // Contracts and the blueprints they pay.
+    let mut seen = HashSet::new();
+    for g in rd.dc.records_of("ContractGenerator") {
+        let rec = rd.dc.record(g, 14);
+        for h in rec["generators"].as_array().into_iter().flatten() {
+            if !h.is_object() || !released(h) {
+                continue;
+            }
+            let inherited = Reader::title_in(&h["contractParams"]).map(str::to_owned).unwrap_or_default();
+            let mut found = Vec::new();
+            contracts_in(h, &mut found);
+            for c in found {
+                if !released(c) {
+                    continue;
+                }
+                let id = c["id"].as_str().map(str::to_owned).unwrap_or_else(|| format!("{g}/{}", c["debugName"]));
+                if !seen.insert(id) {
+                    continue;
+                }
+                let mut pools = Vec::new();
+                for r in c["contractResults"]["contractResults"].as_array().into_iter().flatten() {
+                    // Paid when it fails or is abandoned, not when completed.
+                    if r["missionResults"].as_array().and_then(|a| a.first()).is_some_and(|x| x == false) {
+                        continue;
+                    }
+                    if r["_type"] == "BlueprintRewards" {
+                        let items = rd.pool(&r["blueprintPool"]);
+                        if !items.is_empty() {
+                            pools.push(Pool { chance: r["chance"].as_f64().unwrap_or(1.0) as f32, items });
+                        }
+                    }
+                }
+                if pools.is_empty() {
+                    continue;
+                }
+                let own = Reader::title_in(&c["paramOverrides"]).map(|t| rd.text(&Value::String(t.to_owned()))).unwrap_or_default();
+                let mut title = if own.is_empty() { rd.text(&Value::String(inherited.clone())) } else { own };
+                if title.is_empty() {
+                    title = rd.display_title(&c["template"]);
+                }
+                let alt: Vec<String> = c["subContracts"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|s| !s["_type"].as_str().is_some_and(|t| CONTRACT_TYPES.contains(&t)))
+                    .filter_map(|s| Reader::title_in(s).map(|t| rd.text(&Value::String(t.to_owned()))))
+                    .filter(|t| !t.is_empty() && *t != title)
+                    .collect();
+                if !title.is_empty() || !alt.is_empty() {
+                    gd.contracts.push(Contract { title, alt, pools });
+                }
+            }
+        }
+    }
+
+    // Every blueprint that makes an item.
+    let mut bps = std::collections::BTreeSet::new();
+    for i in rd.dc.records_of("CraftingBlueprintRecord") {
+        let rec = rd.dc.record(i, 3);
+        let p = &rec["blueprint"]["processSpecificData"];
+        if p["_type"] == "CraftingProcess_Creation" {
+            if let Some(n) = rd.item(&p["entityClass"]) {
+                bps.insert(n);
+            }
+        }
+    }
+    gd.blueprints = bps.into_iter().collect();
+
+    // Rocks: deposits, their minerals and odds.
+    let mut minerals: HashMap<String, String> = HashMap::new();
+    for i in rd.dc.records_of("MineableComposition") {
+        let rec = rd.dc.record(i, 3);
+        let class = rec["_record"].as_str().unwrap_or("").split_once('.').map_or("", |x| x.1).to_owned();
+        let low = class.to_lowercase();
+        if low.contains("test") || low.contains("template") || low.contains("debug") {
+            continue;
+        }
+        let mut parts = Vec::new();
+        for p in rec["compositionArray"].as_array().into_iter().flatten() {
+            let Some(eid) = ref_id(&p["mineableElement"]).map(str::to_owned) else { continue };
+            let name = match minerals.get(&eid) {
+                Some(n) => n.clone(),
+                None => {
+                    let el = rd.dc.find(&p["mineableElement"], 1).unwrap_or(Value::Null);
+                    let rt = rd.dc.find(&el["resourceType"], 0).unwrap_or(Value::Null);
+                    let mut n = rd.text(&rt["displayName"]);
+                    if n.is_empty() {
+                        n = el["_record"].as_str().unwrap_or("").split_once('.').map_or("", |x| x.1).replace('_', " ");
+                    }
+                    minerals.insert(eid, n.clone());
+                    n
+                }
+            };
+            let f = |k: &str| p[k].as_f64().unwrap_or(0.0) as f32;
+            parts.push(Part { mineral: name, min: f("minPercentage"), max: f("maxPercentage"), chance: f("probability") });
+        }
+        if !parts.is_empty() {
+            let name = rd.text(&rec["depositName"]);
+            gd.deposits.push(Deposit { class, name, parts });
+        }
+    }
+    // The ships' mining constants (the newest "Ship" set, else the plain one).
+    let globals: Vec<(String, usize)> = rd.dc.records_of("MiningGlobalParams").into_iter().map(|i| (rd.dc.record_name(i), i)).collect();
+    let pick = globals
+        .iter()
+        .filter(|(n, _)| n.contains("Ship"))
+        .max_by_key(|(n, _)| n.clone())
+        .or_else(|| globals.iter().find(|(n, _)| n.ends_with(".MiningGlobalParams")));
+    if let Some((_, i)) = pick {
+        if let Value::Object(m) = rd.dc.record(*i, 1) {
+            gd.mining = m.into_iter().filter_map(|(k, v)| v.as_f64().map(|x| (k, (x * 1e6).round() / 1e6))).collect();
+        }
+    }
+    // Item names from the texts, for item classes the steps above didn't meet (shop purchases).
+    for (k, v) in &labels {
+        if let Some(cls) = k.strip_prefix("item_name") {
+            let cls = cls.trim_start_matches('_');
+            if !cls.is_empty() && !is_empty_text(v) {
+                rd.names.entry(cls.to_owned()).or_insert_with(|| v.clone());
+            }
+        }
+    }
+    gd.names = std::mem::take(&mut rd.names);
+    Ok(gd)
+}
+
+/// Words of a title for matching: lowercase, single spaces.
+fn norm(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
+}
+
+/// Does `title` (as the game shows it) fit `pattern` (a title with ~mission(X) placeholders)?
+/// Returns the letters of the pattern's own words when it does, to prefer the most specific.
+pub fn title_fits(pattern: &str, title: &str) -> Option<usize> {
+    let p = norm(pattern);
+    let t = norm(title);
+    if !p.contains('~') {
+        return (p == t).then_some(usize::MAX);
+    }
+    // Literal pieces between placeholders, matched in order.
+    let mut pieces = Vec::new();
+    let mut rest = p.as_str();
+    while let Some(i) = rest.find('~') {
+        pieces.push(rest[..i].trim().to_owned());
+        rest = rest[i..].find(')').map_or("", |j| &rest[i + j + 1..]);
+    }
+    pieces.push(rest.trim().to_owned());
+    let letters: usize = pieces.iter().map(|x| x.chars().filter(|c| c.is_alphanumeric()).count()).sum();
+    if letters < 6 {
+        return None;
+    }
+    let mut at = 0;
+    for (i, piece) in pieces.iter().enumerate() {
+        if piece.is_empty() {
+            continue;
+        }
+        if i == 0 {
+            if !t.starts_with(piece.as_str()) {
+                return None;
+            }
+            at = piece.len();
+        } else if i == pieces.len() - 1 {
+            if !t[at..].ends_with(piece.as_str()) {
+                return None;
+            }
+        } else {
+            at += t[at..].find(piece.as_str())? + piece.len();
+        }
+    }
+    Some(letters)
+}
+
+impl GameData {
+    /// The contracts a title from the game can be.
+    pub fn contracts_for(&self, title: &str) -> Vec<&Contract> {
+        let mut best = 0;
+        let mut hits = Vec::new();
+        for c in &self.contracts {
+            let fit = std::iter::once(&c.title).chain(c.alt.iter()).filter_map(|t| title_fits(t, title)).max();
+            if let Some(n) = fit {
+                if n > best {
+                    best = n;
+                    hits.clear();
+                }
+                if n == best {
+                    hits.push(c);
+                }
+            }
+        }
+        hits
+    }
+
+    /// The tracked contract's blueprints: how many of the ones it can give you aren't yours, how
+    /// many it can give, the chance (%) that completing it gives one you don't have, and their names.
+    pub fn contract_blueprints(&self, title: &str, owns: &dyn Fn(&str) -> bool) -> Option<(usize, usize, u32, Vec<String>)> {
+        let hits = self.contracts_for(title);
+        let c = hits.first()?;
+        let mut all: Vec<&str> = Vec::new();
+        let mut none_new = 1.0f32;
+        for p in &c.pools {
+            let total: f32 = p.items.iter().map(|(_, w)| w).sum();
+            let missing: f32 = p.items.iter().filter(|(n, _)| !owns(n)).map(|(_, w)| w).sum();
+            if total > 0.0 {
+                none_new *= 1.0 - p.chance.clamp(0.0, 1.0) * missing / total;
+            }
+            for (n, _) in &p.items {
+                if !all.contains(&n.as_str()) {
+                    all.push(n);
+                }
+            }
+        }
+        let missing: Vec<String> = all.iter().filter(|n| !owns(n)).map(|n| n.to_string()).collect();
+        Some((missing.len(), all.len(), ((1.0 - none_new) * 100.0).round() as u32, missing))
+    }
+
+    /// The game's name for an item class, e.g. "arma_barrel_comp_s2".
+    pub fn item_name(&self, class: &str) -> Option<&str> {
+        self.names.get(&class.to_lowercase()).map(String::as_str)
+    }
+
+    /// Where a mineral is found: deposit name, share range and chance, most likely first.
+    pub fn found_in(&self, mineral: &str) -> Vec<(String, f32, f32, f32)> {
+        let m = mineral.to_lowercase();
+        let mut out: Vec<(String, f32, f32, f32)> = Vec::new();
+        for d in &self.deposits {
+            for p in &d.parts {
+                let pm = p.mineral.to_lowercase();
+                if pm == m || pm.trim_end_matches(" (ore)").trim_end_matches(" (raw)") == m || pm.starts_with(&format!("{m} ")) {
+                    let name = if d.name.is_empty() { d.class.replace('_', " ") } else { d.name.clone() };
+                    if let Some(x) = out.iter_mut().find(|x| x.0 == name) {
+                        // Several presets share a HUD name: keep the most likely.
+                        if p.chance > x.3 {
+                            *x = (name, p.min, p.max, p.chance);
+                        }
+                    } else {
+                        out.push((name, p.min, p.max, p.chance));
+                    }
+                }
+            }
+        }
+        out.sort_by(|a, b| b.3.total_cmp(&a.3));
+        out
+    }
+}
+
+/// Where the extracted data is kept.
+fn cache_file(data_dir: &Path) -> PathBuf {
+    data_dir.join("gamedata").join("gamedata.json")
+}
+
+/// The cached game data if it was read from this Data.p4k (same size and time), else None.
+pub fn cached(data_dir: &Path, p4k: &Path) -> Option<GameData> {
+    let key = p4k_key(p4k)?;
+    let gd: GameData = serde_json::from_str(&std::fs::read_to_string(cache_file(data_dir)).ok()?).ok()?;
+    (gd.version == VERSION && gd.key == key).then_some(gd)
+}
+
+/// Any cached game data, even from an older build (better than none while reading the new one).
+pub fn any_cached(data_dir: &Path) -> Option<GameData> {
+    let gd: GameData = serde_json::from_str(&std::fs::read_to_string(cache_file(data_dir)).ok()?).ok()?;
+    (gd.version == VERSION).then_some(gd)
+}
+
+fn p4k_key(p4k: &Path) -> Option<String> {
+    let m = std::fs::metadata(p4k).ok()?;
+    let t = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+    Some(format!("{}:{t}", m.len()))
+}
+
+/// Reads the game data from `p4k` and keeps it in StarScreen's folder.
+pub fn read_and_cache(data_dir: &Path, p4k: &Path) -> Result<GameData> {
+    let key = p4k_key(p4k).ok_or_else(|| anyhow!("can't read {}", p4k.display()))?;
+    let found = crate::p4k::find(p4k, &["data/game2.dcb", "data/localization/english/global.ini"])?;
+    let dcb_e = found[0].clone().ok_or_else(|| anyhow!("Game2.dcb isn't in {}", p4k.display()))?;
+    let ini_e = found[1].clone().ok_or_else(|| anyhow!("global.ini isn't in {}", p4k.display()))?;
+    let dcb = crate::p4k::read(p4k, &dcb_e).context("reading Game2.dcb")?;
+    let ini = String::from_utf8_lossy(&crate::p4k::read(p4k, &ini_e).context("reading global.ini")?).into_owned();
+    let gd = extract(dcb, &ini, &key)?;
+    let f = cache_file(data_dir);
+    if let Some(d) = f.parent() {
+        std::fs::create_dir_all(d)?;
+    }
+    std::fs::write(&f, serde_json::to_string(&gd)?)?;
+    Ok(gd)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn titles_with_placeholders() {
+        assert_eq!(title_fits("Put a Stop to Hiroyuki Cutler", "put a stop to  Hiroyuki Cutler"), Some(usize::MAX));
+        assert!(title_fits("Bounty: ~mission(TargetName) at ~mission(Location)", "Bounty: Bob Smith at Port Tressler").is_some());
+        assert!(title_fits("Bounty: ~mission(TargetName) at ~mission(Location)", "Salvage: wreck at Port Tressler").is_none());
+        // A title that's little more than a placeholder fits anything, so it doesn't count.
+        assert!(title_fits("~mission(Title)", "Anything").is_none());
+    }
+
+    #[test]
+    fn the_chance_of_a_new_blueprint() {
+        let gd = GameData {
+            contracts: vec![Contract {
+                title: "Find the Medic".into(),
+                alt: vec![],
+                pools: vec![Pool { chance: 0.5, items: vec![("A".into(), 1.0), ("B".into(), 1.0), ("C".into(), 2.0)] }],
+            }],
+            ..Default::default()
+        };
+        let owns = |n: &str| n == "C";
+        let (missing, total, pct, names) = gd.contract_blueprints("Find the Medic", &owns).unwrap();
+        // Half the time a blueprint, and then half the weight is ones you don't have: 25 %.
+        assert_eq!((missing, total, pct, names), (2, 3, 25, vec!["A".to_owned(), "B".to_owned()]));
+        assert!(gd.contract_blueprints("Something else", &owns).is_none());
+    }
+
+    /// Reads the real database when STARSCREEN_DCB and STARSCREEN_INI name the files.
+    #[test]
+    #[ignore]
+    fn extracts_from_the_games_files() {
+        let dcb = std::fs::read(std::env::var("STARSCREEN_DCB").unwrap()).unwrap();
+        let ini = std::fs::read_to_string(std::env::var("STARSCREEN_INI").unwrap()).unwrap();
+        let t = std::time::Instant::now();
+        let gd = extract(dcb, &ini, "test").unwrap();
+        eprintln!(
+            "{:.1} s: {} contracts with blueprints, {} blueprints, {} deposits, {} mining constants, {} names",
+            t.elapsed().as_secs_f32(),
+            gd.contracts.len(),
+            gd.blueprints.len(),
+            gd.deposits.len(),
+            gd.mining.len(),
+            gd.names.len()
+        );
+        for c in gd.contracts.iter().take(5) {
+            eprintln!("  {:?}: {} pools, e.g. {:?}", c.title, c.pools.len(), c.pools[0].items.iter().take(3).collect::<Vec<_>>());
+        }
+        for d in gd.deposits.iter().take(3) {
+            eprintln!("  {} ({}): {:?}", d.name, d.class, d.parts.iter().map(|p| format!("{} {:.0}-{:.0}% p{:.2}", p.mineral, p.min, p.max, p.chance)).collect::<Vec<_>>());
+        }
+        eprintln!("  quantainium: {:?}", gd.found_in("Quantainium").iter().take(4).collect::<Vec<_>>());
+        eprintln!("  LifeGuard Refill is a blueprint: {}", gd.blueprints.iter().any(|b| b == "LifeGuard Refill"));
+        eprintln!("  arma_barrel_comp_s2 -> {:?}", gd.item_name("arma_barrel_comp_s2"));
+        eprintln!("  mining: {:?}", gd.mining.iter().take(6).collect::<Vec<_>>());
+        std::fs::write("/tmp/gd/gamedata.json", serde_json::to_string(&gd).unwrap()).unwrap();
+        assert!(gd.contracts.len() > 20 && gd.blueprints.len() > 200 && gd.deposits.len() > 50);
+    }
+}
+
+/// The game data in use (None until read).
+pub static GAME: std::sync::LazyLock<std::sync::Mutex<Option<std::sync::Arc<GameData>>>> = std::sync::LazyLock::new(|| std::sync::Mutex::new(None));
+
+pub fn current() -> Option<std::sync::Arc<GameData>> {
+    GAME.lock().expect("game data").clone()
+}
+
+/// Loads the game data on a thread: the cached copy at once, then the installed build's if that
+/// changed (a minute at most, once per patch).
+pub fn start(channel_dirs: Vec<PathBuf>, data_dir: PathBuf) {
+    std::thread::spawn(move || {
+        // The channel whose game ran last (its Game.log is newest).
+        let p4k = channel_dirs
+            .iter()
+            .filter(|d| d.join("Data.p4k").is_file())
+            .max_by_key(|d| std::fs::metadata(d.join("Game.log")).and_then(|m| m.modified()).ok())
+            .map(|d| d.join("Data.p4k"));
+        let Some(p4k) = p4k else {
+            tracing::info!("game data: no Data.p4k found");
+            return;
+        };
+        if let Some(gd) = cached(&data_dir, &p4k) {
+            tracing::info!("game data: {} contracts with blueprints, {} rock types (cached)", gd.contracts.len(), gd.deposits.len());
+            *GAME.lock().expect("game data") = Some(std::sync::Arc::new(gd));
+            return;
+        }
+        if let Some(old) = any_cached(&data_dir) {
+            *GAME.lock().expect("game data") = Some(std::sync::Arc::new(old));
+        }
+        tracing::info!("game data: reading {} (new game build)", p4k.display());
+        let t = std::time::Instant::now();
+        match read_and_cache(&data_dir, &p4k) {
+            Ok(gd) => {
+                tracing::info!("game data: {} contracts with blueprints, {} blueprints, {} rock types in {:.1} s", gd.contracts.len(), gd.blueprints.len(), gd.deposits.len(), t.elapsed().as_secs_f32());
+                *GAME.lock().expect("game data") = Some(std::sync::Arc::new(gd));
+            }
+            Err(e) => tracing::warn!("game data: couldn't read {}: {e:#}", p4k.display()),
+        }
+    });
+}

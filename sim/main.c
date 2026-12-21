@@ -369,6 +369,40 @@ static void settle(int frames) {
     lv_refr_now(NULL);
 }
 
+// --set ID=t:value sends a field once at the start; "@ID=t:value" sends it just before the
+// screenshot instead, as a change (for things shown when a value changes, like the arrival title).
+static void apply_sets(const char **sets, int nsets, int late) {
+    for (int k = 0; k < nsets; k++) {
+        const char *item = sets[k];
+        if ((item[0] == '@') != (late != 0)) continue;
+        if (item[0] == '@') item++;
+        uint8_t p[96] = {0x03, 2, 1}, fr[200];
+        unsigned id = 0;
+        const char *eq = strchr(item, '=');
+        if (!eq || sscanf(item, "%x", &id) != 1 || eq[1] == 0 || eq[2] != ':') continue;
+        char ty = eq[1];
+        const char *v = eq + 3;
+        size_t n = 3;
+        p[n++] = id & 0xFF; p[n++] = id >> 8;
+        if (ty == 's') { size_t l = strlen(v) > 63 ? 63 : strlen(v); p[n++] = 6; p[n++] = (uint8_t)l; memcpy(p + n, v, l); n += l; }
+        else if (ty == 'u') { p[n++] = 2; p[n++] = (uint8_t)atoi(v); }
+        else if (ty == 'b') { p[n++] = 1; p[n++] = (uint8_t)atoi(v); }
+        else if (ty == 'i') { int32_t x = atoi(v); p[n++] = 3; memcpy(p + n, &x, 4); n += 4; }
+        else if (ty == 'f') { float x = (float)atof(v); p[n++] = 4; memcpy(p + n, &x, 4); n += 4; }
+        else if (ty == 'l') { int64_t x = atoll(v); p[n++] = 5; memcpy(p + n, &x, 8); n += 8; }
+        else if (ty == 'q') {  // up to four floats: "0.9,0,0.6,0"
+            float q[4];
+            int c = sscanf(v, "%f,%f,%f,%f", &q[0], &q[1], &q[2], &q[3]);
+            if (c < 1) continue;
+            p[n++] = 7; p[n++] = (uint8_t)c;
+            memcpy(p + n, q, 4 * (size_t)c); n += 4 * (size_t)c;
+        }
+        else continue;
+        size_t fl = vmfd_frame_encode(p, n, fr, sizeof fr);
+        vmfd_core_rx(fr, fl);
+    }
+}
+
 int main(int argc, char **argv) {
     const char *wire_path = NULL, *out = "shots", *theme = "all", *page = "all", *layout = "mfd", *prefix = "";
     double t = 50;
@@ -490,6 +524,9 @@ int main(int argc, char **argv) {
         send_planet(3, (uint16_t)npts, 3, px);
         free(px);
     }
+    apply_sets(sets, nsets, 0);
+    vmfd_ui_set_dead(dead);
+    if (0) {
     for (int k = 0; k < nsets; k++) {
         uint8_t p[96] = {0x03, 2, 1}, fr[200];
         unsigned id = 0;
@@ -509,7 +546,7 @@ int main(int argc, char **argv) {
         size_t fl = vmfd_frame_encode(p, n, fr, sizeof fr);
         vmfd_core_rx(fr, fl);
     }
-    vmfd_ui_set_dead(dead);
+    }
     if (perf > 0) {
         // Render like an ESP32 board: 48-line strips into a small buffer; effects on, as on a panel.
         vmfd_ui_set_effects(getenv("PERF_NOFX") ? 0 : 1);
@@ -597,6 +634,8 @@ int main(int argc, char **argv) {
         for (int pi = p0; pi < p1; pi++) {
             if (!panel && pi >= 0) vmfd_ui_show_page(pi);
             settle(4 + extra_frames);
+            apply_sets(sets, nsets, 1);
+            settle(14);
             if (s_scroll) { scroll_first(lv_screen_active()); settle(2); }
             if (vgqr) { shipmap_open_verseguide(); settle(2); }
             if (wifi_setup) { vmfd_ui_test_wifi_setup(wifi_setup - 1); settle(8); }

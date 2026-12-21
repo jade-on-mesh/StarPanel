@@ -272,7 +272,7 @@ static struct {
     uint32_t tl_gen;
     // mission
     lv_obj_t *m_none, *m_body, *m_title, *m_giver, *m_prog, *m_due, *m_age, *m_obj, *m_place, *m_place_row, *m_prev[4];
-    lv_obj_t *l_sys, *l_place, *l_juris, *l_arm, *l_cs, *l_uec;
+    lv_obj_t *l_sys, *l_place, *l_juris, *l_arm, *l_cs, *l_uec, *l_mon, *l_priv, *l_restr, *m_haul, *m_bp, *w_crew;
     // trade
     lv_obj_t *tr_msg, *tr_where, *tr_age, *tr_cargo, *tr_rows[8][4], *tr_routes[6][3], *tr_body;
     // wing
@@ -505,6 +505,9 @@ static void build_msn(void) {
     M.m_prog = ui_barrow(M.m_body, "objectives");
     M.m_due = ui_readout(M.m_body, "time left", g_compact ? F.body : F.value);
     M.m_age = ui_readout(M.m_body, "tracked for", F.body);
+    // From Game.log: hauling steps done, and the blueprints this contract can give you.
+    M.m_haul = ui_readout(M.m_body, "cargo", F.body);
+    M.m_bp = wrap_label(M.m_body, F.small, T->dim, "");
 
     lv_obj_t *op = panel(cols, "objective", 1, false);
     M.m_obj = wrap_label(op, g_compact ? F.body : F.value, T->accent, "");
@@ -536,6 +539,9 @@ static void build_msn(void) {
     lv_obj_set_style_pad_row(chips, 3, 0);
     M.l_arm = ui_chip(chips, "ARMISTICE");
     M.l_cs = ui_chip(chips, "CRIMESTAT 0");
+    M.l_mon = ui_chip(chips, "MONITORED");
+    M.l_priv = ui_chip(chips, "PRIVATE");
+    M.l_restr = ui_chip(chips, "IMPOUND ZONE");
     M.l_uec = ui_readout(wp, "uec", g_compact ? F.body : F.value);
     ui_action_btn(s_rail, "mobiGlas", "mobiglas", NULL, BTN_TAP);
     ui_action_btn(s_rail, "Star map", "v_starmap", NULL, BTN_TAP);
@@ -554,8 +560,24 @@ static void update_where(void) {
     snprintf(b, sizeof b, "CRIMESTAT %ld", (long)cs);
     ui_chip_set(M.l_cs, b, cs >= 3 ? SEV_WARNING : cs > 0 ? SEV_CAUTION : SEV_NONE);
     int64_t uec;
-    if (vmfd_get_l(VF_UEC, &uec)) { ui_fmt_thousands(b, sizeof b, (long long)uec); ui_readout_set(M.l_uec, b, SEV_OK); }
-    else ui_readout_set(M.l_uec, "--", SEV_NONE);
+    int64_t ses;
+    if (vmfd_get_l(VF_UEC, &uec)) {
+        ui_fmt_thousands(b, sizeof b, (long long)uec);
+        if (vmfd_get_l(VF_UEC_SESSION, &ses) && ses != 0) {
+            char d[40];
+            ui_fmt_thousands(d, sizeof d, (long long)(ses < 0 ? -ses : ses));
+            size_t n = strlen(b);
+            snprintf(b + n, sizeof b - n, "  (%s%s)", ses < 0 ? "-" : "+", d);
+        }
+        ui_readout_set(M.l_uec, b, SEV_OK);
+    } else ui_readout_set(M.l_uec, "--", SEV_NONE);
+    // Monitored space, private property and impound zones, from the game's own notices.
+    int fl = vmfd_i(VF_PLACE_FLAGS, 0);
+    ui_chip_set(M.l_mon, (fl & 8) ? "COMMS DOWN" : (fl & 1) ? "MONITORED" : "UNMONITORED", (fl & 8) ? SEV_CAUTION : (fl & 1) ? SEV_GOOD : SEV_NONE);
+    show(M.l_priv, (fl & 2) != 0);
+    ui_chip_set(M.l_priv, "PRIVATE PROPERTY", SEV_CAUTION);
+    show(M.l_restr, (fl & 4) != 0);
+    ui_chip_set(M.l_restr, "IMPOUND ZONE", SEV_WARNING);
 }
 
 static void update_msn(void) {
@@ -597,6 +619,28 @@ static void update_msn(void) {
         const char *p = vmfd_get_s((uint16_t)(VF_OBJ_PREV0 + i));
         ui_set_text(M.m_prev[i], has && p ? p : "");
     }
+    // Hauling: "pickups done|pickups|drop-offs done|drop-offs".
+    const char *h = vmfd_get_s(VF_HAUL);
+    int pd, pt, dd, dt;
+    bool haul = has && h && sscanf(h, "%d|%d|%d|%d", &pd, &pt, &dd, &dt) == 4;
+    show(M.m_haul, haul);
+    if (haul) {
+        snprintf(b, sizeof b, "picked up %d/%d  delivered %d/%d", pd, pt, dd, dt);
+        ui_readout_set(M.m_haul, b, pd + dd == pt + dt ? SEV_GOOD : SEV_OK);
+    }
+    // Blueprints: "missing|total|chance %|names".
+    const char *bp = vmfd_get_s(VF_BP_CONTRACT);
+    int miss, tot, pct;
+    char names[64] = "";
+    char line[160];
+    if (has && bp && sscanf(bp, "%d|%d|%d|%63[^\n]", &miss, &tot, &pct, names) >= 3) {
+        if (miss > 0) snprintf(line, sizeof line, "Blueprints: %d of %d not yours yet, %d%% chance%s%s", miss, tot, pct, names[0] ? ": " : "", names);
+        else snprintf(line, sizeof line, "Blueprints: you have all %d it gives", tot);
+    } else {
+        int owned = vmfd_i(VF_BP_OWNED, 0);
+        if (owned > 0) snprintf(line, sizeof line, "Blueprints owned: %d", owned); else line[0] = 0;
+    }
+    ui_set_text(M.m_bp, line);
 }
 
 // ---- Trade ---------------------------------------------------------------------------------------------------
@@ -824,6 +868,7 @@ static void build_wing(void) {
         M.w_bell[i] = cmd_btn(card, LV_SYMBOL_BELL, ping_cb, (void *)(intptr_t)i, g_compact ? 34 : 44, g_compact ? 26 : 32);
     }
     M.w_note = wrap_label(col, F.small, T->dim, "");
+    M.w_crew = wrap_label(col, F.body, T->text, "");
 }
 
 static void update_wing(void) {
@@ -847,6 +892,20 @@ static void update_wing(void) {
     show(M.w_pingall, !sg);
     ui_set_text(M.w_note, sg ? "From Starglance on this PC: what your wingmates share with your fleet."
                              : "Your wing sees your handle and your pings, nothing from the game.");
+    {
+        // Your party and who's aboard, from the game's own notices (Game.log).
+        const char *party = vmfd_get_s(VF_CREW_PARTY), *ab = vmfd_get_s(VF_CREW_ABOARD);
+        char c[176] = "";
+        size_t n = 0;
+        if (party && *party) n += snprintf(c + n, sizeof c - n, "Party: %s", party);
+        if (ab && *ab && n < sizeof c) {
+            const char *bar = strchr(ab, '|');
+            int ship = bar ? (int)(bar - ab) : (int)strlen(ab);
+            snprintf(c + n, sizeof c - n, "%sAboard %.*s%s%s", n ? "\n" : "", ship, ab, bar && bar[1] ? ": " : "", bar ? bar + 1 : "");
+        }
+        ui_set_text(M.w_crew, c);
+        show(M.w_crew, c[0] != 0);
+    }
     for (int i = 0; i < 6; i++) {
         char f[FMAX][FLEN];
         int k = split(vmfd_get_s((uint16_t)(VF_WING0 + i)), f);

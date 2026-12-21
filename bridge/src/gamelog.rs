@@ -1,6 +1,13 @@
-//! Reads kills, deaths and destroyed vehicles from the game's own log (Game.log in the channel
-//! folder), for the combat log and the session's kill count. The telemetry SDK doesn't report
-//! these. Only lines written after the bridge starts are read.
+//! Reads what the game writes about you in its own log (Game.log in the channel folder): deaths and
+//! crashes, ships destroyed and who by, the server you're on, contracts and objectives, blueprints,
+//! injuries, purchases, fines, insurance claims, where you are (monitored space, private property)
+//! and who's in your party or aboard. The telemetry SDK reports none of these. Only lines written
+//! after the bridge starts are read live; `history` reads older logs for the blueprints you own.
+//!
+//! The line shapes were checked against Star Citizen 5.0 logs. `<Actor Death>` and `<Vehicle
+//! Destruction>` (the 3.x/4.x combat lines) no longer appear, but are still read for old logs.
+//! Several patterns follow SC Bridge Companion (MIT) and QuantumWake's log notes (Apache-2.0); see
+//! THIRD_PARTY_NOTICES.md.
 
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -10,12 +17,40 @@ use std::time::Duration;
 /// Something the log said happened.
 #[derive(Debug, Clone, PartialEq)]
 pub enum LogEvent {
-    /// An actor died: victim, killer, weapon, damage type.
+    /// An actor died: victim, killer, weapon, damage type (logs before 4.9).
     ActorDeath { utc_ms: i64, victim: String, killer: String, weapon: String, damage: String },
-    /// A vehicle reached destruction level `level` (1 disabled, 2 destroyed).
-    VehicleDestroyed { utc_ms: i64, vehicle: String, driver: String, cause: String, level: u8 },
+    /// A vehicle reached destruction level `level` (1 disabled, 2 destroyed). `owner` is the owner's
+    /// player id (0 unknown), `reason` the game's word for it (Combat, Collision, SelfDestruct...).
+    VehicleDestroyed { utc_ms: i64, vehicle: String, driver: String, cause: String, level: u8, owner: u64, reason: String },
     /// A line saying a refinery order finished (the whole line, to match the station).
     RefineryDone(String),
+    /// Your character died (`<[ActorState] Dead>`): the actor and the zone it was in.
+    ActorDead { utc_ms: i64, actor: String, zone: String },
+    /// A vehicle you were piloting hit something hard enough to end it.
+    FatalCollision { utc_ms: i64, vehicle: String, part: String, zone: String, speed: f32, pilot: bool },
+    /// A HUD notification, once per queue entry: "Received Blueprint: Corbel Core: " -> title
+    /// "Received Blueprint", text "Corbel Core". `mission` is its mission id, empty if none.
+    Notice { utc_ms: i64, id: u32, title: String, text: String, mission: String },
+    /// Placed on a server: its shard id, e.g. "pub_use1b_13468618_040".
+    JoinPu { utc_ms: i64, shard: String },
+    /// Left a server; the line names you (handle, player id) and how long you were there.
+    Disconnected { utc_ms: i64, reason: String, handle: String, geid: u64, uptime_s: f32 },
+    /// A mission ended for you: id and how ("Complete", "Fail", "Abandon"...).
+    MissionEnd { utc_ms: i64, mission: String, how: String },
+    /// An objective changed: mission id, objective id ("pickup_<id>_1"...), state (COMPLETED...).
+    Objective { utc_ms: i64, mission: String, objective: String, state: String },
+    /// The archetype behind a mission id, e.g. "Covalex_Stanton_VeryHard_RecoverCargo".
+    ContractKind { mission: String, contract: String },
+    /// You asked a shop to sell you something: shop, item class, price and quantity.
+    ShopBuy { utc_ms: i64, shop: String, item: String, price: f64, quantity: u32 },
+    /// A shop's answer: success or not, and buying or selling.
+    ShopResult { utc_ms: i64, shop: String, ok: bool, kind: String },
+    /// An insurance claim was sent, or answered (`ok`).
+    Claim { utc_ms: i64, sent: bool, ok: bool },
+    /// The quantum drive arrived.
+    QtArrived { utc_ms: i64 },
+    /// Someone joined or left your party (`channel` empty) or a ship's channel ("Ship : Owner").
+    Crew { utc_ms: i64, who: String, joined: bool, channel: String },
 }
 
 fn quoted_after<'a>(line: &'a str, marker: &str) -> Option<&'a str> {
@@ -26,6 +61,20 @@ fn quoted_after<'a>(line: &'a str, marker: &str) -> Option<&'a str> {
     Some(&rest[a..z])
 }
 
+/// The text inside `name[...]`, e.g. bracket(line, "shard") for "shard[pub_use1b_1]".
+fn bracket<'a>(line: &'a str, name: &str) -> Option<&'a str> {
+    let key = format!("{name}[");
+    let i = line.find(&key)? + key.len();
+    let z = line[i..].find(']')? + i;
+    Some(&line[i..z])
+}
+
+/// The word after `key ` up to the next space or the end, e.g. after("state ", ...).
+fn word_after<'a>(line: &'a str, key: &str) -> Option<&'a str> {
+    let i = line.find(key)? + key.len();
+    line[i..].split_whitespace().next()
+}
+
 fn timestamp(line: &str) -> i64 {
     line.strip_prefix('<')
         .and_then(|r| r.split('>').next())
@@ -33,17 +82,136 @@ fn timestamp(line: &str) -> i64 {
         .map_or(0, |t| t.timestamp_millis())
 }
 
+/// The text after the timestamp of a continuation line ("<ts>    Bob has joined the party."), or
+/// None for a line with a severity tag.
+fn continuation(line: &str) -> Option<&str> {
+    let rest = line.strip_prefix('<')?.split_once('>')?.1;
+    if !rest.starts_with(char::is_whitespace) {
+        return None;
+    }
+    let t = rest.trim();
+    (!t.starts_with('[') && !t.starts_with('<') && !t.starts_with('"')).then_some(t)
+}
+
+/// Splits "Received Blueprint: Corbel Core: " into ("Received Blueprint", "Corbel Core"); a bare
+/// "Put a Stop to Hiroyuki Cutler: " gives (that, "").
+fn split_notice(n: &str) -> (String, String) {
+    let n = n.trim().trim_end_matches(':').trim();
+    match n.split_once(':') {
+        Some((a, b)) => (a.trim().to_owned(), b.trim().trim_end_matches(':').trim().to_owned()),
+        None => (n.to_owned(), String::new()),
+    }
+}
+
 /// Parses one log line.
 pub fn parse_line(line: &str) -> Option<LogEvent> {
+    let utc_ms = || timestamp(line);
+    if line.contains("<SHUDEvent_OnNotification>") {
+        let i = line.find("Added notification \"")? + 20;
+        let z = line[i..].find('"')? + i;
+        let id = line[z..].split('[').nth(1)?.split(']').next()?.trim().parse().ok()?;
+        let (title, text) = split_notice(&line[i..z]);
+        let mission = bracket(line, "MissionId: ").unwrap_or("").to_owned();
+        let mission = if mission.starts_with("00000000-0000-0000-0000") { String::new() } else { mission };
+        return Some(LogEvent::Notice { utc_ms: utc_ms(), id, title, text, mission });
+    }
+    if line.contains("<[ActorState] Dead>") {
+        return Some(LogEvent::ActorDead { utc_ms: utc_ms(), actor: quoted_after(line, "Actor")?.to_owned(), zone: quoted_after(line, "from zone").unwrap_or("").to_owned() });
+    }
+    if line.contains("<FatalCollision>") {
+        let vehicle = line.split("occured for vehicle ").nth(1)?.split_whitespace().next()?.to_owned();
+        let part = line.split("Part: ").nth(1).and_then(|r| r.split(',').next()).unwrap_or("").to_owned();
+        let zone = line.split("Zone: ").nth(1).and_then(|r| r.split([',', ']']).next()).unwrap_or("").trim().to_owned();
+        let v: Vec<f32> = line
+            .split("Relative Vel: ")
+            .nth(1)
+            .map(|r| r.split(", C").next().unwrap_or(r).split(',').filter_map(|p| p.split(':').nth(1)?.trim().parse().ok()).collect())
+            .unwrap_or_default();
+        let speed = if v.len() == 3 { (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt() } else { 0.0 };
+        return Some(LogEvent::FatalCollision { utc_ms: utc_ms(), vehicle, part, zone, speed, pilot: line.contains("PlayerPilot: 1") });
+    }
+    if line.contains("<Vehicle Destroyed>") {
+        let n = |s: &str| s.parse().unwrap_or(0);
+        let lv = line.split("level [").nth(1).and_then(|r| r.split("-> [").nth(1)).and_then(|r| r.split(']').next()).map_or(0, n) as u8;
+        return Some(LogEvent::VehicleDestroyed {
+            utc_ms: utc_ms(),
+            vehicle: quoted_after(line, "Vehicle")?.to_owned(),
+            driver: String::new(),
+            cause: quoted_after(line, "killer").unwrap_or("").to_owned(),
+            level: lv,
+            owner: bracket(line, "owner player ").map_or(0, |s| s.parse().unwrap_or(0)),
+            reason: bracket(line, "reason ").unwrap_or("").to_owned(),
+        });
+    }
+    if line.contains("<Join PU>") {
+        return Some(LogEvent::JoinPu { utc_ms: utc_ms(), shard: bracket(line, "shard")?.to_owned() });
+    }
+    if line.contains("<Channel Disconnected>") {
+        let q = |k: &str| line.split(&format!("{k}=\"")).nth(1).and_then(|r| r.split('"').next()).unwrap_or("").to_owned();
+        let geid = word_after(line, "playerGEID=").and_then(|w| w.parse().ok()).unwrap_or(0);
+        let up = word_after(line, "uptime_secs=").and_then(|w| w.parse().ok()).unwrap_or(0.0);
+        return Some(LogEvent::Disconnected { utc_ms: utc_ms(), reason: q("reason"), handle: q("nickname"), geid, uptime_s: up });
+    }
+    if line.contains("<EndMission>") {
+        return Some(LogEvent::MissionEnd { utc_ms: utc_ms(), mission: bracket(line, "MissionId")?.to_owned(), how: bracket(line, "CompletionType").unwrap_or("").to_owned() });
+    }
+    if line.contains("<MissionEnded>") {
+        let state = word_after(line, "mission_state ")?.trim_start_matches("MISSION_STATE_");
+        let how = match state {
+            "COMPLETED" | "SUCCEEDED" => "Complete",
+            "FAILED" => "Fail",
+            "ABANDONED" | "WITHDRAWN" => "Abandon",
+            other => other,
+        };
+        return Some(LogEvent::MissionEnd { utc_ms: utc_ms(), mission: word_after(line, "mission_id ")?.to_owned(), how: how.to_owned() });
+    }
+    if line.contains("<ObjectiveUpserted>") {
+        return Some(LogEvent::Objective {
+            utc_ms: utc_ms(),
+            mission: word_after(line, "mission_id ")?.to_owned(),
+            objective: word_after(line, "objective_id ")?.to_owned(),
+            state: word_after(line, "state ")?.trim_start_matches("MISSION_OBJECTIVE_STATE_").to_owned(),
+        });
+    }
+    if line.contains("Creating objective marker: missionId") {
+        return Some(LogEvent::ContractKind { mission: bracket(line, "missionId ")?.to_owned(), contract: bracket(line, "contract ")?.to_owned() });
+    }
+    if line.contains("SShopBuyRequest") {
+        return Some(LogEvent::ShopBuy {
+            utc_ms: utc_ms(),
+            shop: bracket(line, "shopName")?.to_owned(),
+            item: bracket(line, "itemName").unwrap_or("").to_owned(),
+            price: bracket(line, "client_price").and_then(|p| p.parse().ok()).unwrap_or(0.0),
+            quantity: bracket(line, "quantity").and_then(|p| p.parse().ok()).unwrap_or(1),
+        });
+    }
+    if line.contains("ShopFlowResponse") && line.contains("result[") {
+        return Some(LogEvent::ShopResult {
+            utc_ms: utc_ms(),
+            shop: bracket(line, "shopName").unwrap_or("").to_owned(),
+            ok: bracket(line, "result") == Some("Success"),
+            kind: bracket(line, "type").unwrap_or("").to_owned(),
+        });
+    }
+    if line.contains("<Claim request sent>") {
+        return Some(LogEvent::Claim { utc_ms: utc_ms(), sent: true, ok: true });
+    }
+    if line.contains("<RmTokenResponseClaim>") {
+        return Some(LogEvent::Claim { utc_ms: utc_ms(), sent: false, ok: line.contains("result: Success") });
+    }
+    if line.contains("OnQuantumDriveArrived") {
+        return Some(LogEvent::QtArrived { utc_ms: utc_ms() });
+    }
     if line.contains("<Actor Death>") {
-        Some(LogEvent::ActorDeath {
-            utc_ms: timestamp(line),
+        return Some(LogEvent::ActorDeath {
+            utc_ms: utc_ms(),
             victim: quoted_after(line, "CActor::Kill:")?.to_owned(),
             killer: quoted_after(line, "killed by")?.to_owned(),
             weapon: quoted_after(line, "using").unwrap_or("").to_owned(),
             damage: quoted_after(line, "damage type").unwrap_or("").to_owned(),
-        })
-    } else if line.contains("<Vehicle Destruction>") {
+        });
+    }
+    if line.contains("<Vehicle Destruction>") {
         let level = line
             .split("destroy level ")
             .nth(1)
@@ -51,18 +219,57 @@ pub fn parse_line(line: &str) -> Option<LogEvent> {
             .and_then(|r| r.split_whitespace().next())
             .and_then(|n| n.parse().ok())
             .unwrap_or(0);
-        Some(LogEvent::VehicleDestroyed {
-            utc_ms: timestamp(line),
+        return Some(LogEvent::VehicleDestroyed {
+            utc_ms: utc_ms(),
             vehicle: quoted_after(line, "Vehicle")?.to_owned(),
             driver: quoted_after(line, "driven by").unwrap_or("").to_owned(),
             cause: quoted_after(line, "caused by").unwrap_or("").to_owned(),
             level,
-        })
-    } else if crate::refinery::is_done_line(line) {
-        Some(LogEvent::RefineryDone(line.chars().take(400).collect()))
-    } else {
-        None
+            owner: 0,
+            reason: quoted_after(line, " with ").unwrap_or("").to_owned(),
+        });
     }
+    if let Some(t) = continuation(line) {
+        // "Bob has joined the party." / "Bob has left the channel 'RSI Ursa Medivac : Ann'."
+        for (verb, joined) in [(" has joined the ", true), (" has left the ", false)] {
+            if let Some((who, rest)) = t.split_once(verb) {
+                if who.contains(' ') || who.is_empty() {
+                    continue;
+                }
+                let channel = if rest.starts_with("party") { String::new() } else { rest.split('\'').nth(1).unwrap_or("").to_owned() };
+                if rest.starts_with("party") || rest.starts_with("channel") {
+                    return Some(LogEvent::Crew { utc_ms: utc_ms(), who: who.to_owned(), joined, channel });
+                }
+            }
+        }
+        return None;
+    }
+    if crate::refinery::is_done_line(line) {
+        return Some(LogEvent::RefineryDone(line.chars().take(400).collect()));
+    }
+    None
+}
+
+/// When an event happened, UTC ms, if the line said.
+pub fn utc_of(e: &LogEvent) -> Option<i64> {
+    let t = match e {
+        LogEvent::ActorDeath { utc_ms, .. }
+        | LogEvent::VehicleDestroyed { utc_ms, .. }
+        | LogEvent::ActorDead { utc_ms, .. }
+        | LogEvent::FatalCollision { utc_ms, .. }
+        | LogEvent::Notice { utc_ms, .. }
+        | LogEvent::JoinPu { utc_ms, .. }
+        | LogEvent::Disconnected { utc_ms, .. }
+        | LogEvent::MissionEnd { utc_ms, .. }
+        | LogEvent::Objective { utc_ms, .. }
+        | LogEvent::ShopBuy { utc_ms, .. }
+        | LogEvent::ShopResult { utc_ms, .. }
+        | LogEvent::Claim { utc_ms, .. }
+        | LogEvent::QtArrived { utc_ms }
+        | LogEvent::Crew { utc_ms, .. } => *utc_ms,
+        LogEvent::RefineryDone(_) | LogEvent::ContractKind { .. } => 0,
+    };
+    (t > 0).then_some(t)
 }
 
 /// "ANVL_Hornet_F7A_Mk2_8912345" -> "ANVL Hornet F7A Mk2"; NPC actor names -> "NPC".
@@ -83,8 +290,9 @@ pub fn tidy_weapon(s: &str) -> String {
     crate::weapons::display(s)
 }
 
-/// Turns an event into a combat log entry (kind, text) from the player's point of view.
-pub fn describe(e: &LogEvent, player: &str) -> Option<(char, String)> {
+/// Turns an event into a combat log entry (kind, text) from the player's point of view: `player`
+/// is your handle, `geid` your player id (0 if not known yet).
+pub fn describe(e: &LogEvent, player: &str, geid: u64) -> Option<(char, String)> {
     let me = |n: &str| !player.is_empty() && n.eq_ignore_ascii_case(player);
     match e {
         LogEvent::ActorDeath { victim, killer, weapon, damage, .. } => {
@@ -101,19 +309,38 @@ pub fn describe(e: &LogEvent, player: &str) -> Option<(char, String)> {
                 None
             }
         }
-        LogEvent::RefineryDone(_) => None,
-        LogEvent::VehicleDestroyed { vehicle, driver, cause, level, .. } => {
+        LogEvent::ActorDead { actor, .. } if me(actor) => Some(('D', "You died".to_owned())),
+        LogEvent::FatalCollision { vehicle, part, speed, pilot: true, .. } => {
+            let at = if *speed > 0.5 { format!(", {:.0} m/s", speed) } else { String::new() };
+            let part = if part.is_empty() { String::new() } else { format!("{}{at}", part.to_lowercase()) };
+            Some(('V', format!("Crashed the {}{}", tidy_name(vehicle), if part.is_empty() { String::new() } else { format!(" ({part})") })))
+        }
+        LogEvent::VehicleDestroyed { vehicle, driver, cause, level, owner, reason, .. } => {
             let v = tidy_name(vehicle);
             let what = if *level >= 2 { "destroyed" } else { "disabled" };
-            if me(cause) && !me(driver) {
-                Some(('V', format!("{v} {what}")))
-            } else if me(driver) && *level >= 1 {
-                let by = if cause.is_empty() || me(cause) || cause == "unknown" { String::new() } else { format!(" by {}", tidy_name(cause)) };
-                Some(('V', format!("Your {v} {what}{by}")))
+            let mine = (geid != 0 && *owner == geid) || me(driver);
+            let why = if reason.is_empty() || reason == "Combat" { String::new() } else { format!(" ({})", reason_words(reason)) };
+            if mine && *level >= 1 {
+                let by = if cause.is_empty() || me(cause) || cause.eq_ignore_ascii_case("unknown") { String::new() } else { format!(" by {}", tidy_name(cause)) };
+                Some(('V', format!("Your {v} {what}{by}{why}")))
+            } else if me(cause) && reason != "SelfDestruct" && reason != "BoundaryViolation" {
+                Some(('V', format!("{v} {what}{why}")))
             } else {
                 None
             }
         }
+        _ => None,
+    }
+}
+
+/// The game's reason word in plain English.
+pub fn reason_words(r: &str) -> String {
+    match r {
+        "SelfDestruct" => "self-destruct".into(),
+        "BoundaryViolation" => "left the area".into(),
+        "ShipItemCritical" => "critical component failure".into(),
+        "GameRules" => "game rules".into(),
+        other => other.to_lowercase(),
     }
 }
 
@@ -185,19 +412,65 @@ mod tests {
     #[test]
     fn a_kill_by_the_player() {
         let e = parse_line(DEATH).unwrap();
-        assert_eq!(describe(&e, "Jade"), Some(('K', "Killed NPC (CF-337 Panther Repeater)".to_owned())));
-        assert_eq!(describe(&e, "Someone"), None);
+        assert_eq!(describe(&e, "Jade", 0), Some(('K', "Killed NPC (CF-337 Panther Repeater)".to_owned())));
+        assert_eq!(describe(&e, "Someone", 0), None);
         assert!(matches!(e, LogEvent::ActorDeath { utc_ms, .. } if utc_ms > 1_700_000_000_000));
     }
 
     #[test]
     fn a_vehicle_the_player_destroyed() {
         let e = parse_line(VEH).unwrap();
-        assert_eq!(describe(&e, "jade"), Some(('V', "ANVL Hornet F7A Mk2 destroyed".to_owned())));
+        assert_eq!(describe(&e, "jade", 0), Some(('V', "ANVL Hornet F7A Mk2 destroyed".to_owned())));
     }
 
     #[test]
     fn other_lines_are_ignored() {
         assert_eq!(parse_line("<2026-12-19T09:41:22.000Z> [Notice] <Join PU> joined"), None);
+        assert_eq!(parse_line("<2026-12-19T09:41:22.000Z> [Notice] <Query Inventory> Request[1]"), None);
+    }
+
+    // Lines from a Star Citizen 5.0 log, with names and ids changed.
+    const V5_DEAD: &str = "<2026-11-15T22:15:19.543Z> [Notice] <[ActorState] Dead> [ACTOR STATE][CSCActorControlStateDead::PrePhysicsUpdate] Actor 'Jade' [200000000002] ejected from zone 'DRAK_Dragonfly_Pink_875857537752' [875857537752] to zone 'nyx1' [1] due to previous zone being in a destroyed vehicle with detached interior. [Team_ActorFeatures][Actor]";
+    const V5_CRASH: &str = "<2026-11-15T22:15:19.291Z> [Notice] <FatalCollision> Fatal Collision occured for vehicle DRAK_Dragonfly_Pink_875857537752 [Part: Nose, Pos: x: 335543.809477, y: 831172.852842, z: -443713.747945, Zone: nyx1, PlayerPilot: 1] after hitting entity: UNKNOWN [Zone: UNKNOWN State: ]. Hit Pos: x: 0.000000, y: 0.000000, z: 0.000000, Distance: 6.092858, Relative Vel: x: -42.538548, y: -1.190282, z: -79.717201, Collider [Id: -1";
+    const V5_VEH: &str = "<2026-11-15T20:58:59.622Z> [Notice] <Vehicle Destroyed> Vehicle 'RSI_Constellation_Taurus_GS_875834662350' [875834662350] class 'RSI_Constellation_Taurus_GS' (owner player [200000000002], driver [0]) destroyed: reason [Combat] level [0] -> [2] flags [4066] killer 'Bandit42' [200000000077] authority [0] [Team_CGP4][Vehicle]";
+    const V5_KILL: &str = "<2026-11-15T21:52:37.562Z> [Notice] <Vehicle Destroyed> Vehicle 'ORIG_m80_875800922516' [875800922516] class 'ORIG_m80' (owner player [200000000077], driver [0]) destroyed: reason [Combat] level [0] -> [2] flags [4066] killer 'Jade' [200000000002] authority [0] [Team_CGP4][Vehicle]";
+    const V5_NOTE: &str = "<2026-12-17T06:47:06.478Z> [Notice] <SHUDEvent_OnNotification> Added notification \"Received Blueprint: LifeGuard Refill: \" [47] to queue. New queue size: 2, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]";
+    const V5_INJ: &str = "<2026-12-10T06:47:06.478Z> [Notice] <SHUDEvent_OnNotification> Added notification \"Minor Injury Detected - Left arm - Tier 3 Treatment Required : \" [12] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]";
+    const V5_JOIN: &str = "<2026-11-15T20:52:28.586Z> [Notice] <Join PU> address[10.0.0.1] port[64315] shard[pub_use1b_13189690_040] locationId[562954248454145] [Team_GameServices][GIM][Matchmaking]";
+    const V5_DISC: &str = "<2026-11-15T21:45:19.387Z> [Notice] <Channel Disconnected> cause=30016 reason=\"DisconnectCmd: disconnect light ExitToMenu\" frame=254888 isRemote=0 viewState=eCVS_InGame map=\"megamap\" gamerules=\"SC_Default\" hostType=\"Replicant\" nickname=\"Jade\" playerGEID=200000000002 uptime_secs=3170.778076 [Team_Network]";
+    const V5_END: &str = "<2026-12-03T05:09:16.157Z> [Notice] <EndMission> Ending mission for player. MissionId[8bbc6d2a-0000-4000-8000-000000000001] Player[Jade] PlayerId[200000000002] CompletionType[Complete] Reason[Mission Ended] [Team_MissionFeatures][Missions]";
+    const V5_BUY: &str = "<2026-12-02T23:38:11.202Z> [Notice] <CEntityComponentShoppingProvider::SendStandardItemBuyRequest> Sending SShopBuyRequest - playerId[200000000002] shopId[1] shopName[SCShop_ConscientiousObjects_Levski-001] kioskId[0] client_price[450.000000] itemClassGUID[x] itemName[arma_barrel_comp_s2] quantity[1] currencyType[UEC] [Team_CoreGameplayFeatures][Shops][UI]";
+    const V5_MARK: &str = "<2026-12-03T04:58:00.000Z> [Notice] <CLocalMissionPhaseMarker::CreateMarker> Creating objective marker: missionId [8bbc6d2a-0000-4000-8000-000000000001], generator name [EckhartSecurity_CareerBoard], contract [CB_MG_R_Eckhart_KillHVT_M], contractDefinitionId[x]";
+    const V5_OBJ: &str = "<2026-12-03T04:58:12.000Z> [Notice] <ObjectiveUpserted> Received ObjectiveUpserted push message for: mission_id 8bbc6d2a-0000-4000-8000-000000000001 - objective_id pickup_a812d48d_0 - state MISSION_OBJECTIVE_STATE_COMPLETED - created 0 - flags=ShowInLog|";
+
+    #[test]
+    fn reads_star_citizen_5_lines() {
+        assert!(matches!(parse_line(V5_DEAD), Some(LogEvent::ActorDead { ref actor, .. }) if actor == "Jade"));
+        assert_eq!(describe(&parse_line(V5_DEAD).unwrap(), "jade", 0), Some(('D', "You died".to_owned())));
+        match parse_line(V5_CRASH) {
+            Some(LogEvent::FatalCollision { part, zone, speed, pilot, .. }) => {
+                assert_eq!((part.as_str(), zone.as_str(), pilot), ("Nose", "nyx1", true));
+                assert!((speed - 90.4).abs() < 0.5, "{speed}");
+            }
+            e => panic!("{e:?}"),
+        }
+        assert_eq!(describe(&parse_line(V5_CRASH).unwrap(), "Jade", 0), Some(('V', "Crashed the DRAK Dragonfly Pink (nose, 90 m/s)".to_owned())));
+        let me = 200000000002;
+        assert_eq!(describe(&parse_line(V5_VEH).unwrap(), "Jade", me), Some(('V', "Your RSI Constellation Taurus GS destroyed by Bandit42".to_owned())));
+        assert_eq!(describe(&parse_line(V5_KILL).unwrap(), "Jade", me), Some(('V', "ORIG m80 destroyed".to_owned())));
+        assert_eq!(describe(&parse_line(V5_KILL).unwrap(), "Bob", 5), None);
+        assert_eq!(
+            parse_line(V5_NOTE),
+            Some(LogEvent::Notice { utc_ms: 1797490026478, id: 47, title: "Received Blueprint".into(), text: "LifeGuard Refill".into(), mission: String::new() })
+        );
+        assert!(matches!(parse_line(V5_INJ), Some(LogEvent::Notice { ref title, .. }) if title == "Minor Injury Detected - Left arm - Tier 3 Treatment Required"));
+        assert!(matches!(parse_line(V5_JOIN), Some(LogEvent::JoinPu { ref shard, .. }) if shard == "pub_use1b_13189690_040"));
+        assert!(matches!(parse_line(V5_DISC), Some(LogEvent::Disconnected { ref handle, geid: 200000000002, .. }) if handle == "Jade"));
+        assert!(matches!(parse_line(V5_END), Some(LogEvent::MissionEnd { ref how, .. }) if how == "Complete"));
+        assert!(matches!(parse_line(V5_BUY), Some(LogEvent::ShopBuy { ref item, price, .. }) if item == "arma_barrel_comp_s2" && price == 450.0));
+        assert!(matches!(parse_line(V5_MARK), Some(LogEvent::ContractKind { ref contract, .. }) if contract == "CB_MG_R_Eckhart_KillHVT_M"));
+        assert!(matches!(parse_line(V5_OBJ), Some(LogEvent::Objective { ref objective, ref state, .. }) if objective == "pickup_a812d48d_0" && state == "COMPLETED"));
+        assert!(matches!(parse_line("<2026-12-05T20:09:55.277Z>    Bob has left the channel 'RSI Ursa Medivac : Ann'."), Some(LogEvent::Crew { ref who, joined: false, ref channel, .. }) if who == "Bob" && channel == "RSI Ursa Medivac : Ann"));
+        assert!(matches!(parse_line("<2026-12-05T20:09:55.277Z>    Bob has joined the party."), Some(LogEvent::Crew { joined: true, ref channel, .. }) if channel.is_empty()));
     }
 }

@@ -45,6 +45,13 @@ __attribute__((weak)) const char *vmfd_board_link_hint(void) { return "Start Sta
 static lv_obj_t *s_content, *s_rail, *s_actions, *s_top_name, *s_top_badge, *s_top_page, *s_top_link, *s_top_clock;
 static lv_obj_t *s_strip_lamps[10];
 static lv_obj_t *s_overlay, *s_overlay_title, *s_overlay_text, *s_dead_tint, *s_toast;
+// The death recap inside the KIA overlay, and the arrival title.
+static lv_obj_t *s_dead_card, *s_dead_cause, *s_dead_where, *s_dead_rows[4], *s_arrive, *s_arrive_title, *s_arrive_sub;
+static int32_t s_arrive_prev = -1;
+static lv_obj_t *s_gnd;
+static uint32_t s_gnd_next_snd;
+static uint32_t s_arrive_until;
+static char s_arrive_t[64], s_arrive_s[64];
 static lv_timer_t *s_toast_timer;
 static int s_top_h, s_rail_w, s_act_w, s_strip_h;
 // Out of a vehicle the annunciators (PWR, WPN, THR...) mean nothing: the screen is built without
@@ -1238,6 +1245,7 @@ typedef struct {
     uint32_t gen;      // the points these were made from
     int n;
     float rad;         // the ship's size, for the scale
+    float ex, ez, ey;  // its half-width, half-length and half-height, for the shield bubble
     int8_t *nrm;       // facing, 3 per point
     uint8_t *light;    // brightness 0..255
     uint8_t *flags;    // bit 0 a fold line; bits 4..6 the area (zone_of)
@@ -1261,11 +1269,14 @@ static void holo_pts_prepare(const vmfd_planet_t *pt) {
     s_hp.flags = lv_malloc((size_t)n);
     if (!s_hp.nrm || !s_hp.light || !s_hp.flags) { s_hp.n = 0; return; }
     const uint16_t *px = pt->px;
-    float r2 = 0;
+    float r2 = 0, ex = 1, ey = 1, ez = 1;
     for (int i = 0; i < n; i++) {
         float x = (int16_t)px[i] / 64.0f, y = (int16_t)px[n + i] / 64.0f, z = (int16_t)px[2 * n + i] / 64.0f;
         float d = x * x + y * y + z * z;
         if (d > r2) r2 = d;
+        if (fabsf(x) > ex) ex = fabsf(x);
+        if (fabsf(y) > ey) ey = fabsf(y);
+        if (fabsf(z) > ez) ez = fabsf(z);
         // Octahedral facing to a unit vector.
         uint16_t o = px[3 * n + i];
         float ox = (int8_t)(o & 0xFF) / 127.0f, oy = (int8_t)(o >> 8) / 127.0f, oz = 1.0f - fabsf(ox) - fabsf(oy);
@@ -1280,6 +1291,7 @@ static void holo_pts_prepare(const vmfd_planet_t *pt) {
     }
     s_hp.rad = sqrtf(r2) * 0.9f;
     if (s_hp.rad < 10) s_hp.rad = 10;
+    s_hp.ex = ex; s_hp.ey = ey; s_hp.ez = ez;
     s_hp.n = n;
     s_hp.gen = pt->gen;
     if (!s_tone[1023]) {
@@ -1304,6 +1316,62 @@ static bool holo_pts_buffers(int size) {
 }
 
 // Draws the hologram; false when there are no points (or no room), and the faces are drawn instead.
+// The shield bubble: a ring shaped around the hull at the ship's own level, turning and banking
+// with it, each side as bright as its shield face (one bubble, front/back, or four faces). A hit
+// sends a ripple out from that side.
+static void holo_bubble(lv_layer_t *layer, const holo_t *h, float m[3][3], float k, int cx, int cy) {
+    float f[4] = {0};
+    int nf = vmfd_get_f4(VF_SHIELD_FACES, f);
+    if (nf <= 0) return;
+    float ax = s_hp.ex * 1.18f + 6, az = s_hp.ez * 1.12f + 6;
+    lv_draw_line_dsc_t l;
+    lv_draw_line_dsc_init(&l);
+    l.round_start = l.round_end = 1;
+    const int seg = 64;
+    for (int ring = 0; ring < 2; ring++) {
+        for (int i = 0; i < seg; i++) {
+            float t0 = (float)i / seg * 6.2831853f, t1 = (float)(i + 1) / seg * 6.2831853f, tm = (t0 + t1) / 2;
+            // Which face this part of the ring belongs to, in the ship's frame: the nose is -z.
+            float sx = sinf(tm), cz = cosf(tm);
+            int face = nf == 1 ? 0 : nf == 2 ? (cz < 0 ? 0 : 1) : (fabsf(cz) >= fabsf(sx) ? (cz < 0 ? 0 : 1) : (sx < 0 ? 2 : 3));
+            float level = f[face < nf ? face : 0];
+            int hit = h->hits[nf == 4 ? face : nf == 2 ? face : 0];
+            float scale = 1, opa;
+            if (ring == 0) {
+                if (level <= 0.01f) continue;
+                opa = 40 + 140 * level;
+                l.color = C(level < 0.25f ? T->warning : level < 0.5f ? T->caution : T->accent2);
+                l.width = 2;
+            } else {
+                // The ripple: grows out and fades as the hit does (the bridge decays it over ~2 s).
+                if (hit <= 40) continue;
+                float hv = hit / 1000.0f;
+                scale = 1.0f + 0.28f * (1 - hv);
+                opa = 255 * hv;
+                l.color = C(T->warning);
+                l.width = 3;
+            }
+            l.opa = (lv_opa_t)(opa > 255 ? 255 : opa);
+            float pts[2][2];
+            for (int e = 0; e < 2; e++) {
+                float t = e ? t1 : t0;
+                float x = sinf(t) * ax * scale, y = 0, z = cosf(t) * az * scale;
+                float X = m[0][0] * x + m[0][1] * y + m[0][2] * z;
+                float Y = m[1][0] * x + m[1][1] * y + m[1][2] * z;
+                float D = m[2][0] * x + m[2][1] * y + m[2][2] * z;
+                float persp = 1.0f / (1.0f - D * 0.0012f);
+                pts[e][0] = cx + X * k * persp;
+                pts[e][1] = cy - Y * k * persp;
+                // The far half of the ring is behind the hull: fainter.
+                if (e == 0 && D < 0) l.opa = (lv_opa_t)(l.opa * 0.45f);
+            }
+            l.p1.x = (lv_value_precise_t)pts[0][0]; l.p1.y = (lv_value_precise_t)pts[0][1];
+            l.p2.x = (lv_value_precise_t)pts[1][0]; l.p2.y = (lv_value_precise_t)pts[1][1];
+            lv_draw_line(layer, &l);
+        }
+    }
+}
+
 static bool holo_points(lv_layer_t *layer, const holo_t *h, int cx, int cy, int r, float cy_, float sy_, float cp, float sp,
                         float zoom, uint32_t hull, float boom) {
     vmfd_planet_t pt;
@@ -1422,6 +1490,7 @@ static bool holo_points(lv_layer_t *layer, const holo_t *h, int cx, int cy, int 
     d.src = &dsc;
     lv_area_t area = {cx - size / 2, cy - size / 2, cx - size / 2 + size - 1, cy - size / 2 + size - 1};
     lv_draw_image(layer, &d, &area);
+    if (boom <= 0) holo_bubble(layer, h, m, k, cx, cy);
     return true;
 }
 #endif
@@ -2734,6 +2803,76 @@ void vmfd_ui_on_event(uint8_t ev) {
 }
 
 void vmfd_ui_set_dead(bool dead) { s_dead = dead; }
+// The death recap: "seconds before|hull %|shield %|speed|altitude|health %|g" rows from the bridge.
+static void death_recap(void) {
+    if (!s_dead_cause) return;
+    const char *cause = vmfd_get_s(VF_DEATH_CAUSE), *where = vmfd_get_s(VF_DEATH_WHERE);
+    bool any = cause && *cause;
+    ui_set_text(s_dead_cause, any ? cause : "Cause unknown");
+    ui_set_text(s_dead_where, where && *where ? where : "");
+    if (where && *where) lv_obj_remove_flag(s_dead_where, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(s_dead_where, LV_OBJ_FLAG_HIDDEN);
+    for (int i = 0; i < 4; i++) {
+        if (!s_dead_rows[i]) continue;
+        // On a small screen the two rows shown are 5 s before and the moment itself.
+        int src = s_dead_rows[3] ? i : (i == 0 ? 1 : 3);
+        const char *r = vmfd_get_s((uint16_t)(VF_RECAP0 + src));
+        int v[7];
+        float g = -1;
+        char line[96] = "";
+        if (r && sscanf(r, "%d|%d|%d|%d|%d|%d|%f", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &g) == 7) {
+            char *p = line, *end = line + sizeof line;
+            if (g_compact) p += snprintf(p, end - p, v[0] ? "-%ds" : "END", v[0]);
+            else p += snprintf(p, end - p, v[0] ? "%2ds BEFORE" : "AT DEATH ", v[0]);
+            if (v[1] >= 0) p += snprintf(p, end - p, " HULL %d%%", v[1]);
+            if (v[2] >= 0 && !g_compact) p += snprintf(p, end - p, "  SHLD %d%%", v[2]);
+            if (v[3] >= 0) p += snprintf(p, end - p, "  %d m/s", v[3]);
+            if (v[4] >= 0 && !g_compact) p += snprintf(p, end - p, v[4] >= 10000 ? "  ALT %.0f km" : "  ALT %.0f m", v[4] >= 10000 ? v[4] / 1000.0 : (double)v[4]);
+            if (v[5] >= 0 && p < end) snprintf(p, end - p, "  HP %d%%", v[5]);
+        }
+        ui_set_text(s_dead_rows[i], line);
+        if (line[0]) { lv_obj_remove_flag(s_dead_rows[i], LV_OBJ_FLAG_HIDDEN); any = true; }
+        else lv_obj_add_flag(s_dead_rows[i], LV_OBJ_FLAG_HIDDEN);
+    }
+    // Nothing from the bridge (an older one, or the log said nothing yet): KIA alone.
+    if (s_dead_card) {
+        if (any) lv_obj_remove_flag(s_dead_card, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(s_dead_card, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+// The arrival title shows for about 4 s when the bridge says you've arrived somewhere new.
+static void arrival_title(bool live) {
+    if (!s_arrive) return;
+    int32_t seq = vmfd_i(VF_ARRIVE_SEQ, 0);
+    uint32_t now = vmfd_millis();
+    if (s_arrive_prev >= 0 && seq != s_arrive_prev && live) {
+        const char *t = vmfd_get_s(VF_ARRIVE_TITLE), *sub = vmfd_get_s(VF_ARRIVE_SUB);
+        if (t && *t) {
+            char up[64];
+            size_t n = 0;
+            for (; t[n] && n < sizeof up - 1; n++) up[n] = (char)toupper((unsigned char)t[n]);
+            up[n] = 0;
+            snprintf(s_arrive_t, sizeof s_arrive_t, "%s", up);
+            snprintf(s_arrive_s, sizeof s_arrive_s, "%s", sub ? sub : "");
+            ui_set_text(s_arrive_title, up);
+            lv_obj_set_style_text_font(s_arrive_title, n > 16 ? F.value : F.big, 0);
+            ui_set_text(s_arrive_sub, s_arrive_s);
+            lv_obj_remove_flag(s_arrive, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_fade_in(s_arrive, 350, 0);
+            s_arrive_until = now + 4000;
+        }
+    }
+    s_arrive_prev = seq;
+    if (s_arrive_until && (int32_t)(now - s_arrive_until) >= 0) {
+        s_arrive_until = 0;
+        lv_obj_add_flag(s_arrive, LV_OBJ_FLAG_HIDDEN);
+    } else if (s_arrive_until && (int32_t)(s_arrive_until - now) < 700 && lv_obj_get_style_opa(s_arrive, 0) == LV_OPA_COVER) {
+        lv_obj_fade_out(s_arrive, 600, 0);
+    } else if (!live && s_arrive_until) {
+        s_arrive_until = 0;
+        lv_obj_add_flag(s_arrive, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
 static void dead_tap_cb(lv_event_t *e) {
     (void)e;
     s_dead = false;
@@ -5199,18 +5338,81 @@ static void build_overlays(void) {
     lv_obj_set_size(s_dead_tint, ow, oh);
     lv_obj_set_style_bg_color(s_dead_tint, C(T->warning), 0);
     lv_obj_set_style_bg_opa(s_dead_tint, LV_OPA_30, 0);
-    lv_obj_t *kia = ui_label(s_dead_tint, F.huge, T->warning, "KIA");
-    lv_obj_center(kia);
+    lv_obj_set_flex_flow(s_dead_tint, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(s_dead_tint, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(s_dead_tint, g_compact ? 4 : 8, 0);
+    ui_label(s_dead_tint, F.huge, T->warning, "KIA");
+    // What the log says killed you, and the readings in the seconds before (from the bridge).
+    lv_obj_t *card = s_dead_card = ui_box(s_dead_tint);
+    lv_obj_set_size(card, LV_PCT(g_compact ? 94 : 80), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(card, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_set_style_pad_all(card, g_compact ? 6 : 12, 0);
+    lv_obj_set_style_pad_row(card, 3, 0);
+    lv_obj_set_style_bg_color(card, C(T->panel), 0);
+    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(card, 1, 0);
+    lv_obj_set_style_border_color(card, C(T->warning), 0);
+    lv_obj_set_style_radius(card, T->radius, 0);
+    s_dead_cause = ui_label(card, F.body, T->text, "");
+    lv_label_set_long_mode(s_dead_cause, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(s_dead_cause, LV_PCT(100));
+    s_dead_where = ui_label(card, F.small, T->dim, "");
+    int rows = g_compact ? 2 : 4;
+    for (int i = 0; i < 4; i++) {
+        s_dead_rows[i] = i < rows ? ui_label(card, F.small, T->text, "") : NULL;
+        if (s_dead_rows[i]) lv_label_set_long_mode(s_dead_rows[i], LV_LABEL_LONG_CLIP), lv_obj_set_width(s_dead_rows[i], LV_PCT(100));
+    }
     lv_obj_t *hint = ui_label(s_dead_tint, F.small, T->warning, "Tap to dismiss");
     lv_obj_set_style_bg_color(hint, C(T->bg), 0);
     lv_obj_set_style_bg_opa(hint, LV_OPA_COVER, 0);
     lv_obj_set_style_pad_hor(hint, 8, 0);
     lv_obj_set_style_pad_ver(hint, 3, 0);
-    lv_obj_align(hint, LV_ALIGN_CENTER, 0, 44);
     // Normally the respawn clears it; a tap does too, in case the game never says so.
     lv_obj_add_flag(s_dead_tint, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(s_dead_tint, dead_tap_cb, LV_EVENT_CLICKED, NULL);
     lv_obj_add_flag(s_dead_tint, LV_OBJ_FLAG_HIDDEN);
+
+    // The ground warning from the bridge (SINK RATE, PULL UP), over whatever page is showing.
+    s_gnd = ui_label(top, F.huge, T->warning, "PULL UP");
+    lv_obj_set_style_bg_color(s_gnd, C(T->bg), 0);
+    lv_obj_set_style_bg_opa(s_gnd, LV_OPA_80, 0);
+    lv_obj_set_style_border_width(s_gnd, 3, 0);
+    lv_obj_set_style_border_color(s_gnd, C(T->warning), 0);
+    lv_obj_set_style_radius(s_gnd, T->radius, 0);
+    lv_obj_set_style_pad_hor(s_gnd, 18, 0);
+    lv_obj_set_style_pad_ver(s_gnd, 6, 0);
+    lv_obj_align(s_gnd, LV_ALIGN_TOP_MID, 0, oy + oh / 3);
+    lv_obj_add_flag(s_gnd, LV_OBJ_FLAG_HIDDEN);
+
+    // The arrival title: a place's name across the upper part of the page for a few seconds.
+    s_arrive = ui_box(top);
+    lv_obj_set_size(s_arrive, ow * 9 / 10, LV_SIZE_CONTENT);
+    lv_obj_set_pos(s_arrive, ox + ow / 20, oy + oh / 7);
+    lv_obj_set_flex_flow(s_arrive, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(s_arrive, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_ver(s_arrive, g_compact ? 6 : 12, 0);
+    lv_obj_set_style_pad_row(s_arrive, 2, 0);
+    lv_obj_set_style_bg_color(s_arrive, C(T->bg), 0);
+    lv_obj_set_style_bg_opa(s_arrive, LV_OPA_90, 0);
+    lv_obj_set_style_border_side(s_arrive, LV_BORDER_SIDE_TOP | LV_BORDER_SIDE_BOTTOM, 0);
+    lv_obj_set_style_border_width(s_arrive, 2, 0);
+    lv_obj_set_style_border_color(s_arrive, C(T->accent), 0);
+    lv_obj_remove_flag(s_arrive, LV_OBJ_FLAG_CLICKABLE);
+    s_arrive_title = ui_label(s_arrive, F.big, T->text, "");
+    lv_label_set_long_mode(s_arrive_title, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(s_arrive_title, LV_PCT(100));
+    lv_obj_set_style_text_align(s_arrive_title, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_letter_space(s_arrive_title, g_compact ? 2 : 6, 0);
+    s_arrive_sub = ui_label(s_arrive, F.label, T->accent, "");
+    // A rebuild (a page or theme change) while a title is up shows it again.
+    if (s_arrive_until && (int32_t)(s_arrive_until - vmfd_millis()) > 300) {
+        ui_set_text(s_arrive_title, s_arrive_t);
+        lv_obj_set_style_text_font(s_arrive_title, strlen(s_arrive_t) > 16 ? F.value : F.big, 0);
+        ui_set_text(s_arrive_sub, s_arrive_s);
+    } else {
+        lv_obj_add_flag(s_arrive, LV_OBJ_FLAG_HIDDEN);
+    }
 
     s_overlay = ui_box(top);
     lv_obj_set_size(s_overlay, ow * 4 / 5, LV_SIZE_CONTENT);
@@ -5365,8 +5567,31 @@ static void update_chrome(void) {
         }
     }
     if (s_dead_tint) {
-        if (s_dead && link == VMFD_LINK_LIVE) lv_obj_remove_flag(s_dead_tint, LV_OBJ_FLAG_HIDDEN);
-        else lv_obj_add_flag(s_dead_tint, LV_OBJ_FLAG_HIDDEN);
+        if (s_dead && link == VMFD_LINK_LIVE) {
+            lv_obj_remove_flag(s_dead_tint, LV_OBJ_FLAG_HIDDEN);
+            death_recap();
+        } else {
+            lv_obj_add_flag(s_dead_tint, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+    arrival_title(link == VMFD_LINK_LIVE && !s_dead);
+    if (s_gnd) {
+        int w = vmfd_i(VF_GND_WARN, 0);
+        bool show_it = link == VMFD_LINK_LIVE && !s_dead && w >= 2 && vmfd_b(VF_VEH_PRESENT) && !vmfd_b(VF_LANDED);
+        if (show_it) {
+            uint32_t now = vmfd_millis();
+            ui_set_text(s_gnd, w >= 3 ? "PULL UP" : "SINK RATE");
+            uint32_t col = w >= 3 ? T->warning : T->caution;
+            lv_obj_set_style_border_color(s_gnd, C(col), 0);
+            ui_set_color(s_gnd, (now / 300) & 1 ? T->text : col);
+            lv_obj_remove_flag(s_gnd, LV_OBJ_FLAG_HIDDEN);
+            if ((int32_t)(now - s_gnd_next_snd) >= 0) {
+                vmfd_audio_play(w >= 3 ? VMFD_SND_WARNING : VMFD_SND_CAUTION);
+                s_gnd_next_snd = now + (w >= 3 ? 900 : 1800);
+            }
+        } else {
+            lv_obj_add_flag(s_gnd, LV_OBJ_FLAG_HIDDEN);
+        }
     }
     if (g_layout == VMFD_LAYOUT_MFD)
         for (int i = 0; i < 10; i++) if (s_strip_lamps[i]) ui_lamp_update(s_strip_lamps[i]);

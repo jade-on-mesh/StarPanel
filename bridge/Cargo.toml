@@ -1,6 +1,6 @@
 [package]
 name = "starscreen-bridge"
-version = "0.9.1"
+version = "0.10.0"
 edition = "2021"
 rust-version = "1.88"
 description = "Unofficial bridge from the Star Citizen telemetry service to StarScreen ESP32 touchscreen panels"
@@ -11,6 +11,7 @@ name = "starscreen-bridge"
 path = "src/main.rs"
 
 [dependencies]
+ruzstd = "0.8"
 png = "0.17"
 # Star Citizen SDK crates, pinned to one release. Update the rev when you update the game.
 sc-telemetry-client = { git = "https://github.com/cig-oss/starcitizen-sdk", rev = "6142464dc436238ea2b69ba714de5605272742ea" }

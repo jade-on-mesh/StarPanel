@@ -10,6 +10,12 @@ mod demo;
 mod extras;
 mod fields_gen;
 mod gamelog;
+mod logbook;
+mod datacore;
+mod p4k;
+mod gamedata;
+mod flightcalc;
+mod cigstatus;
 mod panels;
 mod planet;
 mod passphrase;
@@ -579,10 +585,25 @@ async fn main() -> Result<()> {
     let is_demo = matches!(source, Source::Demo(_));
     let mut extras = extras::Extras::default();
     let (log_tx, log_rx) = std::sync::mpsc::channel::<gamelog::LogEvent>();
+    let mut logbook = logbook::Logbook::new(&paths::data_dir());
+    let mut flightcalc = flightcalc::FlightCalc::new(&paths::data_dir());
+    let cig = cigstatus::start();
+    let (history_tx, history_rx) = std::sync::mpsc::channel::<usize>();
     if args.game_log && matches!(source, Source::Game) {
         gamelog::follow(args.game_dir.clone(), log_tx);
+        // What the game's own files say (Data.p4k: contracts and their blueprints, rocks, names).
+        gamedata::start(passphrase::channel_dirs(args.game_dir.as_deref()), paths::data_dir());
+        // The blueprints you got in earlier sessions, from the game's backed-up logs (once each).
+        let dirs = passphrase::channel_dirs(args.game_dir.as_deref());
+        std::thread::spawn(move || {
+            let mut b = logbook::Logbook::new(&paths::data_dir());
+            let found = b.read_history(&dirs);
+            tracing::info!("blueprints: {} known ({found} new from older logs)", b.owned_count());
+            let _ = history_tx.send(found);
+        });
     } else {
         drop(log_tx);
+        drop(history_tx);
     }
     let flights_dir = if args.no_record {
         None
@@ -767,25 +788,51 @@ async fn main() -> Result<()> {
                     wire::Value::I64(v) => *v,
                     _ => 0,
                 };
+                if history_rx.try_recv().is_ok() {
+                    logbook.reload();
+                }
+                if logbook.handle.is_empty() && !player.is_empty() {
+                    logbook.handle = player.clone();
+                }
+                let where_ = {
+                    let txt = |f: u16| match snap.get(f) {
+                        wire::Value::Str(v) => v.clone(),
+                        _ => String::new(),
+                    };
+                    let (p, b) = (txt(fields_gen::id::LOC_PLACE), txt(fields_gen::id::LOC_BODY));
+                    if p.is_empty() || p == b { b } else if b.is_empty() { p } else { format!("{p}, {b}") }
+                };
                 while let Ok(e) = log_rx.try_recv() {
                     if let gamelog::LogEvent::RefineryDone(line) = &e {
                         refinery::BOOK.lock().expect("refinery").log_says_done(line);
                         continue;
                     }
-                    if let gamelog::LogEvent::ActorDeath { victim, killer, .. } = &e {
-                        if !player.is_empty() && killer.eq_ignore_ascii_case(&player) && !victim.eq_ignore_ascii_case(&player) {
-                            if let Some(d) = director.as_mut() {
-                                d.note_kill(std::time::Instant::now());
-                            }
+                    if logbook.handle(&e, &mut extras, &where_, game_ms, now) {
+                        if let Some(d) = director.as_mut() {
+                            d.note_kill(std::time::Instant::now());
                         }
                     }
-                    if let Some((kind, text)) = gamelog::describe(&e, &player) {
-                        let at = match &e {
-                            gamelog::LogEvent::ActorDeath { utc_ms, .. } | gamelog::LogEvent::VehicleDestroyed { utc_ms, .. } => *utc_ms,
-                            gamelog::LogEvent::RefineryDone(_) => 0,
-                        };
-                        extras.push_log(if at > 0 { at } else { game_ms }, kind, text);
+                    if let Some((kind, text)) = gamelog::describe(&e, &player, logbook.geid) {
+                        extras.push_log(gamelog::utc_of(&e).unwrap_or(game_ms), kind, text);
                     }
+                }
+                {
+                    let num = |f: u16| match snap.get(f) {
+                        wire::Value::F32(v) => *v,
+                        _ => f32::NAN,
+                    };
+                    let alt = if num(fields_gen::id::RADAR_ALT).is_finite() { num(fields_gen::id::RADAR_ALT) } else { num(fields_gen::id::ALTITUDE) };
+                    logbook.sample(logbook::Sample {
+                        at: now,
+                        hull: num(fields_gen::id::HULL),
+                        shield: num(fields_gen::id::SHIELD_LEVEL),
+                        speed: num(fields_gen::id::SPEED),
+                        alt,
+                        hp: num(fields_gen::id::HP),
+                        g: num(fields_gen::id::G_CUR),
+                    });
+                    let hp = num(fields_gen::id::HP);
+                    logbook.watch_health(hp.is_finite().then_some(hp), &where_, game_ms, now);
                 }
                 if is_demo {
                     let (_, t) = demo::lap_time(game_ms);
@@ -800,6 +847,9 @@ async fn main() -> Result<()> {
                     demo_logged = t;
                 }
                 extras.apply(&mut snap, now);
+                logbook.publish(&mut snap);
+                flightcalc.apply(&mut snap, now);
+                cigstatus::publish(&cig.lock().expect("cig status"), &mut snap);
                 if is_demo {
                     let (_, t) = demo::lap_time(game_ms);
                     demo::target_fields(t, &mut snap);

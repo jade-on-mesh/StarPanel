@@ -344,6 +344,49 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_MINE_ANS1              0x1712  /* str: What it could be */
 #define VF_MINE_ANS2              0x1713  /* str: What it could be */
 #define VF_MINE_ANS3              0x1714  /* str: What it could be */
+#define VF_BP_SEQ                 0x1800  /* i32: Changes when a new blueprint arrives */
+#define VF_BP_LAST                0x1801  /* str: The newest blueprint, e.g. "Corbel Core" */
+#define VF_BP_OWNED               0x1802  /* i32: Blueprints you own (from your logs, kept between sessions) */
+#define VF_BP_CONTRACT            0x1803  /* str: The tracked contract's blueprints: "missing|total|chance %|names of missing ones"; absent if it gives none or isn't known */
+#define VF_MSN_SEQ                0x1808  /* i32: Changes when a contract ends */
+#define VF_MSN_LAST               0x1809  /* str: How the last contract ended: "Complete|title", "Fail|title" or "Abandon|title" */
+#define VF_HAUL                   0x180A  /* str: Hauling progress of the tracked contract: "pickups done|pickups|drop-offs done|drop-offs" */
+#define VF_INJ_HEAD               0x1810  /* u8: Injury: 0 none, 1 minor (tier 3), 2 moderate (tier 2), 3 severe (tier 1) */
+#define VF_INJ_TORSO              0x1811  /* u8: Injury */
+#define VF_INJ_LARM               0x1812  /* u8: Injury */
+#define VF_INJ_RARM               0x1813  /* u8: Injury */
+#define VF_INJ_LLEG               0x1814  /* u8: Injury */
+#define VF_INJ_RLEG               0x1815  /* u8: Injury */
+#define VF_PLACE_FLAGS            0x1818  /* u8: Bits: 1 monitored space, 2 private property, 4 restricted area (impound), 8 monitored space down */
+#define VF_MONEY_SEQ              0x1819  /* i32: Changes on a purchase, fine, transfer or claim */
+#define VF_MONEY_LAST             0x181A  /* str: The last one: "kind|text", kind B bought, F fined, C crime, I impounded, S sent, Q insurance claim */
+#define VF_UEC_SESSION            0x181B  /* i64: aUEC gained (+) or spent (-) since you joined this server */
+#define VF_SRV_SHARD              0x1820  /* str: Shard id from Game.log, e.g. pub_use1b_13468618_040 */
+#define VF_SRV_REGION             0x1821  /* str: Its region in words, e.g. US East */
+#define VF_SRV_SINCE_MS           0x1822  /* i64: When you joined it, UTC ms */
+#define VF_SRV_JOINS              0x1823  /* i32: Servers joined this game session */
+#define VF_CREW_PARTY             0x1828  /* str: Your party, from its join and leave notices: "Bob, Ann, ..." */
+#define VF_CREW_ABOARD            0x1829  /* str: The ship channel you're in and who's aboard: "Ship : Owner|Bob, Ann" */
+#define VF_DEATH_SEQ              0x1830  /* i32: Changes when you die */
+#define VF_DEATH_CAUSE            0x1831  /* str: What the log says killed you, e.g. "Crashed the Cutlass Black (nose, 90 m/s)" */
+#define VF_DEATH_WHERE            0x1832  /* str: Where it happened */
+#define VF_DEATH_AT_MS            0x1833  /* i64: When, UTC ms */
+#define VF_RECAP0                 0x1834  /* str: Readings before the death: "seconds before|hull %|shield %|speed m/s|altitude m|health %|g"; -1 = not known */
+#define VF_RECAP1                 0x1835  /* str: Readings */
+#define VF_RECAP2                 0x1836  /* str: Readings */
+#define VF_RECAP3                 0x1837  /* str: Readings (at the death) */
+#define VF_ARRIVE_SEQ             0x1838  /* i32: Changes when you arrive somewhere new */
+#define VF_ARRIVE_TITLE           0x1839  /* str: Where, e.g. "Levski" */
+#define VF_ARRIVE_SUB             0x183A  /* str: Around it, e.g. "Delamar, Nyx" */
+#define VF_H2_ENDURE_S            0x1840  /* f32: Hydrogen left at the current burn rate, seconds (absent while not burning or not known) */
+#define VF_QT_JUMPS_LEFT          0x1841  /* f32: Jumps like the last one the quantum fuel still allows */
+#define VF_QT_SPARE_S             0x1842  /* f32: Contract deadline minus quantum arrival, seconds (negative: late) */
+#define VF_QT_SOON_SEQ            0x1843  /* i32: Changes a minute before a quantum jump ends (the panels buzz) */
+#define VF_GND_WARN               0x1848  /* u8: The bridge's own ground warning: 0 none, 1 too low, 2 sink rate, 3 pull up */
+#define VF_GND_TTI_S              0x1849  /* f32: Seconds to the ground at this descent rate */
+#define VF_GND_BRAKE_G            0x184A  /* f32: How hard this ship can brake a descent, G (learned from your flying) */
+#define VF_CIG_STATUS             0x1850  /* u8: CIG's server status: 0 unknown, 1 operational, 2 degraded, 3 partial outage, 4 major outage */
+#define VF_CIG_STATUS_TEXT        0x1851  /* str: The status page's words for it */
 
-#define VMFD_FIELD_COUNT 338
+#define VMFD_FIELD_COUNT 381
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

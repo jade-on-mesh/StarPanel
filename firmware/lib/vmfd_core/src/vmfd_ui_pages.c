@@ -32,7 +32,8 @@ static struct {
     lv_obj_t *g_tape, *g_arrow, *g_instr, *g_to, *g_dist, *g_eta, *g_hdg, *g_msg, *g_steer, *g_planet, *g_surf, *g_lat, *g_lon, *g_alt, *g_sun,
         *g_route, *g_src, *g_pic, *g_credit, *g_card, *g_zone, *g_here, *g_layer, *g_pois;
     lv_obj_t *pk, *pk_title, *pk_cats[8], *pk_rows[8], *pk_name[8], *pk_dist[8], *pk_fav, *pk_layer, *pk_pois;
-    lv_obj_t *p_fps, *p_frame, *p_gpu, *p_main, *p_render, *p_ping, *p_loss, *p_srv, *p_vram, *p_shard, *p_off;
+    lv_obj_t *p_fps, *p_frame, *p_gpu, *p_main, *p_render, *p_ping, *p_loss, *p_srv, *p_vram, *p_shard, *p_off, *p_region, *p_up, *p_cig;
+    lv_obj_t *v_body, *v_inj, *qt_spare;
     lv_obj_t *h_mode1, *h_mode2, *h_spd_bar, *h_spd, *h_g, *h_ab, *h_h, *h_ab_bar, *h_decoy, *h_noise, *h_dsq, *h_nsq;
     lv_obj_t *f_h2_arc, *f_qt_arc, *f_h2_val, *f_qt_val, *t_scale, *t_val, *t_unit;
     lv_obj_t *o_cols[5], *o_stat[4], *o_out, *o_pwr_dot[9], *v_heart;
@@ -190,6 +191,25 @@ static void build_flt(void) {
     ui_action_btn(s_rail, "ATC", "v_atc_request", NULL, BTN_TAP);
 }
 
+// "62%" -> "62%  18 min": how long the hydrogen lasts at the current burn (from the bridge).
+static void fuel_endure(char *b, size_t n) {
+    float s;
+    if (!vmfd_get_f(VF_H2_ENDURE_S, &s) || s <= 0) return;
+    size_t l = strlen(b);
+    if (s >= 5940) snprintf(b + l, n - l, "  %.0f h", s / 3600.0f);
+    else if (s >= 90) snprintf(b + l, n - l, "  %.0f min", s / 60.0f);
+    else snprintf(b + l, n - l, "  %.0f s", s);
+}
+
+// "40%" -> "40%  3 jumps": jumps like the last one the quantum fuel still allows.
+static void fuel_jumps(char *b, size_t n) {
+    float j;
+    if (!vmfd_get_f(VF_QT_JUMPS_LEFT, &j) || j < 0) return;
+    size_t l = strlen(b);
+    int k = (int)floorf(j + 0.05f);
+    snprintf(b + l, n - l, k == 1 ? "  1 jump" : "  %d jumps", k);
+}
+
 static void update_flt(void) {
     char b[32], u[16];
     const char *unit;
@@ -231,9 +251,9 @@ static void update_flt(void) {
     } else {
         ui_vbar_set(W.vsi, 0, "--");
     }
-    if (veh && vmfd_get_f(VF_H2_FUEL, &v)) { fmt_pct(b, sizeof b, v); ui_barrow_set(W.h2, v, b, sev_low(v, 0.3f, 0.15f)); }
+    if (veh && vmfd_get_f(VF_H2_FUEL, &v)) { fmt_pct(b, sizeof b, v); fuel_endure(b, sizeof b); ui_barrow_set(W.h2, v, b, sev_low(v, 0.3f, 0.15f)); }
     else ui_barrow_set(W.h2, 0, "--", SEV_NONE);
-    if (veh && vmfd_get_f(VF_QT_FUEL, &v)) { fmt_pct(b, sizeof b, v); ui_barrow_set(W.qtf, v, b, sev_low(v, 0.25f, 0.1f)); }
+    if (veh && vmfd_get_f(VF_QT_FUEL, &v)) { fmt_pct(b, sizeof b, v); fuel_jumps(b, sizeof b); ui_barrow_set(W.qtf, v, b, sev_low(v, 0.25f, 0.1f)); }
     else ui_barrow_set(W.qtf, 0, veh ? "N/A" : "--", SEV_NONE);
     if (veh && vmfd_get_f(VF_BOOST_RESERVE, &v)) {
         fmt_pct(b, sizeof b, v);
@@ -452,7 +472,7 @@ static void update_flt_origin(void) {
     lv_arc_set_value(W.f_qt_arc, qf >= 0 ? (int32_t)(qf * 1000) : 0);
     lv_obj_set_style_arc_color(W.f_h2_arc, C(h2 >= 0 && h2 < 0.15f ? T->warning : T->accent), LV_PART_INDICATOR);
     lv_obj_set_style_arc_color(W.f_qt_arc, C(qf >= 0 && qf < 0.1f ? T->warning : T->accent), LV_PART_INDICATOR);
-    if (h2 >= 0) snprintf(b, sizeof b, "%.0f%%", h2 * 100); else snprintf(b, sizeof b, "--");
+    if (h2 >= 0) { snprintf(b, sizeof b, "%.0f%%", h2 * 100); fuel_endure(b, sizeof b); } else snprintf(b, sizeof b, "--");
     ui_set_text(W.f_h2_val, b);
     if (qf >= 0) snprintf(b, sizeof b, "%.0f%%", qf * 100); else snprintf(b, sizeof b, veh ? "N/A" : "--");
     ui_set_text(W.f_qt_val, b);
@@ -905,6 +925,7 @@ static void build_qt(void) {
     lv_obj_set_width(lv_obj_get_child(W.qt_dest, 1), LV_PCT(100));
     lv_obj_set_width(W.qt_dest, LV_PCT(100));
     W.qt_eta = ui_readout(info, "eta", F.big);
+    W.qt_spare = ui_readout(info, "contract", F.body);
     W.qt_dist = ui_readout(info, "distance", F.value);
     W.qt_speed = ui_readout(info, "speed", F.body);
     W.qt_fuel = ui_barrow(info, "quantum fuel");
@@ -947,8 +968,15 @@ static void update_qt(void) {
         snprintf(b, sizeof b, "%s %s", n, unit);
         ui_readout_set(W.qt_speed, b, SEV_OK);
     } else ui_readout_set(W.qt_speed, "--", SEV_NONE);
-    if (vmfd_get_f(VF_QT_FUEL, &v)) { fmt_pct(b, sizeof b, v); ui_barrow_set(W.qt_fuel, v, b, sev_low(v, 0.25f, 0.1f)); }
+    if (vmfd_get_f(VF_QT_FUEL, &v)) { fmt_pct(b, sizeof b, v); fuel_jumps(b, sizeof b); ui_barrow_set(W.qt_fuel, v, b, sev_low(v, 0.25f, 0.1f)); }
     else ui_barrow_set(W.qt_fuel, 0, "--", SEV_NONE);
+    // The tracked contract's deadline against the arrival.
+    if (vmfd_get_f(VF_QT_SPARE_S, &v)) {
+        char d[24];
+        ui_fmt_duration(d, sizeof d, fabsf(v));
+        snprintf(b, sizeof b, v >= 0 ? "%s to spare" : "%s late", d);
+        ui_readout_set(W.qt_spare, b, v < 0 ? SEV_WARNING : v < 120 ? SEV_CAUTION : SEV_GOOD);
+    } else ui_readout_set(W.qt_spare, "--", SEV_NONE);
 }
 
 // ---- WPN ------------------------------------------------------------------------------------------
@@ -1412,6 +1440,57 @@ static void heart_draw_cb(lv_event_t *e) {
     }
 }
 
+// A figure with each body part coloured by its injury: none, minor (tier 3), moderate (tier 2),
+// severe (tier 1). The game names head, torso, both arms and both legs.
+static void body_draw_cb(lv_event_t *e) {
+    lv_obj_t *o = lv_event_get_target(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_content_coords(o, &a);
+    int w = lv_area_get_width(&a), h = lv_area_get_height(&a);
+    // The figure is 10 units wide and 24 tall, scaled to fit with room for the caption.
+    int capt = lv_font_get_line_height(F.small) + 4;
+    float u = fminf(w / 10.0f, (h - capt) / 24.0f);
+    if (u <= 1) return;
+    int cx = a.x1 + w / 2, top = a.y1 + (int)((h - capt - 24 * u) / 2);
+    int worst = 0;
+    // x, y, width, height in units; radius in units.
+    static const float part[6][5] = {
+        {-1.6f, 0, 3.2f, 3.4f, 1.6f},     // head
+        {-2.4f, 4.0f, 4.8f, 8.0f, 0.8f},  // torso
+        {-4.2f, 4.2f, 1.5f, 8.0f, 0.7f},  // left arm (on the figure's left, the viewer's right flipped below)
+        {2.7f, 4.2f, 1.5f, 8.0f, 0.7f},   // right arm
+        {-2.3f, 12.6f, 2.0f, 11.0f, 0.8f},// left leg
+        {0.3f, 12.6f, 2.0f, 11.0f, 0.8f}, // right leg
+    };
+    for (int i = 0; i < 6; i++) {
+        int sev = vmfd_i((uint16_t)(VF_INJ_HEAD + i), 0);
+        if (sev > worst) worst = sev;
+        // The figure faces you: its left arm and leg are on your right.
+        float x = part[i][0];
+        if (i >= 2) x = (i == 2 || i == 4) ? -part[i][0] - part[i][2] : -part[i][0] - part[i][2];
+        lv_draw_rect_dsc_t r;
+        lv_draw_rect_dsc_init(&r);
+        r.radius = (int)(part[i][4] * u);
+        uint32_t col = sev >= 3 ? T->warning : sev == 2 ? T->caution : sev == 1 ? T->accent : T->lamp_off;
+        r.bg_color = C(col);
+        r.bg_opa = sev ? LV_OPA_COVER : LV_OPA_60;
+        r.border_width = 1;
+        r.border_color = C(sev ? col : T->line);
+        lv_area_t pa = {cx + (int)(x * u), top + (int)(part[i][1] * u), cx + (int)((x + part[i][2]) * u), top + (int)((part[i][1] + part[i][3]) * u)};
+        lv_draw_rect(layer, &r, &pa);
+    }
+    lv_draw_label_dsc_t t;
+    lv_draw_label_dsc_init(&t);
+    t.font = F.small;
+    t.align = LV_TEXT_ALIGN_CENTER;
+    static const char *words[4] = {"NONE", "MINOR", "MODERATE", "SEVERE"};
+    t.color = C(worst >= 3 ? T->warning : worst == 2 ? T->caution : worst ? T->accent : T->dim);
+    t.text = words[worst & 3];
+    lv_area_t ta = {a.x1, a.y2 - capt + 4, a.x2, a.y2};
+    lv_draw_label(layer, &t, &ta);
+}
+
 static void build_self(void) {
     int gap = UI_PAD;
     lv_obj_t *cols = columns(s_content, gap);
@@ -1444,6 +1523,16 @@ static void build_self(void) {
     lv_obj_set_style_pad_row(e3, 4, 0);
     W.v_breath = ui_chip(e3, "AIR");
     W.v_arm = ui_chip(e3, "ARMISTICE");
+    // Injuries by body part, from the game's medical notices (Game.log): a figure, or on a small
+    // screen a chip naming the worst.
+    if (g_compact) {
+        W.v_inj = ui_chip(e3, "NO INJURY");
+    } else {
+        lv_obj_t *inj = grow_panel(cols, "injuries", 2);
+        W.v_body = ui_box(inj);
+        lv_obj_set_size(W.v_body, LV_PCT(100), LV_PCT(100));
+        lv_obj_add_event_cb(W.v_body, body_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
+    }
 
     ui_action_btn(s_rail, "Helmet", "toggleEquipHelmet", NULL, BTN_TAP);
     ui_action_btn(s_rail, "Light", "toggle_flashlight", NULL, BTN_TAP);
@@ -1482,6 +1571,23 @@ static void update_self(void) {
     known = vmfd_get_b(VF_BREATHABLE, &br);
     ui_chip_set(W.v_breath, known ? (br ? "AIR OK" : "NO AIR") : "AIR", known ? (br ? SEV_GOOD : SEV_CAUTION) : SEV_NONE);
     ui_chip_set(W.v_arm, "ARMISTICE", vmfd_b(VF_ARMISTICE) ? SEV_GOOD : SEV_NONE);
+    if (W.v_inj) {
+        static const char *parts[6] = {"HEAD", "TORSO", "L ARM", "R ARM", "L LEG", "R LEG"};
+        int worst = 0, at = 0;
+        for (int i = 0; i < 6; i++) {
+            int v2 = vmfd_i((uint16_t)(VF_INJ_HEAD + i), 0);
+            if (v2 > worst) { worst = v2; at = i; }
+        }
+        char c[24];
+        if (worst) snprintf(c, sizeof c, "INJURED %s", parts[at]); else snprintf(c, sizeof c, "NO INJURY");
+        ui_chip_set(W.v_inj, c, worst >= 3 ? SEV_WARNING : worst ? SEV_CAUTION : SEV_NONE);
+    }
+    if (W.v_body) {
+        static int32_t was = -1;
+        int32_t now = 0;
+        for (int i = 0; i < 6; i++) now = now * 4 + vmfd_i((uint16_t)(VF_INJ_HEAD + i), 0);
+        if (now != was) { was = now; lv_obj_invalidate(W.v_body); }
+    }
 }
 
 // ---- NAV: steering to VerseGuide's destination, and the body you're on ----------------------------
@@ -1926,6 +2032,8 @@ static void update_nav(void) {
     const char *to = vmfd_get_s(VF_VG_ROUTE_TO);
     bool route = on && to && *to;
     int warn = vmfd_i(VF_VG_GUIDE_WARN, 0), gs = vmfd_i(VF_VG_GUIDE_STATE, 0);
+    int own = vmfd_i(VF_GND_WARN, 0);  // the bridge's own, which knows how hard this ship brakes
+    if (own > warn) warn = own;
     bool arrived = vmfd_b(VF_VG_ARRIVED);
     show(W.g_steer, route || warn);
     show(W.g_msg, !(route || warn));
@@ -2133,6 +2241,11 @@ static void build_perf_origin(void) {
     glass_band(list, ui_up("Network"));
     W.p_loss = glass_row(list, "Packet loss");
     W.p_shard = glass_row(list, "Shard");
+    if (!g_compact) {
+        W.p_region = glass_row(list, "Region");
+        W.p_up = glass_row(list, "Connected");
+        W.p_cig = glass_row(list, "RSI status");
+    }
     W.p_off = ui_label(list, F.small, T->caution, "Turn on Game Telemetry Debug Info in the game options.");
     lv_label_set_long_mode(W.p_off, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(W.p_off, LV_PCT(100));
@@ -2161,6 +2274,12 @@ static void build_perf(void) {
     W.p_loss = ui_readout(r3, "loss", F.value);
     W.p_srv = ui_readout(r3, "server fps", F.value);
     W.p_shard = ui_readout(nw, "shard", F.body);
+    if (!g_compact) {
+        lv_obj_t *r4 = ui_row(nw, gap * 3);
+        W.p_region = ui_readout(r4, "region", F.body);
+        W.p_up = ui_readout(r4, "connected", F.body);
+        W.p_cig = ui_readout(nw, "rsi status", F.body);
+    }
     W.p_off = ui_label(nw, F.body, T->caution, "Turn on Game Telemetry Debug Info in the game options to see these.");
     lv_label_set_long_mode(W.p_off, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(W.p_off, LV_PCT(100));
@@ -2197,7 +2316,22 @@ static void update_perf(void) {
     if (vmfd_get_f(VF_DBG_SERVER_FPS, &v)) { snprintf(b, sizeof b, "%.0f", v); ui_readout_set(W.p_srv, b, v < 10 ? SEV_CAUTION : SEV_OK); }
     else ui_readout_set(W.p_srv, "--", SEV_NONE);
     const char *sh = vmfd_get_s(VF_DBG_SHARD);
+    // The shard's id from Game.log when the telemetry has no name for it.
+    const char *sid = vmfd_get_s(VF_SRV_SHARD);
+    if (!sh && sid) sh = sid;
     ui_readout_set(W.p_shard, sh ? sh : "--", sh ? SEV_OK : SEV_NONE);
+    if (W.p_region) {
+        const char *rg = vmfd_get_s(VF_SRV_REGION);
+        ui_readout_set(W.p_region, rg ? rg : "--", rg ? SEV_OK : SEV_NONE);
+        int64_t since, now;
+        if (vmfd_get_l(VF_SRV_SINCE_MS, &since) && vmfd_get_l(VF_GAME_TIME_MS, &now) && now > since) {
+            ui_fmt_duration(b, sizeof b, (float)(now - since) / 1000.0f);
+            ui_readout_set(W.p_up, b, SEV_OK);
+        } else ui_readout_set(W.p_up, "--", SEV_NONE);
+        int cs = vmfd_i(VF_CIG_STATUS, 0);
+        const char *ct = vmfd_get_s(VF_CIG_STATUS_TEXT);
+        ui_readout_set(W.p_cig, cs && ct ? ct : "--", cs >= 4 ? SEV_WARNING : cs >= 2 ? SEV_CAUTION : cs == 1 ? SEV_GOOD : SEV_NONE);
+    }
 }
 
 // ---- Settings ---------------------------------------------------------------------------------------

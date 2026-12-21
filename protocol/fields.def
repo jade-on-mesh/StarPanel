@@ -391,3 +391,48 @@
 0x1712  mine_ans1            str     What it could be
 0x1713  mine_ans2            str     What it could be
 0x1714  mine_ans3            str     What it could be
+
+# --- from Game.log (the bridge's logbook): blueprints, contracts, injuries, place, crew, server, death --
+0x1800  bp_seq               i32     Changes when a new blueprint arrives
+0x1801  bp_last              str     The newest blueprint, e.g. "Corbel Core"
+0x1802  bp_owned             i32     Blueprints you own (from your logs, kept between sessions)
+0x1803  bp_contract          str     The tracked contract's blueprints: "missing|total|chance %|names of missing ones"; absent if it gives none or isn't known
+0x1808  msn_seq              i32     Changes when a contract ends
+0x1809  msn_last             str     How the last contract ended: "Complete|title", "Fail|title" or "Abandon|title"
+0x180A  haul                 str     Hauling progress of the tracked contract: "pickups done|pickups|drop-offs done|drop-offs"
+0x1810  inj_head             u8      Injury: 0 none, 1 minor (tier 3), 2 moderate (tier 2), 3 severe (tier 1)
+0x1811  inj_torso            u8      Injury
+0x1812  inj_larm             u8      Injury
+0x1813  inj_rarm             u8      Injury
+0x1814  inj_lleg             u8      Injury
+0x1815  inj_rleg             u8      Injury
+0x1818  place_flags          u8      Bits: 1 monitored space, 2 private property, 4 restricted area (impound), 8 monitored space down
+0x1819  money_seq            i32     Changes on a purchase, fine, transfer or claim
+0x181A  money_last           str     The last one: "kind|text", kind B bought, F fined, C crime, I impounded, S sent, Q insurance claim
+0x181B  uec_session          i64     aUEC gained (+) or spent (-) since you joined this server
+0x1820  srv_shard            str     Shard id from Game.log, e.g. pub_use1b_13468618_040
+0x1821  srv_region           str     Its region in words, e.g. US East
+0x1822  srv_since_ms         i64     When you joined it, UTC ms
+0x1823  srv_joins            i32     Servers joined this game session
+0x1828  crew_party           str     Your party, from its join and leave notices: "Bob, Ann, ..."
+0x1829  crew_aboard          str     The ship channel you're in and who's aboard: "Ship : Owner|Bob, Ann"
+0x1830  death_seq            i32     Changes when you die
+0x1831  death_cause          str     What the log says killed you, e.g. "Crashed the Cutlass Black (nose, 90 m/s)"
+0x1832  death_where          str     Where it happened
+0x1833  death_at_ms          i64     When, UTC ms
+0x1834  recap0               str     Readings before the death: "seconds before|hull %|shield %|speed m/s|altitude m|health %|g"; -1 = not known
+0x1835  recap1               str     Readings
+0x1836  recap2               str     Readings
+0x1837  recap3               str     Readings (at the death)
+0x1838  arrive_seq           i32     Changes when you arrive somewhere new
+0x1839  arrive_title         str     Where, e.g. "Levski"
+0x183A  arrive_sub           str     Around it, e.g. "Delamar, Nyx"
+0x1840  h2_endure_s          f32     Hydrogen left at the current burn rate, seconds (absent while not burning or not known)
+0x1841  qt_jumps_left        f32     Jumps like the last one the quantum fuel still allows
+0x1842  qt_spare_s           f32     Contract deadline minus quantum arrival, seconds (negative: late)
+0x1843  qt_soon_seq          i32     Changes a minute before a quantum jump ends (the panels buzz)
+0x1848  gnd_warn             u8      The bridge's own ground warning: 0 none, 1 too low, 2 sink rate, 3 pull up
+0x1849  gnd_tti_s            f32     Seconds to the ground at this descent rate
+0x184A  gnd_brake_g          f32     How hard this ship can brake a descent, G (learned from your flying)
+0x1850  cig_status           u8      CIG's server status: 0 unknown, 1 operational, 2 degraded, 3 partial outage, 4 major outage
+0x1851  cig_status_text      str     The status page's words for it

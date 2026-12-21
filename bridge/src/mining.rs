@@ -520,6 +520,8 @@ pub struct MaterialInfo {
     /// (body, system, kind, chance %) best first.
     pub places: Vec<(String, String, String, f64)>,
     pub composition: Vec<Part>,
+    /// From your game's own files: (deposit, share min %, max %, chance it's in one) best first.
+    pub found_in: Vec<(String, f32, f32, f32)>,
 }
 
 fn element(name: &str) -> Option<&'static (&'static str, f64, f64, f64, f64, f64, f64, f64)> {
@@ -568,6 +570,9 @@ pub fn material(d: &Data, name: &str) -> Option<MaterialInfo> {
         p.dedup_by(|a, b| a.0 == b.0 && a.2 == b.2);
         info.places = p;
         info.composition = m.places.first().map(|p| p.parts.clone()).unwrap_or_default();
+    }
+    if let Some(gd) = crate::gamedata::current() {
+        info.found_in = gd.found_in(&info.name);
     }
     Some(info)
 }

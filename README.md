@@ -139,7 +139,7 @@ each lap, through the SDK's own mock game server.
 | `--swap` | Picking a page another panel shows gives that panel your old page |
 | `--no-record` / `--flights DIR` | Don't record flights / where to keep them (default `%LOCALAPPDATA%\StarScreen\flights`) |
 | `--trade` | Trade prices from UEX for the TRADE page. See **Trade** |
-| `--game-log` | Read kills, deaths and destroyed ships from the game's Game.log for the combat log. See **Combat** |
+| `--game-log` | Read the game's Game.log: deaths, crashes and ships destroyed, contracts, blueprints, injuries, purchases and fines, your party and server. See **From Game.log and your game files** |
 | `--voice` / `--speech` | Voice commands and spoken warnings / spoken warnings only. See **Voice** |
 | `--wake WORD` / `--tts-voice NAME` | The wake word (default `computer`) / which Windows voice speaks |
 | `--wing HOST:PORT --wing-key PHRASE --wing-handle NAME` | Join a wing through a relay. See **Wing** |
@@ -305,7 +305,7 @@ telemetry and Game.log:
 | Context | What starts it |
 |---|---|
 | On foot | Walking or on EVA, inside a ship's corridors too |
-| Firefight on foot | Your health falling fast outside armistice, or Game.log saying you killed someone (lasts 30 s) |
+| Firefight on foot | Your health falling fast outside armistice, or Game.log saying you destroyed a ship or lost yours in combat (lasts 30 s) |
 | In a ship | Sitting in it; another ship is another context |
 | Combat in a ship | Hits, missiles, major shield warnings, or a close target in a weapons seat mode (lasts 20 s) |
 
@@ -364,8 +364,47 @@ targets, no hit directions and no damage per part. So:
 - **The target** half of CMBT is ready for when CIG adds targets to the SDK. Until then only the
   demo fills it, and the page says so.
 - **The combat log** shows incoming missiles and heavy hull hits from telemetry. With
-  `--game-log` it also shows kills, deaths and destroyed ships from the game's own Game.log, the
-  way kill trackers do. That file isn't one of the SDK's interfaces, so it's off unless you ask.
+  `--game-log` it also shows your deaths, crashes and ships destroyed (yours, and the ones you
+  destroyed, with who and how) from the game's own Game.log. Star Citizen 4.9 and later no longer
+  write the old `<Actor Death>` kill lines, so kills of people on foot can't be shown. That file
+  isn't one of the SDK's interfaces, so it's off unless you ask.
+
+## From Game.log and your game files
+
+With **Combat log from Game.log** (`--game-log`) on, the bridge reads what the game writes about you
+in its own log, and what its own files say about the build you have installed (Data.p4k). Both are
+read on your PC; nothing is uploaded and nothing from the game ships with StarScreen.
+
+| What | Where it shows |
+|---|---|
+| **Blueprints**: each new one pops up as it arrives; the ones you own are kept between sessions, and caught up from the game's older logs the first time | A toast; MSN counts them |
+| **The tracked contract's blueprints**: how many of the ones it can give you aren't yours yet, and the chance that completing it gives you one | MSN |
+| **Contracts**: accepted, completed, failed or abandoned; pickups and deliveries done on a hauling run | Toasts, MSN, the log |
+| **Injuries** by body part (minor, moderate, severe) | VIT (a chip on small screens) |
+| **Monitored space, private property, impound zones** | MSN |
+| **Purchases, fines, crimes, impounds, insurance claims**, and the aUEC gained or spent since you joined the server | The log, toasts for fines; MSN |
+| **Your party, and who's aboard** a ship you're in | WING |
+| **The server**: shard, region and how long you've been on it; CIG's server status (status.robertsspaceindustries.com) | PERF |
+| **Death recap**: what killed you (a crash: which part and how fast; your ship destroyed: by whom) and your hull, shields, speed, altitude and health in the seconds before | The KIA screen |
+
+From the telemetry, every panel also gets:
+
+- **An arrival title**: the place's name across the screen for a few seconds when you arrive
+  somewhere new.
+- **Fuel**: how long the hydrogen lasts at the current burn, and how many quantum jumps like the
+  last one the tank still allows (FLT, QT).
+- **The contract clock against the jump**: on QT, whether you'll arrive before the tracked
+  contract's deadline, and a buzz a minute before a jump ends.
+- **Crash warnings that know your ship**: SINK RATE and PULL UP over any page, worked out from the
+  distance your ship needs to stop a descent. Each ship starts at a careful 2 G of upward thrust and
+  learns what it can really do from your own flying (kept per ship).
+- **A shield bubble** around the hologram, shaped to the hull and as bright as each shield face,
+  with a ripple from the side that's hit.
+
+**From your game's files**, once per game build (a few seconds; kept in StarScreen's folder under
+`gamedata`): every contract that pays blueprints with its odds, every blueprint, every rock type
+with its minerals and how likely each is (Rock calculator › Materials in the app), the ships' mining
+constants, and the game's names for items.
 
 ## Wing
 

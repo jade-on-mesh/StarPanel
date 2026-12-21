@@ -551,6 +551,7 @@ void fx_page_changed(lv_obj_t *content) {
 
 static int8_t s_ann_prev[10];
 static int32_t s_hit_prev = -1, s_ping_prev = -1, s_voice_prev = -1, s_ref_prev = -1;
+static int32_t s_bp_prev = -1, s_msn_prev = -1, s_money_prev = -1, s_qtsoon_prev = -1;
 static uint32_t s_missile_next, s_last_hit_snd;
 static int8_t s_pwr_prev = -1;
 static bool s_emp_prev, s_veh_prev;
@@ -600,6 +601,56 @@ static void alerts(void) {
         ui_toast(t, SEV_GOOD);
     }
     s_ref_prev = rs;
+    // A new blueprint (from Game.log).
+    int32_t bs = vmfd_i(VF_BP_SEQ, 0);
+    if (s_bp_prev >= 0 && bs != s_bp_prev) {
+        vmfd_audio_play(VMFD_SND_PING);
+        const char *what = vmfd_get_s(VF_BP_LAST);
+        char t[112];
+        snprintf(t, sizeof t, "New blueprint: %s", what && *what ? what : "?");
+        ui_toast(t, SEV_GOOD);
+    }
+    s_bp_prev = bs;
+    // A contract ended: "Complete|title".
+    int32_t ms = vmfd_i(VF_MSN_SEQ, 0);
+    if (s_msn_prev >= 0 && ms != s_msn_prev) {
+        const char *m = vmfd_get_s(VF_MSN_LAST);
+        if (m && *m) {
+            const char *bar = strchr(m, '|');
+            bool ok = !strncmp(m, "Complete", 8), failed = !strncmp(m, "Fail", 4);
+            char t[112];
+            snprintf(t, sizeof t, "%s: %s", ok ? "Contract complete" : failed ? "Contract failed" : "Contract ended", bar ? bar + 1 : m);
+            if (ok) vmfd_audio_play(VMFD_SND_PING);
+            ui_toast(t, ok ? SEV_GOOD : failed ? SEV_WARNING : SEV_CAUTION);
+        }
+    }
+    s_msn_prev = ms;
+    // Fines, crimes, an impounded ship; purchases and claims stay in the log.
+    int32_t ns = vmfd_i(VF_MONEY_SEQ, 0);
+    if (s_money_prev >= 0 && ns != s_money_prev) {
+        const char *m = vmfd_get_s(VF_MONEY_LAST);
+        if (m && m[0] && m[1] == '|' && strchr("FCI", m[0])) {
+            vmfd_audio_play(VMFD_SND_CAUTION);
+            ui_toast(m + 2, m[0] == 'F' ? SEV_CAUTION : SEV_WARNING);
+        }
+    }
+    s_money_prev = ns;
+    // A minute before a quantum jump ends: a buzz and a note, so you can look away during it.
+    int32_t qs = vmfd_i(VF_QT_SOON_SEQ, 0);
+    if (s_qtsoon_prev >= 0 && qs != s_qtsoon_prev) {
+        vmfd_audio_play(VMFD_SND_PING);
+        vmfd_audio_haptic_pulse(450);
+        float spare;
+        char t[112];
+        if (vmfd_get_f(VF_QT_SPARE_S, &spare)) {
+            int m = (int)(fabsf(spare) / 60.0f + 0.5f);
+            snprintf(t, sizeof t, spare >= 0 ? "Arriving in 1 min, %d min to spare" : "Arriving in 1 min, %d min late", m);
+        } else {
+            snprintf(t, sizeof t, "Arriving in 1 min");
+        }
+        ui_toast(t, SEV_CAUTION);
+    }
+    s_qtsoon_prev = qs;
     int32_t vs = vmfd_i(VF_VOICE_SEQ, 0);
     if (s_voice_prev >= 0 && vs != s_voice_prev) {
         vmfd_audio_play(VMFD_SND_VOICE);

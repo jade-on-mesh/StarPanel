@@ -681,6 +681,92 @@ pub mod id {
     pub const MINE_ANS2: u16 = 0x1713;
     /// What it could be
     pub const MINE_ANS3: u16 = 0x1714;
+    /// Changes when a new blueprint arrives
+    pub const BP_SEQ: u16 = 0x1800;
+    /// The newest blueprint, e.g. "Corbel Core"
+    pub const BP_LAST: u16 = 0x1801;
+    /// Blueprints you own (from your logs, kept between sessions)
+    pub const BP_OWNED: u16 = 0x1802;
+    /// The tracked contract's blueprints: "missing|total|chance %|names of missing ones"; absent if it gives none or isn't known
+    pub const BP_CONTRACT: u16 = 0x1803;
+    /// Changes when a contract ends
+    pub const MSN_SEQ: u16 = 0x1808;
+    /// How the last contract ended: "Complete|title", "Fail|title" or "Abandon|title"
+    pub const MSN_LAST: u16 = 0x1809;
+    /// Hauling progress of the tracked contract: "pickups done|pickups|drop-offs done|drop-offs"
+    pub const HAUL: u16 = 0x180A;
+    /// Injury: 0 none, 1 minor (tier 3), 2 moderate (tier 2), 3 severe (tier 1)
+    pub const INJ_HEAD: u16 = 0x1810;
+    /// Injury
+    pub const INJ_TORSO: u16 = 0x1811;
+    /// Injury
+    pub const INJ_LARM: u16 = 0x1812;
+    /// Injury
+    pub const INJ_RARM: u16 = 0x1813;
+    /// Injury
+    pub const INJ_LLEG: u16 = 0x1814;
+    /// Injury
+    pub const INJ_RLEG: u16 = 0x1815;
+    /// Bits: 1 monitored space, 2 private property, 4 restricted area (impound), 8 monitored space down
+    pub const PLACE_FLAGS: u16 = 0x1818;
+    /// Changes on a purchase, fine, transfer or claim
+    pub const MONEY_SEQ: u16 = 0x1819;
+    /// The last one: "kind|text", kind B bought, F fined, C crime, I impounded, S sent, Q insurance claim
+    pub const MONEY_LAST: u16 = 0x181A;
+    /// aUEC gained (+) or spent (-) since you joined this server
+    pub const UEC_SESSION: u16 = 0x181B;
+    /// Shard id from Game.log, e.g. pub_use1b_13468618_040
+    pub const SRV_SHARD: u16 = 0x1820;
+    /// Its region in words, e.g. US East
+    pub const SRV_REGION: u16 = 0x1821;
+    /// When you joined it, UTC ms
+    pub const SRV_SINCE_MS: u16 = 0x1822;
+    /// Servers joined this game session
+    pub const SRV_JOINS: u16 = 0x1823;
+    /// Your party, from its join and leave notices: "Bob, Ann, ..."
+    pub const CREW_PARTY: u16 = 0x1828;
+    /// The ship channel you're in and who's aboard: "Ship : Owner|Bob, Ann"
+    pub const CREW_ABOARD: u16 = 0x1829;
+    /// Changes when you die
+    pub const DEATH_SEQ: u16 = 0x1830;
+    /// What the log says killed you, e.g. "Crashed the Cutlass Black (nose, 90 m/s)"
+    pub const DEATH_CAUSE: u16 = 0x1831;
+    /// Where it happened
+    pub const DEATH_WHERE: u16 = 0x1832;
+    /// When, UTC ms
+    pub const DEATH_AT_MS: u16 = 0x1833;
+    /// Readings before the death: "seconds before|hull %|shield %|speed m/s|altitude m|health %|g"; -1 = not known
+    pub const RECAP0: u16 = 0x1834;
+    /// Readings
+    pub const RECAP1: u16 = 0x1835;
+    /// Readings
+    pub const RECAP2: u16 = 0x1836;
+    /// Readings (at the death)
+    pub const RECAP3: u16 = 0x1837;
+    /// Changes when you arrive somewhere new
+    pub const ARRIVE_SEQ: u16 = 0x1838;
+    /// Where, e.g. "Levski"
+    pub const ARRIVE_TITLE: u16 = 0x1839;
+    /// Around it, e.g. "Delamar, Nyx"
+    pub const ARRIVE_SUB: u16 = 0x183A;
+    /// Hydrogen left at the current burn rate, seconds (absent while not burning or not known)
+    pub const H2_ENDURE_S: u16 = 0x1840;
+    /// Jumps like the last one the quantum fuel still allows
+    pub const QT_JUMPS_LEFT: u16 = 0x1841;
+    /// Contract deadline minus quantum arrival, seconds (negative: late)
+    pub const QT_SPARE_S: u16 = 0x1842;
+    /// Changes a minute before a quantum jump ends (the panels buzz)
+    pub const QT_SOON_SEQ: u16 = 0x1843;
+    /// The bridge's own ground warning: 0 none, 1 too low, 2 sink rate, 3 pull up
+    pub const GND_WARN: u16 = 0x1848;
+    /// Seconds to the ground at this descent rate
+    pub const GND_TTI_S: u16 = 0x1849;
+    /// How hard this ship can brake a descent, G (learned from your flying)
+    pub const GND_BRAKE_G: u16 = 0x184A;
+    /// CIG's server status: 0 unknown, 1 operational, 2 degraded, 3 partial outage, 4 major outage
+    pub const CIG_STATUS: u16 = 0x1850;
+    /// The status page's words for it
+    pub const CIG_STATUS_TEXT: u16 = 0x1851;
 }
 
 pub const FIELDS: &[(u16, &str, Ty)] = &[
@@ -1022,4 +1108,47 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1712, "mine_ans1", Ty::Str),
     (0x1713, "mine_ans2", Ty::Str),
     (0x1714, "mine_ans3", Ty::Str),
+    (0x1800, "bp_seq", Ty::I32),
+    (0x1801, "bp_last", Ty::Str),
+    (0x1802, "bp_owned", Ty::I32),
+    (0x1803, "bp_contract", Ty::Str),
+    (0x1808, "msn_seq", Ty::I32),
+    (0x1809, "msn_last", Ty::Str),
+    (0x180A, "haul", Ty::Str),
+    (0x1810, "inj_head", Ty::U8),
+    (0x1811, "inj_torso", Ty::U8),
+    (0x1812, "inj_larm", Ty::U8),
+    (0x1813, "inj_rarm", Ty::U8),
+    (0x1814, "inj_lleg", Ty::U8),
+    (0x1815, "inj_rleg", Ty::U8),
+    (0x1818, "place_flags", Ty::U8),
+    (0x1819, "money_seq", Ty::I32),
+    (0x181A, "money_last", Ty::Str),
+    (0x181B, "uec_session", Ty::I64),
+    (0x1820, "srv_shard", Ty::Str),
+    (0x1821, "srv_region", Ty::Str),
+    (0x1822, "srv_since_ms", Ty::I64),
+    (0x1823, "srv_joins", Ty::I32),
+    (0x1828, "crew_party", Ty::Str),
+    (0x1829, "crew_aboard", Ty::Str),
+    (0x1830, "death_seq", Ty::I32),
+    (0x1831, "death_cause", Ty::Str),
+    (0x1832, "death_where", Ty::Str),
+    (0x1833, "death_at_ms", Ty::I64),
+    (0x1834, "recap0", Ty::Str),
+    (0x1835, "recap1", Ty::Str),
+    (0x1836, "recap2", Ty::Str),
+    (0x1837, "recap3", Ty::Str),
+    (0x1838, "arrive_seq", Ty::I32),
+    (0x1839, "arrive_title", Ty::Str),
+    (0x183A, "arrive_sub", Ty::Str),
+    (0x1840, "h2_endure_s", Ty::F32),
+    (0x1841, "qt_jumps_left", Ty::F32),
+    (0x1842, "qt_spare_s", Ty::F32),
+    (0x1843, "qt_soon_seq", Ty::I32),
+    (0x1848, "gnd_warn", Ty::U8),
+    (0x1849, "gnd_tti_s", Ty::F32),
+    (0x184A, "gnd_brake_g", Ty::F32),
+    (0x1850, "cig_status", Ty::U8),
+    (0x1851, "cig_status_text", Ty::Str),
 ];
