@@ -885,6 +885,7 @@ async fn main() -> Result<()> {
                 logbook.publish(&mut snap);
                 flightcalc.apply(&mut snap, now);
                 combat.apply(&mut snap, now);
+                mining::publish_advice(&mut snap);
                 debrief.sample(&snap, now);
                 debrief.publish(&mut snap);
                 if !is_demo {

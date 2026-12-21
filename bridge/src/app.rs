@@ -916,7 +916,10 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             sv.gear = Some(crate::mining::SavedGear { laser: gear.laser.clone(), modules: gear.modules.clone(), gadget: gear.gadget.clone(), lasers: gear.lasers });
             crate::mining::save(&sv);
             let d = crate::mining::DATA.read().expect("mining");
-            json_ok(&stream, &json!(crate::mining::assess(&d, &rock, &gear, sv.scu_per_mass)))
+            let a = crate::mining::assess(&d, &rock, &gear, sv.scu_per_mass);
+            // The panels show the advisor's call on the rock checked last.
+            *crate::mining::ADVICE.lock().expect("advice") = if rock.mass > 0.0 || !rock.parts.is_empty() { Some(crate::mining::advise(&a)) } else { None };
+            json_ok(&stream, &json!(a))
         }
         ("GET", "/api/rs") => {
             let rs: u32 = req.param("rs").and_then(|v| v.parse().ok()).unwrap_or(0);

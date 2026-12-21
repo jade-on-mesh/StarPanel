@@ -23,7 +23,7 @@ static struct {
     lv_obj_t *qt_warp, *qt_spool, *qt_calib, *qt_state, *qt_pct, *qt_dest, *qt_eta, *qt_dist, *qt_fuel, *qt_speed;
     lv_obj_t *w_preset, *w_ready, *w_rows[8], *w_decoy, *w_noise, *w_set[5];
     lv_obj_t *tiles[12], *i_chips[3];
-    lv_obj_t *o_mode;
+    lv_obj_t *o_mode, *o_adv;
     int o_built_op, o_built_ref;
     lv_obj_t *rk_disp, *rk_ans[4], *rf_rows[4], *rf_left[4];
     char rk_buf[8];
@@ -1256,6 +1256,14 @@ static void build_ops(void) {
     lv_obj_set_style_pad_row(p, UI_PAD, 0);
     W.o_mode = ui_label(p, F.big, T->accent, ui_up(op_name(op)));
     lv_obj_set_width(W.o_mode, LV_PCT(100));
+    W.o_adv = NULL;
+    if (mining) {
+        // The mining advisor's call on the rock last checked in the app (two lines, kept in place).
+        W.o_adv = ui_label(p, F.small, T->text, "");
+        lv_obj_set_width(W.o_adv, LV_PCT(100));
+        lv_label_set_long_mode(W.o_adv, LV_LABEL_LONG_DOT);
+        lv_obj_set_height(W.o_adv, lv_font_get_line_height(F.small) * 2 + 2);
+    }
     // The rock signature keypad, beside the mining actions.
     if (mining) {
         lv_obj_t *rk = grow_panel(top, "rock signature", 2);
@@ -1309,7 +1317,8 @@ static void build_ops(void) {
     while (set[n].name) n++;
     int bw = (cw - UI_PAD) / 2;
     int rows = (n + 1) / 2;
-    int bh = (lv_obj_get_content_height(p) - lv_obj_get_height(W.o_mode) - UI_PAD * (rows + 1)) / (rows > 0 ? rows : 1);
+    int adv_h = W.o_adv ? lv_obj_get_height(W.o_adv) + UI_PAD : 0;
+    int bh = (lv_obj_get_content_height(p) - lv_obj_get_height(W.o_mode) - adv_h - UI_PAD * (rows + 1)) / (rows > 0 ? rows : 1);
     if (bh > (g_compact ? 48 : 70)) bh = g_compact ? 48 : 70;
     if (bh < 20) bh = 20;
     for (int i = 0; i < n; i++) {
@@ -1332,6 +1341,26 @@ static void build_ops(void) {
 static void update_ops(void) {
     if (vmfd_i(VF_OP_MODE, 0) != W.o_built_op || (vmfd_i(VF_REF_N, 0) > 0) != W.o_built_ref) { pages_build(PG_OPS, s_content, s_rail); return; }
     lv_obj_t *p = lv_obj_get_parent(W.o_mode);
+    if (W.o_adv) {
+        int v = vmfd_i(VF_MINE_VERDICT, 0);
+        static const char *VERD[4] = {"Mining", "Skip it", "Marginal", "Crack it"};
+        char b[160];
+        float val = vmfd_f(VF_MINE_VALUE, 0);
+        if (v > 0 && val > 0) snprintf(b, sizeof b, "%s  %.0fk", ui_up(VERD[v & 3]), val / 1000);
+        else snprintf(b, sizeof b, "%s", ui_up(v > 0 ? VERD[v & 3] : "Mining"));
+        ui_set_text(W.o_mode, b);
+        ui_set_color(W.o_mode, v == 3 ? T->ok : v == 1 ? T->warning : v == 2 ? T->caution : T->accent);
+        const char *why = vmfd_get_s(VF_MINE_WHY), *r0 = vmfd_get_s(VF_MINE_REF0);
+        char ref[64] = "";
+        if (r0 && *r0) {
+            const char *bar = strchr(r0, '|');
+            snprintf(ref, sizeof ref, "%.*s", bar ? (int)(bar - r0) : (int)strlen(r0), r0);
+        }
+        if (v > 0 && g_compact) snprintf(b, sizeof b, "%s%s", ref[0] ? "Refine at " : (why ? why : ""), ref);
+        else if (v > 0) snprintf(b, sizeof b, "%s%s%s%s", why && *why ? why : "", why && *why && ref[0] ? "\n" : "", ref[0] ? "Refine at " : "", ref);
+        else snprintf(b, sizeof b, "Check a rock in StarScreen's Mining page for a verdict here.");
+        ui_set_text(W.o_adv, b);
+    }
     for (uint32_t i = 0; i < lv_obj_get_child_count(p); i++) {
         lv_obj_t *b = lv_obj_get_child(p, (int32_t)i);
         if (lv_obj_check_type(b, &lv_button_class)) ui_action_btn_update(b);

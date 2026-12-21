@@ -674,6 +674,70 @@ pub struct Assessment {
     pub refinery_bonus_pct: f64,
     pub refined_total: f64,
     pub notes: Vec<String>,
+    /// The three best refineries for this rock: name, refined value, average yield bonus %.
+    pub refineries: Vec<(String, f64, f64)>,
+}
+
+/// The mining advisor's call on the last rock checked in the app, for the panels.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Advice {
+    pub verdict: u8, // 1 skip it, 2 marginal, 3 crack it
+    pub value: f64,
+    pub why: String,
+    pub refineries: Vec<(String, f64, f64)>,
+    pub decay: bool,
+}
+
+pub static ADVICE: std::sync::LazyLock<std::sync::Mutex<Option<Advice>>> = std::sync::LazyLock::new(|| std::sync::Mutex::new(None));
+
+/// Crack it, or not: does the gear break it, and is what's inside worth the trip to a refinery.
+pub fn advise(a: &Assessment) -> Advice {
+    let value = if a.refined_total > 0.0 { a.refined_total } else { a.raw_total };
+    let breaks = a.ratio >= 1.0;
+    let decay = a.parts.iter().any(|p| norm(&p.name).contains("quantanium"));
+    let mut why = Vec::new();
+    if a.ratio > 0.0 {
+        why.push(if a.ratio >= 1.15 { "breaks easily".to_owned() } else if breaks { "just breaks".to_owned() } else if a.ratio >= 0.7 { "needs a gadget".to_owned() } else { format!("needs {} lasers", a.lasers_needed) });
+    }
+    if a.instability_eff >= 500.0 {
+        why.push("very unstable".into());
+    }
+    if a.inert_pct >= 60.0 {
+        why.push(format!("{:.0}% inert", a.inert_pct));
+    }
+    if decay {
+        why.push("quantanium decays".into());
+    }
+    let verdict = if a.ratio > 0.0 && a.ratio < 0.7 {
+        1
+    } else if value > 0.0 && value < 5000.0 {
+        1
+    } else if breaks && (value >= 15000.0 || value == 0.0) && a.inert_pct < 70.0 {
+        3
+    } else {
+        2
+    };
+    Advice { verdict, value, why: why.join(", "), refineries: a.refineries.clone(), decay }
+}
+
+pub fn publish_advice(snap: &mut crate::snapshot::Snapshot) {
+    use crate::fields_gen::id;
+    use crate::wire::Value;
+    let adv = ADVICE.lock().expect("advice").clone();
+    let Some(a) = adv else {
+        snap.put(id::MINE_VERDICT, Value::U8(0));
+        return;
+    };
+    snap.put(id::MINE_VERDICT, Value::U8(a.verdict));
+    snap.put(id::MINE_VALUE, Value::F32(a.value as f32));
+    snap.put(id::MINE_WHY, Value::Str(crate::wire::truncate_utf8(&a.why, 63).to_owned()));
+    for (i, f) in [id::MINE_REF0, id::MINE_REF1, id::MINE_REF2].into_iter().enumerate() {
+        snap.put(f, match a.refineries.get(i) {
+            Some((n, v, b)) => Value::Str(crate::wire::truncate_utf8(&format!("{}|{:.0}|{:.0}", n.replace('|', "/"), v, b), 63).to_owned()),
+            None => Value::Absent,
+        });
+    }
+    snap.put(id::MINE_DECAY, Value::Bool(a.decay));
 }
 
 fn mul(pcts: impl Iterator<Item = f64>) -> f64 {
@@ -780,6 +844,7 @@ pub fn assess(d: &Data, rock: &RockIn, gear: &GearIn, scu_per_mass: Option<f64>)
     terminals.dedup();
     let want_sys = gear.system.to_lowercase();
     let mut bestr: Option<(String, f64, f64)> = None;
+    let mut all: Vec<(String, f64, f64)> = Vec::new();
     for (t, sys) in terminals {
         if !want_sys.is_empty() && sys.to_lowercase() != want_sys {
             continue;
@@ -793,9 +858,15 @@ pub fn assess(d: &Data, rock: &RockIn, gear: &GearIn, scu_per_mass: Option<f64>)
             bonus_w += bonus * p.pct;
             w += p.pct;
         }
+        let avg = if w > 0.0 { bonus_w / w } else { 0.0 };
+        all.push((t.to_owned(), total, avg));
         if bestr.as_ref().is_none_or(|b| total > b.1) {
-            bestr = Some((t.to_owned(), total, if w > 0.0 { bonus_w / w } else { 0.0 }));
+            bestr = Some((t.to_owned(), total, avg));
         }
+    }
+    all.sort_by(|x, y| y.1.total_cmp(&x.1));
+    if a.scu.is_some() {
+        a.refineries = all.into_iter().take(3).collect();
     }
     if let Some((t, total, bonus)) = bestr {
         a.refinery = t;
