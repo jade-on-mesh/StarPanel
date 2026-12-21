@@ -64,6 +64,9 @@ pub struct Settings {
     pub tts_voice: String,
     #[serde(default)]
     pub mic: String,
+    /// "windows" or "vosk"; empty: Windows' own on Windows, Vosk elsewhere.
+    #[serde(default)]
+    pub voice_engine: String,
     #[serde(default = "yes")]
     pub situation: bool,
     // VerseGuide's card, through VerseMFD's StarScreen module
@@ -136,6 +139,7 @@ impl Default for Settings {
             wake: String::new(),
             tts_voice: String::new(),
             mic: String::new(),
+            voice_engine: String::new(),
             situation: true,
             versemfd: false,
             versemfd_port: String::new(),
@@ -240,6 +244,8 @@ pub fn args_for(s: &Settings) -> Vec<String> {
         opt("--tts-voice", &s.tts_voice);
         if s.voice {
             opt("--mic", &s.mic);
+            let engine = if s.voice_engine.is_empty() { if cfg!(windows) { "windows" } else { "vosk" } } else { s.voice_engine.as_str() };
+            opt("--voice-engine", engine);
         }
     }
     if s.versemfd {
@@ -890,6 +896,34 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
         }
         ("POST", "/api/companion/test") => {
             crate::companion::TEST.store(true, std::sync::atomic::Ordering::Relaxed);
+            json_ok(&stream, &json!({"ok": true}))
+        }
+        ("GET", "/api/vosk") => {
+            let dd = crate::paths::data_dir();
+            let mut i = crate::vosk::INSTALL.lock().expect("vosk").clone();
+            if !i.busy {
+                i.installed = crate::vosk::installed(&dd);
+            }
+            let taught = crate::vosk::load_aliases(&dd);
+            let (teaching, heard) = crate::vosk::TEACH_HEARD.lock().expect("teach").clone();
+            let commands: Vec<&str> = crate::voice::phrases().iter().map(|(p, _)| *p).collect();
+            json_ok(&stream, &json!({"install": i, "taught": taught, "teaching": teaching, "heard": heard, "commands": commands}))
+        }
+        ("POST", "/api/vosk") => {
+            let v: serde_json::Value = serde_json::from_slice(&req.body).unwrap_or_default();
+            let dd = crate::paths::data_dir();
+            match v["op"].as_str() {
+                Some("install") => crate::vosk::install(dd),
+                Some("teach") => {
+                    let c = v["command"].as_str().unwrap_or("").trim().to_lowercase();
+                    if crate::voice::phrases().iter().any(|(p, _)| *p == c) {
+                        *crate::vosk::TEACH_HEARD.lock().expect("teach") = (c.clone(), Vec::new());
+                        *crate::vosk::TEACH.lock().expect("teach") = Some(c);
+                    }
+                }
+                Some("forget") => crate::vosk::forget_aliases(&dd, v["command"].as_str().unwrap_or("")),
+                _ => {}
+            }
             json_ok(&stream, &json!({"ok": true}))
         }
         ("GET", "/api/mics") => {

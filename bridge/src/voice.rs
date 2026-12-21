@@ -71,7 +71,14 @@ pub fn list_mics() -> Vec<String> {
         };
     }
     #[cfg(not(windows))]
-    Vec::new()
+    {
+        // PulseAudio/PipeWire sources (not the monitors of outputs).
+        let out = Command::new("pactl").args(["list", "short", "sources"]).output();
+        match out {
+            Ok(o) => String::from_utf8_lossy(&o.stdout).lines().filter_map(|l| l.split('\t').nth(1)).filter(|n| !n.ends_with(".monitor")).map(str::to_owned).collect(),
+            Err(_) => Vec::new(),
+        }
+    }
 }
 
 /// Every phrase the recogniser listens for (after the wake word).
@@ -448,6 +455,8 @@ pub static DIAG: std::sync::LazyLock<std::sync::Mutex<Diag>> = std::sync::LazyLo
 pub struct Voice {
     child: Child,
     stdin: ChildStdin,
+    /// Stops the Vosk listener, when Vosk is the recogniser.
+    vosk_stop: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     pub rx: mpsc::Receiver<Heard>,
     pub wake: String,
     pub list: Vec<(&'static str, Cmd)>,
@@ -455,7 +464,9 @@ pub struct Voice {
 
 impl Voice {
     /// Starts the helper. `listen` false: speech only (no microphone).
-    pub fn start(wake: &str, listen: bool, voice_name: Option<&str>, mic: Option<&str>) -> anyhow::Result<Voice> {
+    /// `engine` "vosk": Vosk listens (Windows and Linux) and the helper only speaks.
+    pub fn start(wake: &str, listen: bool, voice_name: Option<&str>, mic: Option<&str>, engine: &str, data_dir: &std::path::Path) -> anyhow::Result<Voice> {
+        let vosk = listen && (engine == "vosk" || cfg!(not(windows)));
         #[cfg(windows)]
         let mut cmd = {
             let path = std::env::temp_dir().join("starscreen-voice.ps1");
@@ -483,6 +494,7 @@ impl Voice {
         let mut stdin = child.stdin.take().ok_or_else(|| anyhow::anyhow!("no stdin"))?;
         let stdout = child.stdout.take().ok_or_else(|| anyhow::anyhow!("no stdout"))?;
         let (tx, rx) = mpsc::channel();
+        let vosk_tx = tx.clone();
         std::thread::spawn(move || {
             for line in BufReader::new(stdout).lines().map_while(Result::ok) {
                 let msg = if line == "READY" {
@@ -516,12 +528,18 @@ impl Voice {
         if let Some(m) = mic.filter(|m| !m.trim().is_empty()) {
             writeln!(stdin, "MIC {}", m.trim())?;
         }
-        if listen {
+        let mut vosk_stop = None;
+        if vosk {
+            let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let all: Vec<&'static str> = list.iter().map(|(p, _)| *p).collect();
+            crate::vosk::run(data_dir.to_path_buf(), wake.to_owned(), all, mic.map(str::to_owned), vosk_tx, stop.clone());
+            vosk_stop = Some(stop);
+        } else if listen {
             let all: Vec<&str> = list.iter().map(|(p, _)| *p).collect();
             writeln!(stdin, "PHRASES {}|{}", wake, all.join("|"))?;
         }
         stdin.flush()?;
-        Ok(Voice { child, stdin, rx, wake: wake.to_owned(), list })
+        Ok(Voice { child, stdin, vosk_stop, rx, wake: wake.to_owned(), list })
     }
 
     pub fn say(&mut self, text: &str) {
@@ -540,6 +558,9 @@ impl Voice {
 
 impl Drop for Voice {
     fn drop(&mut self) {
+        if let Some(s) = &self.vosk_stop {
+            s.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
         let _ = self.child.kill();
     }
 }

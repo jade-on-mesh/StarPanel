@@ -3282,6 +3282,7 @@ dependencies = [
  "espflash",
  "image-webp",
  "jpeg-decoder",
+ "miniz_oxide 0.8.9",
  "png",
  "ring",
  "rustls",

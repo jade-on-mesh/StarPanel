@@ -148,6 +148,13 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Vosk (optional speech recogniser)
+
+When you choose Vosk for voice commands, StarScreen downloads the Vosk library
+(https://github.com/alphacep/vosk-api, release 0.3.45) and the vosk-model-small-en-us-0.15 model
+from alphacephei.com onto your PC. Neither is part of StarScreen. Copyright Alpha Cephei Inc.,
+Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0).
+
 ## Star Citizen Wiki (voice companion lore)
 
 The voice companion fetches article introductions from the Star Citizen Wiki

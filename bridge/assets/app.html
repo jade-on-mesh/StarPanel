@@ -318,11 +318,28 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
     </div>
 
     <div class="card"><h2>Voice</h2>
-      <label class="sw"><input type="checkbox" data-k="voice"><span><b>Voice commands</b><span class="dim"><span class="win-only">"Computer, show map". Uses the Windows speech recognizer; also speaks warnings.</span><span class="linux-only">Voice commands need Windows for now. On Linux this speaks warnings through speech-dispatcher or espeak-ng.</span></span></span></label>
+      <label class="sw"><input type="checkbox" data-k="voice"><span><b>Voice commands</b><span class="dim">"Computer, show map". Also speaks warnings<span class="linux-only"> (through speech-dispatcher or espeak-ng)</span>.</span></span></label>
+      <div class="fields">
+        <label>Speech engine <select data-t="voice_engine" id="v-engine">
+          <option value="" class="win-only">Windows speech (built in)</option>
+          <option value="vosk">Vosk (offline, Windows and Linux)</option>
+        </select><span class="dim" id="v-engine-note">Windows speech uses the language set in Windows (Settings › Time &amp; language › Speech).</span></label>
+      </div>
+      <div id="vosk-box" class="vdiag hide">
+        <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap"><span id="vosk-state" class="grow">Vosk isn't downloaded yet.</span><button class="btn ghost" id="vosk-get" type="button">Download Vosk (about 70 MB)</button></div>
+        <div class="dim" style="margin-top:4px">The Vosk library from its GitHub releases and the small English model from alphacephei.com, onto this PC only. What you say never leaves it.</div>
+        <div class="row" style="gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap">
+          <label for="vosk-cmd" class="dim">Teach a command</label>
+          <select id="vosk-cmd" style="flex:1;min-width:160px"></select>
+          <button class="btn" id="vosk-teach" type="button">Teach</button>
+        </div>
+        <div id="vosk-teaching" class="dim" aria-live="polite" style="margin-top:6px"></div>
+        <div id="vosk-taught" class="dim" style="margin-top:6px"></div>
+      </div>
       <label class="sw"><input type="checkbox" data-k="speech"><span><b>Spoken warnings only</b><span class="dim">Warnings out loud, no microphone.</span></span></label>
       <div class="fields">
         <label>Wake word <input type="text" data-t="wake" placeholder="computer"></label>
-        <label class="win-only">Microphone <select data-t="mic" id="mic-select"><option value="">Windows default input</option></select><span class="dim">A headset mic works best: it hears you, not the game.</span></label>
+        <label>Microphone <select data-t="mic" id="mic-select"><option value="">Default input</option></select><span class="dim">A headset mic works best: it hears you, not the game.</span></label>
         <label><span class="win-only">Windows voice</span><span class="linux-only">Voice</span> <input type="text" data-t="tts_voice" placeholder="Default (or part of a name, e.g. Zira)"></label>
       </div>
       <div id="v-diag" class="vdiag hide" aria-live="polite">
@@ -542,6 +559,32 @@ async function loadLogbook() {
   $("lb-rows").innerHTML = ss.slice(-10).reverse().map((s) => `<tr><td>${esc(new Date(s.start * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }))}</td><td>${esc(s.ships || "-")}${s.what ? " · " + esc(s.what) : ""}</td><td>${fmtK(s.earned || 0)}</td><td>${fmtDur(s.secs || 0)}</td><td>${esc(s.server || "-")}</td></tr>`).join("");
 }
 
+let voskPoll = 0;
+async function voskRefresh() {
+  const box = $("vosk-box");
+  if (S && S.os !== "windows" && !$("v-engine").value) $("v-engine").value = "vosk";
+  const eng = $("v-engine").value || (S && S.os !== "windows" ? "vosk" : "");
+  box.classList.toggle("hide", eng !== "vosk");
+  $("v-engine-note").classList.toggle("hide", eng === "vosk");
+  if (eng !== "vosk") return;
+  let r;
+  try { r = await api("/api/vosk"); } catch (e) { return; }
+  const i = r.install || {};
+  $("vosk-state").textContent = i.busy ? (i.step || "Working…") + "…" : i.error ? "Download failed: " + i.error : i.installed ? "Vosk 0.3.45 and the English model are ready." : "Vosk isn't downloaded yet.";
+  $("vosk-get").classList.toggle("hide", !!i.installed || !!i.busy);
+  const sel = $("vosk-cmd");
+  if (!sel.options.length) for (const c of r.commands || []) { const o = document.createElement("option"); o.value = c; o.textContent = c; sel.appendChild(o); }
+  $("vosk-teach").disabled = !i.installed;
+  const heard = r.heard || [];
+  $("vosk-teaching").textContent = r.teaching ? `Teaching "${r.teaching}": say it ${Math.max(0, 3 - heard.length)} more time${3 - heard.length === 1 ? "" : "s"}, without the wake word.` + (heard.length ? " Heard: " + heard.map((h) => `"${h}"`).join(", ") : "") : "";
+  const t = r.taught || {};
+  const names = Object.keys(t);
+  $("vosk-taught").innerHTML = names.length ? "Taught: " + names.map((n) => `${esc(n)} (${t[n].length}) <a href="#" data-forget="${esc(n)}">forget</a>`).join(" · ") : "";
+  if (r.teaching && heard.length >= 3) r.teaching = "";
+  clearTimeout(voskPoll);
+  if (i.busy || (r.teaching && heard.length < 3)) voskPoll = setTimeout(voskRefresh, 1000);
+}
+
 function voiceDiag(v) {
   const on = v && v.running;
   $("v-diag").classList.toggle("hide", !on);
@@ -706,7 +749,7 @@ async function refresh() {
 
 async function loadMics(current) {
   const sel = $("mic-select");
-  if (!sel || S.os !== "windows") return;
+  if (!sel) return;
   const add = (v) => { const o = document.createElement("option"); o.value = v; o.textContent = v; sel.appendChild(o); };
   if (current) add(current);  // keep the saved choice even before the list arrives (or if it's unplugged)
   sel.value = current;
@@ -972,6 +1015,17 @@ $("cp-test").onclick = () => api("/api/companion/test", {});
 $("cp-clear").onclick = async () => { await api("/api/companion", { clear: true }); cpLogLen = -1; await cpLoad(true); $("cp-msg").textContent = "Keys removed; the companion is off."; };
 setInterval(() => { if (!$("options").classList.contains("hide")) cpLoad(false); }, 1000);
 
+</script>
+<script>
+document.addEventListener("change", (e) => { if (e.target && e.target.id === "v-engine") voskRefresh(); });
+document.addEventListener("click", async (e) => {
+  const t = e.target;
+  if (!t) return;
+  if (t.id === "vosk-get") { await api("/api/vosk", {op: "install"}); voskRefresh(); }
+  else if (t.id === "vosk-teach") { await api("/api/vosk", {op: "teach", command: $("vosk-cmd").value}); setTimeout(voskRefresh, 300); }
+  else if (t.dataset && t.dataset.forget) { e.preventDefault(); await api("/api/vosk", {op: "forget", command: t.dataset.forget}); voskRefresh(); }
+});
+setTimeout(voskRefresh, 1500);
 </script>
 </body>
 </html>

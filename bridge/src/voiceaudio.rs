@@ -1,5 +1,5 @@
-//! Sound in and out for the voice companion: 16-bit mono PCM through Windows' wave API (winmm),
-//! the microphone recorded while you talk and replies played back. Elsewhere these say so.
+//! Sound in and out for the voice companion and Vosk: 16-bit mono PCM through Windows' wave API
+//! (winmm), or on Linux through PulseAudio/PipeWire (parec, pacat) or ALSA (arecord, aplay).
 
 use anyhow::Result;
 use std::sync::atomic::AtomicBool;
@@ -52,13 +52,34 @@ mod imp {
         Ok(())
     }
 
-    pub fn record(rate: u32, stop_when: StopWhen) -> Result<Vec<i16>> {
+    /// The input device whose name contains `want` (case ignored), else the Windows default.
+    fn device(want: Option<&str>) -> u32 {
+        let Some(want) = want.map(|w| w.trim().to_lowercase()).filter(|w| !w.is_empty()) else { return WAVE_MAPPER };
+        unsafe {
+            for id in 0..waveInGetNumDevs() {
+                let mut caps: WAVEINCAPSW = std::mem::zeroed();
+                if waveInGetDevCapsW(id as usize, &mut caps, std::mem::size_of::<WAVEINCAPSW>() as u32) == 0 {
+                    let pname = caps.szPname;
+                    let name = String::from_utf16_lossy(&pname);
+                    let name = name.trim_end_matches('\0').to_lowercase();
+                    // Windows cuts names at 31 characters: match either way round.
+                    if name.contains(&want) || (!name.is_empty() && want.starts_with(&name)) {
+                        return id;
+                    }
+                }
+            }
+        }
+        WAVE_MAPPER
+    }
+
+    /// Records until `f` returns false, handing it each 100 ms of sound as it arrives.
+    pub fn stream(rate: u32, mic: Option<&str>, f: &mut dyn FnMut(&[i16]) -> bool) -> Result<()> {
         const N: usize = 8;
         let chunk = (rate / 10) as usize; // 100 ms each
         unsafe {
             let mut h: HWAVEIN = std::ptr::null_mut();
-            let f = fmt(rate);
-            let r = waveInOpen(&mut h, WAVE_MAPPER, &f, 0, 0, CALLBACK_NULL);
+            let fm = fmt(rate);
+            let r = waveInOpen(&mut h, device(mic), &fm, 0, 0, CALLBACK_NULL);
             if r != 0 {
                 return Err(anyhow!("can't open the microphone (wave error {r})"));
             }
@@ -71,22 +92,17 @@ mod imp {
                 waveInAddBuffer(h, &mut hdrs[i], HDR);
             }
             waveInStart(h);
-            let t0 = Instant::now();
-            let mut out: Vec<i16> = Vec::new();
             let mut next = 0usize;
             'rec: loop {
                 while std::ptr::addr_of!(hdrs[next].dwFlags).read_unaligned() & WHDR_DONE != 0 {
                     let got = (hdrs[next].dwBytesRecorded / 2) as usize;
-                    out.extend_from_slice(&bufs[next][..got.min(chunk)]);
+                    let more = f(&bufs[next][..got.min(chunk)]);
                     hdrs[next].dwFlags &= !WHDR_DONE;
                     waveInAddBuffer(h, &mut hdrs[next], HDR);
                     next = (next + 1) % N;
-                    if stop_when(&out, t0.elapsed()) {
+                    if !more {
                         break 'rec;
                     }
-                }
-                if stop_when(&out, t0.elapsed()) {
-                    break;
                 }
                 std::thread::sleep(Duration::from_millis(15));
             }
@@ -96,8 +112,18 @@ mod imp {
                 waveInUnprepareHeader(h, hd, HDR);
             }
             waveInClose(h);
-            Ok(out)
+            Ok(())
         }
+    }
+
+    pub fn record(rate: u32, stop_when: StopWhen) -> Result<Vec<i16>> {
+        let t0 = Instant::now();
+        let mut out: Vec<i16> = Vec::new();
+        stream(rate, None, &mut |s| {
+            out.extend_from_slice(s);
+            !stop_when(&out, t0.elapsed())
+        })?;
+        Ok(out)
     }
 
     /// Whether a key is held now (a virtual-key code), for push-to-talk while the game has focus.
@@ -109,18 +135,84 @@ mod imp {
 #[cfg(not(windows))]
 mod imp {
     use super::*;
-    pub fn play(_s: &[i16], _r: u32, _stop: &AtomicBool) -> Result<()> {
-        anyhow::bail!("the voice companion plays sound on Windows only")
+    use std::io::Read;
+    use std::process::{Command, Stdio};
+
+    /// Plays through PulseAudio/PipeWire (pacat) or ALSA (aplay), whichever is there.
+    pub fn play(samples: &[i16], rate: u32, stop: &AtomicBool) -> Result<()> {
+        use std::io::Write;
+        let r = rate.to_string();
+        let tries: [(&str, Vec<&str>); 2] = [
+            ("pacat", vec!["--playback", "--raw", "--format=s16le", "--channels=1", "--rate", &r]),
+            ("aplay", vec!["-q", "-f", "S16_LE", "-c", "1", "-r", &r, "-t", "raw"]),
+        ];
+        for (prog, args) in tries {
+            let Ok(mut child) = Command::new(prog).args(&args).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() else { continue };
+            let bytes: Vec<u8> = samples.iter().flat_map(|v| v.to_le_bytes()).collect();
+            if let Some(mut i) = child.stdin.take() {
+                for part in bytes.chunks((rate as usize / 5) * 2) {
+                    if stop.load(std::sync::atomic::Ordering::Relaxed) || i.write_all(part).is_err() {
+                        break;
+                    }
+                }
+            }
+            if stop.load(std::sync::atomic::Ordering::Relaxed) {
+                let _ = child.kill();
+            }
+            let _ = child.wait();
+            return Ok(());
+        }
+        anyhow::bail!("no sound player found (pacat or aplay)")
     }
-    pub fn record(_r: u32, _s: StopWhen) -> Result<Vec<i16>> {
-        anyhow::bail!("the voice companion listens on Windows only")
+
+    /// Records from PulseAudio/PipeWire (parec, the source whose name contains `mic`, else the
+    /// default) or ALSA (arecord), handing `f` each 100 ms until it returns false.
+    pub fn stream(rate: u32, mic: Option<&str>, f: &mut dyn FnMut(&[i16]) -> bool) -> Result<()> {
+        let r = rate.to_string();
+        let dev = mic.map(str::trim).filter(|m| !m.is_empty()).map(|m| format!("--device={m}"));
+        let mut parec = vec!["--raw", "--format=s16le", "--channels=1", "--rate", &r];
+        if let Some(d) = dev.as_deref() {
+            parec.push(d);
+        }
+        let tries: [(&str, Vec<&str>); 2] = [("parec", parec), ("arecord", vec!["-q", "-f", "S16_LE", "-c", "1", "-r", &r, "-t", "raw"])];
+        for (prog, args) in tries {
+            let Ok(mut child) = Command::new(prog).args(&args).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() else { continue };
+            let mut out = child.stdout.take().ok_or_else(|| anyhow::anyhow!("no audio"))?;
+            let mut buf = vec![0u8; (rate as usize / 10) * 2];
+            let mut samples = vec![0i16; rate as usize / 10];
+            loop {
+                if out.read_exact(&mut buf).is_err() {
+                    break;
+                }
+                for (k, c) in buf.chunks_exact(2).enumerate() {
+                    samples[k] = i16::from_le_bytes([c[0], c[1]]);
+                }
+                if !f(&samples) {
+                    break;
+                }
+            }
+            let _ = child.kill();
+            let _ = child.wait();
+            return Ok(());
+        }
+        anyhow::bail!("no recorder found (parec or arecord)")
+    }
+
+    pub fn record(rate: u32, stop_when: StopWhen) -> Result<Vec<i16>> {
+        let t0 = std::time::Instant::now();
+        let mut out: Vec<i16> = Vec::new();
+        stream(rate, None, &mut |s| {
+            out.extend_from_slice(s);
+            !stop_when(&out, t0.elapsed())
+        })?;
+        Ok(out)
     }
     pub fn key_down(_vk: i32) -> bool {
         false
     }
 }
 
-pub use imp::{key_down, play, record};
+pub use imp::{key_down, play, record, stream};
 
 /// The virtual-key code for a key name: F1-F24, A-Z, 0-9, or a few others.
 pub fn vk_of(name: &str) -> Option<i32> {

@@ -40,6 +40,7 @@ mod snapshot;
 mod trade;
 mod voice;
 mod voiceaudio;
+mod vosk;
 mod companion;
 mod wifi;
 mod wing;
@@ -239,6 +240,10 @@ struct Args {
     /// the Windows default input.
     #[arg(long, value_name = "NAME")]
     mic: Option<String>,
+    /// The speech recogniser for voice commands: "windows" (Windows' own) or "vosk" (offline,
+    /// downloaded from the app; the only one on Linux).
+    #[arg(long, value_name = "ENGINE", default_value = "windows")]
+    voice_engine: String,
     /// Build the moving hologram for a ship class from this Data.p4k, print what moves, then exit
     /// (for checking new ships; e.g. --check-rig MISC_Reliant --p4k "C:\...\LIVE\Data.p4k").
     #[arg(long, value_name = "CLASS", hide = true)]
@@ -807,7 +812,7 @@ async fn main() -> Result<()> {
         _ => None,
     };
     let mut voice = if args.voice || args.speech {
-        match voice::Voice::start(&args.wake, args.voice, args.tts_voice.as_deref(), args.mic.as_deref()) {
+        match voice::Voice::start(&args.wake, args.voice, args.tts_voice.as_deref(), args.mic.as_deref(), &args.voice_engine, &paths::data_dir()) {
             Ok(v) => {
                 tracing::info!("voice started{}", if args.voice { format!("; say \"{} show map\"", args.wake) } else { String::new() });
                 Some(v)
@@ -825,7 +830,7 @@ async fn main() -> Result<()> {
     let mut companion = companion::load_settings(&data_dir).config().map(|c| companion::Companion::start(c, data_dir.clone()));
     if companion.is_some() && voice.is_none() {
         // Answers about your own game are said by the Windows voice, so start it to speak.
-        voice = voice::Voice::start(&args.wake, false, args.tts_voice.as_deref(), args.mic.as_deref()).ok();
+        voice = voice::Voice::start(&args.wake, false, args.tts_voice.as_deref(), args.mic.as_deref(), &args.voice_engine, &paths::data_dir()).ok();
     }
     let mut announcer = voice::Announcer::default();
     let mut director = (!args.no_situation).then(situation::Director::new);
@@ -1085,7 +1090,7 @@ async fn main() -> Result<()> {
             if companion.is_none() {
                 companion::STATUS.lock().expect("companion").state = 0;
             } else if voice.is_none() {
-                voice = voice::Voice::start(&args.wake, false, args.tts_voice.as_deref(), args.mic.as_deref()).ok();
+                voice = voice::Voice::start(&args.wake, false, args.tts_voice.as_deref(), args.mic.as_deref(), &args.voice_engine, &paths::data_dir()).ok();
             }
         }
         if let Some(c) = &mut companion {

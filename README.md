@@ -405,6 +405,15 @@ named only when one shield face clearly took it; shields draining together, or m
 during an SCM/NAV switch, isn't fire, and hull hits with no shield to tell the side are just
 "taking fire".
 
+**Speech engine.** Windows' own recogniser, or **Vosk** (alphacephei.com/vosk, Apache-2.0): an
+offline engine that works on Windows and Linux and doesn't depend on Windows' speech setup. Pick it in
+**Options › Voice › Speech engine** and click **Download Vosk**: the library (0.3.45, from Vosk's
+GitHub releases, checked against its SHA-256) and the small English model (alphacephei.com, about
+40 MB) go to StarScreen's data folder. Nothing of Vosk ships with StarScreen, and what you say never
+leaves your PC. **Teach** a command that Vosk mishears: say it three times and the ways it heard you
+become more ways to say it (`voice_aliases.json`). On Linux StarScreen listens through PulseAudio or
+PipeWire (`parec`), or ALSA (`arecord`).
+
 **If it never hears you.** With **Voice commands** on, **Options** shows the microphone level, the
 recogniser and input in use, and the last thing heard (also as `voice:` lines in the log):
 
