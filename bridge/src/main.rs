@@ -945,6 +945,7 @@ async fn main() -> Result<()> {
                             voice::Cmd::Status => v.say(&voice::status_report(&live)),
                             voice::Cmd::Locate => nav.command(navigator::Cmd::Locate),
                             voice::Cmd::WhereAmI => v.say(&navigator::spoken()),
+                            voice::Cmd::Ask(q) => v.say(&voice::answer(q, &live)),
                             voice::Cmd::Action { action, field, want } => {
                                 if want.is_some_and(|w| field != 0 && voice::already(&live, field, w)) {
                                     continue;

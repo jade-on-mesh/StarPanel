@@ -33,6 +33,19 @@ pub enum Cmd {
     Locate,
     /// Say where you are and the way to the destination.
     WhereAmI,
+    /// Copilot questions, answered from what the bridge knows (see `answer`).
+    Ask(Question),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Question {
+    Fuel,
+    Arrival,
+    Threats,
+    Contract,
+    Trade,
+    Rock,
+    Server,
 }
 
 /// The audio inputs voice commands can listen to (Windows; empty elsewhere).
@@ -89,6 +102,21 @@ pub fn phrases() -> Vec<(&'static str, Cmd)> {
         ("show wing", Page("WING")),
         ("show settings", Page("SET")),
         ("status report", Status),
+        ("how is my fuel", Ask(Question::Fuel)),
+        ("fuel report", Ask(Question::Fuel)),
+        ("how many jumps", Ask(Question::Fuel)),
+        ("when do we arrive", Ask(Question::Arrival)),
+        ("how far", Ask(Question::Arrival)),
+        ("time to arrival", Ask(Question::Arrival)),
+        ("who is shooting", Ask(Question::Threats)),
+        ("threat report", Ask(Question::Threats)),
+        ("where is the fire", Ask(Question::Threats)),
+        ("best contract", Ask(Question::Contract)),
+        ("what should i do next", Ask(Question::Contract)),
+        ("best trade run", Ask(Question::Trade)),
+        ("what should i haul", Ask(Question::Trade)),
+        ("is this rock worth it", Ask(Question::Rock)),
+        ("server status", Ask(Question::Server)),
         ("battle stations", BattleStations),
         ("red alert", BattleStations),
     ];
@@ -198,7 +226,17 @@ impl Announcer {
         let shields_down = gen_on && self.shields_were_up && shield.is_some_and(|v| v < 0.05);
         let h2 = fv(s, id::H2_FUEL).filter(|_| settled);
         let qf = fv(s, id::QT_FUEL).filter(|_| settled);
-        let conds: [(&'static str, bool, bool, &'static str); 9] = [
+        // Threat callouts: fire rising from one side.
+        let dir = match s.get(id::THR_DIR) {
+            Value::F32x4(v) => v.clone(),
+            _ => Vec::new(),
+        };
+        let rising = uv(s, id::THR_TREND) == 3;
+        let top = dir.iter().enumerate().fold((0usize, 0f32), |a, (k, v)| if *v > a.1 { (k, *v) } else { a });
+        let side_txt: [&'static str; 4] = ["Taking fire from the front.", "Taking fire from behind.", "Taking fire from the left.", "Taking fire from the right."];
+        let fire = rising && top.1 > 0.5;
+        let conds: [(&'static str, bool, bool, &'static str); 10] = [
+            ("fire", fire, !rising, side_txt[top.0.min(3)]),
             ("emp", b(id::EMP), false, "Warning. Power failure."),
             ("missile", matches!(uv(s, id::ANN_MISL), 3..=6), false, "Warning. Incoming missile."),
             ("hull25", settled && hull < 0.25, hull > 0.35, "Warning. Hull integrity critical."),
@@ -218,7 +256,7 @@ impl Announcer {
                 if say.is_none() {
                     say = Some(text.to_owned());
                 }
-            } else if was && (clear || (!on && !matches!(key, "hull25" | "hull50" | "shields" | "h2" | "qtfuel"))) {
+            } else if was && (clear || (!on && !matches!(key, "hull25" | "hull50" | "shields" | "h2" | "qtfuel" | "fire"))) {
                 self.active.remove(key);
             }
         }
@@ -229,6 +267,86 @@ impl Announcer {
             self.last_said = Some(now);
         }
         say
+    }
+}
+
+/// An answer to a copilot question, from the bridge's own fields. Plain sentences, no guessing:
+/// what isn't known is said to be unknown.
+pub fn answer(q: Question, s: &Snapshot) -> String {
+    let st = |f| match s.get(f) {
+        Value::Str(v) => v.clone(),
+        _ => String::new(),
+    };
+    let field = |line: &str, i: usize| line.split('|').nth(i).unwrap_or("").to_owned();
+    match q {
+        Question::Fuel => {
+            let mut out = Vec::new();
+            if let Some(h) = fv(s, id::H2_FUEL) {
+                let mut t = format!("Hydrogen {:.0} percent", h * 100.0);
+                if let Some(e) = fv(s, id::H2_ENDURE_S) {
+                    t += &format!(", about {:.0} minutes at this rate", e / 60.0);
+                }
+                out.push(t);
+            }
+            if let Some(q) = fv(s, id::QT_FUEL) {
+                let mut t = format!("Quantum fuel {:.0} percent", q * 100.0);
+                if let Some(j) = fv(s, id::QT_JUMPS_LEFT) {
+                    t += &format!(", {:.0} jumps like the last one", j.floor());
+                }
+                out.push(t);
+            }
+            if out.is_empty() { "No fuel readings yet.".into() } else { out.join(". ") + "." }
+        }
+        Question::Arrival => {
+            if uv(s, id::QT_STATE) == 4 {
+                let eta = fv(s, id::QT_ETA).map(|e| if e >= 90.0 { format!("{:.0} minutes", e / 60.0) } else { format!("{e:.0} seconds") });
+                let dest = st(id::QT_DEST);
+                format!("Arriving{} in {}.", if dest.is_empty() { String::new() } else { format!(" at {dest}") }, eta.unwrap_or_else(|| "a moment".into()))
+            } else {
+                let to = st(id::VG_ROUTE_TO);
+                let d = st(id::VG_ROUTE_DIST);
+                if to.is_empty() { "No destination set.".into() } else { format!("{to}, {d}.") }
+            }
+        }
+        Question::Threats => {
+            let rate = fv(s, id::THR_RATE).unwrap_or(0.0);
+            if rate < 0.1 {
+                return "No incoming fire.".into();
+            }
+            let dir = match s.get(id::THR_DIR) {
+                Value::F32x4(v) => v.clone(),
+                _ => Vec::new(),
+            };
+            let top = dir.iter().enumerate().fold((0usize, 0f32), |a, (k, v)| if *v > a.1 { (k, *v) } else { a }).0;
+            let side = ["the front", "behind", "the left", "the right"][top.min(3)];
+            let named = field(&st(id::THR0), 0);
+            let trend = match uv(s, id::THR_TREND) { 3 => ", and rising", 1 => ", easing", _ => "" };
+            format!("Fire from {side}, {rate:.0} hits a minute{trend}.{}", if named.is_empty() { String::new() } else { format!(" Last named: {named}.") })
+        }
+        Question::Contract => {
+            let c = st(id::CON0);
+            if c.is_empty() {
+                return "No contracts I know of.".into();
+            }
+            let (title, pay, per) = (field(&c, 0), field(&c, 1), field(&c, 3));
+            if pay.is_empty() { format!("{title}. I don't know its pay yet.") } else { format!("{title}, about {pay} credits, {per} a minute.") }
+        }
+        Question::Trade => {
+            let r = st(id::TRD_BEST);
+            if r.is_empty() {
+                return "No trade runs from here.".into();
+            }
+            format!("{} to {}, {} credits in about {} minutes.", field(&r, 1), field(&r, 0).split('→').nth(1).unwrap_or("").trim(), field(&r, 2), field(&r, 3))
+        }
+        Question::Rock => match uv(s, id::MINE_VERDICT) {
+            0 => "Check a rock in StarScreen's mining page first.".into(),
+            v => format!("{}. {}.", ["", "Skip it", "Marginal", "Crack it"][v.min(3) as usize], st(id::MINE_WHY)),
+        },
+        Question::Server => {
+            let t = st(id::CIG_STATUS_TEXT);
+            let region = st(id::SRV_REGION);
+            format!("{}{}", if t.is_empty() { "Server status unknown".into() } else { format!("Star Citizen is {}", t.to_lowercase()) }, if region.is_empty() { ".".into() } else { format!(". You're on {region}.") })
+        }
     }
 }
 
@@ -358,6 +476,23 @@ impl Drop for Voice {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn copilot_answers() {
+        let mut s = Snapshot::empty();
+        s.put(id::H2_FUEL, Value::F32(0.62));
+        s.put(id::H2_ENDURE_S, Value::F32(1800.0));
+        s.put(id::QT_FUEL, Value::F32(0.4));
+        s.put(id::QT_JUMPS_LEFT, Value::F32(2.6));
+        assert_eq!(answer(Question::Fuel, &s), "Hydrogen 62 percent, about 30 minutes at this rate. Quantum fuel 40 percent, 2 jumps like the last one.");
+        s.put(id::THR_RATE, Value::F32(14.0));
+        s.put(id::THR_DIR, Value::F32x4(vec![0.1, 0.0, 1.0, 0.0]));
+        s.put(id::THR_TREND, Value::U8(3));
+        s.put(id::THR0, Value::Str("VoidKestrel|Hornet|disabled you|0".into()));
+        assert_eq!(answer(Question::Threats, &s), "Fire from the left, 14 hits a minute, and rising. Last named: VoidKestrel.");
+        s.put(id::TRD_BEST, Value::Str("Area18 → Everus Harbor|Medical Supplies|16330|22|44536|46".into()));
+        assert_eq!(answer(Question::Trade, &s), "Medical Supplies to Everus Harbor, 16330 credits in about 22 minutes.");
+    }
 
     #[test]
     fn phrases_are_unique() {
