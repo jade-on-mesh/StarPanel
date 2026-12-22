@@ -6,6 +6,7 @@
 
 #include "vmfd_audio.h"
 #include "vmfd_ui_int.h"
+#include "vmfd_line.h"
 
 const char *const PAGE_NAMES[PG_COUNT] = {"FLT", "SHIP", "SYS", "QT", "WPN", "CMBT", "IFCS", "OPS", "VIT", "NAV", "MAP",
                                           "MSN", "TRADE", "WING", "LOG", "PERF", "SET"};

@@ -382,6 +382,7 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_QT_JUMPS_LEFT          0x1841  /* f32: Jumps like the last one the quantum fuel still allows */
 #define VF_QT_SPARE_S             0x1842  /* f32: Contract deadline minus quantum arrival, seconds (negative: late) */
 #define VF_QT_SOON_SEQ            0x1843  /* i32: Changes a minute before a quantum jump ends (the panels buzz) */
+#define VF_QT_JUMP                0x1844  /* bool: Travelling through a jump point wormhole, not a quantum jump */
 #define VF_GND_WARN               0x1848  /* u8: The bridge's own ground warning: 0 none, 1 too low, 2 sink rate, 3 pull up */
 #define VF_GND_TTI_S              0x1849  /* f32: Seconds to the ground at this descent rate */
 #define VF_GND_BRAKE_G            0x184A  /* f32: How hard this ship can brake a descent, G (learned from your flying) */
@@ -450,5 +451,5 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_TEMP_LEFT_S            0x1993  /* f32: Body temperature reaches danger in this many seconds (absent unless heading there) */
 #define VF_TEMP_HEADING           0x1994  /* u8: 1 getting too cold, 2 getting too hot (with temp_left_s) */
 
-#define VMFD_FIELD_COUNT 443
+#define VMFD_FIELD_COUNT 444
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

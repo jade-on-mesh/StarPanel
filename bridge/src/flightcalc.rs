@@ -80,6 +80,8 @@ pub struct FlightCalc {
     brake_dirty: bool,
     h2: VecDeque<(Instant, f32)>,
     qt_state_was: u8,
+    /// This travel is a jump point's wormhole, not a quantum jump.
+    jumping: bool,
     qt_fuel_at_spool: Option<f32>,
     last_jump_use: Option<f32>,
     soon_seq: i32,
@@ -143,8 +145,18 @@ impl FlightCalc {
         if qt == 4 && self.qt_state_was != 4 {
             self.qt_fuel_at_spool = qf;
             self.soon_told = false;
+            // A jump point: travel starts with no aligning first and no destination, from the
+            // jump point's own space, where the game names only the system.
+            let depth = u(snap, id::LOC_DEPTH).unwrap_or(9);
+            self.jumping = self.qt_state_was != 3 && depth <= 1 && s(snap, id::QT_DEST).is_empty();
         }
-        if qt != 4 && self.qt_state_was == 4 {
+        // A wormhole uses no quantum fuel: it isn't a jump to count.
+        let was_wormhole = self.jumping;
+        if qt != 4 {
+            self.jumping = false;
+        }
+        snap.put(id::QT_JUMP, if qt == 4 { Value::Bool(self.jumping) } else { Value::Absent });
+        if qt != 4 && self.qt_state_was == 4 && !was_wormhole {
             if let (Some(a), Some(b)) = (self.qt_fuel_at_spool.take(), qf) {
                 if a - b > 0.001 {
                     self.last_jump_use = Some(a - b);
@@ -320,6 +332,27 @@ impl FlightCalc {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn a_jump_point_is_told_from_a_quantum_jump() {
+        // As in a real Reliant flight: quantum travel aligns first and has a destination; the jump
+        // point's wormhole starts straight from idle, located only in the system.
+        let run = |steps: &[(u8, u8, &str)]| -> Value {
+            let mut fc = FlightCalc::default();
+            let mut snap = Snapshot::empty();
+            let t = Instant::now();
+            for (i, (qt, depth, dest)) in steps.iter().enumerate() {
+                snap.put(id::QT_STATE, Value::U8(*qt));
+                snap.put(id::LOC_DEPTH, Value::U8(*depth));
+                snap.put(id::QT_DEST, if dest.is_empty() { Value::Absent } else { Value::Str(dest.to_string()) });
+                fc.apply(&mut snap, t + Duration::from_millis(100 * i as u64));
+            }
+            snap.get(id::QT_JUMP).clone()
+        };
+        assert_eq!(run(&[(2, 1, ""), (4, 1, "")]), Value::Bool(true));
+        assert_eq!(run(&[(2, 3, ""), (3, 3, "Stanton Gateway"), (4, 3, "Stanton Gateway")]), Value::Bool(false));
+        assert_eq!(run(&[(2, 1, ""), (4, 1, ""), (2, 3, "")]), Value::Absent);
+    }
 
     #[test]
     fn ground_warnings_follow_the_ships_braking() {

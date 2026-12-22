@@ -9,6 +9,7 @@
 #include "vmfd_ui_int.h"
 #include "src/widgets/label/lv_label_private.h"
 #include "src/misc/lv_text_private.h"
+#include "vmfd_line.h"
 static void squeeze_caps(void);
 
 // StarTrip's console colours, in the order blocks and buttons take them: lavender, periwinkle,
@@ -3523,6 +3524,11 @@ static void origin_step_cb(lv_event_t *e) {
     for (int k = 0; k < n; k++)
         if (list[k] == s_page) at = k;
     if (at < 0) at = dir > 0 ? -1 : 0;
+    // The page is rebuilt under the finger: the arrow may never see its release, and would stay
+    // lit as if held.
+    lv_obj_remove_state(lv_event_get_current_target(e), LV_STATE_PRESSED | LV_STATE_FOCUSED);
+    lv_indev_t *in = lv_indev_active();
+    if (in) lv_indev_reset(in, NULL);
     vmfd_ui_show_page(list[(at + dir + n) % n]);
 }
 
@@ -3534,7 +3540,14 @@ static void picker_pick_cb(lv_event_t *e) {
 
 static void picker_open_cb(lv_event_t *e) {
     (void)e;
-    if (s_picker) { lv_obj_delete(s_picker); s_picker = NULL; return; }
+    if (s_picker) {
+        lv_obj_delete(s_picker);
+        s_picker = NULL;
+        if (s_origin_title) ui_set_text(s_origin_title, ui_up(PAGE_TITLES[s_page]));
+        return;
+    }
+    // The bar says what's open: the menu, not the page under it.
+    if (s_origin_title) ui_set_text(s_origin_title, "MENU");
     lv_obj_update_layout(s_content);
     lv_area_t a;
     lv_obj_get_coords(s_content, &a);
@@ -3690,8 +3703,6 @@ static void build_mfd_origin(lv_obj_t *scr) {
     lv_obj_t *next = ui_nav_btn(foot, LV_SYMBOL_RIGHT, origin_step_cb, (void *)(intptr_t)1, false);
     lv_obj_set_size(next, chev_w, foot_h - pad - 2);
     ui_shape(next, VT_SHAPE_TAB_R);
-    lv_obj_set_style_border_color(next, C(T->caution), 0);   // the live chevron is ringed in yellow
-    lv_obj_set_style_border_width(next, 2, 0);
 
     // Capsule column with the console glow behind it.
     int cx = g_w - caps_w - pad;

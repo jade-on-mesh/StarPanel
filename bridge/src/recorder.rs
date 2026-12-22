@@ -273,9 +273,6 @@ impl Playback {
         while !r.at_end() {
             let Some(t_ms) = r.u32() else { break };
             let Some(n) = r.u16() else { break };
-            if n & 0x8000 != 0 {
-                keyframes.push(frames.len());
-            }
             let mut entries = Vec::with_capacity((n & 0x7fff) as usize);
             let mut ok = true;
             for _ in 0..(n & 0x7fff) {
@@ -289,6 +286,10 @@ impl Playback {
             }
             if !ok {
                 break; // a flight cut short by a crash: keep what's whole
+            }
+            // Marked only once the frame is whole, so a keyframe never points past the end.
+            if n & 0x8000 != 0 {
+                keyframes.push(frames.len());
             }
             frames.push(Frame { t_ms, entries });
         }
@@ -670,5 +671,27 @@ mod tests {
         r.command(4, 0, 0.0);
         assert!(!r.playing());
         let _ = fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod dump_states {
+    /// Prints when gear, VTOL and transformation changed in the flight in $VMFR.
+    #[test]
+    #[ignore]
+    fn dump() {
+        let Ok(p) = std::env::var("VMFR") else { return };
+        let pb = super::Playback::load(std::path::Path::new(&p)).unwrap();
+        let mut last = std::collections::HashMap::new();
+        for f in &pb.frames {
+            for (id, v) in &f.entries {
+                let want = [0x020Fu16, 0x0210, 0x0211, 0x0101].contains(id)
+                    || (std::env::var("VMFR_LOC").is_ok() && matches!(id >> 8, 0x07 | 0x09) && !matches!(v, super::Value::F32(_) | super::Value::I32(_)));
+                if want && last.get(id) != Some(v) {
+                    println!("{:>8.1}s {:#06x} {:?}", f.t_ms as f32 / 1000.0, id, v);
+                    last.insert(*id, v.clone());
+                }
+            }
+        }
     }
 }

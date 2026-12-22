@@ -18,7 +18,7 @@ use crate::gamedata::VehicleFiles;
 use crate::p4k::Entry;
 use crate::scfiles::{self as sc, Q, V3};
 
-pub const VERSION: u32 = 4;
+pub const VERSION: u32 = 7;
 /// Samples kept per animation track, across its length.
 const SAMPLES: usize = 33;
 /// The most moving parts a panel is told about (part 0 is the ship itself).
@@ -70,6 +70,12 @@ pub struct Rig {
     pub npoints: usize,
     /// Triangles, for the record and tests.
     pub tris: usize,
+    /// Each part's triangles in the game's model, before anything is left out (for checks).
+    #[serde(default)]
+    pub part_tris: Vec<u32>,
+    /// And how many of them are left once only what's seen from outside is kept.
+    #[serde(default)]
+    pub part_vis: Vec<u32>,
 }
 
 /// Game space (x right, y forward, z up) to the panel's (x right, y up, nose towards −z).
@@ -590,6 +596,8 @@ pub fn build_with(f: &Files, class: &str, v: &VehicleFiles, key: &str, gear_adb:
         points: Vec::new(),
         npoints: 0,
         tris: tris.len(),
+        part_tris: Vec::new(),
+        part_vis: Vec::new(),
     };
     let mut rig = rig0;
 
@@ -612,6 +620,12 @@ pub fn build_with(f: &Files, class: &str, v: &VehicleFiles, key: &str, gear_adb:
     }
     let combos: Vec<[f32; 3]> = (0..8).map(|b| [(b & 1) as f32, ((b >> 1) & 1) as f32, ((b >> 2) & 1) as f32]).filter(|c| *c != [0.0; 3]).collect();
     let tri_part: Vec<u8> = tris.iter().map(|(ni, _)| part_for(*ni)).collect();
+    rig.part_tris = vec![0; rig.parts.len() + 1];
+    for &p in &tri_part {
+        if let Some(c) = rig.part_tris.get_mut(p as usize) {
+            *c += 1;
+        }
+    }
     for c in &combos {
         let wa = worlds(&rig.nodes, &rig.overrides(*c));
         let d: Vec<Xf> = rig.parts.iter().map(|&m| compose(wa[m as usize], inverse(wb[m as usize]))).collect();
@@ -637,7 +651,20 @@ pub fn build_with(f: &Files, class: &str, v: &VehicleFiles, key: &str, gear_adb:
     {
         let pos: Vec<V3> = model.iter().flat_map(|(t, _)| t.iter().map(|v| u(*v))).collect();
         let tri: Vec<[u32; 3]> = (0..model.len() as u32).map(|i| [i * 3, i * 3 + 1, i * 3 + 2]).collect();
-        let (seen, _) = crate::holo::exposure(&pos, &tri);
+        let (mut seen, _) = crate::holo::exposure(&pos, &tri);
+        // A moving part (a wing, fin, leg) is judged on its own too: in the pose the model is
+        // stored in it may be folded against the hull, and hidden there, but it's outside the
+        // ship once it moves (the Reliant lost a fin that way).
+        let moving: HashSet<u8> = model.iter().map(|(_, p)| *p).filter(|p| *p != 0).collect();
+        for part in moving {
+            let idx: Vec<usize> = (0..model.len()).filter(|&i| model[i].1 == part).collect();
+            let ppos: Vec<V3> = idx.iter().flat_map(|&i| model[i].0.iter().map(|v| u(*v))).collect();
+            let ptri: Vec<[u32; 3]> = (0..idx.len() as u32).map(|i| [i * 3, i * 3 + 1, i * 3 + 2]).collect();
+            let (own, _) = crate::holo::exposure(&ppos, &ptri);
+            for (j, &i) in idx.iter().enumerate() {
+                seen[i] = seen[i].max(own[j]);
+            }
+        }
         let before = model.len();
         let mut i = 0;
         model.retain(|_| {
@@ -646,6 +673,12 @@ pub fn build_with(f: &Files, class: &str, v: &VehicleFiles, key: &str, gear_adb:
             keep
         });
         tracing::debug!("{class}: {} of {before} triangles seen from outside", model.len());
+        rig.part_vis = vec![0; rig.parts.len() + 1];
+        for (_, p) in &model {
+            if let Some(c) = rig.part_vis.get_mut(*p as usize) {
+                *c += 1;
+            }
+        }
     }
 
     // Outline: crease edges within each part, the longest kept, found on a simplified copy of the
@@ -663,6 +696,7 @@ pub fn build_with(f: &Files, class: &str, v: &VehicleFiles, key: &str, gear_adb:
         }
     }
     let mut by_part: HashMap<u8, crate::shipmodel::Mesh> = HashMap::new();
+    let mut raw_parts: HashSet<u8> = HashSet::new();
     let mut seen_tri = HashSet::new();
     for (t, p) in &model {
         let c = t.map(|v| cell_of(*p, v));
@@ -683,6 +717,17 @@ pub fn build_with(f: &Files, class: &str, v: &VehicleFiles, key: &str, gear_adb:
         m.pos.extend_from_slice(&snapped);
         m.tri.push([b, b + 1, b + 2]);
     }
+    // A small moving part can vanish on that grid: it's outlined from its own mesh instead.
+    for (t, p) in &model {
+        if *p == 0 || by_part.get(p).is_some_and(|m| !m.tri.is_empty() && !raw_parts.contains(p)) {
+            continue;
+        }
+        raw_parts.insert(*p);
+        let m = by_part.entry(*p).or_insert_with(|| crate::shipmodel::Mesh { pos: Vec::new(), tri: Vec::new() });
+        let b = m.pos.len() as u32;
+        m.pos.extend_from_slice(t);
+        m.tri.push([b, b + 1, b + 2]);
+    }
     let mut edges: Vec<(V3, V3, f32, u8)> = Vec::new();
     for (p, m) in &by_part {
         for (a, b) in crate::shipmodel::crease_edges(m) {
@@ -692,6 +737,16 @@ pub fn build_with(f: &Files, class: &str, v: &VehicleFiles, key: &str, gear_adb:
         }
     }
     edges.sort_by(|a, b| b.2.total_cmp(&a.2).then(a.3.cmp(&b.3)));
+    // Each moving part's three longest lines go first, so none is left without an outline.
+    let mut per: HashMap<u8, usize> = HashMap::new();
+    let (first, rest): (Vec<_>, Vec<_>) = edges.into_iter().partition(|e| {
+        e.3 != 0 && {
+            let c = per.entry(e.3).or_default();
+            *c += 1;
+            *c <= 3
+        }
+    });
+    let edges: Vec<_> = first.into_iter().chain(rest).collect();
     let q = |v: V3| v.map(|x| x.round().clamp(-127.0, 127.0) as i8);
     let mut seen = HashSet::new();
     for (a, b, _, p) in edges {
@@ -899,6 +954,8 @@ mod tests {
             points: Vec::new(),
             npoints: 0,
             tris: 0,
+            part_tris: Vec::new(),
+            part_vis: Vec::new(),
         }
     }
 

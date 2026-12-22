@@ -9,6 +9,7 @@
 #include <string.h>
 #include <ctype.h>
 #include "vmfd_ui_int.h"
+#include "vmfd_line.h"
 
 // ---- Star charts ----------------------------------------------------------------------------------
 

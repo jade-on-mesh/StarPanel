@@ -757,6 +757,8 @@ pub mod id {
     pub const QT_SPARE_S: u16 = 0x1842;
     /// Changes a minute before a quantum jump ends (the panels buzz)
     pub const QT_SOON_SEQ: u16 = 0x1843;
+    /// Travelling through a jump point wormhole, not a quantum jump
+    pub const QT_JUMP: u16 = 0x1844;
     /// The bridge's own ground warning: 0 none, 1 too low, 2 sink rate, 3 pull up
     pub const GND_WARN: u16 = 0x1848;
     /// Seconds to the ground at this descent rate
@@ -1270,6 +1272,7 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1841, "qt_jumps_left", Ty::F32),
     (0x1842, "qt_spare_s", Ty::F32),
     (0x1843, "qt_soon_seq", Ty::I32),
+    (0x1844, "qt_jump", Ty::Bool),
     (0x1848, "gnd_warn", Ty::U8),
     (0x1849, "gnd_tti_s", Ty::F32),
     (0x184A, "gnd_brake_g", Ty::F32),

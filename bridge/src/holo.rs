@@ -29,6 +29,8 @@ pub const FOLD_POINTS: usize = 10000;
 const DIRS_AZ: usize = 16;
 const DIRS_EL: i32 = 3; // −3..3: 7 heights
 const RES: usize = 1024;
+/// Points each visible moving part gets before the even spread.
+const PART_MIN_POINTS: usize = 24;
 const FOLD_DEG: f32 = 55.0;
 
 type V3 = [f32; 3];
@@ -279,6 +281,41 @@ pub fn points_in(pos: Vec<V3>, tri: Vec<([u32; 3], u8)>, rev: i32, surface: usiz
             let t = rng.f();
             let p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
             out.push((p, normal[f], 0.3 + expo[f].sqrt() * 0.9, true, part_of[f]));
+        }
+    }
+    // Every moving part that can be seen gets a few points of its own first, however small
+    // (a hinge, strut or fin would otherwise get none from an even spread and vanish); from the
+    // same total, so the panel's budget holds.
+    let mut surface = surface;
+    if parts {
+        let mut by_part: HashMap<u8, Vec<usize>> = HashMap::new();
+        for &i in &vis {
+            if part_of[i] != 0 {
+                by_part.entry(part_of[i]).or_default().push(i);
+            }
+        }
+        let mut keys: Vec<u8> = by_part.keys().copied().collect();
+        keys.sort_unstable();
+        for k in keys {
+            let tris = &by_part[&k];
+            let mut cum = Vec::with_capacity(tris.len());
+            let mut acc = 0.0;
+            for &i in tris {
+                acc += area[i].max(1e-6);
+                cum.push(acc);
+            }
+            for _ in 0..PART_MIN_POINTS.min(surface) {
+                let i = tris[pick(&cum, rng.f())];
+                let (mut u, mut v) = (rng.f(), rng.f());
+                if u + v > 1.0 {
+                    u = 1.0 - u;
+                    v = 1.0 - v;
+                }
+                let t = tri[i].map(|k| pos[k as usize]);
+                let p = [0, 1, 2].map(|k| t[0][k] * (1.0 - u - v) + t[1][k] * u + t[2][k] * v);
+                out.push((p, normal[i], expo[i].sqrt() * 0.55, false, k));
+                surface -= 1;
+            }
         }
     }
     if !vis.is_empty() {

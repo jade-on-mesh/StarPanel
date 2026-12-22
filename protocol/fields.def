@@ -431,6 +431,7 @@
 0x1841  qt_jumps_left        f32     Jumps like the last one the quantum fuel still allows
 0x1842  qt_spare_s           f32     Contract deadline minus quantum arrival, seconds (negative: late)
 0x1843  qt_soon_seq          i32     Changes a minute before a quantum jump ends (the panels buzz)
+0x1844  qt_jump              bool    Travelling through a jump point wormhole, not a quantum jump
 0x1848  gnd_warn             u8      The bridge's own ground warning: 0 none, 1 too low, 2 sink rate, 3 pull up
 0x1849  gnd_tti_s            f32     Seconds to the ground at this descent rate
 0x184A  gnd_brake_g          f32     How hard this ship can brake a descent, G (learned from your flying)

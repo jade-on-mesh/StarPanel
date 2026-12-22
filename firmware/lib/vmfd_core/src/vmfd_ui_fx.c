@@ -11,6 +11,7 @@
 
 #include "vmfd_audio.h"
 #include "vmfd_ui_int.h"
+#include "vmfd_line.h"
 
 enum { BOOT_CRT, BOOT_SWEEP, BOOT_TEXT, BOOT_HOLO, BOOT_LCARS };
 enum { TR_NONE, TR_CHEVRON, TR_ROLL, TR_SHUTTER, TR_IRIS, TR_FADE, TR_LCARS };
@@ -677,7 +678,77 @@ static float s_qt_total;
 
 static bool cinematics_on(void) { return g_settings.reserved[2] != 0; }
 
+// A jump point's wormhole: a dark, winding teal tube twisting towards a white glow, with streaks
+// spiralling past, unlike the straight blue rings of a quantum jump.
+static uint32_t s_worm_t0;
+static void ring(lv_layer_t *layer, int x, int y, int rx, int ry, int bw, uint32_t col, lv_opa_t opa, bool fillit) {
+    lv_draw_rect_dsc_t d;
+    lv_draw_rect_dsc_init(&d);
+    d.radius = LV_RADIUS_CIRCLE;
+    d.bg_opa = fillit ? opa : LV_OPA_TRANSP;
+    d.bg_color = C(col);
+    d.border_width = fillit ? 0 : bw;
+    d.border_color = C(col);
+    d.border_opa = opa;
+    lv_area_t a = {x - rx, y - ry, x + rx, y + ry};
+    lv_draw_rect(layer, &d, &a);
+}
+static void draw_wormhole(lv_layer_t *layer) {
+    int w = g_w, h = g_h, cx = w / 2, cy = h * 46 / 100;
+    float m = (float)(w < h ? w : h);
+    uint32_t t = vmfd_millis();
+    if (!s_worm_t0) s_worm_t0 = t;
+    fill(layer, 0, 0, w - 1, h - 1, 0x010508, LV_OPA_COVER);
+    // Where the tube's centre is at depth z (0 near, 1 far): it winds as it goes.
+    float tt = t * 0.001f;
+    #define WX(z) (cx + sinf((z) * 4.2f + tt * 0.9f) * m * 0.32f * (z))
+    #define WY(z) (cy + cosf((z) * 3.1f + tt * 0.7f) * m * 0.18f * (z))
+    // The glow at the far end.
+    // (dim enough that the words over it stay readable)
+    static const uint32_t gc[4] = {0x071E24, 0x0D3740, 0x18606B, 0x3C9FAA};
+    for (int i = 0; i < 4; i++) {
+        int r = (int)(m * (0.30f - 0.065f * i));
+        ring(layer, (int)WX(1.0f), (int)WY(1.0f), r, r, 0, gc[i], (lv_opa_t)(110 + 35 * i), true);
+    }
+    // The tube's walls: rings coming towards you, nearer ones bigger, thicker and darker teal.
+    for (int i = 0; i < 14; i++) {
+        float z = 1.0f - fmodf(i / 14.0f + tt * 0.22f, 1.0f);
+        float n = 1.0f - z;
+        int rx = (int)(m * (0.06f + 1.05f * n * n)), ry = rx;   // circles: LVGL rounds a non-square box into a pill
+        uint32_t col = z > 0.6f ? 0x9FEFF5 : z > 0.3f ? 0x45C3CF : 0x1F7F8C;
+        ring(layer, (int)WX(z), (int)WY(z), rx, ry, 1 + (int)(n * 5), col, (lv_opa_t)(60 + 150 * n * (1 - n) * 4 > 230 ? 230 : 60 + 150 * n * (1 - n) * 4), false);
+    }
+    // Streaks spiralling out of it.
+    uint32_t seed = 0x7A11E5u;
+    float R = (float)(w > h ? w : h) * 0.8f;
+    for (int i = 0; i < 40; i++) {
+        seed = seed * 1664525u + 1013904223u;
+        float a = (seed >> 8) * (6.2831853f / 16777216.0f);
+        seed = seed * 1664525u + 1013904223u;
+        float q = fmodf((seed >> 8) * (1.0f / 16777216.0f) + tt * 1.1f, 1.0f);
+        float r0 = m * 0.1f + R * q * q, r1 = m * 0.1f + R * (q + 0.1f) * (q + 0.1f);
+        float a0 = a + q * 1.4f, a1 = a + (q + 0.1f) * 1.4f;   // the twist
+        float ox = WX(0.5f), oy = WY(0.5f);
+        sp_line(layer, ox + cosf(a0) * r0, oy + sinf(a0) * r0 * 0.7f, ox + cosf(a1) * r1, oy + sinf(a1) * r1 * 0.7f, q > 0.6f ? 2 : 1, 0xCFFBFF, (lv_opa_t)(200 * q));
+    }
+    #undef WX
+    #undef WY
+    // The words: a jump point, how long you've been in it.
+    char b[32];
+    int lh = lv_font_get_line_height(F.label), bh = lv_font_get_line_height(F.big);
+    lv_area_t a1 = {0, cy - bh - lh - 6, w - 1, cy - bh - 6};
+    text_centered(layer, &a1, ui_up("Jump point"), 0xBFF4F8, LV_OPA_COVER, F.label);
+    lv_area_t a2 = {0, cy - bh, w - 1, cy};
+    text_centered(layer, &a2, ui_up("Wormhole"), 0xFFFFFF, LV_OPA_COVER, F.big);
+    int sec = (int)((t - s_worm_t0) / 1000);
+    snprintf(b, sizeof b, "%d:%02d", sec / 60, sec % 60);
+    lv_area_t a3 = {0, cy + 4, w - 1, cy + 4 + lv_font_get_line_height(F.huge)};
+    text_centered(layer, &a3, b, 0xE6FCFF, LV_OPA_COVER, F.huge);
+}
+
 static void draw_tunnel(lv_layer_t *layer) {
+    if (vmfd_b(VF_QT_JUMP)) { draw_wormhole(layer); return; }
+    s_worm_t0 = 0;
     int w = g_w, h = g_h, cx = w / 2, cy = h * 46 / 100;
     float m = (float)(w < h ? w : h);
     uint32_t t = vmfd_millis();
@@ -731,8 +802,10 @@ static void draw_tunnel(lv_layer_t *layer) {
     float eta = vmfd_f(VF_QT_ETA, NAN), rem = vmfd_f(VF_QT_REMAINING, NAN);
     int lh = lv_font_get_line_height(F.label);
     lv_area_t a1 = {0, cy - lv_font_get_line_height(F.big) - lh - 6, w - 1, cy - lv_font_get_line_height(F.big) - 6};
-    text_centered(layer, &a1, ui_up("Arriving at"), 0xCFE8FF, LV_OPA_COVER, F.label);
-    snprintf(b, sizeof b, "%s", dest && *dest ? ui_up(dest) : ui_up("Quantum travel"));
+    // "Arriving at" only with somewhere to arrive; else just the jump, and a hint to tap it away.
+    bool known = dest && *dest;
+    text_centered(layer, &a1, ui_up(known ? "Arriving at" : "Tap to show the page"), 0xCFE8FF, known ? LV_OPA_COVER : LV_OPA_70, F.label);
+    snprintf(b, sizeof b, "%s", known ? ui_up(dest) : ui_up("Quantum travel"));
     lv_area_t a2 = {0, cy - lv_font_get_line_height(F.big), w - 1, cy};
     text_centered(layer, &a2, b, 0xFFFFFF, LV_OPA_COVER, F.big);
     if (isfinite(eta)) {
@@ -867,7 +940,8 @@ void fx_build(lv_obj_t *content) {
         set_mode(M_SPLASH, fx_on() ? SPLASH_TOTAL : 1600);
         if (!fx_on()) { s_forced = true; s_forced_p = 0.84f; }   // effects off: a still card, then off
         vmfd_audio_play(VMFD_SND_BOOT);
-    } else if (s_mode == M_SPLASH) {
+    } else if (s_mode == M_SPLASH || s_mode == M_TUNNEL) {
+        // Rebuilt mid-splash or mid-jump: a tap still ends it.
         lv_obj_add_flag(s_full, LV_OBJ_FLAG_CLICKABLE);
     }
 }
@@ -1257,6 +1331,7 @@ void vmfd_ui_fx_freeze(int which, float p) {
     if (which == 3) set_mode(M_EMP, 0);
     if (which == 4) set_mode(M_OFF, 0);
     if (which == 6) set_mode(M_SPLASH, SPLASH_TOTAL);
+    if (which == 8) set_mode(M_TUNNEL, 0);   // the quantum tunnel (or wormhole, with qt_jump set)
     if (which == 8) set_mode(M_TUNNEL, 0);
     s_forced = true;
     s_forced_p = p;

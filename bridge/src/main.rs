@@ -1280,7 +1280,10 @@ async fn main() -> Result<()> {
             // A station or belt the game names as the body isn't one: no globe for it.
             let not_body = |b: &String| starmap::DATA.lock().expect("starmap").is_not_a_body(b);
             let body = s(&snap, id::VG_BODY).or_else(|| s(&snap, id::LOC_BODY).filter(|b| !not_body(b))).filter(|b| !b.is_empty());
-            snap.put(id::NAV_NO_BODY, wire::Value::Bool(body.is_none() && s(&snap, id::LOC_BODY).is_some_and(|b| !b.is_empty())));
+            // Nothing to draw once the game says where you are and it isn't on a planet or moon
+            // (a station, rest stop or open space in a system): not a made-up globe.
+            let located = [id::LOC_BODY, id::LOC_SYSTEM].iter().any(|&i| s(&snap, i).is_some_and(|b| !b.is_empty()));
+            snap.put(id::NAV_NO_BODY, wire::Value::Bool(body.is_none() && located));
             let radius = maps.radius_km.or_else(|| body.as_deref().and_then(planet::known_radius_km));
             if let Some(r) = radius {
                 snap.put(id::VG_RADIUS_KM, wire::Value::F32(r as f32));
@@ -1379,7 +1382,11 @@ async fn main() -> Result<()> {
                     wire::Value::U8(v) => Some(*v),
                     _ => None,
                 };
-                motion.step(&r.rig, [st(fields_gen::id::GEAR), st(fields_gen::id::VTOL), st(fields_gen::id::TRANSFORM)], now);
+                // Some ships (the Reliant) report their transformation as VTOL and send no
+                // transformation state: their transform animation follows VTOL then.
+                let vtol = st(fields_gen::id::VTOL);
+                let xform = st(fields_gen::id::TRANSFORM).or(vtol.filter(|_| !r.rig.states[2].tracks.is_empty()));
+                motion.step(&r.rig, [st(fields_gen::id::GEAR), vtol, xform], now);
                 let xf = r.rig.transforms(motion.prog);
                 if published.parts.as_ref().is_none_or(|p| p.0 != r.rev || p.1 != xf) {
                     published.parts = Some(Arc::new((r.rev, xf)));

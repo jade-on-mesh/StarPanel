@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "vmfd_ui_int.h"
+#include "vmfd_line.h"
 
 // ---- Small helpers ----------------------------------------------------------------------------------
 

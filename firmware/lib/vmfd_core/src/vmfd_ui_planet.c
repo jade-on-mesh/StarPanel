@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "vmfd_ui_int.h"
+#include "vmfd_line.h"
 
 #define DEG (3.14159265f / 180.0f)
 

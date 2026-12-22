@@ -1,6 +1,7 @@
 // Non-rectangular widgets: an object keeps its normal styles (bg colour and opacity, border colour
 // and width) but is drawn as a parallelogram, capsule or cut-corner outline instead of a rectangle.
 #include "vmfd_ui_int.h"
+#include "vmfd_line.h"
 
 static int shape_points(int shape, const lv_area_t *a, float inset, lv_point_precise_t *p) {
     float x1 = a->x1 + inset, y1 = a->y1 + inset, x2 = a->x2 - inset, y2 = a->y2 - inset;
