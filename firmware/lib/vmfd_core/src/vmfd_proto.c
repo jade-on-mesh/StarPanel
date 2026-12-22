@@ -1,6 +1,7 @@
 // StarScreen wire protocol v1 (see protocol/PROTOCOL.md) and the field value store.
 #include <stdlib.h>
 #include <string.h>
+#include <stdio.h>
 #include <math.h>
 
 #include "vmfd_internal.h"
@@ -176,6 +177,7 @@ static void send_payload(const uint8_t *payload, size_t len) {
 static uint8_t s_rx[VMFD_MAX_FRAME + 16];
 static size_t s_rx_len;
 static bool s_rx_overflow;
+static uint32_t s_bad_crc, s_too_long, s_frames;   // for the "missed a model" note
 static bool s_welcomed;
 static uint32_t s_last_rx_ms;
 static uint32_t s_last_hello_ms;
@@ -679,6 +681,7 @@ void vmfd_send_trade_refresh(void) {
 // ship rebuilds the screen just as the ship's model arrives, and serial input can overflow then).
 // The bridge sends a set only once, so when what we hold stays behind what the bridge says is
 // current, ask it to send the models again.
+void vmfd_send_log(const char *t);
 void vmfd_models_check(void) {
     static uint32_t s_behind_since, s_asked;
     static int s_tries;        // asks for the set wanted now; three at most
@@ -713,6 +716,22 @@ void vmfd_models_check(void) {
     if (now - s_behind_since < 3000 || (s_asked && now - s_asked < gap)) return;
     s_asked = now | 1;
     s_tries++;
+    {
+        // What's missing and how the line is doing, for the bridge's log.
+        char t[200];
+        int o = snprintf(t, sizeof t, "missing:");
+        int32_t w = 0;
+        if (vmfd_get_i(VF_SHAPE_REV, &w) && w && w != s_shape_ready_rev) o += snprintf(t + o, sizeof t - o, " outline %ld/%ld", (long)s_shape_ready_rev, (long)w);
+        if (s_kind == 1 && vmfd_get_i(VF_TGT_REV, &w) && w && w != s_models[1].ready_rev) o += snprintf(t + o, sizeof t - o, " model1 %ld/%ld", (long)s_models[1].ready_rev, (long)w);
+#ifndef VMFD_LV_BUILTIN_MEM
+        for (int k = 0; k < 6 && s_kind == 1; k++)
+            if (vmfd_get_i(planet_rev_field(k), &w) && w && w != s_planet[k].ready.rev && w != s_planet[k].refused)
+                o += snprintf(t + o, sizeof t - o, " pic%d %ld/%ld", k, (long)s_planet[k].ready.rev, (long)w);
+#endif
+        snprintf(t + o, sizeof t - o, "; frames ok %lu, bad crc %lu, too long %lu",
+                 (unsigned long)s_frames, (unsigned long)s_bad_crc, (unsigned long)s_too_long);
+        vmfd_send_log(t);
+    }
     uint8_t p[2] = {0x0B, 6};
     send_payload(p, 2);
 }
@@ -853,7 +872,8 @@ static void decode_frame(void) {
     }
     if (o < 3) return;
     uint16_t crc = (uint16_t)(out[o - 2] | (out[o - 1] << 8));
-    if (vmfd_crc16(out, o - 2) != crc) return;
+    if (vmfd_crc16(out, o - 2) != crc) { s_bad_crc++; return; }
+    s_frames++;
     handle_payload(out, o - 2);
 }
 
@@ -861,7 +881,8 @@ void vmfd_core_rx(const uint8_t *data, size_t len) {
     for (size_t k = 0; k < len; k++) {
         uint8_t b = data[k];
         if (b == 0) {
-            if (!s_rx_overflow && s_rx_len) decode_frame();
+            if (s_rx_overflow) s_too_long++;
+            else if (s_rx_len) decode_frame();
             s_rx_len = 0;
             s_rx_overflow = false;
         } else if (s_rx_len < sizeof s_rx) {

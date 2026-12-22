@@ -280,7 +280,7 @@ fn run_session_inner(
     // Models and pictures, framed, waiting to go out at a pace the panel can take (see BULK_PER_TICK).
     let mut bulk: std::collections::VecDeque<Vec<u8>> = std::collections::VecDeque::new();
     let mut last_bulk = Instant::now();
-    let bulk_budget = if link.can_flash() { BULK_PER_TICK } else { usize::MAX };
+    let mut bulk_budget = if link.can_flash() { BULK_PER_TICK } else { usize::MAX };
     let replies: Arc<Mutex<Vec<Vec<u8>>>> = Arc::new(Mutex::new(Vec::new()));
     let mut buf = [0u8; 1024];
     let mut pending_in = first_bytes;
@@ -314,6 +314,11 @@ fn run_session_inner(
                     };
                     tracing::info!(port, panel = name, kind, fw, board = b, fields = indices.len(), "panel connected");
                     board = b;
+                    // The 7" CrowPanel Advance takes its serial through a CH340 with no flow control,
+                    // and loses parts of models at the usual pace while it draws: half the pace there.
+                    if bulk_budget != usize::MAX && board == "crow70" {
+                        bulk_budget = BULK_PER_TICK / 2;
+                    }
                     PANELS.lock().expect("panels").insert(
                         port.clone(),
                         PanelInfo { port: port.clone(), name: name.clone(), kind, fw: fw.clone(), board: board.clone(), place: 0 },
