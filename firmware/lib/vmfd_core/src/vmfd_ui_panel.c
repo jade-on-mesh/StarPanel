@@ -12,7 +12,7 @@ static const uint16_t SUBS[] = {
     VF_PWR_PLANTS, VF_PWR_ENGINES, VF_PWR_WEAPONS, VF_PWR_COOLERS, VF_PWR_LIFE, VF_PWR_GRAVITY, VF_PWR_SENSORS,
     VF_PWR_SHIELD_GEN, VF_PWR_SHIELD_EMIT,
     VF_ANN_PWR, VF_ANN_WPN, VF_ANN_THR, VF_ANN_SHLD, VF_ANN_COOL, VF_ANN_QDRV, VF_ANN_RADR, VF_ANN_PROX, VF_ANN_HIT, VF_ANN_MISL,
-    VF_QT_STATE, VF_PLAYER, VF_SHIELD_LEVEL, VF_HULL, VF_LOCOMOTION, VF_THREAT_LEVEL,
+    VF_QT_STATE, VF_PLAYER, VF_SHIELD_LEVEL, VF_HULL, VF_LOCOMOTION, VF_THREAT_LEVEL, VF_TRANSFORM,
 };
 
 const uint16_t *panel_subscriptions(int *count) {
@@ -105,6 +105,9 @@ static void build_tab(void) {
         snprintf(v, sizeof v, "StarScreen %s  |  %s", VMFD_FW_VERSION, vmfd_board_id());
         lv_obj_t *ver = ui_label(s_tab_area, F.body, T->accent, v);
         lv_obj_set_width(ver, LV_PCT(100));
+        // What this panel is for: the main panel's pages, these lamps and switches, or a button box.
+        lv_obj_t *role = ui_nav_btn(s_tab_area, LV_SYMBOL_SETTINGS "  Use this panel as...", ui_role_menu_cb, NULL, false);
+        grid_btn_size(role, 1, bh);
         lv_obj_t *a = ui_nav_btn(s_tab_area, "AUTO (by maker)", theme_cb, (void *)(intptr_t)0, g_settings.theme == 0);
         grid_btn_size(a, 1, bh);
         for (int i = 0; i < VMFD_THEME_COUNT; i++) {

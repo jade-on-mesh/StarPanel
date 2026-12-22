@@ -31,7 +31,8 @@ typedef struct {
     uint8_t aux_pin;      // what the board's spare pin drives: 0 nothing, 1 buzzer, 2 vibration motor
     uint8_t gauge;        // round gauge panels: which instrument is shown
     uint8_t reserved[6];  // [0] settings migrations done, [1] StarTrip reversed (elbow on the right),
-                          // [2] quantum tunnel and arrival cards, [3] place in a panel wall (0 none, 1 left, 2 centre, 3 right, 4 overhead, 5 low)
+                          // [2] quantum tunnel and arrival cards, [3] place in a panel wall (0 none, 1 left, 2 centre, 3 right, 4 overhead, 5 low),
+                          // [4] role: 0 the board's own, 1 main panel (pages), 2 side panel (lamps and switches), 3 button box
     // Per-maker override: indexed by the maker theme AUTO would pick; 0 = that maker's own theme,
     // else the index + 1 of the theme to use instead (normally one of the generic themes).
     uint8_t maker_theme[48];
@@ -64,6 +65,7 @@ typedef enum {
     VMFD_LAYOUT_MFD = 1,    // landscape multifunction display (800x480, 480x320)
     VMFD_LAYOUT_PANEL = 2,  // portrait side panel: caution lamps and switches (320x480, 240x320)
     VMFD_LAYOUT_GAUGE = 3,  // round instrument: one reading at a time, tap for the next (480x480)
+    VMFD_LAYOUT_BUTTONS = 4,  // a grid of action buttons (any panel, by its role setting)
 } vmfd_layout_t;
 
 // ---- Core API -------------------------------------------------------------------------------

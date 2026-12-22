@@ -438,7 +438,15 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--pts") && i + 1 < argc) npts = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc) extra_frames = atoi(argv[++i]);   // run longer (animations)
         else if (!strcmp(argv[i], "--trip-mirror")) trip_mirror = 1;
-        else if (!strcmp(argv[i], "--body-points") && i + 1 < argc) body_file = argv[++i];   // the on-foot body's points: 6 rows of u16 (the bridge's picture kind 5)
+        else if (!strcmp(argv[i], "--body-points") && i + 1 < argc) body_file = argv[++i];
+        else if (!strcmp(argv[i], "--role") && i + 1 < argc) {
+            // the panel's role setting: 1 main panel, 2 side panel, 3 button box
+            memset(&s_settings, 0, sizeof s_settings);
+            s_settings.version = 3; s_settings.volume = 60; s_settings.brightness = 80; s_settings.auto_page = 1;
+            s_settings.reserved[0] = 2; s_settings.reserved[2] = 1;
+            s_settings.reserved[4] = (uint8_t)atoi(argv[++i]);
+            s_have_settings = true;
+        }   // the on-foot body's points: 6 rows of u16 (the bridge's picture kind 5)
         else if (!strcmp(argv[i], "--holo-points") && i + 1 < argc) holo_file = argv[++i];   // a ship's hologram points (the bridge's .holoN.bin); add --set 0x01F1=i:1   // StarTrip with the elbow on the right
         else if (!strcmp(argv[i], "--place-pic") && i + 3 < argc) { place_pic = argv[++i]; pic_w = atoi(argv[++i]); pic_h = atoi(argv[++i]); }
         else if (!strcmp(argv[i], "--check")) check_only = 1;

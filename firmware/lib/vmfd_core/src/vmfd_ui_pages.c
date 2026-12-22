@@ -3257,6 +3257,17 @@ void settings_build(lv_obj_t *content) {
         style_dropdown(pd);
         lv_obj_add_event_cb(pd, place_cb, LV_EVENT_VALUE_CHANGED, NULL);
     }
+    {
+        // What this panel is for: pages, lamps and switches, or a box of buttons.
+        lv_obj_t *rr = ui_row(opts, 8);
+        lv_obj_set_width(rr, LV_PCT(100));
+        lv_obj_set_flex_align(rr, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        ui_label(rr, F.body, T->text, ui_up("Use this panel as:"));
+        static const char *rn[4] = {"Board default", "Main panel", "Side panel", "Button box"};
+        lv_obj_t *rb = ui_nav_btn(rr, rn[g_settings.reserved[4] > 3 ? 0 : g_settings.reserved[4]], ui_role_menu_cb, NULL, false);
+        lv_obj_set_flex_grow(rb, 1);
+        lv_obj_set_height(rb, g_compact ? 28 : 36);
+    }
     lv_obj_t *r = ui_row(opts, 8);
     ui_label(r, F.body, T->text, ui_up("Brightness"));
     lv_obj_t *sl = lv_slider_create(r);

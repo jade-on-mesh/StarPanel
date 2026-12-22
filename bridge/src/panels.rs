@@ -287,6 +287,13 @@ fn run_session_inner(
                         PanelInfo { port: port.clone(), name: name.clone(), kind, fw: fw.clone(), board: board.clone(), place: 0 },
                     );
                     wants_models = kind == 1;
+                    // A panel switched to a side panel or button box (its role in Settings) stops
+                    // taking part in which pages the main panels show.
+                    if kind != 1 {
+                        if let Some(id) = coord_id.take() {
+                            shared.coord.lock().expect("coord").leave(id);
+                        }
+                    }
                     if kind == 1 && name != "recorder" && coord_id.is_none() {
                         *coord_id = Some(shared.coord.lock().expect("coord").join(&port));
                     }

@@ -188,6 +188,15 @@ void vmfd_proto_init(uint8_t kind, const char *name, const uint16_t *subs, int s
     s_last_hello_ms = vmfd_millis() - 100000;
 }
 
+// A new role for the panel (Settings): it says hello again with its new kind and fields.
+void vmfd_proto_set_kind(uint8_t kind, const uint16_t *subs, int sub_count) {
+    s_kind = kind;
+    s_subs = subs;
+    s_sub_count = sub_count;
+    s_welcomed = false;
+    s_last_hello_ms = vmfd_millis() - 100000;
+}
+
 bool vmfd_proto_welcomed(void) { return s_welcomed; }
 
 vmfd_link_t vmfd_link(void) {
@@ -814,10 +823,15 @@ void vmfd_proto_tick(void) {
 // ---- Entry points ---------------------------------------------------------------------------
 
 void vmfd_core_init(vmfd_layout_t layout, int width, int height, const char *panel_name) {
+    // The panel's role (Settings) can make any board a main panel, a side panel or a button box.
+    vmfd_settings_t st;
+    vmfd_layout_t eff = layout;
+    if (vmfd_board_load_settings(&st) && st.version == 3) eff = vmfd_role_layout(st.reserved[4], layout);
     int count = 0;
-    const uint16_t *subs = vmfd_ui_subscriptions(layout, &count);
-    vmfd_proto_init((uint8_t)layout, panel_name, subs, count);
-    vmfd_ui_init(layout, width, height);
+    const uint16_t *subs = vmfd_ui_subscriptions(eff, &count);
+    vmfd_proto_init(vmfd_layout_kind(eff), panel_name, subs, count);
+    vmfd_ui_set_board_layout(layout);
+    vmfd_ui_init(eff, width, height);
 }
 
 void vmfd_core_tick(void) {

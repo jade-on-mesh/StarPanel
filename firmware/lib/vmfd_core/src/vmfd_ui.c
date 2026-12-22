@@ -7,6 +7,7 @@
 
 #include "vmfd_audio.h"
 #include "vmfd_ui_int.h"
+#include "vmfd_internal.h"
 #include "src/widgets/label/lv_label_private.h"
 #include "src/misc/lv_text_private.h"
 #include "vmfd_line.h"
@@ -5862,6 +5863,7 @@ void ui_rebuild(void) {
     else if (g_layout == VMFD_LAYOUT_MFD && T->chrome == VT_CHROME_STD) build_mfd_std(scr);
     else if (g_layout == VMFD_LAYOUT_MFD) build_mfd(scr);
     else if (g_layout == VMFD_LAYOUT_GAUGE) gauge_build(scr);
+    else if (g_layout == VMFD_LAYOUT_BUTTONS) buttons_build(scr);
     else panel_build(scr);
     // A ship maker's frame keeps its shape on foot, but its lamps go dark and blank.
     if (s_on_foot)
@@ -6113,12 +6115,71 @@ void vmfd_ui_tick(void) {
         }
     } else if (g_layout == VMFD_LAYOUT_GAUGE) {
         gauge_update();
+    } else if (g_layout == VMFD_LAYOUT_BUTTONS) {
+        buttons_tick();
     } else {
         panel_update();
     }
 }
 
 // ---- Init and test hooks ------------------------------------------------------------------------
+
+// ---- The panel's role ------------------------------------------------------------------------------
+
+static vmfd_layout_t s_board_layout = VMFD_LAYOUT_MFD;
+void vmfd_ui_set_board_layout(vmfd_layout_t layout) { s_board_layout = layout; }
+
+vmfd_layout_t vmfd_role_layout(uint8_t role, vmfd_layout_t board) {
+    switch (role) {
+        case 1: return VMFD_LAYOUT_MFD;
+        case 2: return VMFD_LAYOUT_PANEL;
+        case 3: return VMFD_LAYOUT_BUTTONS;
+        default: return board;
+    }
+}
+
+// What the bridge is told the panel is: a button box gets what a side panel gets.
+uint8_t vmfd_layout_kind(vmfd_layout_t layout) { return (uint8_t)(layout == VMFD_LAYOUT_BUTTONS ? VMFD_LAYOUT_PANEL : layout); }
+
+static lv_obj_t *s_role_menu;
+static void role_pick_cb(lv_event_t *e) {
+    int role = (int)(intptr_t)lv_event_get_user_data(e);
+    if (s_role_menu) { lv_obj_delete(s_role_menu); s_role_menu = NULL; }
+    if (role < 0) return;
+    g_settings.reserved[4] = (uint8_t)role;
+    ui_save_settings();
+    vmfd_layout_t eff = vmfd_role_layout((uint8_t)role, s_board_layout);
+    if (eff == g_layout) return;
+    g_layout = eff;
+    int count = 0;
+    const uint16_t *subs = vmfd_ui_subscriptions(eff, &count);
+    vmfd_proto_set_kind(vmfd_layout_kind(eff), subs, count);
+    ui_rebuild();
+}
+
+// The role picker: main panel (pages), side panel (lamps and switches), or button box.
+void ui_role_menu_cb(lv_event_t *e) {
+    (void)e;
+    if (s_role_menu) { lv_obj_delete(s_role_menu); s_role_menu = NULL; return; }
+    s_role_menu = ui_box(lv_layer_top());
+    lv_obj_add_flag(s_role_menu, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(s_role_menu, g_w, g_h);
+    lv_obj_set_style_bg_color(s_role_menu, C(T->bg), 0);
+    lv_obj_set_style_bg_opa(s_role_menu, LV_OPA_90, 0);
+    lv_obj_set_flex_flow(s_role_menu, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(s_role_menu, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(s_role_menu, g_compact ? 4 : 8, 0);
+    ui_label(s_role_menu, F.value, T->text, ui_up("Use this panel as"));
+    static const char *names[4] = {"Board default", "Main panel (pages)", "Side panel (lamps, switches)", "Button box"};
+    int cur = g_settings.reserved[4] > 3 ? 0 : g_settings.reserved[4];
+    int bw = g_w * 3 / 4, bh = g_compact ? 32 : 44;
+    for (int i = 0; i < 4; i++) {
+        lv_obj_t *b = ui_nav_btn(s_role_menu, names[i], role_pick_cb, (void *)(intptr_t)i, i == cur);
+        lv_obj_set_size(b, bw, bh);
+    }
+    lv_obj_t *x = ui_nav_btn(s_role_menu, "Cancel", role_pick_cb, (void *)(intptr_t)-1, false);
+    lv_obj_set_size(x, bw / 2, bh);
+}
 
 const uint16_t *vmfd_ui_subscriptions(vmfd_layout_t layout, int *count) {
     if (layout == VMFD_LAYOUT_PANEL) return panel_subscriptions(count);

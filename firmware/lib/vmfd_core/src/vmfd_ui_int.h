@@ -169,6 +169,9 @@ void ui_click_sound(lv_obj_t *obj);   // a click from the maker's sound profile 
 
 // Side panel (vmfd_ui_panel.c).
 void panel_build(lv_obj_t *scr);
+void buttons_build(lv_obj_t *scr);
+void buttons_tick(void);
+void ui_role_menu_cb(lv_event_t *e);
 void panel_update(void);
 const uint16_t *panel_subscriptions(int *count);
 

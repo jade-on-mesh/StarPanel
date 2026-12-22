@@ -22,6 +22,10 @@ size_t vmfd_frame_encode(const uint8_t *payload, size_t len, uint8_t *out, size_
 
 // UI
 void vmfd_ui_init(vmfd_layout_t layout, int w, int h);
+void vmfd_ui_set_board_layout(vmfd_layout_t layout);
+vmfd_layout_t vmfd_role_layout(uint8_t role, vmfd_layout_t board);
+uint8_t vmfd_layout_kind(vmfd_layout_t layout);
+void vmfd_proto_set_kind(uint8_t kind, const uint16_t *subs, int sub_count);
 void vmfd_ui_tick(void);
 const uint16_t *vmfd_ui_subscriptions(vmfd_layout_t layout, int *count);  // NULL = all fields
 
