@@ -29,8 +29,8 @@ static const bb_t BUTTONS[] = {
 };
 #define NB ((int)(sizeof BUTTONS / sizeof BUTTONS[0]))
 
-static lv_obj_t *s_btns[NB];
-static lv_obj_t *s_name;
+// (no list of the buttons: the grid's children are them; the 2.8" has no RAM to spare)
+static lv_obj_t *s_name, *s_grid;
 
 void buttons_build(lv_obj_t *scr) {
     lv_obj_set_style_bg_color(scr, C(T->bg), 0);
@@ -52,6 +52,7 @@ void buttons_build(lv_obj_t *scr) {
     lv_obj_set_style_pad_row(grid, pad, 0);
     lv_obj_set_style_pad_column(grid, pad, 0);
     lv_obj_add_flag(grid, LV_OBJ_FLAG_SCROLLABLE);
+    s_grid = grid;
     // As many columns as fit buttons a thumb can hit (about 90 px wide).
     int cols = (g_w - pad * 2) / (g_compact ? 76 : 120);
     if (cols < 2) cols = 2;
@@ -65,9 +66,9 @@ void buttons_build(lv_obj_t *scr) {
     if (bh < minh) bh = minh;   // more than fit: the grid scrolls
     if (bh > 110) bh = 110;
     for (int i = 0; i < NB; i++) {
-        s_btns[i] = ui_action_btn(grid, BUTTONS[i].name, BUTTONS[i].action, BUTTONS[i].state, BUTTONS[i].kind);
-        lv_obj_set_size(s_btns[i], bw, bh);
-        if (BUTTONS[i].fitted_only) ui_action_btn_only_if_fitted(s_btns[i]);
+        lv_obj_t *b = ui_action_btn(grid, BUTTONS[i].name, BUTTONS[i].action, BUTTONS[i].state, BUTTONS[i].kind);
+        lv_obj_set_size(b, bw, bh);
+        if (BUTTONS[i].fitted_only) ui_action_btn_only_if_fitted(b);
     }
     lv_obj_t *set = ui_nav_btn(col, LV_SYMBOL_SETTINGS "  Panel settings", ui_role_menu_cb, NULL, false);
     lv_obj_set_height(set, g_compact ? 28 : 36);
@@ -76,6 +77,5 @@ void buttons_build(lv_obj_t *scr) {
 void buttons_tick(void) {
     const char *n = vmfd_get_s(VF_VEH_NAME);
     if (s_name) ui_set_text(s_name, n && *n ? n : "No ship");
-    for (int i = 0; i < NB; i++)
-        if (s_btns[i]) ui_action_btn_update(s_btns[i]);
+    for (uint32_t i = 0; s_grid && i < lv_obj_get_child_count(s_grid); i++) ui_action_btn_update(lv_obj_get_child(s_grid, (int32_t)i));
 }
