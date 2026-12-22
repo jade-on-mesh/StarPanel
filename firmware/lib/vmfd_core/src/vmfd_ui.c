@@ -1158,6 +1158,13 @@ static void draw_solid(lv_layer_t *layer, const holo_t *h, const int8_t (*tris)[
 // The view, shared by every hologram so a turn on one page holds on the next. Yaw turns the ship
 // about its vertical axis; pitch is the camera's height, 0 level behind the ship, 90 straight down.
 static float s_holo_yaw = 0, s_holo_pitch = 52, s_holo_zoom = 1.0f;
+// Until you turn it yourself, the view suits the ship's shape: from above at an angle, or nearly
+// level from behind when it stands taller than it is wide (the Reliant with its wings upright),
+// which from above would be a jumble of edges. Reset hands it back.
+static bool s_holo_touched;
+static bool s_holo_tall;
+#define HOLO_PITCH_FLAT 52.0f
+#define HOLO_PITCH_TALL 6.0f
 
 void vmfd_ui_holo_view(float yaw, float pitch, float zoom) {
     s_holo_yaw = yaw;
@@ -1514,10 +1521,13 @@ static bool holo_points(lv_layer_t *layer, const holo_t *h, int cx, int cy, int 
     uint8_t zsev[5];
     for (int z = 0; z < 5; z++) zsev[z] = h->zones[z] >= 5 ? 2 : h->zones[z] >= 3 ? 1 : 0;
     const uint16_t *prow = (pt.h == 6 && s_pn) ? px + 5 * n : NULL;
+    float wide = 0, tall = 0;   // the ship's half width and half height as posed (for the view)
     for (int i = 0; i < n; i++) {
         float x = (int16_t)px[i] * (1 / 64.0f), y = (int16_t)px[n + i] * (1 / 64.0f), z = (int16_t)px[2 * n + i] * (1 / 64.0f);
         int part = prow ? (int)(prow[i] & 0xFF) : 0;
         if (part) part_xf(part, &x, &y, &z);
+        if (fabsf(x) > wide) wide = fabsf(x);
+        if (fabsf(y) > tall) tall = fabsf(y);
         if (boom > 0) {
             // Broken apart: every point flies out from the middle.
             float d = sqrtf(x * x + y * y + z * z) + 1, push = boom * (80 + 140 * qrnd(i, 11));
@@ -1552,6 +1562,14 @@ static bool holo_points(lv_layer_t *layer, const holo_t *h, int cx, int cy, int 
         s_hp.acc[idx] = a > 65535 ? 65535 : (uint16_t)a;
         uint8_t sv = zsev[(s_hp.flags[i] >> 4) & 7];
         if (sv > s_hp.sev[idx]) s_hp.sev[idx] = sv;
+    }
+    // Taller than wide (with some give, so it doesn't flip back and forth): the level view.
+    if (!h->target && wide > 0) {
+        bool t = s_holo_tall ? tall > wide * 0.85f : tall > wide * 1.15f;
+        if (t != s_holo_tall) {
+            s_holo_tall = t;
+            if (!s_holo_touched) s_holo_pitch = t ? HOLO_PITCH_TALL : HOLO_PITCH_FLAT;   // from the next frame
+        }
     }
     // A soft glow: the light spread over its neighbours (two passes, across then down).
     uint16_t *acc = s_hp.acc, *tmp = s_hp.tmp;
@@ -1845,6 +1863,7 @@ static void holo_drag_cb(lv_event_t *e) {
     if (s_holo_yaw > 180) s_holo_yaw -= 360;
     if (s_holo_yaw < -180) s_holo_yaw += 360;
     s_holo_pitch += v.y * 0.5f;
+    s_holo_touched = true;
     if (s_holo_pitch < 0) s_holo_pitch = 0;
     if (s_holo_pitch > 90) s_holo_pitch = 90;
     lv_obj_invalidate(lv_event_get_target(e));
@@ -1854,7 +1873,7 @@ static void holo_zoom_cb(lv_event_t *e) {
     int dir = (int)(intptr_t)lv_event_get_user_data(e);
     lv_obj_t *btn = lv_event_get_target(e);
     lv_obj_t *holo = lv_obj_get_user_data(btn) ? (lv_obj_t *)lv_obj_get_user_data(btn) : lv_obj_get_parent(btn);
-    if (dir == 0) { s_holo_yaw = 0; s_holo_pitch = 52; s_holo_zoom = 1.0f; }
+    if (dir == 0) { s_holo_yaw = 0; s_holo_pitch = s_holo_tall ? HOLO_PITCH_TALL : HOLO_PITCH_FLAT; s_holo_zoom = 1.0f; s_holo_touched = false; }
     else s_holo_zoom *= dir > 0 ? 1.25f : 0.8f;
     vmfd_ui_holo_view(s_holo_yaw, s_holo_pitch, s_holo_zoom);
     lv_obj_invalidate(holo);

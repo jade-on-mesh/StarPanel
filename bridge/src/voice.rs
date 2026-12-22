@@ -192,6 +192,8 @@ pub struct Announcer {
     qf_low_since: Option<Instant>,
     /// Radar altitude callouts on a gear-down descent: the lowest said since last above 120 m.
     alt_said: Option<u32>,
+    /// Low over the ground, not landed: "Landed" when the ship then meets it.
+    low_air: bool,
 }
 
 /// The heights called out on the way down to land, metres.
@@ -324,6 +326,16 @@ impl Announcer {
         }
         let alt = fv(s, id::RADAR_ALT).filter(|a| *a >= 0.0);
         let down = fv(s, id::VSI).is_some_and(|v| v < -0.5);
+        if landed {
+            if self.low_air && gnd < 2 {
+                say.get_or_insert_with(|| "Landed.".to_owned());
+            }
+            self.low_air = false;
+        } else if b(id::VEH_PRESENT) && alt.is_some_and(|a| a < 30.0) {
+            self.low_air = true;
+        } else if alt.is_some_and(|a| a > 60.0) {
+            self.low_air = false;
+        }
         if alt.is_none_or(|a| a > 120.0) || landed {
             self.alt_said = None;
         } else if let (Some(a), true, 3) = (alt, down, uv(s, id::GEAR)) {

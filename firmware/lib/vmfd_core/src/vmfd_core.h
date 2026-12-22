@@ -44,6 +44,8 @@ bool vmfd_board_load_settings(vmfd_settings_t *s);   // false = use defaults
 bool vmfd_board_native_portrait(void);
 bool vmfd_board_turned(void);
 void vmfd_board_restart(void);
+// Memory check for hunting damage (a no-op unless the panel is watching).
+void vmfd_heap_probe(const char *where);
 void vmfd_board_save_settings(const vmfd_settings_t *s);
 void vmfd_board_set_brightness(uint8_t pct);
 bool vmfd_board_has_speaker(void);          // a speaker or buzzer the volume setting applies to

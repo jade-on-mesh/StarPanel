@@ -218,8 +218,12 @@ static uint32_t tick_cb(void) { return millis(); }
 // every pixel.
 static inline void push_strip(const lv_area_t *a, uint8_t *px) {
     uint32_t w = lv_area_get_width(a), h = lv_area_get_height(a);
+    vmfd_heap_probe("before copying a strip to the screen");
     lv_draw_sw_rgb565_swap(px, w * h);
     lcd.pushImage(a->x1, a->y1, w, h, (lgfx::swap565_t *)px);
+    static char tag[48];
+    snprintf(tag, sizeof tag, "copying strip %d,%d %ux%u", (int)a->x1, (int)a->y1, (unsigned)w, (unsigned)h);
+    vmfd_heap_probe(tag);
 }
 
 #if defined(BOARD_RGB_FREQ) && !defined(BOARD_SYNC_FLUSH)
@@ -654,8 +658,11 @@ void loop() {
         n = Serial.readBytes(buf, n);
         vmfd_core_rx(buf, (size_t)n);
     }
+    vmfd_heap_probe("loop");
     vmfd_core_tick();
+    vmfd_heap_probe("after messages and UI updates");
     lv_timer_handler();
+    vmfd_heap_probe("after drawing the screen");
     aux_tick();
 #ifdef BOARD_WIFI_OTA
     mem_service();

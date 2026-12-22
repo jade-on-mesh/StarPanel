@@ -8,9 +8,9 @@
 #include "vmfd_ui_int.h"
 #include "vmfd_line.h"
 
-const char *const PAGE_NAMES[PG_COUNT] = {"FLT", "SHIP", "SYS", "QT", "WPN", "CMBT", "IFCS", "OPS", "VIT", "NAV", "MAP",
+const char *const PAGE_NAMES[PG_COUNT] = {"FLT", "SHIP", "CMBT", "SYS", "QT", "WPN", "IFCS", "OPS", "VIT", "NAV", "MAP",
                                           "MSN", "RES", "TRADE", "WING", "LOG", "PERF", "SET"};
-const char *const PAGE_TITLES[PG_COUNT] = {"Flight", "Self status", "Power management", "Quantum", "Weapon config", "Combat",
+const char *const PAGE_TITLES[PG_COUNT] = {"Flight", "Self status", "Combat", "Power management", "Quantum", "Weapon config",
                                            "Configuration", "Operator mode", "Vitals", "Navigation", "Star map", "Mission",
                                            "Resources", "Trade", "Wing", "Flight recorder", "Diagnostics", "Settings"};
 

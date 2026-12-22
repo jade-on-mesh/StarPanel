@@ -147,6 +147,21 @@ impl Data {
         }
         self.pois.iter().any(|p| norm(&p.name) == n)
     }
+    /// The planet or moon a place is on or is: "Yela" for Yela, "Daymar" for Shubin Mining
+    /// Facility SCD-1. None for stations and open space, and for names StarMap doesn't know.
+    pub fn body_of_place(&self, name: &str) -> Option<String> {
+        let norm = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
+        let n = norm(name);
+        if n.is_empty() {
+            return None;
+        }
+        if let Some(c) = self.containers.iter().find(|c| norm(&c.body.name) == n) {
+            return (c.body.radius_m >= 50_000.0).then(|| c.body.name.clone());
+        }
+        let p = self.pois.iter().find(|p| norm(&p.name) == n)?;
+        let c = self.container(&p.planet)?;
+        (c.body.radius_m >= 50_000.0).then(|| c.body.name.clone())
+    }
     pub fn container_by_id(&self, id: i64) -> Option<&Container> {
         self.containers.iter().find(|c| c.id == id)
     }

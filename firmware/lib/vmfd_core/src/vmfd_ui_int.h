@@ -143,7 +143,7 @@ int st_esp(void);
 int st_gsafe(void);
 
 // MFD pages (vmfd_ui_pages.c).
-enum { PG_FLT, PG_SHIP, PG_SYS, PG_QT, PG_WPN, PG_CMBT, PG_IFCS, PG_OPS, PG_SELF, PG_NAV, PG_MAP, PG_MSN, PG_RES, PG_TRADE, PG_WING, PG_LOG, PG_PERF, PG_SET, PG_COUNT };
+enum { PG_FLT, PG_SHIP, PG_CMBT, PG_SYS, PG_QT, PG_WPN, PG_IFCS, PG_OPS, PG_SELF, PG_NAV, PG_MAP, PG_MSN, PG_RES, PG_TRADE, PG_WING, PG_LOG, PG_PERF, PG_SET, PG_COUNT };
 extern const char *const PAGE_NAMES[PG_COUNT];
 extern const char *const PAGE_TITLES[PG_COUNT];
 void pages_build(int page, lv_obj_t *content, lv_obj_t *rail);

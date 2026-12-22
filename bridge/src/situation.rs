@@ -57,6 +57,8 @@ pub struct Facts {
     pub op: u8,
     pub qt: u8,
     pub landed: bool,
+    /// In a ship whose power plants the game says are off.
+    pub unpowered: bool,
     pub armistice: bool,
     pub hit: u8,
     pub missile: u8,
@@ -94,6 +96,8 @@ impl Facts {
             op: u8_of(s.get(id::OP_MODE)),
             qt: u8_of(s.get(id::QT_STATE)),
             landed: b(id::LANDED),
+            // Off only when the game says the power plants are off (not when it says nothing).
+            unpowered: matches!(s.get(id::PWR_PLANTS), Value::Bool(false)),
             armistice: b(id::ARMISTICE),
             hit: u8_of(s.get(id::ANN_HIT)),
             missile: u8_of(s.get(id::ANN_MISL)),

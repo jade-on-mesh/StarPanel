@@ -696,15 +696,21 @@ void vmfd_models_check(void) {
     }
     uint32_t now = vmfd_millis();
     if (!behind || vmfd_link() != VMFD_LINK_LIVE) { s_behind_since = 0; return; }
-    // Three asks for the same revisions; a new ship, target or picture starts the count again.
-    int32_t a = 0, b = 0, c = 0, d = 0;
-    vmfd_get_i(VF_SHAPE_REV, &a); vmfd_get_i(VF_TGT_REV, &b); vmfd_get_i(VF_PLANET_GLOBE_REV, &c); vmfd_get_i(VF_PLANET_CLOSE_REV, &d);
-    int32_t key = a * 31 + b * 17 + c * 7 + d;
+    // Up to ten asks for the same revisions, further apart each time; a new ship, target, picture
+    // or body starts the count again. (Three was too few: an ask while the bridge is still sending
+    // is let go, and on a busy serial line the body hologram then never arrived.)
+    int32_t a = 0, b = 0, key = 0;
+    vmfd_get_i(VF_SHAPE_REV, &a); vmfd_get_i(VF_TGT_REV, &b);
+    key = a * 31 + b * 17;
+#ifndef VMFD_LV_BUILTIN_MEM
+    for (int k = 0; k < 6; k++) { int32_t r = 0; vmfd_get_i(planet_rev_field(k), &r); key = key * 7 + r; }
+#endif
     if (key != s_tries_for) { s_tries_for = key; s_tries = 0; }
-    if (s_tries >= 3) return;
+    if (s_tries >= 10) return;
     if (!s_behind_since) { s_behind_since = now | 1; return; }
-    // Give a set in flight time to finish; then ask, at most every 8 s.
-    if (now - s_behind_since < 3000 || (s_asked && now - s_asked < 8000)) return;
+    // Give a set in flight time to finish; then ask, 8 s apart at first, up to 40 s.
+    uint32_t gap = 8000u * (uint32_t)(s_tries < 5 ? 1 + s_tries : 5);
+    if (now - s_behind_since < 3000 || (s_asked && now - s_asked < gap)) return;
     s_asked = now | 1;
     s_tries++;
     uint8_t p[2] = {0x0B, 6};
@@ -729,7 +735,42 @@ void vmfd_shape_set(const int8_t (*segs)[6], int n, int32_t rev) {
     s_shape_gen++;
 }
 
+static void handle_payload_(const uint8_t *p, size_t len);
+static uint32_t s_watch_until;   // memory checked after every step until then (see vmfd_heap_probe)
 static void handle_payload(const uint8_t *p, size_t len) {
+    handle_payload_(p, len);
+    // Anything but plain telemetry (models, pictures, parts, commands): watch memory closely for
+    // two minutes, and check right after this one.
+    if (p[0] != 0x03) s_watch_until = vmfd_millis() + 120000;
+    static char tag[24];
+    snprintf(tag, sizeof tag, "after msg %02X/%u", p[0], len > 1 ? p[1] : 0);
+    vmfd_heap_probe(tag);
+}
+
+// The CrowPanel 7" damages memory and we don't know where: while watching, check the heap after
+// each step (a message applied, the screen drawn, a strip copied) and name the first step that
+// leaves it damaged. A few milliseconds each, and only after a model or picture arrived.
+void vmfd_heap_probe(const char *where) {
+#ifdef ESP_PLATFORM
+    static bool told;
+    static const char *last_ok = "start";
+    if (told || (int32_t)(vmfd_millis() - s_watch_until) > 0) return;
+    if (heap_caps_check_integrity_all(false)) { last_ok = where; return; }
+    told = true;
+    char b[220];
+    int n = snprintf(b, sizeof b, "HEAP DAMAGED at %s (fine at %s, step %s) msgs:", where, last_ok,
+                     g_vmfd_step ? (const char *)g_vmfd_step : "");
+    for (int i = 0; i < 12 && n < (int)sizeof b - 8; i++) {
+        uint8_t *e = s_last_in[(s_last_in_at + i) % 12];
+        n += snprintf(b + n, sizeof b - n, " %02X/%u", e[0], e[1]);
+    }
+    vmfd_send_log(b);
+#else
+    (void)where;
+#endif
+}
+
+static void handle_payload_(const uint8_t *p, size_t len) {
     s_last_in[s_last_in_at % 12][0] = p[0];
     s_last_in[s_last_in_at % 12][1] = len > 1 ? p[1] : 0;
     s_last_in_at++;

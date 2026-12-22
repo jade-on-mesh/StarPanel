@@ -772,6 +772,7 @@ async fn main() -> Result<()> {
     };
     let mut motion = rig::Motion::default();
     let mut xform_toggle = rig::Toggle::default();
+    let mut gear_was_down = true;   // a ship starts landed: only lowering it later counts
     let mut xform_ours = false;
     // The tracked contract and the time warnings already given for it (1 ten minutes, 2 two).
     let mut contract_warned: (String, u8) = (String::new(), 0);
@@ -861,6 +862,8 @@ async fn main() -> Result<()> {
     }
     let (planet_tx, planet_maps) = planet::start(args.planetfab_dir.clone());
     let mut planet_asked: Option<(planet::Want, Instant)> = None;
+    let mut arrive_seen: Option<i32> = None;
+    let mut arrive_body: Option<(String, Instant)> = None;
     // Pictures of where you are, from the Star Citizen Wiki (Creative Commons ones only).
     let (place_tx, place_shown) = placepics::start();
     let mut place_asked = placepics::Ask::default();
@@ -1414,7 +1417,29 @@ async fn main() -> Result<()> {
             // The body VerseGuide places you on, else the one the game says you're at.
             // A station or belt the game names as the body isn't one: no globe for it.
             let not_body = |b: &String| starmap::DATA.lock().expect("starmap").is_not_a_body(b);
-            let body = s(&snap, id::VG_BODY).or_else(|| s(&snap, id::LOC_BODY).filter(|b| !not_body(b))).filter(|b| !b.is_empty());
+            // Travelling there, and for a minute after the arrival card names it: the body you're
+            // arriving at (the game can still say you're at the one you left), so the card and the
+            // globe show it.
+            if let wire::Value::I32(seq) = snap.get(id::ARRIVE_SEQ) {
+                if arrive_seen != Some(*seq) {
+                    arrive_seen = Some(*seq);
+                    let place = s(&snap, id::ARRIVE_TITLE).unwrap_or_default();
+                    arrive_body = starmap::DATA.lock().expect("starmap").body_of_place(&place).map(|b| (b, Instant::now()));
+                }
+            }
+            let travelling = matches!(snap.get(id::QT_STATE), wire::Value::U8(3 | 4));
+            let heading_to = travelling
+                .then(|| s(&snap, id::QT_DEST))
+                .flatten()
+                .and_then(|d| starmap::DATA.lock().expect("starmap").body_of_place(&d));
+            let arriving = arrive_body.as_ref().filter(|(_, t)| t.elapsed() < Duration::from_secs(60)).map(|(b, _)| b.clone());
+            // Your position is on the body you're at: no "you are here" on one you're arriving at.
+            let elsewhere = heading_to.as_ref().or(arriving.as_ref()).is_some_and(|b| s(&snap, id::VG_BODY).is_none_or(|v| !v.eq_ignore_ascii_case(b)));
+            let body = heading_to
+                .or(arriving)
+                .or_else(|| s(&snap, id::VG_BODY))
+                .or_else(|| s(&snap, id::LOC_BODY).filter(|b| !not_body(b)))
+                .filter(|b| !b.is_empty());
             // Nothing to draw once the game says where you are and it isn't on a planet or moon
             // (a station, rest stop or open space in a system): not a made-up globe.
             let located = [id::LOC_BODY, id::LOC_SYSTEM].iter().any(|&i| s(&snap, i).is_some_and(|b| !b.is_empty()));
@@ -1445,7 +1470,7 @@ async fn main() -> Result<()> {
                 snap.put(fid, published.planet[k].as_ref().map_or(wire::Value::Absent, |t| wire::Value::I32(t.rev)));
             }
             if let Some(b) = body {
-                let located = lat.is_some() && lon.is_some();
+                let located = lat.is_some() && lon.is_some() && !elsewhere;
                 let want = planet::Want { body: b, lat: lat.unwrap_or(0.0), lon: lon.unwrap_or(0.0), dest: dest.filter(|_| located), located, layer: nav.layer };
                 let due = planet_asked.as_ref().is_none_or(|(w, t)| *w != want && t.elapsed() > Duration::from_secs(1));
                 if due {
@@ -1584,6 +1609,12 @@ async fn main() -> Result<()> {
                 // The Reliant is flat until Transform is pressed (Left Alt+K by default, or your own
                 // key from the game's keybindings): the toggle says 1 until then, 3 after.
                 let flip = rig::starts_transformed(&class_now);
+                // Lowering the Reliant's gear flattens its wings in the game: the toggle follows.
+                let gear_down = matches!(st(fields_gen::id::GEAR), Some(2 | 3));
+                if flip && gear_down && !gear_was_down {
+                    xform_toggle.reset();
+                }
+                gear_was_down = gear_down;
                 let mut pressed = None;
                 let xform = game_xform.or_else(|| {
                     if r.rig.states[2].tracks.is_empty() {

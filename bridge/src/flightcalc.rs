@@ -53,13 +53,17 @@ pub fn ground_warning(alt: f32, vsi: f32, speed: f32, gear_down: bool, brake_g: 
     }
     let down = -vsi;
     let tti = if down > 0.5 { alt / down } else { f32::INFINITY };
-    if down > 2.0 {
+    // A landing: no faster than a ship touches down gently (gear down a little more), nothing to
+    // warn about however close the ground is. ("Landed" is said when it meets it.)
+    let touchdown = if gear_down { 4.0 } else { 3.0 };
+    if down > touchdown {
         // The net deceleration upward: thrust minus gravity, at least a little.
         let a = ((brake_g - grav.max(0.0)) * G).max(0.3 * G);
         let stop = down * down / (2.0 * a);
         // A second for the pilot to react, at this speed.
         let need = stop + down * 1.0;
-        if need >= alt * 0.95 || tti < 3.0 {
+        // Under 3 s to the ground counts only when coming down fast, not on a slow final descent.
+        if need >= alt * 0.95 || (tti < 3.0 && down > 6.0) {
             return (3, tti);
         }
         if need >= alt * 0.6 && down > 8.0 {
@@ -385,6 +389,11 @@ mod tests {
         // Out of radar range or climbing: nothing.
         assert_eq!(ground_warning(5000.0, -80.0, 90.0, false, 2.0, 1.0).0, 0);
         assert_eq!(ground_warning(50.0, 5.0, 90.0, true, 2.0, 1.0).0, 0);
+        // A slow final descent, gear down, a few metres up: no warning however close the ground.
+        assert_eq!(ground_warning(5.0, -2.5, 3.0, true, 2.0, 1.0).0, 0);
+        assert_eq!(ground_warning(2.0, -3.5, 1.0, true, 2.0, 1.0).0, 0);
+        // Fast at the ground: still pull up.
+        assert_eq!(ground_warning(20.0, -12.0, 20.0, true, 2.0, 1.0).0, 3);
     }
 
     fn snap(h2: f32, qf: f32, qt: u8, eta: f32) -> Snapshot {

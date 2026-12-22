@@ -112,6 +112,47 @@ fn region(x: f32, z: f32, z0: f32, h: f32) -> u8 {
     }
 }
 
+/// Turns each arm down about its shoulder until it hangs about 12° out from the body, from whatever
+/// pose the model is in (T or A). Blended in over the shoulder, so it bends there instead of tearing.
+fn lower_arms(pos: &mut [[f32; 3]], cx: f32, z0: f32, h: f32) {
+    let sx = 0.10 * h; // shoulder joint, out from the middle
+    let sz = z0 + 0.80 * h;
+    let smooth = |e0: f32, e1: f32, x: f32| {
+        let t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
+    };
+    // Points that are arm: out past the shoulder, above the hips.
+    let w = |v: &[f32; 3]| smooth(0.085 * h, 0.125 * h, (v[0] - cx).abs()) * smooth(0.56 * h, 0.62 * h, v[2] - z0);
+    for side in [1.0f32, -1.0] {
+        // Where the arm points now: from the shoulder to its farthest point.
+        let tip = pos
+            .iter()
+            .filter(|v| (v[0] - cx) * side > 0.0 && w(v) > 0.99)
+            .max_by(|a, b| ((a[0] - cx) * side).total_cmp(&((b[0] - cx) * side)));
+        let Some(tip) = tip.copied() else { continue };
+        let now = (tip[2] - sz).atan2((tip[0] - cx) * side - sx); // 0 straight out, negative down
+        let want = -(90f32 - 12.0).to_radians();
+        let turn = want - now;
+        if turn.abs() < 0.05 {
+            continue;
+        }
+        for v in pos.iter_mut() {
+            if (v[0] - cx) * side <= 0.0 {
+                continue;
+            }
+            let a = turn * w(v);
+            if a == 0.0 {
+                continue;
+            }
+            let (s, c) = a.sin_cos();
+            let x = (v[0] - cx) * side - sx;
+            let z = v[2] - sz;
+            v[0] = cx + side * (sx + x * c - z * s);
+            v[2] = sz + x * s + z * c;
+        }
+    }
+}
+
 pub const BODY_SURFACE: usize = 9800;
 pub const BODY_FOLDS: usize = 2000;
 
@@ -154,6 +195,9 @@ pub fn build(files: &crate::rig::Files, paths: &[String], rev: i32) -> anyhow::R
             (*t, region(c[0] - centre[0], c[2], lo[2], h))
         })
         .collect();
+    // The models are in the pose they're made in, arms out: lower the arms to the sides (parts were
+    // tagged above, in that pose).
+    lower_arms(&mut pos, centre[0], lo[2], h);
     let upos: Vec<[f32; 3]> = pos.iter().map(|v| [0, 1, 2].map(|i| (v[i] - centre[i]) * k)).collect();
     let (px, n) = crate::holo::points_in(upos, tagged, rev, BODY_SURFACE, BODY_FOLDS, true);
     Ok(PlanetTex { kind: 5, rev, w: n as u16, h: 6, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: Arc::new(px) })
@@ -192,6 +236,17 @@ impl Body {
                     if !p.is_empty() {
                         paths.push(p.clone());
                     }
+                }
+            }
+        }
+        // Game.log doesn't list the head the character customiser gives you: the game's own head
+        // for this sex, unless a helmet hides it.
+        let has_head = paths.iter().any(|p| p.to_lowercase().contains("/heads/") || p.to_lowercase().contains("_head"));
+        if !has_head && !self.worn.ports.contains_key("Armor_Helmet") {
+            if let Some((_, f, m)) = gd.wearables.get("pu_protos_head") {
+                let p = if sex == Sex::Female { f } else { m };
+                if !p.is_empty() {
+                    paths.push(p.clone());
                 }
             }
         }

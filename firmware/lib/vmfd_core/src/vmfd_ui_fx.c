@@ -1247,7 +1247,8 @@ void fx_tick(void) {
     if (pwr_known) {
         if (s_pwr_prev == 1 && !pwr && !emp) {
             vmfd_audio_play(VMFD_SND_POWER_DOWN);
-            if (fx_on() && s_mode != M_SPLASH) set_mode(M_OFF, 0);
+            // Powered off is a state, not an effect: shown with effects off too.
+            if (s_mode != M_SPLASH) set_mode(M_OFF, 0);
         }
         if ((s_pwr_prev == 0 || (s_emp_prev && !emp)) && pwr) fx_boot();
         s_pwr_prev = pwr ? 1 : 0;
@@ -1257,7 +1258,8 @@ void fx_tick(void) {
     if (veh && !s_veh_prev && pwr_known && pwr) fx_boot();   // a panel joining a powered ship
     if (s_mode == M_EMP && !emp) set_mode(M_IDLE, 0);
     if (s_mode == M_OFF && (pwr || !pwr_known || emp)) set_mode(emp ? M_EMP : M_IDLE, 0);
-    if (!s_veh_prev && veh && pwr_known && !pwr && fx_on() && s_mode != M_SPLASH) set_mode(M_OFF, 0);
+    // Sitting down in a ship that's off: its pages, powered off until it powers up.
+    if (!s_veh_prev && veh && pwr_known && !pwr && s_mode != M_SPLASH) set_mode(M_OFF, 0);
     if (!veh && (s_mode == M_OFF || s_mode == M_EMP)) set_mode(M_IDLE, 0);
     s_emp_prev = emp;
     s_veh_prev = veh;
