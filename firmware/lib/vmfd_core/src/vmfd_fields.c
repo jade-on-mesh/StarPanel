@@ -173,6 +173,7 @@ const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT] = {
     {0x0B10, "res_roc", 6},
     {0x0B11, "res_hand", 6},
     {0x0B12, "res_plant", 6},
+    {0x0B13, "contract_needs", 6},
     {0x0C00, "stick_shaker", 4},
     {0x0C01, "gunfire", 4},
     {0x0D00, "turret_present", 1},

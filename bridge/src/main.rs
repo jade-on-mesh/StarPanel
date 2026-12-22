@@ -68,6 +68,7 @@ mod starglance;
 #[cfg_attr(not(feature = "verseguide-dev"), allow(dead_code))]
 mod verseguide;
 mod versemfd_link;
+mod wikelo;
 mod wire;
 
 use std::path::PathBuf;
@@ -1445,6 +1446,13 @@ async fn main() -> Result<()> {
             // What can be harvested on the body you're on or at, from the game's data.
             use fields_gen::id;
             let body = match snap.get(id::LOC_BODY) { wire::Value::Str(v) => v.clone(), _ => String::new() };
+            // A Wikelo trade you track: what's still to bring.
+            let cid = match snap.get(id::CONTRACT_ID) { wire::Value::Str(v) => v.clone(), _ => String::new() };
+            let needs = (!cid.is_empty()).then(gamedata::current).flatten().and_then(|gd| {
+                let k = gamedata::contract_key(&cid);
+                gd.wikelo.iter().find(|t| t.key == k).map(wikelo::missing_line)
+            });
+            snap.put(id::CONTRACT_NEEDS, needs.map_or(wire::Value::Absent, wire::Value::Str));
             let lines = resources_here(&body);
             for (i, f) in [id::RES_SHIP, id::RES_ROC, id::RES_HAND, id::RES_PLANT].into_iter().enumerate() {
                 snap.put(f, match &lines { Some(l) if !l[i].is_empty() => wire::Value::Str(l[i].clone()), _ => wire::Value::Absent });

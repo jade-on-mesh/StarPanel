@@ -177,6 +177,7 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_RES_ROC                0x0B10  /* str: What ground vehicles can mine here, same coding */
 #define VF_RES_HAND               0x0B11  /* str: What can be mined by hand here, same coding */
 #define VF_RES_PLANT              0x0B12  /* str: Plants and other things to harvest here, same coding */
+#define VF_CONTRACT_NEEDS         0x0B13  /* str: A Wikelo trade you track: what you still have to bring (ticked off in the app): "18 Tundra Kopion Horn, 15 Saldynium (Ore)" */
 #define VF_STICK_SHAKER           0x0C00  /* f32: Stall warning 0..1 */
 #define VF_GUNFIRE                0x0C01  /* f32: Recoil 0..1 */
 #define VF_TURRET_PRESENT         0x0D00  /* bool: Operating a manned turret */
@@ -467,5 +468,5 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_SESSION_SEQ            0x19A3  /* i32: Changes when a play session ends (the panels show its summary) */
 #define VF_SESSION_SUMMARY        0x19A4  /* str: The session that ended: "seconds|aUEC earned|contracts|kills|deaths|crashes|ships" */
 
-#define VMFD_FIELD_COUNT 460
+#define VMFD_FIELD_COUNT 461
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

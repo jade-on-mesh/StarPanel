@@ -991,6 +991,20 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             let v = crate::navigator::VIEW.lock().expect("nav view").clone();
             json_ok(&stream, &json!(v))
         }
+        ("GET", "/api/wikelo") => {
+            let gd = crate::gamedata::current();
+            let trades: Vec<_> = gd.as_ref().map(|g| g.wikelo.iter().map(|t| json!({
+                "key": t.key, "title": t.title, "group": t.group, "gives": t.gives,
+                "wants": t.wants.iter().map(|(n, c)| json!({"item": n, "need": c, "have": crate::wikelo::have(&t.key, n)})).collect::<Vec<_>>(),
+            })).collect()).unwrap_or_default();
+            json_ok(&stream, &json!({"trades": trades, "loaded": gd.is_some()}))
+        }
+        ("POST", "/api/wikelo") => {
+            if let (Some(k), Some(i)) = (body["key"].as_str(), body["item"].as_str()) {
+                crate::wikelo::set(k, i, body["have"].as_u64().unwrap_or(0).min(9999) as u32);
+            }
+            json_ok(&stream, &json!({"ok": true}))
+        }
         ("GET", "/api/harvest/search") => {
             // Where something can be mined, salvaged or picked: bodies first by how common it is there.
             let q = url_decode(&req.param("q").unwrap_or_default()).trim().to_lowercase();

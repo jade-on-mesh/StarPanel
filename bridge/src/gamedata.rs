@@ -21,7 +21,7 @@ use serde_json::Value;
 
 use crate::datacore::{ref_id, DataCore};
 
-const VERSION: u32 = 5;
+const VERSION: u32 = 7;
 const CONTRACT_TYPES: [&str; 3] = ["CareerContract", "Contract", "ContractLegacy"];
 
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -87,7 +87,99 @@ pub struct GameData {
     /// there, from its HarvestableProviderPreset.
     #[serde(default)]
     pub harvest: HashMap<String, Vec<Harvest>>,
+    /// Wikelo's trades (the game's "TheCollector" contracts): what he wants, what he gives.
+    #[serde(default)]
+    pub wikelo: Vec<WikeloTrade>,
 }
+
+/// One of Wikelo's trades.
+#[derive(Default, Clone, Debug, Serialize, Deserialize)]
+pub struct WikeloTrade {
+    /// contract_key of its contract id, to match the contract you track.
+    pub key: String,
+    pub title: String,
+    /// "Small items", "Vehicles"... (the generator it comes from).
+    pub group: String,
+    /// What to bring: (item, how many).
+    pub wants: Vec<(String, u32)>,
+    /// What you get (one of them when there are several).
+    pub gives: Vec<String>,
+}
+
+/// Every object of `_type` `ty` inside `v`, depth first.
+fn objects_of<'a>(v: &'a Value, ty: &str, out: &mut Vec<&'a Value>) {
+    match v {
+        Value::Object(m) => {
+            if m.get("_type").and_then(Value::as_str) == Some(ty) {
+                out.push(v);
+            }
+            for x in m.values() {
+                objects_of(x, ty, out);
+            }
+        }
+        Value::Array(a) => a.iter().for_each(|x| objects_of(x, ty, out)),
+        _ => {}
+    }
+}
+
+fn wikelo_trades(rd: &mut Reader) -> Vec<WikeloTrade> {
+    let mut out = Vec::new();
+    for g in rd.dc.records_of("ContractGenerator") {
+        if !rd.dc.record_name(g).to_lowercase().contains("collector") {
+            continue;
+        }
+        let rec = rd.dc.record(g, 12);
+        for h in rec["generators"].as_array().cloned().unwrap_or_default() {
+            if !released(&h) {
+                continue;
+            }
+            let group = h["debugName"].as_str().unwrap_or("").trim_start_matches("TheCollector_").replace('_', " ");
+            for c in h["contracts"].as_array().cloned().unwrap_or_default() {
+                if !released(&c) {
+                    continue;
+                }
+                let title = Reader::title_in(&c["paramOverrides"]).map(|t| rd.text(&Value::String(t.to_owned()))).unwrap_or_default();
+                let Some(tpl) = rd.dc.find(&c["template"], 10) else { continue };
+                let mut orders = Vec::new();
+                objects_of(&tpl, "HaulingOrder_EntityClass", &mut orders);
+                let mut wants: Vec<(String, u32)> = Vec::new();
+                for o in orders {
+                    let n = o["minAmount"].as_u64().unwrap_or(1).max(1) as u32;
+                    if let Some(name) = rd.item(&o["entityClass"]) {
+                        match wants.iter_mut().find(|w| w.0 == name) {
+                            Some(w) => w.1 += n,
+                            None => wants.push((name, n)),
+                        }
+                    }
+                }
+                let mut awards = Vec::new();
+                objects_of(&c["contractResults"], "ItemAwardEntityClass", &mut awards);
+                objects_of(&c["contractResults"], "ContractResult_Item", &mut awards);
+                let mut gives = Vec::new();
+                for a in awards {
+                    if let Some(mut name) = rd.item(&a["entityClass"]) {
+                        // Ships have no item name: the game's vehicle name, else the class spaced out.
+                        if name.contains('_') {
+                            let low = name.to_lowercase();
+                            name = rd.labels.get(&format!("vehicle_name{low}")).filter(|t| !is_empty_text(t)).cloned().unwrap_or_else(|| name.replace('_', " "));
+                        }
+                        if !gives.contains(&name) {
+                            gives.push(name);
+                        }
+                    }
+                }
+                let id = c["id"].as_str().unwrap_or("");
+                if title.is_empty() || wants.is_empty() || id.is_empty() {
+                    continue;
+                }
+                out.push(WikeloTrade { key: contract_key(id), title, group: group.clone(), wants, gives });
+            }
+        }
+    }
+    out.sort_by(|a, b| (a.group.as_str(), a.title.as_str()).cmp(&(b.group.as_str(), b.title.as_str())));
+    out
+}
+
 
 /// One thing that can be harvested on a body.
 #[derive(Default, Clone, Debug, Serialize, Deserialize)]
@@ -535,6 +627,7 @@ pub fn extract(dcb: Vec<u8>, ini: &str, key: &str) -> Result<GameData> {
             gd.harvest.insert(code, list);
         }
     }
+    gd.wikelo = wikelo_trades(&mut rd);
     // The ships' mining constants (the newest "Ship" set, else the plain one).
     let globals: Vec<(String, usize)> = rd.dc.records_of("MiningGlobalParams").into_iter().map(|i| (rd.dc.record_name(i), i)).collect();
     let pick = globals

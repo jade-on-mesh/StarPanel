@@ -111,7 +111,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
   <div class="tag">Physical cockpit displays</div>
   <button data-tab="home" aria-current="page">Status</button>
   <button data-tab="navigate">Navigation</button>
-  <button data-tab="refinery">Mining</button>
+  <button data-tab="refinery">Resources</button>
   <button data-tab="wall">Wall layout</button>
   <button data-tab="logbook">Logbook</button>
   <button data-tab="flash">Flash a panel</button>
@@ -165,8 +165,8 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
   </section>
 
   <section id="refinery" class="hide">
-    <h1>Mining</h1>
-    <p class="lead">Refinery orders counting down on your panels' OPS page, and what a scan signature could be.</p>
+    <h1>Resources</h1>
+    <p class="lead">Where to find minerals, plants and salvage, refinery orders counting down on your panels' OPS page, what a scan signature could be, and Wikelo's trades.</p>
     <div class="card"><h2>Refinery orders</h2>
       <p class="dim">The game's log doesn't say when you place an order, so add it here with the time the refinery terminal shows. StarScreen counts down, says when it's ready, and lists it on the OPS page. If Game.log says an order finished (with <b>Combat log from Game.log</b> on), that counts too.</p>
       <div id="r-list"></div>
@@ -212,6 +212,11 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <div id="mm-out" style="margin-top:10px"></div>
       <p class="dim" id="mm-status" style="margin-top:10px"></p>
       <p class="dim">Game data from the <a href="https://api.star-citizen.wiki" target="_blank">Star Citizen Wiki API</a>; prices and refinery yields from <a href="https://uexcorp.space" target="_blank">UEX</a>, reported by players; mineral signatures and charge windows from Mallachi's <a href="https://github.com/Diftic/SC_Signature_Scanner" target="_blank">SC Signature Scanner</a> (MIT). All downloaded on this PC.</p>
+    </div>
+    <div class="card"><h2>Wikelo's trades</h2>
+      <p class="dim">What Wikelo wants for each of his trades, from the game's data on this PC. Count what you've gathered here and it's kept on this PC. Track the trade's contract in your mobiGlas and your panels' Mission page shows what's still to bring.</p>
+      <div class="row"><input type="text" id="wk-q" placeholder="Filter, e.g. Polaris, armor, Carinite" style="max-width:320px"> <label class="dim"><input type="checkbox" id="wk-mine"> Only ones I've started</label></div>
+      <div id="wk-list"></div>
     </div>
   </section>
 
@@ -898,6 +903,27 @@ document.querySelector('nav button[data-tab="navigate"]').addEventListener("clic
 setInterval(navRefresh, 1000);
 
 // ---- Mining ----
+let wkData = [];
+async function wkLoad() { try { const r = await api("/api/wikelo"); wkData = r.trades; wkShow(r.loaded); } catch (e) {} }
+function wkShow(loaded = true) {
+  const q = $("wk-q").value.trim().toLowerCase(), mine = $("wk-mine").checked;
+  const list = wkData.filter((t) => (!q || (t.title + " " + t.group + " " + t.gives.join(" ") + " " + t.wants.map((w) => w.item).join(" ")).toLowerCase().includes(q)) && (!mine || t.wants.some((w) => w.have > 0)));
+  $("wk-list").innerHTML = list.length ? list.map((t) => {
+    const done = t.wants.every((w) => w.have >= w.need);
+    return `<details style="border-top:1px solid var(--line);padding:8px 0"><summary><b>${esc(t.title)}</b> <span class="dim">${esc(t.group)}</span>${done ? ' <span class="ok">all gathered</span>' : ""}${t.gives.length ? '<div class="dim" style="font-size:13px">Gives: ' + esc(t.gives.join(", ")) + "</div>" : ""}</summary>
+      ${t.wants.map((w) => `<div class="row" style="padding:4px 0"><span class="grow ${w.have >= w.need ? "ok" : ""}">${esc(w.item)}</span>
+        <input type="number" min="0" max="9999" value="${w.have}" data-wk-key="${esc(t.key)}" data-wk-item="${esc(w.item)}" style="width:80px" aria-label="How many ${esc(w.item)} you have"> <span class="dim" style="min-width:50px">of ${w.need}</span></div>`).join("")}</details>`;
+  }).join("") : `<p class="dim">${loaded ? "No trades match." : "The game's data is still loading."}</p>`;
+  $("wk-list").querySelectorAll("[data-wk-key]").forEach((i) => i.onchange = async () => {
+    const n = Math.max(0, Math.min(9999, parseInt(i.value || "0", 10) || 0));
+    await api("/api/wikelo", { key: i.dataset.wkKey, item: i.dataset.wkItem, have: n });
+    const t = wkData.find((x) => x.key === i.dataset.wkKey); const w = t && t.wants.find((x) => x.item === i.dataset.wkItem); if (w) w.have = n;
+    const open = i.closest("details"); wkShow(); if (open) { const d = [...$("wk-list").querySelectorAll("details")].find((x) => x.querySelector(`[data-wk-key="${CSS.escape(t.key)}"]`)); if (d) d.open = true; }
+  });
+}
+$("wk-q").oninput = () => wkShow();
+$("wk-mine").onchange = () => wkShow();
+document.querySelector('nav button[data-tab="refinery"]').addEventListener("click", wkLoad);
 let hvTimer;
 async function hvSearch() {
   const q = $("hv-q").value.trim();

@@ -347,6 +347,8 @@ pub mod id {
     pub const RES_HAND: u16 = 0x0B11;
     /// Plants and other things to harvest here, same coding
     pub const RES_PLANT: u16 = 0x0B12;
+    /// A Wikelo trade you track: what you still have to bring (ticked off in the app): "18 Tundra Kopion Horn, 15 Saldynium (Ore)"
+    pub const CONTRACT_NEEDS: u16 = 0x0B13;
     /// Stall warning 0..1
     pub const STICK_SHAKER: u16 = 0x0C00;
     /// Recoil 0..1
@@ -1099,6 +1101,7 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x0B10, "res_roc", Ty::Str),
     (0x0B11, "res_hand", Ty::Str),
     (0x0B12, "res_plant", Ty::Str),
+    (0x0B13, "contract_needs", Ty::Str),
     (0x0C00, "stick_shaker", Ty::F32),
     (0x0C01, "gunfire", Ty::F32),
     (0x0D00, "turret_present", Ty::Bool),

@@ -277,7 +277,7 @@ static struct {
     lv_obj_t *m_none, *m_body, *m_title, *m_giver, *m_prog, *m_due, *m_age, *m_obj, *m_place, *m_place_row, *m_prev[4];
     lv_obj_t *pl_head, *pl_t[4], *pl_s[4];
     lv_obj_t *l_sys, *l_place, *l_juris, *l_arm, *l_cs, *l_uec, *l_mon, *l_priv, *l_restr, *m_haul, *m_bp, *w_crew;
-    lv_obj_t *l_res_h, *l_res[4];
+    lv_obj_t *l_res_h, *l_res[4], *m_needs;
     // trade
     lv_obj_t *tr_msg, *tr_where, *tr_age, *tr_cargo, *tr_rows[8][5], *tr_routes[6][3], *tr_body, *tr_rh, *tr_chain;
     // wing
@@ -737,6 +737,7 @@ static void build_msn(void) {
     // From Game.log: hauling steps done, and the blueprints this contract can give you.
     M.m_haul = ui_readout(M.m_body, "cargo", F.body);
     M.m_bp = wrap_label(M.m_body, F.small, T->dim, "");
+    M.m_needs = wrap_label(M.m_body, F.body, T->accent, "");   // a Wikelo trade: what's still to bring
 
     lv_obj_t *op = panel(cols, "objective", 1, false);
     M.m_obj = wrap_label(op, g_compact ? F.body : F.value, T->accent, "");
@@ -936,6 +937,14 @@ static void update_msn(void) {
         if (owned > 0) snprintf(line, sizeof line, "Blueprints owned: %d", owned); else line[0] = 0;
     }
     ui_set_text(M.m_bp, line);
+    const char *nd = vmfd_get_s(VF_CONTRACT_NEEDS);
+    show(M.m_needs, has && nd && *nd);
+    if (has && nd && *nd) {
+        bool all = !strcmp(nd, "All gathered");
+        snprintf(line, sizeof line, all ? "Wikelo: everything gathered" : "Still to bring: %s", nd);
+        ui_set_text(M.m_needs, line);
+        ui_set_color(M.m_needs, all ? T->ok : T->accent);
+    }
 }
 
 // ---- Trade ---------------------------------------------------------------------------------------------------
