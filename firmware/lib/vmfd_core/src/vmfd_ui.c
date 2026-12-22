@@ -6056,6 +6056,23 @@ static void stripe_draw_cb(lv_event_t *e) {
     }
 }
 
+// A Geiger counter: random ticks, more of them the stronger the radiation (main panels only, so a
+// wall of side panels doesn't rattle).
+static void geiger_tick(void) {
+    static uint32_t next;
+    if (g_layout != VMFD_LAYOUT_MFD || !g_settings.volume) return;
+    float r;
+    if (!vmfd_get_f(VF_RADIATION, &r) || r < 0.05f) return;
+    uint32_t now = vmfd_millis();
+    if ((int32_t)(now - next) < 0) return;
+    vmfd_audio_play(VMFD_SND_TICK);
+    // Ticks a second: about 1 at the faintest to 30 in a strong field; the gaps are random.
+    float rate = 1.0f + r * 20.0f;
+    if (rate > 30) rate = 30;
+    float u = (float)((now * 2654435761u) >> 8 & 0xFFFF) / 65536.0f;
+    next = now + (uint32_t)(-logf(1.0f - u * 0.98f) * 1000.0f / rate);
+}
+
 static void threat_tick(void) {
     int32_t lv = 0;
     int lvl = vmfd_get_i(VF_THREAT_LEVEL, &lv) ? (int)lv : 0;
@@ -6102,6 +6119,7 @@ void vmfd_ui_tick(void) {
     if (now - s_last_update < 33) return;  // 30 updates a second, as often as the bridge sends
     s_last_update = now;
     threat_tick();
+    geiger_tick();
     more_tick();
     ui_updates_tick();
     auto_page();

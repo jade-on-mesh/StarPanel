@@ -478,6 +478,11 @@ static void update_flt_origin(void) {
     ui_set_text(W.f_h2_val, b);
     if (qf >= 0) snprintf(b, sizeof b, "%.0f%%", qf * 100); else snprintf(b, sizeof b, veh ? "N/A" : "--");
     ui_set_text(W.f_qt_val, b);
+    // Critically low: the readouts flash, as the bars do. Hydrogen only with the engines on (it
+    // reads 0 while they're off or starting).
+    bool engines = vmfd_b(VF_PWR_ENGINES);
+    ui_flash(W.f_h2_val, veh && engines && h2 >= 0 && h2 < 0.15f);
+    ui_flash(W.f_qt_val, veh && qf >= 0 && qf < 0.1f);
 
     // Compass.
     if (veh && vmfd_get_f(VF_HEADING, &v)) {

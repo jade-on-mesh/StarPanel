@@ -172,6 +172,7 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_OBJ_PREV3              0x0B0B  /* str: Earliest objective kept */
 #define VF_CONTRACT_SINCE_MS      0x0B0C  /* i64: When the bridge first saw this contract tracked, UTC ms */
 #define VF_MSN_PLACE              0x0B0D  /* str: A known place named in the current objective (for the star map marker); empty if none */
+#define VF_CONTRACT_INFO          0x0B0E  /* str: From the game's data, by contract_id: "stars 1-5|buy-in aUEC|minutes it takes|reputation" */
 #define VF_STICK_SHAKER           0x0C00  /* f32: Stall warning 0..1 */
 #define VF_GUNFIRE                0x0C01  /* f32: Recoil 0..1 */
 #define VF_TURRET_PRESENT         0x0D00  /* bool: Operating a manned turret */
@@ -459,5 +460,5 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_BODY_SEX               0x19A1  /* str: The body it's built on: "female" or "male" */
 #define VF_BODY_WORN              0x19A2  /* str: What it wears, short names: "Odyssey undersuit · Odyssey helmet" */
 
-#define VMFD_FIELD_COUNT 452
+#define VMFD_FIELD_COUNT 453
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

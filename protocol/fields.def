@@ -197,6 +197,7 @@
 0x0B0B  obj_prev3            str     Earliest objective kept
 0x0B0C  contract_since_ms    i64     When the bridge first saw this contract tracked, UTC ms
 0x0B0D  msn_place            str     A known place named in the current objective (for the star map marker); empty if none
+0x0B0E  contract_info        str     From the game's data, by contract_id: "stars 1-5|buy-in aUEC|minutes it takes|reputation"
 
 # --- force feedback and turret -----------------------------------------------------------------
 0x0C00  stick_shaker         f32     Stall warning 0..1

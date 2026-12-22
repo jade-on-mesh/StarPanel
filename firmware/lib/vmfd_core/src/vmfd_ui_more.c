@@ -728,6 +728,8 @@ static void build_msn(void) {
     lv_obj_set_style_pad_row(M.m_body, g_compact ? 2 : 6, 0);
     M.m_title = wrap_label(M.m_body, F.value, T->text, "");
     M.m_giver = line_label(M.m_body, F.body, T->dim, "");
+    lv_label_set_long_mode(M.m_giver, LV_LABEL_LONG_WRAP);   // the giver and the contract's terms
+    lv_obj_set_height(M.m_giver, LV_SIZE_CONTENT);
     M.m_prog = ui_barrow(M.m_body, "objectives");
     M.m_due = ui_readout(M.m_body, "time left", g_compact ? F.body : F.value);
     M.m_age = ui_readout(M.m_body, "tracked for", F.body);
@@ -842,7 +844,27 @@ static void update_msn(void) {
     const char *t = vmfd_get_s(VF_CONTRACT_TITLE);
     ui_set_text(M.m_title, has && t ? t : "");
     const char *g = vmfd_get_s(VF_CONTRACT_GIVER);
-    ui_set_text(M.m_giver, has && g ? g : "");
+    {
+        // The giver, then what the game's data says: difficulty, the time it takes, reputation,
+        // buy-in ("stars|buy-in|minutes|rep").
+        char gl[176], d[FMAX][FLEN];
+        snprintf(gl, sizeof gl, "%s", has && g ? g : "");
+        if (has && split(vmfd_get_s(VF_CONTRACT_INFO), d) >= 4) {
+            size_t l = strlen(gl);
+            int st = atoi(d[0]), mins = atoi(d[2]), rep = atoi(d[3]);
+            long buy = atol(d[1]);
+            const char *sep = l ? "  \xC2\xB7  " : "";
+            if (st > 0) { snprintf(gl + l, sizeof gl - l, "%sDifficulty %d/5", sep, st); l = strlen(gl); sep = "  \xC2\xB7  "; }
+            if (mins > 0) { snprintf(gl + l, sizeof gl - l, "%s~%d min", sep, mins); l = strlen(gl); sep = "  \xC2\xB7  "; }
+            if (rep) { snprintf(gl + l, sizeof gl - l, "%s%+d rep", sep, rep); l = strlen(gl); sep = "  \xC2\xB7  "; }
+            if (buy > 0) {
+                char bb[24];
+                ui_fmt_thousands(bb, sizeof bb, buy);
+                snprintf(gl + l, sizeof gl - l, "%sbuy-in %s", sep, bb);
+            }
+        }
+        ui_set_text(M.m_giver, gl);
+    }
     int done = vmfd_i(VF_OBJ_DONE, 0), total = vmfd_i(VF_OBJ_TOTAL, 0);
     snprintf(b, sizeof b, "%d / %d", done, total);
     ui_barrow_set(M.m_prog, total > 0 ? (float)done / total : 0, b, SEV_NONE);

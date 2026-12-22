@@ -139,6 +139,8 @@ static const sound_t ALERT[VMFD_SND_COUNT - VMFD_SND_CAUTION] = {
     {{N(W_SINE, 900, 120, 0, 600, 30, 0), N(W_THUMP, 90, 40, 450, 250, 50, 90)}},
     // voice acknowledged
     {{N(W_SINE, 1500, 1500, 0, 40, 25, 0), N(W_SINE, 2000, 2000, 50, 60, 25, 0)}},
+    // Geiger tick: a short dry crack of noise
+    {{N(W_NOISE, 6000, 6000, 0, 6, 45, 2)}},
 };
 
 // ---- Engine -------------------------------------------------------------------------------------

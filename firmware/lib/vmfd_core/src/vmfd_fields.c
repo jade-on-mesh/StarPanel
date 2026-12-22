@@ -168,6 +168,7 @@ const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT] = {
     {0x0B0B, "obj_prev3", 6},
     {0x0B0C, "contract_since_ms", 5},
     {0x0B0D, "msn_place", 6},
+    {0x0B0E, "contract_info", 6},
     {0x0C00, "stick_shaker", 4},
     {0x0C01, "gunfire", 4},
     {0x0D00, "turret_present", 1},

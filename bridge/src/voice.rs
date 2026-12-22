@@ -189,7 +189,12 @@ pub struct Announcer {
     /// Fuel has read low continuously since then (one odd reading isn't "low").
     h2_low_since: Option<Instant>,
     qf_low_since: Option<Instant>,
+    /// Radar altitude callouts on a gear-down descent: the lowest said since last above 120 m.
+    alt_said: Option<u32>,
 }
+
+/// The heights called out on the way down to land, metres.
+const CALLOUTS: [(u32, &str); 5] = [(100, "One hundred."), (50, "Fifty."), (30, "Thirty."), (20, "Twenty."), (10, "Ten.")];
 
 /// A fuel gauge must read low this long before it's announced.
 const LOW_FOR: Duration = Duration::from_secs(3);
@@ -300,7 +305,37 @@ impl Announcer {
             ("qtready", uv(s, id::QT_STATE) == 3 && fv(s, id::QT_CALIB).is_some_and(|v| v >= 0.999), uv(s, id::QT_STATE) != 3, "Quantum drive calibrated."),
             ("arrive", uv(s, id::QT_STATE) == 4 && fv(s, id::QT_ETA).is_some_and(|v| v < 5.0 && v > 0.0), uv(s, id::QT_STATE) != 4, "Arriving."),
         ];
+        // The ground: the bridge's own warning (flightcalc), and the heights on a landing.
+        let gnd = uv(s, id::GND_WARN);
+        let landed = b(id::LANDED);
         let mut say = None;
+        let ground: [(&'static str, bool, bool, &'static str); 2] = [
+            ("pullup", gnd == 3, gnd == 0, "Terrain. Pull up."),
+            ("sinkrate", gnd == 2, gnd == 0, "Sink rate."),
+        ];
+        for (key, on, clear, text) in ground {
+            if on && !self.active.contains(key) {
+                self.active.insert(key);
+                say.get_or_insert_with(|| text.to_owned());
+            } else if clear {
+                self.active.remove(key);
+            }
+        }
+        let alt = fv(s, id::RADAR_ALT).filter(|a| *a >= 0.0);
+        let down = fv(s, id::VSI).is_some_and(|v| v < -0.5);
+        if alt.is_none_or(|a| a > 120.0) || landed {
+            self.alt_said = None;
+        } else if let (Some(a), true, 3) = (alt, down, uv(s, id::GEAR)) {
+            for (h, text) in CALLOUTS {
+                if a <= h as f32 && self.alt_said.is_none_or(|was| h < was) {
+                    self.alt_said = Some(h);
+                    // only the lowest crossed (a fast drop doesn't read out every height)
+                    if !CALLOUTS.iter().any(|(h2, _)| *h2 < h && a <= *h2 as f32) {
+                        say.get_or_insert_with(|| text.to_owned());
+                    }
+                }
+            }
+        }
         for (key, on, clear, text) in conds {
             let was = self.active.contains(key);
             // Hysteresis: a warning re-arms only once its clear condition holds (or it simply stops for flags).
@@ -661,6 +696,29 @@ mod tests {
         assert_eq!(a.check(&s, t + Duration::from_secs(27)), None);
         assert_eq!(a.check(&s, t + Duration::from_secs(29)), None);
         assert_eq!(a.check(&s, t + Duration::from_secs(30)).as_deref(), Some("Hydrogen fuel low."));
+    }
+
+    #[test]
+    fn heights_are_called_on_a_gear_down_descent() {
+        let mut a = Announcer::default();
+        let mut s = Snapshot::empty();
+        s.put(id::VEH_PRESENT, Value::Bool(true));
+        s.put(id::GEAR, Value::U8(3));
+        s.put(id::VSI, Value::F32(-3.0));
+        let t = Instant::now();
+        let mut heard = Vec::new();
+        for (i, h) in [150.0f32, 110.0, 95.0, 70.0, 45.0, 28.0, 18.0, 9.0, 5.0].iter().enumerate() {
+            s.put(id::RADAR_ALT, Value::F32(*h));
+            if let Some(w) = a.check(&s, t + Duration::from_secs(4 + 3 * i as u64)) {
+                heard.push(w);
+            }
+        }
+        assert_eq!(heard, ["One hundred.", "Fifty.", "Thirty.", "Twenty.", "Ten."]);
+        // Gear up: no callouts.
+        let mut b = Announcer::default();
+        s.put(id::GEAR, Value::U8(1));
+        s.put(id::RADAR_ALT, Value::F32(40.0));
+        assert_eq!(b.check(&s, t + Duration::from_secs(10)), None);
     }
 
     #[test]

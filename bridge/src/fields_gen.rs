@@ -337,6 +337,8 @@ pub mod id {
     pub const CONTRACT_SINCE_MS: u16 = 0x0B0C;
     /// A known place named in the current objective (for the star map marker); empty if none
     pub const MSN_PLACE: u16 = 0x0B0D;
+    /// From the game's data, by contract_id: "stars 1-5|buy-in aUEC|minutes it takes|reputation"
+    pub const CONTRACT_INFO: u16 = 0x0B0E;
     /// Stall warning 0..1
     pub const STICK_SHAKER: u16 = 0x0C00;
     /// Recoil 0..1
@@ -1078,6 +1080,7 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x0B0B, "obj_prev3", Ty::Str),
     (0x0B0C, "contract_since_ms", Ty::I64),
     (0x0B0D, "msn_place", Ty::Str),
+    (0x0B0E, "contract_info", Ty::Str),
     (0x0C00, "stick_shaker", Ty::F32),
     (0x0C01, "gunfire", Ty::F32),
     (0x0D00, "turret_present", Ty::Bool),

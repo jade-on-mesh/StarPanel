@@ -729,6 +729,8 @@ async fn main() -> Result<()> {
     let mut motion = rig::Motion::default();
     let mut xform_toggle = rig::Toggle::default();
     let mut xform_ours = false;
+    // The tracked contract and the time warnings already given for it (1 ten minutes, 2 two).
+    let mut contract_warned: (String, u8) = (String::new(), 0);
     let mut body = body::Body::new();
     let mut body_sex = body::Sex::Male;
     let mut body_sex_at: Option<std::time::Instant> = None;
@@ -1093,7 +1095,37 @@ async fn main() -> Result<()> {
                     demo::target_fields(t, &mut snap);
                 }
                 rec.record(&snap, now);
-                if let Some(a) = announcer.check(&snap, now) {
+                // The tracked contract: its difficulty and terms from the game's data, and a spoken
+                // warning at ten and two minutes left (in a seat or on foot).
+                let mut warn: Option<String> = None;
+                {
+                    let cid = match snap.get(fields_gen::id::CONTRACT_ID) {
+                        wire::Value::Str(c) if !c.is_empty() => gamedata::contract_key(c),
+                        _ => String::new(),
+                    };
+                    let info = (!cid.is_empty()).then(|| gamedata::current().and_then(|g| g.contract_info.get(&cid).cloned())).flatten();
+                    snap.put(
+                        fields_gen::id::CONTRACT_INFO,
+                        info.map_or(wire::Value::Absent, |i| wire::Value::Str(format!("{}|{}|{:.0}|{}", i.stars, i.buy_in, i.minutes, i.rep))),
+                    );
+                    let left_s = match snap.get(fields_gen::id::CONTRACT_ENDS_MS) {
+                        wire::Value::I64(end) if *end > 0 => Some((*end - chrono::Utc::now().timestamp_millis()) / 1000),
+                        _ => None,
+                    };
+                    if cid != contract_warned.0 {
+                        contract_warned = (cid.clone(), left_s.map_or(0, |l| if l <= 120 { 2 } else if l <= 600 { 1 } else { 0 }));
+                    }
+                    if let Some(l) = left_s.filter(|l| *l > 0) {
+                        if l <= 120 && contract_warned.1 < 2 {
+                            contract_warned.1 = 2;
+                            warn = Some("Contract: two minutes left.".into());
+                        } else if l <= 600 && contract_warned.1 < 1 {
+                            contract_warned.1 = 1;
+                            warn = Some("Contract: ten minutes left.".into());
+                        }
+                    }
+                }
+                if let Some(a) = announcer.check(&snap, now).or(warn) {
                     match &companion {
                         Some(c) if c.takes_warning(&a) => {
                             let _ = c.tx.send(companion::Req::Fixed(a));

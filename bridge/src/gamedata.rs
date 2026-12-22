@@ -21,7 +21,7 @@ use serde_json::Value;
 
 use crate::datacore::{ref_id, DataCore};
 
-const VERSION: u32 = 3;
+const VERSION: u32 = 4;
 const CONTRACT_TYPES: [&str; 3] = ["CareerContract", "Contract", "ContractLegacy"];
 
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -80,6 +80,31 @@ pub struct GameData {
     /// for the on-foot body.
     #[serde(default)]
     pub wearables: HashMap<String, (String, String, String)>,
+    /// Contract id (32 hex digits, lowercase) -> what the game's data says about it.
+    #[serde(default)]
+    pub contract_info: HashMap<String, ContractInfo>,
+}
+
+/// A contract's difficulty and terms, from its definition.
+#[derive(Default, Clone, Debug, Serialize, Deserialize)]
+pub struct ContractInfo {
+    /// 1-5: the average of the game's four difficulty scales (knowledge, skill, load, risk).
+    pub stars: u8,
+    pub buy_in: i64,
+    /// The game's own estimate of the time it takes, minutes.
+    pub minutes: f32,
+    /// Reputation gained on completing it (0 if none or not known).
+    pub rep: i32,
+}
+
+/// "Routine_light_work_3" -> 3.
+fn scale_of(v: &Value) -> Option<u8> {
+    v.as_str()?.rsplit('_').next()?.parse().ok().filter(|n: &u8| (1..=5).contains(n))
+}
+
+/// A contract id as 32 lowercase hex digits (the telemetry's may have dashes or capitals).
+pub fn contract_key(id: &str) -> String {
+    id.chars().filter(|c| c.is_ascii_hexdigit()).collect::<String>().to_lowercase()
 }
 
 /// Where a vehicle's model and animations are in Data.p4k (paths as the game writes them).
@@ -276,8 +301,28 @@ pub fn extract(dcb: Vec<u8>, ini: &str, key: &str) -> Result<GameData> {
                     continue;
                 }
                 let id = c["id"].as_str().map(str::to_owned).unwrap_or_else(|| format!("{g}/{}", c["debugName"]));
-                if !seen.insert(id) {
+                if !seen.insert(id.clone()) {
                     continue;
+                }
+                {
+                    // Its difficulty and terms, for the mission page.
+                    let res = &c["contractResults"];
+                    let d = &res["difficulty"];
+                    let scales: Vec<u8> = ["gameKnowledge", "mechanicalSkill", "mentalLoad", "riskOfLoss"].iter().filter_map(|k| scale_of(&d[*k])).collect();
+                    let stars = if scales.is_empty() { 0 } else { ((scales.iter().map(|&x| x as f32).sum::<f32>() / scales.len() as f32).round()) as u8 };
+                    let mut rep = 0;
+                    for r in res["contractResults"].as_array().into_iter().flatten() {
+                        if r["_type"] == "ContractResult_LegacyReputation" && r["missionResults"].as_array().and_then(|a| a.first()).is_some_and(|x| x == true) {
+                            if let Some(v) = rd.dc.find(&r["contractResultReputationAmounts"]["reward"], 2) {
+                                rep = v["reputationAmount"].as_i64().unwrap_or(0) as i32;
+                                break;
+                            }
+                        }
+                    }
+                    let info = ContractInfo { stars, buy_in: res["contractBuyInAmount"].as_i64().unwrap_or(0), minutes: res["timeToComplete"].as_f64().unwrap_or(0.0) as f32, rep };
+                    if info.stars > 0 || info.buy_in > 0 || info.rep != 0 {
+                        gd.contract_info.insert(contract_key(&id), info);
+                    }
                 }
                 let mut pools = Vec::new();
                 for r in c["contractResults"]["contractResults"].as_array().into_iter().flatten() {
