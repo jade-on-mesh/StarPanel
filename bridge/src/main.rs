@@ -345,6 +345,16 @@ enum Source {
     Replay(#[allow(dead_code)] MockServer),
 }
 
+/// A line in two panel fields: the first up to 63 bytes, cut after a space; the rest in the second.
+fn split_field(s: &str) -> (String, String) {
+    if s.len() <= 63 {
+        return (s.to_owned(), String::new());
+    }
+    let head = wire::truncate_utf8(s, 63);
+    let cut = head.rfind(' ').filter(|&i| i > 20).map_or(head.len(), |i| i + 1);
+    (s[..cut].to_owned(), wire::truncate_utf8(&s[cut..], 63).to_owned())
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     // StarScreen.exe (the app build) started with no options, from Windows' Run key (--background)
@@ -1467,8 +1477,12 @@ async fn main() -> Result<()> {
             });
             snap.put(id::CONTRACT_NEEDS, needs.map_or(wire::Value::Absent, wire::Value::Str));
             let lines = resources_here(&body);
-            for (i, f) in [id::RES_SHIP, id::RES_ROC, id::RES_HAND, id::RES_PLANT].into_iter().enumerate() {
-                snap.put(f, match &lines { Some(l) if !l[i].is_empty() => wire::Value::Str(l[i].clone()), _ => wire::Value::Absent });
+            // Each in two fields (63 bytes each), cut at a space, so long lists aren't cut short.
+            let ids = [(id::RES_SHIP, id::RES_SHIP2), (id::RES_ROC, id::RES_ROC2), (id::RES_HAND, id::RES_HAND2), (id::RES_PLANT, id::RES_PLANT2)];
+            for (i, (f, f2)) in ids.into_iter().enumerate() {
+                let (a, b) = match &lines { Some(l) => split_field(&l[i]), None => (String::new(), String::new()) };
+                snap.put(f, if a.is_empty() { wire::Value::Absent } else { wire::Value::Str(a) });
+                snap.put(f2, if b.is_empty() { wire::Value::Absent } else { wire::Value::Str(b) });
             }
         }
         if voice.is_some() {

@@ -108,6 +108,7 @@ pub fn phrases() -> Vec<(&'static str, Cmd)> {
         ("show mission", Page("MSN")),
         ("show contract", Page("MSN")),
         ("show trade", Page("TRADE")),
+        ("show resources", Page("RES")),
         ("show recorder", Page("LOG")),
         ("show debrief", Page("LOG")),
         ("show wing", Page("WING")),

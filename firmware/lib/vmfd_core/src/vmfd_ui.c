@@ -542,7 +542,7 @@ static bool foot_now(void) {
 }
 
 // The pages that make sense on foot, in the order the rail lists them there.
-static const int FOOT_PAGES[] = {PG_SELF, PG_MSN, PG_TRADE, PG_MAP, PG_NAV, PG_WING, PG_PERF, PG_SET};
+static const int FOOT_PAGES[] = {PG_SELF, PG_MSN, PG_RES, PG_TRADE, PG_MAP, PG_NAV, PG_WING, PG_PERF, PG_SET};
 #define FOOT_N ((int)(sizeof FOOT_PAGES / sizeof FOOT_PAGES[0]))
 
 static bool s_on_foot;

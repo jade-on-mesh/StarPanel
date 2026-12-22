@@ -191,7 +191,7 @@ pub fn pages(s: Situ, f: &Facts) -> (Vec<&'static str>, &'static str) {
 }
 
 /// The pages that make sense on foot: the only ones any panel gets there.
-pub const FOOT_PAGES: &[&str] = &["VIT", "MSN", "TRADE", "MAP", "NAV", "WING", "PERF"];
+pub const FOOT_PAGES: &[&str] = &["VIT", "MSN", "RES", "TRADE", "MAP", "NAV", "WING", "PERF"];
 
 /// What the player is doing, broadly: a page picked in one context stays until the next.
 pub fn context(s: Situ, f: &Facts) -> String {
@@ -392,7 +392,8 @@ mod tests {
         d.tick_at(&foot, &mut c, t0 + Duration::from_millis(1800));
         let mut got: Vec<String> = ids.iter().filter_map(|&i| c.take_pending_auto(i).map(|p| p.0)).collect();
         got.sort();
-        let mut want: Vec<String> = FOOT_PAGES.iter().map(|s| s.to_string()).collect();
+        // As many on-foot pages as panels, in their order of preference.
+        let mut want: Vec<String> = FOOT_PAGES.iter().take(ids.len()).map(|s| s.to_string()).collect();
         want.sort();
         assert_eq!(got, want, "seven panels, seven on-foot pages, none twice");
         assert!(c.duplicates().is_empty());

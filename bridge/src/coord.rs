@@ -22,7 +22,7 @@ const AUTO_ORDER: &[&str] = &["FLT", "SYS", "CMBT", "NAV", "WPN", "MAP", "SHIP",
 
 /// After a situation's own pages, the rest in a generally useful order, so any number of panels
 /// each gets a page of its own.
-const FALLBACK: &[&str] = &["FLT", "NAV", "SYS", "SHIP", "MSN", "MAP", "CMBT", "WPN", "QT", "IFCS", "OPS", "VIT", "TRADE", "PERF", "WING", "LOG"];
+const FALLBACK: &[&str] = &["FLT", "NAV", "SYS", "SHIP", "MSN", "RES", "MAP", "CMBT", "WPN", "QT", "IFCS", "OPS", "VIT", "TRADE", "PERF", "WING", "LOG"];
 
 #[derive(Debug)]
 struct Panel {

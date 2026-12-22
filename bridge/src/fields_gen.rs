@@ -349,6 +349,14 @@ pub mod id {
     pub const RES_PLANT: u16 = 0x0B12;
     /// A Wikelo trade you track: what you still have to bring (ticked off in the app): "18 Tundra Kopion Horn, 15 Saldynium (Ore)"
     pub const CONTRACT_NEEDS: u16 = 0x0B13;
+    /// The rest of res_ship when it's longer than one field (cut at a space)
+    pub const RES_SHIP2: u16 = 0x0B14;
+    /// The rest of res_roc, the same way
+    pub const RES_ROC2: u16 = 0x0B15;
+    /// The rest of res_hand, the same way
+    pub const RES_HAND2: u16 = 0x0B16;
+    /// The rest of res_plant, the same way
+    pub const RES_PLANT2: u16 = 0x0B17;
     /// Stall warning 0..1
     pub const STICK_SHAKER: u16 = 0x0C00;
     /// Recoil 0..1
@@ -1104,6 +1112,10 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x0B11, "res_hand", Ty::Str),
     (0x0B12, "res_plant", Ty::Str),
     (0x0B13, "contract_needs", Ty::Str),
+    (0x0B14, "res_ship2", Ty::Str),
+    (0x0B15, "res_roc2", Ty::Str),
+    (0x0B16, "res_hand2", Ty::Str),
+    (0x0B17, "res_plant2", Ty::Str),
     (0x0C00, "stick_shaker", Ty::F32),
     (0x0C01, "gunfire", Ty::F32),
     (0x0D00, "turret_present", Ty::Bool),

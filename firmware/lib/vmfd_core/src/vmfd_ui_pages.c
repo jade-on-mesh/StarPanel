@@ -9,10 +9,10 @@
 #include "vmfd_line.h"
 
 const char *const PAGE_NAMES[PG_COUNT] = {"FLT", "SHIP", "SYS", "QT", "WPN", "CMBT", "IFCS", "OPS", "VIT", "NAV", "MAP",
-                                          "MSN", "TRADE", "WING", "LOG", "PERF", "SET"};
+                                          "MSN", "RES", "TRADE", "WING", "LOG", "PERF", "SET"};
 const char *const PAGE_TITLES[PG_COUNT] = {"Flight", "Self status", "Power management", "Quantum", "Weapon config", "Combat",
                                            "Configuration", "Operator mode", "Vitals", "Navigation", "Star map", "Mission",
-                                           "Trade", "Wing", "Flight recorder", "Diagnostics", "Settings"};
+                                           "Resources", "Trade", "Wing", "Flight recorder", "Diagnostics", "Settings"};
 
 // Widget handles for the page on screen. Reset on every build.
 static struct {
@@ -3798,7 +3798,7 @@ void pages_build(int page, lv_obj_t *content, lv_obj_t *rail) {
         case PG_NAV: build_nav(); break;
         case PG_PERF: build_perf(); break;
         case PG_SET: settings_build(content); break;
-        case PG_CMBT: case PG_MSN: case PG_TRADE: case PG_WING: case PG_LOG: more_build(page, content, rail); break;
+        case PG_CMBT: case PG_MSN: case PG_RES: case PG_TRADE: case PG_WING: case PG_LOG: more_build(page, content, rail); break;
         default: break;
     }
     pages_update(page);
@@ -3817,7 +3817,7 @@ void pages_update(int page) {
         case PG_SELF: update_self(); break;
         case PG_NAV: update_nav(); break;
         case PG_PERF: update_perf(); break;
-        case PG_CMBT: case PG_MSN: case PG_TRADE: case PG_WING: case PG_LOG: more_update(page); break;
+        case PG_CMBT: case PG_MSN: case PG_RES: case PG_TRADE: case PG_WING: case PG_LOG: more_update(page); break;
         case PG_SET: settings_update(); break;
     }
 }

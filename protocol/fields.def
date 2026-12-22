@@ -203,6 +203,10 @@
 0x0B11  res_hand             str     What can be mined by hand here, same coding
 0x0B12  res_plant            str     Plants and other things to harvest here, same coding
 0x0B13  contract_needs       str     A Wikelo trade you track: what you still have to bring (ticked off in the app): "18 Tundra Kopion Horn, 15 Saldynium (Ore)"
+0x0B14  res_ship2            str     The rest of res_ship when it's longer than one field (cut at a space)
+0x0B15  res_roc2             str     The rest of res_roc, the same way
+0x0B16  res_hand2            str     The rest of res_hand, the same way
+0x0B17  res_plant2           str     The rest of res_plant, the same way
 
 # --- force feedback and turret -----------------------------------------------------------------
 0x0C00  stick_shaker         f32     Stall warning 0..1

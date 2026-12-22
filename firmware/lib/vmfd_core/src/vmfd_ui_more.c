@@ -278,6 +278,7 @@ static struct {
     lv_obj_t *pl_head, *pl_t[4], *pl_s[4];
     lv_obj_t *l_sys, *l_place, *l_juris, *l_arm, *l_cs, *l_uec, *l_mon, *l_priv, *l_restr, *m_haul, *m_bp, *w_crew;
     lv_obj_t *l_res_h, *l_res[4], *m_needs;
+    lv_obj_t *op, *wp, *cpw, *r_box, *r_where, *r_head[4], *r_list[4], *r_none;   // the resources, big
     // trade
     lv_obj_t *tr_msg, *tr_where, *tr_age, *tr_cargo, *tr_rows[8][5], *tr_routes[6][3], *tr_body, *tr_rh, *tr_chain;
     // wing
@@ -712,6 +713,69 @@ static void map_cb(lv_event_t *e) {
     ui_show_page_later(PG_MAP);
 }
 
+// ---- Resources here: what can be harvested on this body, from the game's data -----------------------
+
+static const char *const RES_HEADS[4] = {"By ship", "By ground vehicle", "By hand", "Plants and more"};
+
+// One kind's whole list: its two fields joined. False when there's none.
+static bool res_text(int i, char *out, size_t n, bool *salvage) {
+    const char *a = vmfd_get_s((uint16_t)(VF_RES_SHIP + i));
+    const char *b = vmfd_get_s((uint16_t)(VF_RES_SHIP2 + i));
+    if (!a || !*a) return false;
+    *salvage = i == 3 && a[0] == '!';
+    snprintf(out, n, "%s%s", *salvage ? a + 1 : a, b ? b : "");
+    return true;
+}
+
+// The big view: a heading and the full list for each kind (the RES page, and MSN with no contract).
+static void res_block(lv_obj_t *parent) {
+    M.r_box = ui_box(parent);
+    lv_obj_set_size(M.r_box, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(M.r_box, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(M.r_box, g_compact ? 2 : 4, 0);
+    M.r_where = wrap_label(M.r_box, g_compact ? F.body : F.value, T->text, "");
+    for (int i = 0; i < 4; i++) {
+        M.r_head[i] = line_label(M.r_box, F.label, T->accent, ui_up(RES_HEADS[i]));
+        M.r_list[i] = wrap_label(M.r_box, F.body, T->text, "");
+    }
+    M.r_none = wrap_label(M.r_box, F.body, T->dim, "Nothing known to harvest here.");
+}
+
+static bool res_block_update(void) {
+    if (!M.r_box) return false;
+    const char *body = vmfd_get_s(VF_LOC_BODY), *place = vmfd_get_s(VF_LOC_PLACE);
+    char b[160];
+    snprintf(b, sizeof b, "%s", body && *body ? body : place && *place ? place : "");
+    ui_set_text(M.r_where, b);
+    show(M.r_where, b[0] != 0);
+    bool any = false;
+    for (int i = 0; i < 4; i++) {
+        bool salvage = false;
+        bool has = res_text(i, b, sizeof b, &salvage);
+        show(M.r_head[i], has);
+        show(M.r_list[i], has);
+        if (!has) continue;
+        any = true;
+        ui_set_text(M.r_head[i], ui_up(salvage ? "Salvage" : RES_HEADS[i]));
+        ui_set_text(M.r_list[i], b);
+    }
+    show(M.r_none, !any);
+    return any;
+}
+
+static void build_res(void) {
+    lv_obj_t *cols = columns(s_content, UI_PAD);
+    lv_obj_t *p = panel(cols, "resources here", 1, false);
+    lv_obj_add_flag(p, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_scroll_dir(p, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(p, LV_SCROLLBAR_MODE_ACTIVE);
+    res_block(p);
+    ui_action_btn(s_rail, "mobiGlas", "mobiglas", NULL, BTN_TAP);
+    ui_action_btn(s_rail, "Star map", "v_starmap", NULL, BTN_TAP);
+}
+
+static void update_res(void) { res_block_update(); }
+
 static void build_msn(void) {
     int gap = UI_PAD;
     lv_obj_t *cols = columns(s_content, gap);
@@ -739,7 +803,11 @@ static void build_msn(void) {
     M.m_bp = wrap_label(M.m_body, F.small, T->dim, "");
     M.m_needs = wrap_label(M.m_body, F.body, T->accent, "");   // a Wikelo trade: what's still to bring
 
+    // No contract tracked: the resources here, in full, in the room the contract would use.
+    res_block(cp);
     lv_obj_t *op = panel(cols, "objective", 1, false);
+    M.op = lv_obj_get_parent(op);   // the whole column, heading included
+    M.cpw = lv_obj_get_parent(cp);
     M.m_obj = wrap_label(op, g_compact ? F.body : F.value, T->accent, "");
     M.m_place_row = ui_box(op);
     lv_obj_set_size(M.m_place_row, LV_PCT(100), LV_SIZE_CONTENT);
@@ -759,6 +827,7 @@ static void build_msn(void) {
     // Where you are: the place, its jurisdiction, armistice, CrimeStat and your UEC (VerseGuide's
     // directions are on NAV).
     lv_obj_t *wp = panel(cols, "where you are", 1, false);
+    M.wp = wp;
     // It can hold more than fits on a small screen (the resources): let it scroll.
     lv_obj_add_flag(wp, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_scroll_dir(wp, LV_DIR_VER);
@@ -816,15 +885,19 @@ static void update_where(void) {
     show(M.l_restr, (fl & 4) != 0);
     ui_chip_set(M.l_restr, "IMPOUND ZONE", SEV_WARNING);
     static const char *const RES_HEAD[4] = {"SHIP", "ROC", "HAND", "PLANTS"};
+    // Shown big on the left instead while no contract is tracked.
+    bool big = M.r_box && !lv_obj_has_flag(M.r_box, LV_OBJ_FLAG_HIDDEN);
     bool any = false;
     for (int i = 0; i < 4; i++) {
-        const char *r = vmfd_get_s((uint16_t)(VF_RES_SHIP + i));
-        show(M.l_res[i], r && *r);
-        if (!r || !*r) continue;
+        char r[140];
+        bool salvage = false;
+        bool has = !big && res_text(i, r, sizeof r, &salvage);
+        show(M.l_res[i], has);
+        if (!has) continue;
         any = true;
-        bool salvage = i == 3 && r[0] == '!';
-        snprintf(b, sizeof b, "%s  %s", salvage ? "SALVAGE" : RES_HEAD[i], salvage ? r + 1 : r);
-        ui_set_text(M.l_res[i], b);
+        char line[160];
+        snprintf(line, sizeof line, "%s  %s", salvage ? "SALVAGE" : RES_HEAD[i], r);
+        ui_set_text(M.l_res[i], line);
     }
     show(M.l_res_h, any);
 }
@@ -857,9 +930,15 @@ static void update_msn(void) {
         s_pl_any = any;
     }
 
-    update_where();
     bool has = vmfd_b(VF_HAS_CONTRACT);
-    show(M.m_none, !has && !s_pl_any);
+    // No contract and no planner: the resources take the contract's and objective's room.
+    bool idle = !has && !s_pl_any;
+    show(M.r_box, idle);
+    show(M.op, !idle);
+    if (M.cpw) lv_obj_set_flex_grow(M.cpw, idle ? 2 : 1);   // the resources get two thirds
+    if (idle) res_block_update();
+    update_where();
+    show(M.m_none, idle);
     show(M.m_body, has);
     char b[64];
     const char *t = vmfd_get_s(VF_CONTRACT_TITLE);
@@ -1551,6 +1630,7 @@ void more_build(int page, lv_obj_t *content, lv_obj_t *rail) {
     switch (page) {
         case PG_CMBT: build_cmbt(); break;
         case PG_MSN: build_msn(); break;
+        case PG_RES: build_res(); break;
         case PG_TRADE: build_trade(); break;
         case PG_WING: build_wing(); break;
         case PG_LOG: build_log(); break;
@@ -1562,6 +1642,7 @@ void more_update(int page) {
     switch (page) {
         case PG_CMBT: update_cmbt(); break;
         case PG_MSN: update_msn(); break;
+        case PG_RES: update_res(); break;
         case PG_TRADE: update_trade(); break;
         case PG_WING: update_wing(); break;
         case PG_LOG: update_log(); break;
