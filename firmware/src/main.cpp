@@ -683,8 +683,11 @@ static void rx_task(void *) {
 }
 
 static void rx_begin(void) {
-    s_rx_cap = psramFound() ? 256 * 1024 : 16 * 1024;
-    s_rx_ring = (uint8_t *)(psramFound() ? heap_caps_malloc(s_rx_cap, MALLOC_CAP_SPIRAM) : malloc(s_rx_cap));
+    // In internal RAM: on the RGB panels the screen is fed from PSRAM, and every byte written
+    // there takes from it. 32 KB is a third of a second at full speed.
+    s_rx_cap = 32 * 1024;
+    s_rx_ring = (uint8_t *)heap_caps_malloc(s_rx_cap, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (!s_rx_ring) { s_rx_cap = 16 * 1024; s_rx_ring = (uint8_t *)malloc(s_rx_cap); }
     if (!s_rx_ring) { s_rx_cap = 0; return; }
     xTaskCreatePinnedToCore(rx_task, "serial rx", 3072, NULL, 4, NULL, 0);
 }

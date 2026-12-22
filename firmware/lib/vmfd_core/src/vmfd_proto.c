@@ -770,7 +770,7 @@ static void handle_payload(const uint8_t *p, size_t len) {
 // each step (a message applied, the screen drawn, a strip copied) and name the first step that
 // leaves it damaged. A few milliseconds each, and only after a model or picture arrived.
 void vmfd_heap_probe(const char *where) {
-#ifdef ESP_PLATFORM
+#if defined(ESP_PLATFORM) && defined(VMFD_HEAP_PROBE)   // off: a full heap walk at every step swamped PSRAM (torn screens, lost serial bytes)
     static bool told;
     static const char *last_ok = "start";
     if (told || (int32_t)(vmfd_millis() - s_watch_until) > 0) return;
@@ -911,7 +911,7 @@ static void heap_check(uint32_t now) {
 #ifdef ESP_PLATFORM
     static uint32_t last;
     static bool told;
-    if (told || now - last < 1000) return;
+    if (told || now - last < 60000) return;   // once a minute: the walk reads all of PSRAM, which the screen is fed from
     last = now;
     if (heap_caps_check_integrity_all(false)) return;
     told = true;
