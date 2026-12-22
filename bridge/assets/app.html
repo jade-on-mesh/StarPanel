@@ -161,6 +161,10 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <input type="text" id="n-q" placeholder="Search places" autocomplete="off">
       <div id="n-res" style="margin-top:10px"></div>
     </div>
+    <div class="card"><h2>Photo credits</h2>
+      <p class="dim">The photos your panels show of where you are, with who took each one and its licence. Panels show the photo alone, to give it the room; the credit is here.</p>
+      <div id="pc-list"></div>
+    </div>
     <div class="card"><h2>About the data</h2><p class="dim">Places, bodies and screenshots come from <a href="https://starmap.space" target="_blank" rel="noopener">StarMap</a> (by Graupunkt and its contributors), downloaded at most once a day and kept on this PC. Screenshots are fetched only for your destination and credited to whoever uploaded them. Spotted a missing or wrong place? Add it on StarMap.</p></div>
   </section>
 
@@ -418,6 +422,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
 
     <div class="card"><h2>Navigation</h2>
       <label class="sw"><input type="checkbox" data-k="nav_showlocation"><span><b>Positions from /showlocation</b><span class="dim">StarScreen's own navigation: when you type /showlocation in the game's chat, the game copies your position to the clipboard and StarScreen reads it (only that text; nothing else on the clipboard is read or kept). Places and directions come from StarMap.</span></span></label>
+      <label class="sw"><input type="checkbox" data-k="distance_au"><span><b>Long distances in AU</b><span class="dim">Distances over 10,000 km in astronomical units, on the panels and here: 0.0213 AU, 1.42 AU instead of Mm and Gm. 1 AU is about 149.6 million km.</span></span></label>
       <label class="sw"><input type="checkbox" data-k="nav_locate_keys"><span><b>Locate button types /showlocation</b><span class="dim">The Locate button (here and on the panels) presses Enter, types /showlocation, presses Enter and Esc in the game for you. Only when you press it.</span></span></label>
       <div class="fields">
         <label>PlanetFab maps <input type="text" data-t="planetfab_dir" placeholder="Documents\PlanetFab"><span class="dim">Where the maps from <b>Planet maps</b> below (or your own PlanetFab equirectangular exports) are kept. They're read from this PC and never shared. Without them, StarScreen draws each body its own way.</span></label>
@@ -909,6 +914,11 @@ async function navSearch() {
   $("n-res").querySelectorAll("[data-fav]").forEach((b) => b.onclick = async () => { await api("/api/nav", { op: "fav", target: b.dataset.fav }); setTimeout(navSearch, 300); });
 }
 $("n-q").oninput = () => { clearTimeout(navTimer); navTimer = setTimeout(navSearch, 250); };
+async function creditsRefresh() {
+  let r; try { r = await api("/api/credits"); } catch (e) { return; }
+  $("pc-list").innerHTML = r.length ? r.map((c) => `<div style="border-top:1px solid var(--line);padding:6px 0"><b>${esc(c.place)}</b> <span class="dim">${c.who ? "by " + esc(c.who) + ", " : ""}${c.license ? esc(c.license) + ", " : ""}<a href="${esc(c.link)}" target="_blank" rel="noopener">${esc(c.source)}</a></span></div>`).join("") : '<p class="dim">No photos shown yet.</p>';
+}
+document.querySelector('nav button[data-tab="navigate"]').addEventListener("click", creditsRefresh);
 $("n-locate").onclick = () => api("/api/nav", { op: "locate" });
 $("n-clear").onclick = () => api("/api/nav", { op: "clear" }).then(() => setTimeout(navRefresh, 300));
 document.querySelector('nav button[data-tab="navigate"]').addEventListener("click", () => { navRefresh(); navSearch(); });

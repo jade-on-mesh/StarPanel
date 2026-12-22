@@ -20,6 +20,7 @@ typedef struct {
     uint16_t ms;          // length
     uint8_t vol;          // 0..100
     uint16_t decay;       // 0: flat with short release; else exponential decay time constant, ms
+    uint16_t attack;      // ms to swell in (0: 3 ms)
 } note_t;
 
 #define MAXN 8
@@ -27,7 +28,8 @@ typedef struct {
     note_t n[MAXN];
 } sound_t;
 
-#define N(w, a, b, d, l, v, k) {w, a, b, d, l, v, k}
+#define N(w, a, b, d, l, v, k) {w, a, b, d, l, v, k, 0}
+#define NA(w, a, b, d, l, v, k, at) {w, a, b, d, l, v, k, at}   // with a swell-in
 
 // ---- Per-maker sounds: click, page change, power-up ------------------------------------------------
 static const sound_t PROFILE[VMFD_PROF_COUNT][3] = {
@@ -143,8 +145,31 @@ static const sound_t ALERT[VMFD_SND_COUNT - VMFD_SND_CAUTION] = {
     {{N(W_NOISE, 6000, 6000, 0, 6, 45, 2)}},
 };
 
+// ---- The StarScreen jingle, timed to the splash (vmfd_ui_fx.c draw_splash) -----------------------------
+// D Lydian. 0-1.2 s the star warp: a low swell and a rising whoosh. 0.4-1.4 s the blades sweep out:
+// a rising sparkle. 1.4 s they land: a soft impact and an open chord. 1.6 s "Star" and 2.0 s
+// "Screen" land: a chime each. 2.1 s the tagline: the chord resolves and rings through the hold.
+// The StarScreen jingle, cinematic: a rumble and a riser through the warp, one heavy hit as the blades land, a dark
+// open chord (fifths and a ninth, no bright third) swelling under the wordmark.
+static const note_t SPLASH[] = {
+    NA(W_TRI, 41, 55, 0, 1450, 34, 0, 900),        // rumble, rising under the warp
+    NA(W_TRI, 82, 110, 0, 1450, 14, 0, 900),
+    NA(W_NOISE, 300, 5000, 0, 1400, 14, 0, 1300),  // the riser
+    NA(W_FM, 147, 220, 200, 1200, 6, 0, 1000),     // a metallic edge on it
+    N(W_NOISE, 6000, 300, 1360, 60, 18, 0),        // a breath in, just before
+    N(W_THUMP, 70, 32, 1400, 900, 70, 260),        // the hit
+    N(W_NOISE, 2500, 400, 1400, 900, 22, 300),
+    N(W_SAW, 73, 73, 1400, 2600, 10, 1300),        // D2 under it all
+    NA(W_TRI, 147, 147, 1450, 2900, 20, 0, 600),   // the chord swells: D3 A3 E4 A4
+    NA(W_TRI, 220, 220, 1480, 2850, 17, 0, 650),
+    NA(W_TRI, 330, 330, 1550, 2800, 13, 0, 700),
+    NA(W_TRI, 440, 440, 1700, 2650, 10, 0, 800),
+    NA(W_FM, 880, 880, 2050, 2300, 4, 0, 900),     // a cold glint as the tagline comes up
+    NA(W_SINE, 1320, 1320, 2200, 2100, 3, 0, 1000),
+};
+
 // ---- Engine -------------------------------------------------------------------------------------
-#define VOICES 10
+#define VOICES 16   // the splash jingle has up to 14 notes sounding at once
 typedef struct {
     note_t n;
     int32_t wait;      // samples before it starts
@@ -196,10 +221,13 @@ static const sound_t *sound_for(int snd) {
 
 static void start(int snd) {
     const sound_t *s = sound_for(snd);
-    if (!s) return;
+    const note_t *notes = s ? s->n : NULL;
+    int count = MAXN;
+    if (snd == VMFD_SND_SPLASH) { notes = SPLASH; count = (int)(sizeof SPLASH / sizeof SPLASH[0]); }
+    if (!notes) return;
     if (snd == VMFD_SND_HIT) s_haptic_until = s_clock + VMFD_AUDIO_RATE / 6;
-    for (int k = 0; k < MAXN; k++) {
-        const note_t *n = &s->n[k];
+    for (int k = 0; k < count; k++) {
+        const note_t *n = &notes[k];
         if (!n->ms) break;
         // A free voice, else the one nearest its end.
         int best = 0, left = 0x7fffffff;
@@ -276,7 +304,8 @@ void vmfd_audio_render(int16_t *out, int n) {
             uint32_t f = v->n.f0 + (uint32_t)(((int32_t)v->n.f1 - (int32_t)v->n.f0) * v->pos / v->len);
             int32_t s = wave(v, f);
             // Envelope: 3 ms attack; then either exponential decay or flat with a 15 ms release.
-            int32_t att = VMFD_AUDIO_RATE * 3 / 1000, rel = VMFD_AUDIO_RATE * 15 / 1000;
+            int32_t att = VMFD_AUDIO_RATE * (v->n.attack ? v->n.attack : 3) / 1000, rel = VMFD_AUDIO_RATE * 15 / 1000;
+            if (v->n.attack && !v->n.decay) rel = VMFD_AUDIO_RATE * 120 / 1000;   // swells fade out softly too
             int32_t env = 1024;
             if (v->pos < att) env = v->pos * 1024 / att;
             if (v->n.decay) {

@@ -1565,9 +1565,10 @@ static int s_body_w, s_body_h;
 static bool body_hologram(lv_layer_t *layer, const lv_area_t *box) {
     vmfd_planet_t pt;
     if (!vmfd_planet(5, &pt) || pt.h != 6 || pt.w == 0) return false;
-    int h = lv_area_get_height(box), w = h * 3 / 5;
-    if (w > lv_area_get_width(box)) { w = lv_area_get_width(box); h = w * 5 / 3; }
-    if (h < 60) return false;
+    // The whole box: the arms reach out in the game's rest pose, and the figure is fitted to it.
+    int h = lv_area_get_height(box), w = lv_area_get_width(box);
+    if (w > h) w = h;
+    if (h < 60 || w < 30) return false;
     if (w != s_body_w || h != s_body_h) {
         free(s_body_img); free(s_body_acc); free(s_body_sev);
         s_body_img = malloc((size_t)w * h * 4);
@@ -1581,21 +1582,44 @@ static bool body_hologram(lv_layer_t *layer, const lv_area_t *box) {
     int sev[7] = {0};
     for (int i = 0; i < 6; i++) sev[i + 1] = vmfd_i((uint16_t)(VF_INJ_HEAD + i), 0);
     float yaw = sinf(vmfd_millis() * 0.0004f) * 0.6f, cy = cosf(yaw), sy = sinf(yaw);
-    float k = (h - 4) / 256.0f / 64.0f;
     int n = pt.w;
     const uint16_t *px = pt.px;
+    // The figure's reach (once per body): fit its height and its arms' span, whichever is tighter.
+    static uint32_t ext_gen = UINT32_MAX;
+    static float zlo, zhi, xr;
+    if (ext_gen != pt.gen) {
+        ext_gen = pt.gen;
+        zlo = 1e9f; zhi = -1e9f; xr = 1;
+        for (int i = 0; i < n; i++) {
+            float x = (int16_t)px[i], y = (int16_t)px[n + i], z = (int16_t)px[2 * n + i];
+            float r = sqrtf(x * x + y * y);
+            if (r > xr) xr = r;
+            if (z < zlo) zlo = z;
+            if (z > zhi) zhi = z;
+        }
+    }
+    float k = fminf((h - 6) / fmaxf(zhi - zlo, 1), (w - 6) / (2 * xr));
+    float zmid = (zhi + zlo) / 2;
+    // Each point covers a few pixels on a bigger panel, so the body reads as a surface, not a speckle.
+    int dot = h >= 150 ? 2 : 1;
     for (int i = 0; i < n; i++) {
         float x = (int16_t)px[i], y = (int16_t)px[n + i], z = (int16_t)px[2 * n + i];
-        // The front faces −y: seen from the front, the character's left (+x) is on your right.
+        // The front faces -y: seen from the front, the character's left (+x) is on your right.
         float X = x * cy + y * sy, D = -x * sy + y * cy;
-        int sx = (int)(w / 2 + X * k), syy = (int)(h / 2 - z * k);
-        if ((unsigned)sx >= (unsigned)w || (unsigned)syy >= (unsigned)h) continue;
-        float near = 0.55f + 0.45f * (1 - (D * (1 / 64.0f) + 127) / 254);   // −y is towards you
-        int idx = syy * w + sx;
-        uint32_t a = s_body_acc[idx] + (uint32_t)(px[4 * n + i] * near * 0.9f);
-        s_body_acc[idx] = a > 65535 ? 65535 : (uint16_t)a;
+        int sx = (int)(w / 2 + X * k), syy = (int)(h / 2 - (z - zmid) * k);
+        float near = 0.55f + 0.45f * (1 - (D * (1 / 64.0f) + 127) / 254);   // -y is towards you
+        // Dimmer per point than before: with this many the surface would saturate and lose its depth.
+        uint32_t add = (uint32_t)(px[4 * n + i] * near * near * 0.45f) / (uint32_t)(dot > 1 ? dot : 1);
         uint8_t sv = (uint8_t)sev[(px[5 * n + i] & 0xFF) % 7];
-        if (sv > s_body_sev[idx]) s_body_sev[idx] = sv;
+        for (int dy = 0; dy < dot; dy++)
+            for (int dx = 0; dx < dot; dx++) {
+                int qx = sx + dx - dot / 2, qy = syy + dy - dot / 2;
+                if ((unsigned)qx >= (unsigned)w || (unsigned)qy >= (unsigned)h) continue;
+                int idx = qy * w + qx;
+                uint32_t a = s_body_acc[idx] + add;
+                s_body_acc[idx] = a > 65535 ? 65535 : (uint16_t)a;
+                if (sv > s_body_sev[idx]) s_body_sev[idx] = sv;
+            }
     }
     bool pulse = (vmfd_millis() / 300) & 1;
     uint32_t cols[4] = {T->accent2, T->accent, T->caution, pulse ? T->warning : 0xFFFFFF};
@@ -1612,6 +1636,10 @@ static bool body_hologram(lv_layer_t *layer, const lv_area_t *box) {
             if (!sv && x > 0 && x < w - 1) sv = s_body_sev[idx - 1] > s_body_sev[idx + 1] ? s_body_sev[idx - 1] : s_body_sev[idx + 1];
             uint32_t c = cols[sv & 3];
             uint8_t *o = s_body_img + idx * 4;
+            // The silhouette's edge glows brighter, so the shape reads at a glance.
+            if (s_body_acc[idx] && x > 0 && x < w - 1 && y > 0 && y < h - 1 &&
+                (!s_body_acc[idx - 1] || !s_body_acc[idx + 1] || !s_body_acc[idx - w] || !s_body_acc[idx + w]))
+                v += 200;
             uint32_t al = v > 255 ? 255 : v;
             if ((y % 3) == 0) al = al * 220 / 256;
             o[0] = c & 0xFF; o[1] = (c >> 8) & 0xFF; o[2] = (c >> 16) & 0xFF; o[3] = (uint8_t)al;
@@ -1671,31 +1699,73 @@ static void body_draw_cb(lv_event_t *e) {
     if (u <= 1) return;
     int cx = a.x1 + w / 2, top = a.y1 + (int)((h - capt - 24 * u) / 2);
     int worst = 0;
-    // x, y, width, height in units; radius in units.
-    static const float part[6][5] = {
-        {-1.6f, 0, 3.2f, 3.4f, 1.6f},     // head
-        {-2.4f, 4.0f, 4.8f, 8.0f, 0.8f},  // torso
-        {-4.2f, 4.2f, 1.5f, 8.0f, 0.7f},  // left arm (on the figure's left, the viewer's right flipped below)
-        {2.7f, 4.2f, 1.5f, 8.0f, 0.7f},   // right arm
-        {-2.3f, 12.6f, 2.0f, 11.0f, 0.8f},// left leg
-        {0.3f, 12.6f, 2.0f, 11.0f, 0.8f}, // right leg
-    };
+    // A silhouette in the body type of your character (female or male, from the game's files),
+    // each part coloured by its injury. Units: 10 wide, 24 tall, x from the middle; right halves,
+    // mirrored for the other side.
+    const char *sx = vmfd_get_s(VF_BODY_SEX);
+    bool fem = sx && sx[0] == 'f';
+    static const float TORSO_F[][2] = {{0, 3.35f}, {0.5f, 3.4f}, {1.15f, 3.75f}, {1.95f, 4.15f}, {2.0f, 5.1f}, {2.15f, 6.2f}, {1.95f, 7.3f},
+                                       {1.5f, 8.7f}, {1.75f, 9.8f}, {2.35f, 11.0f}, {2.25f, 12.4f}, {0, 12.7f}};
+    static const float TORSO_M[][2] = {{0, 3.35f}, {0.6f, 3.4f}, {1.5f, 3.7f}, {2.55f, 4.15f}, {2.5f, 5.3f}, {2.35f, 6.8f}, {2.1f, 8.2f},
+                                       {1.95f, 9.4f}, {2.0f, 10.8f}, {2.1f, 12.3f}, {0, 12.6f}};
+    static const float ARM_F[][2] = {{1.95f, 4.2f}, {2.55f, 4.45f}, {2.85f, 6.0f}, {3.05f, 8.3f}, {3.4f, 11.3f}, {2.95f, 11.55f}, {2.6f, 8.5f},
+                                     {2.15f, 6.2f}};
+    static const float ARM_M[][2] = {{2.45f, 4.15f}, {3.15f, 4.5f}, {3.45f, 6.2f}, {3.55f, 8.5f}, {3.75f, 11.4f}, {3.2f, 11.65f}, {2.95f, 8.6f},
+                                     {2.55f, 6.4f}};
+    static const float LEG_F[][2] = {{0.15f, 12.5f}, {2.25f, 12.2f}, {2.05f, 15.0f}, {1.75f, 17.8f}, {1.6f, 20.5f}, {1.55f, 23.4f}, {0.75f, 23.6f},
+                                     {0.7f, 20.5f}, {0.45f, 17.8f}, {0.3f, 15.0f}};
+    static const float LEG_M[][2] = {{0.15f, 12.4f}, {2.1f, 12.1f}, {2.1f, 15.0f}, {1.9f, 17.8f}, {1.75f, 20.5f}, {1.7f, 23.4f}, {0.75f, 23.6f},
+                                     {0.75f, 20.5f}, {0.5f, 17.8f}, {0.3f, 15.0f}};
     for (int i = 0; i < 6; i++) {
         int sev = vmfd_i((uint16_t)(VF_INJ_HEAD + i), 0);
         if (sev > worst) worst = sev;
-        // The figure faces you: its left arm and leg are on your right.
-        float x = part[i][0];
-        if (i >= 2) x = (i == 2 || i == 4) ? -part[i][0] - part[i][2] : -part[i][0] - part[i][2];
-        lv_draw_rect_dsc_t r;
-        lv_draw_rect_dsc_init(&r);
-        r.radius = (int)(part[i][4] * u);
         uint32_t col = sev >= 3 ? T->warning : sev == 2 ? T->caution : sev == 1 ? T->accent : T->lamp_off;
-        r.bg_color = C(col);
-        r.bg_opa = sev ? LV_OPA_COVER : LV_OPA_60;
-        r.border_width = 1;
-        r.border_color = C(sev ? col : T->line);
-        lv_area_t pa = {cx + (int)(x * u), top + (int)(part[i][1] * u), cx + (int)((x + part[i][2]) * u), top + (int)((part[i][1] + part[i][3]) * u)};
-        lv_draw_rect(layer, &r, &pa);
+        lv_opa_t opa = sev ? LV_OPA_COVER : LV_OPA_70;
+        float pts[24][2];
+        int n = 0;
+        if (i == 0) {
+            // The head, an oval, and the neck under it.
+            float rx = fem ? 1.2f : 1.3f, ry = fem ? 1.55f : 1.65f, hy = 1.75f;
+            for (int k = 0; k < 16; k++) { float t2 = k * 6.2831853f / 16; pts[n][0] = rx * cosf(t2); pts[n][1] = hy + ry * sinf(t2); n++; }
+        } else {
+            // The torso both sides; an arm or leg on one side (the figure faces you: its left on your right).
+            const float (*src)[2] = i == 1 ? (fem ? TORSO_F : TORSO_M) : i <= 3 ? (fem ? ARM_F : ARM_M) : (fem ? LEG_F : LEG_M);
+            int m = i == 1 ? (fem ? 12 : 11) : i <= 3 ? 8 : 10;
+            float side = (i == 2 || i == 4) ? 1.0f : -1.0f;
+            if (i == 1) {
+                for (int k = 0; k < m; k++) { pts[n][0] = src[k][0]; pts[n][1] = src[k][1]; n++; }
+                for (int k = m - 2; k >= 1; k--) { pts[n][0] = -src[k][0]; pts[n][1] = src[k][1]; n++; }
+            } else {
+                for (int k = 0; k < m; k++) { pts[n][0] = side * src[k][0]; pts[n][1] = src[k][1]; n++; }
+            }
+        }
+        // Filled as a fan from its middle (every part is star-shaped from there).
+        float mx = 0, my = 0;
+        for (int k = 0; k < n; k++) { mx += pts[k][0]; my += pts[k][1]; }
+        mx /= n; my /= n;
+        for (int k = 0; k < n; k++) {
+            const float *p1 = pts[k], *p2 = pts[(k + 1) % n];
+            lv_draw_triangle_dsc_t d;
+            lv_draw_triangle_dsc_init(&d);
+            d.bg_color = C(col);
+            d.bg_opa = opa;
+            d.p[0].x = cx + mx * u; d.p[0].y = top + my * u;
+            d.p[1].x = cx + p1[0] * u; d.p[1].y = top + p1[1] * u;
+            d.p[2].x = cx + p2[0] * u; d.p[2].y = top + p2[1] * u;
+            lv_draw_triangle(layer, &d);
+        }
+        // Its outline.
+        lv_draw_line_dsc_t l;
+        lv_draw_line_dsc_init(&l);
+        l.color = C(sev ? col : T->line);
+        l.width = 1;
+        l.opa = LV_OPA_80;
+        for (int k = 0; k < n; k++) {
+            const float *p1 = pts[k], *p2 = pts[(k + 1) % n];
+            l.p1.x = cx + p1[0] * u; l.p1.y = top + p1[1] * u;
+            l.p2.x = cx + p2[0] * u; l.p2.y = top + p2[1] * u;
+            lv_draw_line(layer, &l);
+        }
     }
     lv_draw_label_dsc_t t;
     lv_draw_label_dsc_init(&t);
@@ -2237,18 +2307,14 @@ static void build_nav(void) {
     W.g_src = ui_label(lp, &lv_font_montserrat_12, T->dim, "");
     lv_label_set_long_mode(W.g_src, LV_LABEL_LONG_DOT);
     lv_obj_set_width(W.g_src, LV_PCT(100));
-    // A picture of where you are, from the Star Citizen Wiki, fitted into the space left, with
-    // who took it and its licence under it. Not on small screens.
+    // A picture of where you are, from the Star Citizen Wiki, fitted into the space left and set to
+    // the left. Not on small screens. Who took it and its licence are in the StarScreen app's list
+    // of photo credits, so the photo gets the room here.
     W.g_pic = lv_image_create(lp);
     lv_obj_set_width(W.g_pic, LV_PCT(100));
     lv_obj_set_flex_grow(W.g_pic, 1);
-    lv_image_set_inner_align(W.g_pic, LV_IMAGE_ALIGN_CENTER);   // scaled to fit in update_nav
+    lv_image_set_inner_align(W.g_pic, LV_IMAGE_ALIGN_LEFT_MID);   // scaled to fit in update_nav
     lv_obj_add_flag(W.g_pic, LV_OBJ_FLAG_HIDDEN);
-    W.g_credit = ui_label(lp, &lv_font_montserrat_12, T->dim, "");
-    lv_label_set_long_mode(W.g_credit, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(W.g_credit, LV_PCT(100));
-    lv_obj_set_height(W.g_credit, 2 * lv_font_get_line_height(&lv_font_montserrat_12));   // two lines at most
-    lv_obj_add_flag(W.g_credit, LV_OBJ_FLAG_HIDDEN);
     (void)cw;
 
     ui_nav_btn(s_rail, "Locate", locate_cb, NULL, false);
@@ -2407,12 +2473,13 @@ static void update_nav(void) {
         if (aw > 8 && ah > 8 && pp.w > 0 && pp.h > 0) {
             uint32_t sc = (uint32_t)LV_MIN(256L * aw / pp.w, 256L * ah / pp.h);
             if (sc < 32) sc = 32;
-            if (lv_image_get_scale(W.g_pic) != (int32_t)sc) lv_image_set_scale(W.g_pic, sc);
+            if (lv_image_get_scale(W.g_pic) != (int32_t)sc) {
+                lv_image_set_pivot(W.g_pic, 0, pp.h / 2);   // scaled from its left edge, so it stays to the left
+                lv_image_set_scale(W.g_pic, sc);
+            }
         }
     }
-    const char *credit = vmfd_get_s(VF_PLACE_PIC_CREDIT);
-    if (has && credit) { snprintf(b, sizeof b, "Photo: %s", credit); ui_set_text(W.g_credit, b); }
-    show(W.g_credit, has && credit);
+
 }
 
 // ---- PERF -----------------------------------------------------------------------------------------

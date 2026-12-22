@@ -652,6 +652,12 @@ downloaded at most once a day and kept on your PC; screenshots are fetched only 
 destination. Your positions are logged on your PC only (`nav\track-<day>.csv` in the data folder),
 with your favourites and visited places (`nav\places.json`).
 
+**Photo credits.** The photo of where you are, on the NAV page, comes from the
+[Star Citizen Wiki](https://starcitizen.tools) (each photo under its own licence, mostly
+CC BY-SA 4.0) or from StarMap's screenshots. Panels show the photo alone, to give it the room: who
+took each one and its licence are listed in the StarScreen app, under **Navigation → Photo credits**,
+with a link to the photo's own page. The list is kept on your PC (`credits.json` in the data folder).
+
 The Locate button presses Enter, types `/showlocation`, then Enter and Esc in the game, once per
 press. Turn it off (**Options → Navigation**) if you'd rather type it, and turn off **Positions from
 /showlocation** to stop reading the clipboard.

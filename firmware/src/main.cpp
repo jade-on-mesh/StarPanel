@@ -40,7 +40,11 @@ static Preferences prefs;
 static lv_display_t *s_disp;
 static void *s_buf1, *s_buf2;
 static size_t s_buf_bytes;
-static volatile int s_flush_pending;
+// Strips handed to the flush task and not yet copied. Changed from both cores, so atomic: a plain
+// counter lost updates, and the screen buffers were then freed (for Wi-Fi) while still being copied
+// (memory overwritten, the serial driver crashed) or the wait for it never ended (frozen panel).
+#include <atomic>
+static std::atomic<int> s_flush_pending{0};
 
 // ---- Hooks for the core ---------------------------------------------------------------------------
 
@@ -209,7 +213,7 @@ static inline void push_strip(const lv_area_t *a, uint8_t *px) {
     lcd.pushImage(a->x1, a->y1, w, h, (lgfx::swap565_t *)px);
 }
 
-#ifdef BOARD_RGB_FREQ
+#if defined(BOARD_RGB_FREQ) && !defined(BOARD_SYNC_FLUSH)
 // RGB panels: the copy into the PSRAM frame buffer runs on the other core while LVGL draws the
 // next strip into its second buffer.
 struct flush_job_t {
@@ -347,7 +351,8 @@ static void mem_service(void) {
     int req = s_mem_req;
     if (!req) return;
     lv_refr_now(s_disp);
-    while (s_flush_pending > 0) delay(1);
+    for (int i = 0; s_flush_pending.load() > 0 && i < 2000; i++) delay(1);
+    if (s_flush_pending.load() > 0) return;   // still copying: try again on the next loop
     int w = lcd.width();
     if (req == 1 && s_buf2) {
         size_t small = (size_t)w * 16 * 2;
@@ -567,7 +572,13 @@ static void wifi_begin(void) {
 #endif
 
 void setup() {
+    // What arrives while a heavy page draws (a ship's hologram, a planet) must fit until the loop
+    // reads it again: 4 KB overflowed on the big panels, and parts of models were lost.
+#if defined(CONFIG_IDF_TARGET_ESP32S3) || defined(CONFIG_IDF_TARGET_ESP32P4)
+    Serial.setRxBufferSize(16384);
+#else
     Serial.setRxBufferSize(4096);
+#endif
     Serial.begin(921600);
 #if ARDUINO_USB_CDC_ON_BOOT
     Serial.setTxTimeoutMs(0);  // never block the UI when no PC is listening
@@ -600,7 +611,7 @@ void setup() {
 #ifdef BOARD_EVEN_AREAS
     lv_display_add_event_cb(disp, even_areas_cb, LV_EVENT_INVALIDATE_AREA, NULL);
 #endif
-#ifdef BOARD_RGB_FREQ
+#if defined(BOARD_RGB_FREQ) && !defined(BOARD_SYNC_FLUSH)
     s_flush_q = xQueueCreate(2, sizeof(flush_job_t));
     xTaskCreatePinnedToCore(flush_task, "flush", 3072, NULL, 3, NULL, 0);
 #endif

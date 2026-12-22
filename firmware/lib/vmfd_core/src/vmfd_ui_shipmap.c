@@ -966,7 +966,6 @@ void shipmap_build_ship(lv_obj_t *content, lv_obj_t *rail) {
     if (hs > cw - 2 * (g_compact ? 90 : 150)) hs = cw - 2 * (g_compact ? 90 : 150);
     s_holo = ui_holo(root, hs, hs, true);
     lv_obj_align(s_holo, LV_ALIGN_TOP_MID, 0, 0);
-    if (T->frame == VT_FRAME_ELBOW) ui_holo_buttons_beside(s_holo);  // clear of StarTrip's ring
 
     lv_obj_t *tl = ui_box(root);
     lv_obj_set_size(tl, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
@@ -984,6 +983,7 @@ void shipmap_build_ship(lv_obj_t *content, lv_obj_t *rail) {
     lv_obj_set_size(br, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
     lv_obj_align(br, LV_ALIGN_RIGHT_MID, 0, g_compact ? 10 : 20);
     s_hull_v = capbox(br, "Hull", true);
+    ui_holo_buttons_under(s_holo, br);   // zoom and reset under Hull, clear of the ship
 
     // Which ship this is, bottom left above the weapons.
     s_ship_name = ui_label(root, F.label, T->text, "");

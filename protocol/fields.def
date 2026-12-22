@@ -520,3 +520,4 @@
 0x19A2  body_worn            str     What it wears, short names: "Odyssey undersuit · Odyssey helmet"
 0x19A3  session_seq          i32     Changes when a play session ends (the panels show its summary)
 0x19A4  session_summary      str     The session that ended: "seconds|aUEC earned|contracts|kills|deaths|crashes|ships"
+0x19A5  dist_au              u8      1: panels show distances over 10,000 km in AU (the app's Navigation setting)

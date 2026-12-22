@@ -1026,7 +1026,14 @@ mod tests {
 /// from your transform keys (from the game's keybindings; Left Alt+K by default) pressed while the
 /// game is in front.
 pub fn transform_by_button(class: &str) -> bool {
-    class.to_ascii_lowercase().starts_with("misc_hull")
+    let c = class.to_ascii_lowercase();
+    c.starts_with("misc_hull") || c.starts_with("misc_reliant")
+}
+
+/// Ships that start transformed: the Reliant's wings are flat until you press Transform (Left
+/// Alt+K by default), then upright.
+pub fn starts_transformed(class: &str) -> bool {
+    class.to_ascii_lowercase().starts_with("misc_reliant")
 }
 
 /// The last transform action sent to the game: 1 cycle, 2 deploy, 3 retract (taken by `Toggle`).

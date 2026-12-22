@@ -825,7 +825,8 @@ static void draw_tunnel(lv_layer_t *layer) {
     // Bottom line: distance left, fuel after the jump, the contract clock.
     char l[40] = "", mid[40] = "", r[40] = "";
     if (isfinite(rem)) {
-        if (rem > 1e9f) snprintf(l, sizeof l, "%.1f Gm to go", rem / 1e9f);
+        if (rem > 1e7f && ui_dist_au()) { char d[24]; ui_fmt_au(d, sizeof d, rem); snprintf(l, sizeof l, "%s to go", d); }
+        else if (rem > 1e9f) snprintf(l, sizeof l, "%.1f Gm to go", rem / 1e9f);
         else if (rem > 1e6f) snprintf(l, sizeof l, "%.0f Mm to go", rem / 1e6f);
         else snprintf(l, sizeof l, "%.0f km to go", rem / 1e3f);
     }
@@ -939,7 +940,8 @@ void fx_build(lv_obj_t *content) {
         s_splashed = true;
         set_mode(M_SPLASH, fx_on() ? SPLASH_TOTAL : 1600);
         if (!fx_on()) { s_forced = true; s_forced_p = 0.84f; }   // effects off: a still card, then off
-        vmfd_audio_play(VMFD_SND_BOOT);
+        // The StarScreen jingle, timed to the animation (a short chime with effects off).
+        vmfd_audio_play(fx_on() ? VMFD_SND_SPLASH : VMFD_SND_BOOT);
     } else if (s_mode == M_SPLASH || s_mode == M_TUNNEL) {
         // Rebuilt mid-splash or mid-jump: a tap still ends it.
         lv_obj_add_flag(s_full, LV_OBJ_FLAG_CLICKABLE);

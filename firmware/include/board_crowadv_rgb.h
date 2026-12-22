@@ -19,6 +19,9 @@
 #include <lgfx/v1/platforms/esp32s3/Panel_RGB.hpp>
 
 #define VMFD_LAYOUT VMFD_LAYOUT_MFD
+// The display copy runs in the main loop here: the touch chip is read through the same display
+// driver, which isn't safe to use from two tasks at once (the 7" rebooted with memory overwritten).
+#define BOARD_SYNC_FLUSH
 #if defined(VMFD_BOARD_CROW70)
 #define VMFD_PANEL_NAME "CrowPanel Advance 7in MFD"
 #define VMFD_BOARD_ID "crow70"

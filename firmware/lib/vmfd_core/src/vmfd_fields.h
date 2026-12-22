@@ -467,6 +467,7 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_BODY_WORN              0x19A2  /* str: What it wears, short names: "Odyssey undersuit · Odyssey helmet" */
 #define VF_SESSION_SEQ            0x19A3  /* i32: Changes when a play session ends (the panels show its summary) */
 #define VF_SESSION_SUMMARY        0x19A4  /* str: The session that ended: "seconds|aUEC earned|contracts|kills|deaths|crashes|ships" */
+#define VF_DIST_AU                0x19A5  /* u8: 1: panels show distances over 10,000 km in AU (the app's Navigation setting) */
 
-#define VMFD_FIELD_COUNT 461
+#define VMFD_FIELD_COUNT 462
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

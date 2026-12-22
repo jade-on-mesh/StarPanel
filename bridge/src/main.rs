@@ -311,6 +311,9 @@ struct Args {
     /// navigation (which stays on for the destination picker and the rest).
     #[arg(long)]
     versemfd: bool,
+    /// Distances over 10,000 km in astronomical units (AU) instead of Mm and Gm.
+    #[arg(long)]
+    distance_au: bool,
     /// Don't watch the clipboard for /showlocation positions (StarScreen's own navigation).
     #[arg(long)]
     no_showlocation: bool,
@@ -831,6 +834,7 @@ async fn main() -> Result<()> {
     // StarScreen's own navigation: /showlocation positions and StarMap's places.
     let mut refinery = refinery::Refinery::default();
     mining::start();
+    navcore::set_au(args.distance_au);
     let mut nav = navigator::Navigator::start(!args.no_showlocation && !is_demo);
     if args.no_locate_keys || is_demo {
         showloc::LOCATE.store(0, std::sync::atomic::Ordering::Relaxed);
@@ -1540,17 +1544,17 @@ async fn main() -> Result<()> {
                 // (the state this bridge published last time isn't the game's)
                 let game_xform = if xform_ours { None } else { st(fields_gen::id::TRANSFORM) };
                 let by_button = game_xform.is_none() && !r.rig.states[2].tracks.is_empty() && rig::transform_by_button(&class_now);
-                // The Reliant's wings follow its landing gear: flat with the gear down, upright once
-                // it's up (its VTOL state only says whether its engines are on). Others with no
-                // transformation state follow VTOL.
-                let by_gear = class_now.to_ascii_lowercase().starts_with("misc_reliant");
+                // The Reliant is flat until Transform is pressed (Left Alt+K by default, or your own
+                // key from the game's keybindings): the toggle says 1 until then, 3 after.
+                let flip = rig::starts_transformed(&class_now);
+                let mut pressed = None;
                 let xform = game_xform.or_else(|| {
                     if r.rig.states[2].tracks.is_empty() {
                         None
                     } else if by_button {
-                        Some(xform_toggle.step())
-                    } else if by_gear {
-                        st(fields_gen::id::GEAR)
+                        let t = xform_toggle.step();
+                        pressed = Some(t);
+                        Some(if flip { 4 - t } else { t })
                     } else {
                         vtol
                     }
@@ -1559,7 +1563,7 @@ async fn main() -> Result<()> {
                 xform_ours = by_button;
                 let gear = st(fields_gen::id::GEAR);
                 if by_button {
-                    snap.put(fields_gen::id::TRANSFORM, wire::Value::U8(xform.unwrap_or(1)));
+                    snap.put(fields_gen::id::TRANSFORM, wire::Value::U8(pressed.or(xform).unwrap_or(1)));
                 }
                 if hide_vtol {
                     snap.put(fields_gen::id::VTOL, wire::Value::Absent);
@@ -1583,6 +1587,7 @@ async fn main() -> Result<()> {
             }
         }
         sessions.publish(&mut snap);
+        snap.put(fields_gen::id::DIST_AU, wire::Value::U8(navcore::au() as u8));
         published.snap = Arc::new(snap);
 
         published.link = match status {

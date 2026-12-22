@@ -112,8 +112,8 @@ fn region(x: f32, z: f32, z0: f32, h: f32) -> u8 {
     }
 }
 
-pub const BODY_SURFACE: usize = 7000;
-pub const BODY_FOLDS: usize = 1500;
+pub const BODY_SURFACE: usize = 9800;
+pub const BODY_FOLDS: usize = 2000;
 
 /// Builds the body's points from the worn models (`paths`: .skin paths as the game writes them).
 pub fn build(files: &crate::rig::Files, paths: &[String], rev: i32) -> anyhow::Result<PlanetTex> {

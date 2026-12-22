@@ -187,9 +187,35 @@ pub fn sun(b: &Body, star: V3, lat: f64, lon: f64, t: f64) -> Option<Sun> {
     Some(Sun { day, rise_in_s: rise, set_in_s: set })
 }
 
-/// "12.4 km", "850 m", "1.2 Gm" …
+static AU_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub const AU_M: f64 = 149_597_870_700.0;
+
+/// Distances over 10,000 km in astronomical units (the app's Navigation setting).
+pub fn set_au(on: bool) {
+    AU_ON.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn au() -> bool {
+    AU_ON.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// "0.0213 AU", "1.42 AU": three significant figures under 1 AU, two decimals over it.
+pub fn fmt_au(m: f64) -> String {
+    let v = m / AU_M;
+    if v.abs() >= 1.0 {
+        return format!("{v:.2} AU");
+    }
+    let mag = v.abs().log10().floor() as i32;   // -5 for 0.0000668
+    let dec = (2 - mag).clamp(3, 8) as usize;
+    format!("{v:.dec$} AU")
+}
+
+/// "12.4 km", "850 m", "1.2 Gm" … (or "0.0213 AU" with that setting)
 pub fn fmt_dist(m: f64) -> String {
     let a = m.abs();
+    if au() && a >= 1.0e7 {
+        return fmt_au(m);
+    }
     if a < 1000.0 {
         format!("{:.0} m", m)
     } else if a < 100_000.0 {
@@ -309,5 +335,16 @@ mod tests {
         assert_eq!(fmt_dist(19.1e9), "19.10 Gm");
         assert_eq!(fmt_time(45.0), "45 s");
         assert_eq!(fmt_time(7500.0), "2 h 05 min");
+    }
+}
+
+#[cfg(test)]
+mod au_tests {
+    #[test]
+    fn au_text() {
+        assert_eq!(super::fmt_au(1.0e7), "0.0000668 AU");
+        assert_eq!(super::fmt_au(3.19e9), "0.0213 AU");
+        assert_eq!(super::fmt_au(0.25 * super::AU_M), "0.250 AU");
+        assert_eq!(super::fmt_au(1.42 * super::AU_M), "1.42 AU");
     }
 }

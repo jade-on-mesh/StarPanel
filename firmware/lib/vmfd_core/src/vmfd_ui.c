@@ -697,8 +697,25 @@ void ui_fmt_thousands(char *out, size_t n, long long v) {
 }
 
 // The in-game HUD's distance units.
+// Under 1 AU: three significant figures (0.0213 AU); over it, two decimals.
+void ui_fmt_au(char *out, size_t n, double m) {
+    double v = m / 149597870700.0;
+    if (v >= 1) { snprintf(out, n, "%.2f AU", v); return; }
+    int mag = v > 0 ? (int)floor(log10(v)) : -3;
+    int dec = 2 - mag;
+    if (dec < 3) dec = 3;
+    if (dec > 8) dec = 8;
+    snprintf(out, n, "%.*f AU", dec, v);
+}
+
+bool ui_dist_au(void) {
+    int32_t v = 0;
+    return vmfd_get_i(VF_DIST_AU, &v) && v;
+}
+
 void ui_fmt_distance(char *out, size_t n, double m) {
     if (m < 0) m = 0;
+    if (m >= 1e7 && ui_dist_au()) { ui_fmt_au(out, n, m); return; }
     if (m < 1000) snprintf(out, n, "%.0f m", m);
     else if (m < 1e6) snprintf(out, n, "%.1f km", m / 1e3);
     else if (m < 1e9) snprintf(out, n, "%.2f Mm", m / 1e6);
@@ -1636,11 +1653,14 @@ static void holo_draw_cb_(lv_event_t *e) {
     if (h->show_shields) {
         // Front, back, left, right as arcs around the ship (LVGL angles: 0 = right, clockwise).
         static const int16_t a4[4][2] = {{232, 308}, {52, 128}, {142, 218}, {322, 38}};
-        static const int16_t a2[2][2] = {{190, 350}, {10, 170}};
-        int n = h->nfaces ? h->nfaces : 1;
+        // Always the four sides, as on the Hits ring: a ship with one shield bubble (or two halves)
+        // shows it on each side it covers.
+        int nf = h->nfaces;
         int aw = aegis ? r / 5 : r / 9;
         if (aw < 4) aw = 4;
-        for (int i = 0; i < n; i++) {
+        // The faces turn with the ship: front stays at its nose.
+        int rot = (int)(h->target ? -(180 - h->aspect) : -s_holo_yaw);
+        for (int i = 0; i < 4; i++) {
             lv_draw_arc_dsc_t d;
             lv_draw_arc_dsc_init(&d);
             d.center.x = cx;
@@ -1648,32 +1668,44 @@ static void holo_draw_cb_(lv_event_t *e) {
             d.radius = (uint16_t)(r - 1);
             d.width = (uint16_t)aw;
             d.rounded = aegis ? 0 : 1;
-            // The faces turn with the ship: front stays at its nose.
-            int rot = (int)(h->target ? -(180 - h->aspect) : -s_holo_yaw);
-            if (n == 1) { d.start_angle = 0; d.end_angle = 360; }
-            else if (n == 2) { d.start_angle = (a2[i][0] + rot + 720) % 360; d.end_angle = (a2[i][1] + rot + 720) % 360; }
-            else { d.start_angle = (a4[i][0] + rot + 720) % 360; d.end_angle = (a4[i][1] + rot + 720) % 360; }
+            d.start_angle = (a4[i][0] + rot + 720) % 360;
+            d.end_angle = (a4[i][1] + rot + 720) % 360;
             // Track first, then the face's strength as brightness: a face at zero is only its track.
             d.color = C(T->line);
             d.opa = LV_OPA_40;
             lv_draw_arc(layer, &d);
-            int v = h->nfaces ? h->faces[i] : -1;
+            int v = nf == 4 ? h->faces[i] : nf == 2 ? (i < 2 ? h->faces[i] : (h->faces[0] + h->faces[1]) / 2) : nf >= 1 ? h->faces[0] : -1;
             if (v > 0 && h->shields_on) {
                 d.color = C(face_color(v));
                 d.opa = (lv_opa_t)(LV_OPA_20 + (LV_OPA_70 - LV_OPA_20) * v / 1000);
                 lv_draw_arc(layer, &d);
             }
             // A hit on this side flashes its arc.
-            int hit = 0;
-            if (n == 4) hit = h->hits[i];
-            else if (n == 2) hit = h->hits[i];
-            else for (int q = 0; q < 4; q++) if (h->hits[q] > hit) hit = h->hits[q];
+            int hit = h->hits[i];
             if (hit > 30) {
                 d.color = C(0xFFFFFF);
                 d.opa = (lv_opa_t)(hit * 200 / 1000);
                 d.width = (uint16_t)(aw + 2);
                 lv_draw_arc(layer, &d);
                 d.width = (uint16_t)aw;
+            }
+        }
+        // F, B, L, R just inside each side, small, as on the Hits ring.
+        if (r >= 60) {
+            static const char *lab[4] = {"F", "B", "L", "R"};
+            static const int16_t mid[4] = {270, 90, 180, 0};
+            lv_draw_label_dsc_t ld;
+            lv_draw_label_dsc_init(&ld);
+            ld.font = &lv_font_montserrat_12;
+            ld.color = C(T->dim);
+            ld.align = LV_TEXT_ALIGN_CENTER;
+            int rr = r - aw - 10;
+            for (int i = 0; i < 4; i++) {
+                float a = (float)(mid[i] + rot) * 0.0174533f;
+                int x = cx + (int)(cosf(a) * rr), y = cy + (int)(sinf(a) * rr);
+                lv_area_t la = {x - 8, y - 7, x + 8, y + 7};
+                ld.text = lab[i];
+                lv_draw_label(layer, &ld, &la);
             }
         }
         r -= aw + (aegis ? r / 10 : 4);
@@ -1869,6 +1901,21 @@ void ui_holo_buttons_beside(lv_obj_t *holo) {
         lv_obj_set_user_data(b, holo);
         lv_obj_set_parent(b, p);
         lv_obj_align_to(b, holo, LV_ALIGN_OUT_RIGHT_BOTTOM, g, -(2 - i) * (s + g));
+    }
+}
+
+// The hologram's buttons in a row under another widget (the Self Status page's Hull readout), so
+// they keep clear of the ship. Call once both are in place.
+void ui_holo_buttons_under(lv_obj_t *holo, lv_obj_t *anchor) {
+    if (!holo || !anchor) return;
+    lv_obj_t *p = lv_obj_get_parent(holo);
+    lv_obj_update_layout(p);
+    int s = g_compact ? 22 : 30, g = 4;
+    for (int i = 0; lv_obj_get_child_count(holo); i++) {
+        lv_obj_t *b = lv_obj_get_child(holo, 0);
+        lv_obj_set_user_data(b, holo);
+        lv_obj_set_parent(b, p);
+        lv_obj_align_to(b, anchor, LV_ALIGN_OUT_BOTTOM_RIGHT, -(2 - i) * (s + g), g * 2);
     }
 }
 

@@ -18,7 +18,8 @@ enum {
     VMFD_SND_CLICK, VMFD_SND_PAGE, VMFD_SND_BOOT,                // from the maker profile
     VMFD_SND_CAUTION, VMFD_SND_WARNING, VMFD_SND_MISSILE, VMFD_SND_HIT, VMFD_SND_PING, VMFD_SND_EMP,
     VMFD_SND_DENIED, VMFD_SND_POWER_DOWN, VMFD_SND_VOICE, VMFD_SND_TICK,
-    VMFD_SND_COUNT
+    VMFD_SND_COUNT,
+    VMFD_SND_SPLASH = 40   // the StarScreen jingle, timed to the splash animation
 };
 
 void vmfd_audio_play(int snd);

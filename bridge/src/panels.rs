@@ -269,6 +269,9 @@ fn run_session_inner(
     let mut faces_sent: i32 = 0;
     let mut maps_sent: i32 = 0;
     let mut parts_sent: Option<Arc<(i32, Vec<[i16; 7]>)>> = None;
+    // Sent again now and then: if the panel lost it (a full serial buffer), the hologram stayed
+    // halfway through a transformation until the parts moved again.
+    let mut parts_at = Instant::now();
     let mut target_sent: i32 = 0;
     let mut wants_models = true;
     // Planet pictures go out a few chunks per pass, so state messages keep flowing meanwhile.
@@ -487,7 +490,8 @@ fn run_session_inner(
             }
             // Where the moving parts are: only once the model they belong to has gone out.
             if let (Some(p), true) = (&pubd.parts, bulk.is_empty()) {
-                if parts_sent.as_ref().is_none_or(|s| !Arc::ptr_eq(s, p)) {
+                if parts_sent.as_ref().is_none_or(|s| !Arc::ptr_eq(s, p)) || parts_at.elapsed() >= Duration::from_secs(2) {
+                    parts_at = Instant::now();
                     out.extend(wire::frame(&wire::parts_payload(p.0, &p.1)));
                     parts_sent = Some(Arc::clone(p));
                 }

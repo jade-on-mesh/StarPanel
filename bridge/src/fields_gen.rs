@@ -927,6 +927,8 @@ pub mod id {
     pub const SESSION_SEQ: u16 = 0x19A3;
     /// The session that ended: "seconds|aUEC earned|contracts|kills|deaths|crashes|ships"
     pub const SESSION_SUMMARY: u16 = 0x19A4;
+    /// 1: panels show distances over 10,000 km in AU (the app's Navigation setting)
+    pub const DIST_AU: u16 = 0x19A5;
 }
 
 pub const FIELDS: &[(u16, &str, Ty)] = &[
@@ -1391,4 +1393,5 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x19A2, "body_worn", Ty::Str),
     (0x19A3, "session_seq", Ty::I32),
     (0x19A4, "session_summary", Ty::Str),
+    (0x19A5, "dist_au", Ty::U8),
 ];

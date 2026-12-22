@@ -511,6 +511,13 @@ static void apply_parts(const uint8_t *p, size_t len) {
     if (n > VMFD_PARTS_MAX || len < 6u + (size_t)n * 14u) return;
     if (!s_partm) s_partm = calloc(VMFD_PARTS_MAX, sizeof *s_partm);
     if (!s_partm) return;
+    // The bridge repeats it every 2 s in case one was lost: the same again changes nothing.
+    static uint8_t s_last[6 + VMFD_PARTS_MAX * 14];
+    static size_t s_last_len;
+    size_t used = 6u + (size_t)n * 14u;
+    if (used == s_last_len && rev == s_parts_rev && !memcmp(s_last, p, used)) return;
+    memcpy(s_last, p, used);
+    s_last_len = used;
     for (int i = 0; i < n; i++) {
         const uint8_t *q = p + 6 + i * 14;
         float v[7];

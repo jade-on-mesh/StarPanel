@@ -52,6 +52,37 @@ fn dir() -> PathBuf {
     crate::paths::data_dir().join("places")
 }
 
+/// Every photo panels have shown, with who took it and its licence, for the app's Photo credits
+/// (panels show the photo alone, to give it the room). credits.json: newest first.
+#[derive(Serialize, Deserialize, Clone, Default, PartialEq)]
+pub struct Credit {
+    pub place: String,
+    pub who: String,
+    pub license: String,
+    /// "Star Citizen Wiki" or "StarMap.space".
+    pub source: String,
+    pub link: String,
+    pub at: u64,
+}
+
+fn credits_file() -> PathBuf {
+    crate::paths::data_dir().join("credits.json")
+}
+
+pub fn credits() -> Vec<Credit> {
+    std::fs::read(credits_file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+fn note_credit(c: Credit) {
+    let mut all = credits();
+    all.retain(|x| x.link != c.link || x.place != c.place);
+    all.insert(0, c);
+    all.truncate(500);
+    if let Ok(b) = serde_json::to_vec_pretty(&all) {
+        let _ = std::fs::write(credits_file(), b);
+    }
+}
+
 fn key(name: &str) -> String {
     name.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase()
 }
@@ -375,6 +406,8 @@ pub fn start() -> (mpsc::Sender<Ask>, Arc<Mutex<Shown>>) {
                             Ok((w, h, px)) => {
                                 rev = rev.wrapping_add(1).max(1);
                                 let credit = crate::wire::truncate_utf8(&if who.is_empty() { "StarMap.space".to_owned() } else { format!("{who}, StarMap.space") }, 64).to_owned();
+                                note_credit(Credit { place: place.clone(), who: who.clone(), license: String::new(), source: "StarMap.space".into(),
+                                    link: "https://starmap.space".into(), at: now() });
                                 pic = Some(Arc::new(PlacePic { rev, w, h, px: Arc::new(px), credit }));
                             }
                             Err(err) => tracing::warn!("StarMap's screenshot of place {item} couldn't be read: {err:#}"),
@@ -397,6 +430,8 @@ pub fn start() -> (mpsc::Sender<Ask>, Arc<Mutex<Shown>>) {
                                 // Panels show up to 64 characters, in fonts without "·".
                                 let who = if e.artist.is_empty() { String::new() } else { format!("{}, ", e.artist) };
                                 let credit = crate::wire::truncate_utf8(&format!("{who}{}, Star Citizen Wiki", e.license), 64).to_owned();
+                                note_credit(Credit { place: name.to_owned(), who: e.artist.clone(), license: e.license.clone(), source: "Star Citizen Wiki".into(),
+                                    link: format!("https://starcitizen.tools/File:{}", e.file.replace(' ', "_")), at: now() });
                                 pic = Some(Arc::new(PlacePic { rev, w, h, px: Arc::new(px), credit }));
                                 break;
                             }

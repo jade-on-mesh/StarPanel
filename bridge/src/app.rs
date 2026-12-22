@@ -88,6 +88,9 @@ pub struct Settings {
     pub nav_showlocation: bool,
     #[serde(default = "yes")]
     pub nav_locate_keys: bool,
+    /// Distances over 10,000 km in astronomical units (no Mm or Gm).
+    #[serde(default)]
+    pub distance_au: bool,
     // Starglance
     pub starglance: bool,
     pub starglance_show: String,
@@ -154,6 +157,7 @@ impl Default for Settings {
             planetfab_dir: String::new(),
             nav_showlocation: true,
             nav_locate_keys: true,
+            distance_au: false,
             starglance: false,
             starglance_show: "wing".into(),
             starglance_hub: String::new(),
@@ -229,6 +233,7 @@ pub fn args_for(s: &Settings) -> Vec<String> {
     flag(s.starglance, "--starglance");
     flag(s.versemfd, "--versemfd");
     flag(!s.nav_showlocation, "--no-showlocation");
+    flag(s.distance_au, "--distance-au");
     flag(!s.nav_locate_keys, "--no-locate-keys");
     flag(!s.update_check, "--no-update-check");
     let mut opt = |f: &str, v: &str| {
@@ -1021,6 +1026,7 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             out.truncate(40);
             json_ok(&stream, &json!(out))
         }
+        ("GET", "/api/credits") => json_ok(&stream, &json!(crate::placepics::credits())),
         ("GET", "/api/wikelo") => {
             let gd = crate::gamedata::current();
             let trades: Vec<_> = gd.as_ref().map(|g| g.wikelo.iter().map(|t| json!({
