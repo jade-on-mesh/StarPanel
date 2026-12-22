@@ -1018,3 +1018,74 @@ mod tests {
         assert_eq!(f.len(), 2);
     }
 }
+
+// ---------------------------------------------------------------- the transform the game doesn't report
+
+/// Ships whose transformation is a button press the game doesn't report (the Hull series): the
+/// bridge follows it itself, from the transform actions a panel or voice sends and, on Windows,
+/// from the transform key (Left Alt+K, the game's default) pressed while the game is in front.
+pub fn transform_by_button(class: &str) -> bool {
+    class.to_ascii_lowercase().starts_with("misc_hull")
+}
+
+/// The last transform action sent to the game: 1 cycle, 2 deploy, 3 retract (taken by `Toggle`).
+pub static XFORM_ACTION: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+pub fn note_action(action: &str) {
+    let v = match action {
+        "v_transform_cycle" => 1,
+        "v_transform_deploy" => 2,
+        "v_transform_retract" => 3,
+        _ => return,
+    };
+    XFORM_ACTION.store(v, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The followed state, as the telemetry would give it (1 retracted, 3 deployed).
+#[derive(Default)]
+pub struct Toggle {
+    deployed: bool,
+    key_was: bool,
+}
+
+impl Toggle {
+    pub fn reset(&mut self) {
+        self.deployed = false;
+        XFORM_ACTION.store(0, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    pub fn step(&mut self) -> u8 {
+        match XFORM_ACTION.swap(0, std::sync::atomic::Ordering::Relaxed) {
+            1 => self.deployed = !self.deployed,
+            2 => self.deployed = true,
+            3 => self.deployed = false,
+            _ => {}
+        }
+        // The key, pressed (not held) while the game is in front.
+        let key = crate::voiceaudio::key_down(0xA4) && crate::voiceaudio::key_down(0x4B) && game_in_front();
+        if key && !self.key_was {
+            self.deployed = !self.deployed;
+        }
+        self.key_was = key;
+        if self.deployed { 3 } else { 1 }
+    }
+}
+
+#[cfg(windows)]
+fn game_in_front() -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowTextW};
+    unsafe {
+        let w = GetForegroundWindow();
+        if w.is_null() {
+            return false;
+        }
+        let mut buf = [0u16; 128];
+        let n = GetWindowTextW(w, buf.as_mut_ptr(), buf.len() as i32).max(0) as usize;
+        String::from_utf16_lossy(&buf[..n]).starts_with("Star Citizen")
+    }
+}
+
+#[cfg(not(windows))]
+fn game_in_front() -> bool {
+    false
+}

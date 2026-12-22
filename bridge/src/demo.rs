@@ -467,6 +467,7 @@ pub const DEMO_ACTIONS: &[(&str, &str)] = &[
     ("v_toggle_landing_system", "spaceship_movement"),
     ("v_lights", "lights_controller"),
     ("v_vtol_toggle", "spaceship_movement"),
+    ("v_transform_cycle", "spaceship_movement"),
     ("v_master_mode_cycle", "spaceship_movement"),
     ("v_master_mode_set_nav", "spaceship_movement"),
     ("v_master_mode_set_scm", "spaceship_movement"),

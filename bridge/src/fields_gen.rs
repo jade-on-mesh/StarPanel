@@ -847,6 +847,16 @@ pub mod id {
     pub const TRD_CHAIN: u16 = 0x1944;
     /// How the best run's cargo fits your hold, e.g. "46 of 46 SCU"
     pub const TRD_FIT: u16 = 0x1945;
+    /// What trd_best assumes: "SCU|limit|cost|buy/SCU|sell/SCU|margin/SCU|demand there" (limit: h hold, s stock here, d demand there, w wallet, a all on offer)
+    pub const TRD_DET0: u16 = 0x1946;
+    /// Same, for trd_run1
+    pub const TRD_DET1: u16 = 0x1947;
+    /// Same, for trd_run2
+    pub const TRD_DET2: u16 = 0x1948;
+    /// Same, for trd_run3
+    pub const TRD_DET3: u16 = 0x1949;
+    /// The ship whose hold the runs are for: "name|1" when it's the last one you sat in (you're on foot)
+    pub const TRD_HOLD_SHIP: u16 = 0x194A;
     /// Contract planner: changes when the ranking changes
     pub const CON_SEQ: u16 = 0x1950;
     /// Ranked contract: "title|pay|minutes|per min|blueprint %|note" (best first)
@@ -1317,6 +1327,11 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1943, "trd_run3", Ty::Str),
     (0x1944, "trd_chain", Ty::Str),
     (0x1945, "trd_fit", Ty::Str),
+    (0x1946, "trd_det0", Ty::Str),
+    (0x1947, "trd_det1", Ty::Str),
+    (0x1948, "trd_det2", Ty::Str),
+    (0x1949, "trd_det3", Ty::Str),
+    (0x194A, "trd_hold_ship", Ty::Str),
     (0x1950, "con_seq", Ty::I32),
     (0x1951, "con0", Ty::Str),
     (0x1952, "con1", Ty::Str),

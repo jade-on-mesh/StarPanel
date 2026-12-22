@@ -427,6 +427,11 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_TRD_RUN3               0x1943  /* str: See trd_run1 */
 #define VF_TRD_CHAIN              0x1944  /* str: Two runs chained back to here: "run A + run B|per hour" */
 #define VF_TRD_FIT                0x1945  /* str: How the best run's cargo fits your hold, e.g. "46 of 46 SCU" */
+#define VF_TRD_DET0               0x1946  /* str: What trd_best assumes: "SCU|limit|cost|buy/SCU|sell/SCU|margin/SCU|demand there" (limit: h hold, s stock here, d demand there, w wallet, a all on offer) */
+#define VF_TRD_DET1               0x1947  /* str: Same, for trd_run1 */
+#define VF_TRD_DET2               0x1948  /* str: Same, for trd_run2 */
+#define VF_TRD_DET3               0x1949  /* str: Same, for trd_run3 */
+#define VF_TRD_HOLD_SHIP          0x194A  /* str: The ship whose hold the runs are for: "name|1" when it's the last one you sat in (you're on foot) */
 #define VF_CON_SEQ                0x1950  /* i32: Contract planner: changes when the ranking changes */
 #define VF_CON0                   0x1951  /* str: Ranked contract: "title|pay|minutes|per min|blueprint %|note" (best first) */
 #define VF_CON1                   0x1952  /* str: See con0 */
@@ -451,5 +456,5 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_TEMP_LEFT_S            0x1993  /* f32: Body temperature reaches danger in this many seconds (absent unless heading there) */
 #define VF_TEMP_HEADING           0x1994  /* u8: 1 getting too cold, 2 getting too hot (with temp_left_s) */
 
-#define VMFD_FIELD_COUNT 444
+#define VMFD_FIELD_COUNT 449
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

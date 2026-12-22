@@ -886,6 +886,8 @@ void shipmap_build_map(lv_obj_t *content, lv_obj_t *rail) {
     ui_action_btn(rail, "Quantum", "v_toggle_qdrive_engagement", st_qt, BTN_HOLD);
     ui_action_btn(rail, "Lights", "v_lights", st_lights, BTN_TAP);
     ui_action_btn(rail, "Gear", "v_toggle_landing_system", st_gear, BTN_TAP);
+    ui_action_btn_only_if_fitted(ui_action_btn(rail, "VTOL", "v_vtol_toggle", st_vtol, BTN_TAP));
+    ui_action_btn_only_if_fitted(ui_action_btn(rail, "Transform", "v_transform_cycle", st_xform, BTN_TAP));
     lv_obj_set_user_data(s_map, (void *)(uintptr_t)0);
 }
 
@@ -1016,6 +1018,9 @@ void shipmap_build_ship(lv_obj_t *content, lv_obj_t *rail) {
     ui_action_btn(rail, "Shields", "v_power_toggle_shields", st_pwr_shields, BTN_TAP);
     ui_action_btn(rail, "Weapons", "v_power_toggle_weapons", st_pwr_weapons, BTN_TAP);
     ui_action_btn(rail, "Stagger", "v_weapon_staggered_fire_toggle", st_stagger, BTN_TAP);
+    // The ship's own moving parts, where the hologram shows them move.
+    ui_action_btn_only_if_fitted(ui_action_btn(rail, "VTOL", "v_vtol_toggle", st_vtol, BTN_TAP));
+    ui_action_btn_only_if_fitted(ui_action_btn(rail, "Transform", "v_transform_cycle", st_xform, BTN_TAP));
     ui_action_btn(rail, "Ping", "v_invoke_ping", NULL, BTN_HOLD);
 }
 

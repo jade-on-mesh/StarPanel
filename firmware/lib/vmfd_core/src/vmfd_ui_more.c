@@ -278,7 +278,7 @@ static struct {
     lv_obj_t *pl_head, *pl_t[4], *pl_s[4];
     lv_obj_t *l_sys, *l_place, *l_juris, *l_arm, *l_cs, *l_uec, *l_mon, *l_priv, *l_restr, *m_haul, *m_bp, *w_crew;
     // trade
-    lv_obj_t *tr_msg, *tr_where, *tr_age, *tr_cargo, *tr_rows[8][4], *tr_routes[6][3], *tr_body, *tr_rh, *tr_chain;
+    lv_obj_t *tr_msg, *tr_where, *tr_age, *tr_cargo, *tr_rows[8][5], *tr_routes[6][3], *tr_body, *tr_rh, *tr_chain;
     // wing
     lv_obj_t *w_msg, *w_state, *w_cards[6], *w_handle[6], *w_seen[6], *w_ship[6], *w_place[6], *w_bars[6], *w_hull[6], *w_shd[6],
         *w_bell[6], *w_pingall, *w_note;
@@ -954,12 +954,13 @@ static void build_trade(void) {
     lv_obj_set_style_pad_column(M.tr_body, gap, 0);
     lv_obj_t *here = panel(M.tr_body, "here", 1, false);
     // The name gets the room: prices and stock are a few digits.
-    static const int pc4[4] = {8, 3, 3, 4};
-    lv_obj_t *hr = grid_row(here, 4, pc4, NULL, T->dim);
-    static const char *h4[4] = {"Commodity", "Buy", "Sell", "SCU"};
-    for (int c = 0; c < 4; c++) ui_set_text(lv_obj_get_child(hr, c), ui_up(h4[c]));
+    // Prices are per SCU; stock is what it sells, wanted what it buys.
+    static const int pc5[5] = {7, 3, 3, 3, 3};
+    lv_obj_t *hr = grid_row(here, 5, pc5, NULL, T->dim);
+    static const char *h5[5] = {"Commodity", "Buy /SCU", "Sell /SCU", "Stock", "Wanted"};
+    for (int c = 0; c < 5; c++) ui_set_text(lv_obj_get_child(hr, c), ui_up(h5[c]));
     int rows = g_h < 300 ? 4 : g_compact ? 5 : 8;
-    for (int i = 0; i < rows; i++) grid_row(here, 4, pc4, M.tr_rows[i], T->text);
+    for (int i = 0; i < rows; i++) grid_row(here, 5, pc5, M.tr_rows[i], T->text);
     lv_obj_t *runs = panel(M.tr_body, "best runs", 1, false);
     static const int pc3[3] = {8, 3, 4};
     lv_obj_t *rh = M.tr_rh = grid_row(runs, 3, pc3, NULL, T->dim);
@@ -969,7 +970,8 @@ static void build_trade(void) {
     for (int i = 0; i < (g_compact ? 2 : 4); i++) {
         lv_obj_t *r = grid_row(runs, 3, pc3, M.tr_routes[i], T->text);
         lv_obj_set_style_pad_bottom(r, g_compact ? 1 : 3, 0);
-        lv_obj_set_height(M.tr_routes[i][0], 2 * lv_font_get_line_height(lv_obj_get_style_text_font(M.tr_routes[i][0], 0)));
+        // three lines: the commodity, where to, and what the figures assume
+        lv_obj_set_height(M.tr_routes[i][0], 3 * lv_font_get_line_height(lv_obj_get_style_text_font(M.tr_routes[i][0], 0)));
     }
     M.tr_chain = wrap_label(runs, F.small, T->dim, "Prices: UEX, reported by players");
     // As many runs as the panel has room for (themes with taller frames fit fewer).
@@ -998,7 +1000,14 @@ static void update_trade(void) {
     ui_set_text(M.tr_where, w && *w ? w : "--");
     char b[176];
     int scu = vmfd_i(VF_CARGO_SCU, -1);
-    if (scu >= 0) snprintf(b, sizeof b, "%d SCU", scu); else snprintf(b, sizeof b, "? SCU");
+    {
+        // Whose hold: "Hull A · 64 SCU", "(last ship)" on foot.
+        char hs[FMAX][FLEN];
+        int hn = split(vmfd_get_s(VF_TRD_HOLD_SHIP), hs);
+        if (scu > 0 && hn >= 2) snprintf(b, sizeof b, "%s %s %d SCU%s", hs[0], "\xC2\xB7", scu, atoi(hs[1]) ? " (last ship)" : "");
+        else if (scu > 0) snprintf(b, sizeof b, "%d SCU", scu);
+        else snprintf(b, sizeof b, "No hold known");
+    }
     ui_chip_set(M.tr_cargo, b, SEV_NONE);
     int age = vmfd_i(VF_TRADE_AGE_MIN, -1);
     if (age >= 0) { if (age < 120) snprintf(b, sizeof b, "%d min old", age); else snprintf(b, sizeof b, "%d h old", age / 60); }
@@ -1008,13 +1017,15 @@ static void update_trade(void) {
     for (int i = 0; i < 8 && M.tr_rows[i][0]; i++) {
         char f[FMAX][FLEN];
         int n = split(vmfd_get_s((uint16_t)(VF_TRADE0 + i)), f);
-        if (n < 5) { for (int c = 0; c < 4; c++) ui_set_text(M.tr_rows[i][c], ""); continue; }
+        if (n < 5) { for (int c = 0; c < 5; c++) ui_set_text(M.tr_rows[i][c], ""); continue; }
         ui_set_text(M.tr_rows[i][0], f[0]);
         price(b, sizeof b, f[1]); ui_set_text(M.tr_rows[i][1], b);
         price(b, sizeof b, f[2]); ui_set_text(M.tr_rows[i][2], b);
-        long stock = atol(f[3]) > 0 ? atol(f[3]) : atol(f[4]);
-        if (stock > 0) ui_fmt_thousands(b, sizeof b, stock); else snprintf(b, sizeof b, "-");
-        ui_set_text(M.tr_rows[i][3], b);
+        for (int c = 0; c < 2; c++) {
+            long v = atol(f[3 + c]);
+            if (v > 0) ui_fmt_thousands(b, sizeof b, v); else snprintf(b, sizeof b, "-");
+            ui_set_text(M.tr_rows[i][3 + c], b);
+        }
         ui_set_color(M.tr_rows[i][1], atol(f[1]) > 0 ? T->accent : T->dim);
         ui_set_color(M.tr_rows[i][2], atol(f[2]) > 0 ? T->ok : T->dim);
     }
@@ -1044,8 +1055,20 @@ static void update_trade(void) {
         int n = i < 4 ? split(vmfd_get_s((uint16_t)(VF_TRD_BEST + i)), f) : 0;
         if (n < 5) { for (int c = 0; c < 3; c++) ui_set_text(M.tr_routes[i][c], ""); continue; }
         const char *to = strstr(f[0], "\xE2\x86\x92");
-        char run[120];
-        snprintf(run, sizeof run, "%s\n" LV_SYMBOL_RIGHT " %s, %s min", f[1], to ? to + 4 : f[0], f[3]);
+        char run[200], why[96] = "";
+        // What the figures assume: "SCU|limit|cost|buy|sell|margin|demand".
+        char d[FMAX][FLEN];
+        if (split(vmfd_get_s((uint16_t)(VF_TRD_DET0 + i)), d) >= 6) {
+            const char *lim = d[1][0] == 'h' ? "hold full" : d[1][0] == 's' ? "all in stock" : d[1][0] == 'd' ? "all they want"
+                            : d[1][0] == 'w' ? "what you can afford" : "all on offer";
+            char cost[24], mg[24];
+            price(cost, sizeof cost, d[2]);
+            price(mg, sizeof mg, d[5]);
+            if (atol(d[0]) <= 0) snprintf(why, sizeof why, "Costs more than you have");
+            else if (g_compact) snprintf(why, sizeof why, "%s SCU, %s", d[0], lim);
+            else snprintf(why, sizeof why, "%s SCU, %s \xC2\xB7 costs %s \xC2\xB7 +%s/SCU", d[0], lim, cost, mg);
+        }
+        snprintf(run, sizeof run, "%s\n" LV_SYMBOL_RIGHT " %s, %s min\n%s", f[1], to ? to + 4 : f[0], f[3], why);
         ui_set_text(M.tr_routes[i][0], run);
         price(b, sizeof b, f[2]); ui_set_text(M.tr_routes[i][1], b);
         price(b, sizeof b, f[4]); ui_set_text(M.tr_routes[i][2], b);

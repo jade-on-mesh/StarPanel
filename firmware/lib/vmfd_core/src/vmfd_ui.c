@@ -2661,6 +2661,7 @@ typedef struct {
     uint32_t armed_at;
     char text[24];
     uint32_t idle_bg;  // StarTrip: the console colour this button wears when it isn't lit
+    bool only_if_fitted;   // hidden while the ship doesn't have it (VTOL, transform)
 } btn_t;
 
 static void click_sound_cb(lv_event_t *e) {
@@ -2746,10 +2747,22 @@ lv_obj_t *ui_action_btn(lv_obj_t *parent, const char *text, const char *action, 
     return b;
 }
 
+void ui_action_btn_only_if_fitted(lv_obj_t *b) {
+    btn_t *d = lv_obj_get_user_data(b);
+    if (d) { d->only_if_fitted = true; ui_action_btn_update(b); }
+}
+
 void ui_action_btn_update(lv_obj_t *b) {
     btn_t *d = lv_obj_get_user_data(b);
     if (!d) return;
     int s = d->state ? d->state() : -1;
+    if (d->only_if_fitted) {
+        bool hide = s < 0;
+        if (hide != lv_obj_has_flag(b, LV_OBJ_FLAG_HIDDEN)) {
+            if (hide) lv_obj_add_flag(b, LV_OBJ_FLAG_HIDDEN);
+            else lv_obj_remove_flag(b, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
     bool armed = d->kind == BTN_CONFIRM && d->armed_at && vmfd_millis() - d->armed_at < 2500;
     uint32_t bg = T->panel2, fg = T->text, border = T->line;
     lv_opa_t opa = (T->flags & VT_FLAG_OUTLINE) ? LV_OPA_TRANSP : LV_OPA_COVER;
@@ -2849,6 +2862,7 @@ static int deploy_state(uint16_t f) {
 }
 int st_gear(void) { return deploy_state(VF_GEAR); }
 int st_vtol(void) { return deploy_state(VF_VTOL); }
+int st_xform(void) { return deploy_state(VF_TRANSFORM); }
 static int b_state(uint16_t f) { bool v; return vmfd_get_b(f, &v) ? (v ? 1 : 0) : -1; }
 int st_lights(void) { return vmfd_b(VF_VEH_PRESENT) ? b_state(VF_LIGHTS) : -1; }
 int st_doors(void) { int32_t v; return vmfd_get_i(VF_DOOR_OPEN, &v) && v ? (v == 1 ? 1 : 0) : -1; }
@@ -3538,16 +3552,24 @@ static void picker_pick_cb(lv_event_t *e) {
     vmfd_ui_show_page(page);
 }
 
+// The page bar: the page's name, with the menu mark saying that a tap opens the page menu.
+static void page_title_set(void) {
+    if (!s_origin_title) return;
+    char b[64];
+    snprintf(b, sizeof b, LV_SYMBOL_LIST "  %s", ui_up(PAGE_TITLES[s_page]));
+    ui_set_text(s_origin_title, b);
+}
+
 static void picker_open_cb(lv_event_t *e) {
     (void)e;
     if (s_picker) {
         lv_obj_delete(s_picker);
         s_picker = NULL;
-        if (s_origin_title) ui_set_text(s_origin_title, ui_up(PAGE_TITLES[s_page]));
+        page_title_set();
         return;
     }
     // The bar says what's open: the menu, not the page under it.
-    if (s_origin_title) ui_set_text(s_origin_title, "MENU");
+    if (s_origin_title) ui_set_text(s_origin_title, LV_SYMBOL_CLOSE "  MENU");
     lv_obj_update_layout(s_content);
     lv_area_t a;
     lv_obj_get_coords(s_content, &a);
@@ -5008,8 +5030,8 @@ static void build_mfd_std(lv_obj_t *scr) {
             }
         }
     } else if (misc) {
-        // A gold-outlined band with the title in italic cream-gold; a teal outlined back box
-        // and a solid teal forward box, both centred on the band.
+        // A gold-outlined band with the title in italic cream-gold; teal outlined boxes either
+        // side, alike (a solid forward box, as on the ship, looked held down on a panel).
         lv_obj_set_style_bg_color(s_std_band, C(0x2E2A1A), 0);
         lv_obj_set_style_bg_opa(s_std_band, LV_OPA_COVER, 0);
         lv_obj_set_style_border_width(s_std_band, 1, 0);
@@ -5022,7 +5044,7 @@ static void build_mfd_std(lv_obj_t *scr) {
         for (int i = 0; i < 2; i++) {
             lv_obj_set_size(ends[i], chev_w, bh2 * 3 / 4);
             lv_obj_set_y(ends[i], fy + (fh - bh2) / 2 + bh2 / 8);
-            lv_obj_set_style_bg_color(ends[i], C(i ? 0x1A4A3C : 0x16241E), 0);
+            lv_obj_set_style_bg_color(ends[i], C(0x16241E), 0);
             lv_obj_set_style_bg_opa(ends[i], LV_OPA_COVER, 0);
             lv_obj_set_style_radius(ends[i], 3, 0);
             lv_obj_set_style_border_width(ends[i], 1, 0);
@@ -5472,7 +5494,7 @@ static void build_mfd_std(lv_obj_t *scr) {
 }
 
 static void origin_after_page(void) {
-    ui_set_text(s_origin_title, ui_up(PAGE_TITLES[s_page]));
+    page_title_set();
     int bh = lv_obj_get_height(s_actions);
     int bw = g_compact ? 70 : 104;
     for (uint32_t i = 0; i < lv_obj_get_child_count(s_actions); i++) {

@@ -150,13 +150,11 @@ impl FlightCalc {
             let depth = u(snap, id::LOC_DEPTH).unwrap_or(9);
             self.jumping = self.qt_state_was != 3 && depth <= 1 && s(snap, id::QT_DEST).is_empty();
         }
-        // A wormhole uses no quantum fuel: it isn't a jump to count.
-        let was_wormhole = self.jumping;
         if qt != 4 {
             self.jumping = false;
         }
         snap.put(id::QT_JUMP, if qt == 4 { Value::Bool(self.jumping) } else { Value::Absent });
-        if qt != 4 && self.qt_state_was == 4 && !was_wormhole {
+        if qt != 4 && self.qt_state_was == 4 {
             if let (Some(a), Some(b)) = (self.qt_fuel_at_spool.take(), qf) {
                 if a - b > 0.001 {
                     self.last_jump_use = Some(a - b);

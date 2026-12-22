@@ -587,7 +587,13 @@ async fn main() -> Result<()> {
                 }
                 let hold = (req.hold_ms > 0).then_some(u32::from(req.hold_ms.min(10_000)));
                 let code = match trigger_game_action(&link, &req.action, hold).await {
-                    Ok(s) => s as u8,
+                    Ok(s) => {
+                        if s as u8 == 1 {
+                            // the game took it (OK)
+                            rig::note_action(&req.action);
+                        }
+                        s as u8
+                    }
                     Err(e) => {
                         tracing::warn!(action = req.action, "action failed: {e}");
                         5
@@ -717,6 +723,13 @@ async fn main() -> Result<()> {
         models.lock().expect("models").get(&key).cloned().flatten()
     };
     let mut motion = rig::Motion::default();
+    let mut xform_toggle = rig::Toggle::default();
+    let mut xform_ours = false;
+    // The last ship you sat in and its hold (SCU), for trade runs on foot.
+    let mut last_hold: Option<(String, i32)> = std::fs::read(paths::data_dir().join("last_ship.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+        .and_then(|v| Some((v["ship"].as_str()?.to_owned(), v["scu"].as_i64()? as i32)));
     let mut motion_rev = 0i32;
 
     // Extras: derived combat values, game log, recorder, trade, wing, voice.
@@ -1227,8 +1240,26 @@ async fn main() -> Result<()> {
         };
         let model = class.as_deref().map(|c| model_for(c).unwrap_or_else(|| generic.clone()));
         if let Some(t) = &mut trade {
-            t.feed(&live, model.as_ref().and_then(|m| m.cargo_scu), trade_force);
-            t.info.lock().expect("trade").publish(&mut snap, model.as_ref().and_then(|m| m.cargo_scu));
+            // The hold the runs are for: this ship's, or on foot the last one you sat in.
+            let here = model.as_ref().and_then(|m| m.cargo_scu).filter(|c| *c > 0);
+            if let Some(c) = here {
+                let name = match snap.get(fields_gen::id::VEH_NAME) {
+                    wire::Value::Str(n) if !n.is_empty() => n.clone(),
+                    _ => class.clone().unwrap_or_default(),
+                };
+                if last_hold.as_ref() != Some(&(name.clone(), c)) {
+                    last_hold = Some((name, c));
+                    let _ = std::fs::write(paths::data_dir().join("last_ship.json"), serde_json::json!({"ship": last_hold.as_ref().map(|h| &h.0), "scu": c}).to_string());
+                }
+            }
+            let (hold, from) = match (here, &last_hold) {
+                (Some(c), Some((n, _))) => (Some(c), Some(format!("{n}|0"))),
+                (None, Some((n, c))) if class.is_none() => (Some(*c), Some(format!("{n}|1"))),
+                _ => (None, None),
+            };
+            t.feed(&live, hold, trade_force);
+            t.info.lock().expect("trade").publish(&mut snap, hold);
+            snap.put(fields_gen::id::TRD_HOLD_SHIP, from.map_or(wire::Value::Absent, wire::Value::Str));
         }
         if let Some(w) = &mut wing {
             w.feed(&args.wing_handle, now);
@@ -1377,7 +1408,12 @@ async fn main() -> Result<()> {
                 if r.rev != motion_rev {
                     motion = rig::Motion::default();
                     motion_rev = r.rev;
+                    xform_toggle.reset();
                 }
+                let class_now = match snap.get(fields_gen::id::VEH_CLASS) {
+                    wire::Value::Str(c) => c.clone(),
+                    _ => String::new(),
+                };
                 let st = |id: u16| match snap.get(id) {
                     wire::Value::U8(v) => Some(*v),
                     _ => None,
@@ -1385,8 +1421,27 @@ async fn main() -> Result<()> {
                 // Some ships (the Reliant) report their transformation as VTOL and send no
                 // transformation state: their transform animation follows VTOL then.
                 let vtol = st(fields_gen::id::VTOL);
-                let xform = st(fields_gen::id::TRANSFORM).or(vtol.filter(|_| !r.rig.states[2].tracks.is_empty()));
-                motion.step(&r.rig, [st(fields_gen::id::GEAR), vtol, xform], now);
+                // The Hull series: a button the game doesn't report, followed here. Others with no
+                // transformation state (the Reliant) report it as VTOL.
+                // (the state this bridge published last time isn't the game's)
+                let game_xform = if xform_ours { None } else { st(fields_gen::id::TRANSFORM) };
+                let by_button = game_xform.is_none() && !r.rig.states[2].tracks.is_empty() && rig::transform_by_button(&class_now);
+                let xform = game_xform.or_else(|| {
+                    if r.rig.states[2].tracks.is_empty() {
+                        None
+                    } else if by_button {
+                        Some(xform_toggle.step())
+                    } else {
+                        vtol
+                    }
+                });
+                // Shown to the panels as if the game had said it, so they offer the button.
+                xform_ours = by_button;
+                let gear = st(fields_gen::id::GEAR);
+                if by_button {
+                    snap.put(fields_gen::id::TRANSFORM, wire::Value::U8(xform.unwrap_or(1)));
+                }
+                motion.step(&r.rig, [gear, vtol, xform], now);
                 let xf = r.rig.transforms(motion.prog);
                 if published.parts.as_ref().is_none_or(|p| p.0 != r.rev || p.1 != xf) {
                     published.parts = Some(Arc::new((r.rev, xf)));

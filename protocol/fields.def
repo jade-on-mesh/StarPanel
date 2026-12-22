@@ -478,6 +478,11 @@
 0x1943  trd_run3             str     See trd_run1
 0x1944  trd_chain            str     Two runs chained back to here: "run A + run B|per hour"
 0x1945  trd_fit              str     How the best run's cargo fits your hold, e.g. "46 of 46 SCU"
+0x1946  trd_det0             str     What trd_best assumes: "SCU|limit|cost|buy/SCU|sell/SCU|margin/SCU|demand there" (limit: h hold, s stock here, d demand there, w wallet, a all on offer)
+0x1947  trd_det1             str     Same, for trd_run1
+0x1948  trd_det2             str     Same, for trd_run2
+0x1949  trd_det3             str     Same, for trd_run3
+0x194A  trd_hold_ship        str     The ship whose hold the runs are for: "name|1" when it's the last one you sat in (you're on foot)
 0x1950  con_seq              i32     Contract planner: changes when the ranking changes
 0x1951  con0                 str     Ranked contract: "title|pay|minutes|per min|blueprint %|note" (best first)
 0x1952  con1                 str     See con0

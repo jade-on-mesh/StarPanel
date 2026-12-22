@@ -187,7 +187,8 @@ static void build_flt(void) {
     ui_action_btn(s_rail, "Lights", "v_lights", st_lights, BTN_TAP);
     ui_action_btn(s_rail, "NAV/SCM", "v_master_mode_cycle", st_scm, BTN_TAP);
     ui_action_btn(s_rail, "Decouple", "v_ifcs_vector_decoupling_toggle", st_decoupled, BTN_TAP);
-    if (st_vtol() >= 0) ui_action_btn(s_rail, "VTOL", "v_vtol_toggle", st_vtol, BTN_TAP);
+    ui_action_btn_only_if_fitted(ui_action_btn(s_rail, "VTOL", "v_vtol_toggle", st_vtol, BTN_TAP));
+    ui_action_btn_only_if_fitted(ui_action_btn(s_rail, "Transform", "v_transform_cycle", st_xform, BTN_TAP));
     ui_action_btn(s_rail, "G reset", "v_ifcs_reset_gmeter_max", NULL, BTN_TAP);
     ui_action_btn(s_rail, "ATC", "v_atc_request", NULL, BTN_TAP);
 }

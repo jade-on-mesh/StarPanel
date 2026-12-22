@@ -31,6 +31,8 @@ pub struct TradeInfo {
     pub chain: String,
     /// How the best run's cargo fits the hold, e.g. "46 of 46 SCU".
     pub fit: String,
+    /// What each copilot run assumes (see trd_det0).
+    pub details: Vec<String>,
 }
 
 /// One run: buy here, sell at another terminal.
@@ -39,20 +41,72 @@ struct Run {
     commodity: String,
     dest_id: i64,
     dest: String,
+    buy: f64,
+    sell: f64,
     margin: f64,
-    avail: f64,
+    /// For sale here, and wanted there (0: not known).
+    stock: f64,
+    demand: f64,
     minutes: f64,
 }
 
+/// What a run's load is held to: your hold, the stock here, the demand there, your wallet, or
+/// (no hold known) all that's on offer.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Limit {
+    Hold,
+    Stock,
+    Demand,
+    Wallet,
+    All,
+}
+
+impl Limit {
+    fn code(self) -> char {
+        match self {
+            Limit::Hold => 'h',
+            Limit::Stock => 's',
+            Limit::Demand => 'd',
+            Limit::Wallet => 'w',
+            Limit::All => 'a',
+        }
+    }
+}
+
 impl Run {
+    /// The load (SCU) and what limits it, for a hold of `scu` (0: not known) and `wallet` aUEC.
+    fn load(&self, scu: f64, wallet: Option<f64>) -> (f64, Limit) {
+        // The smallest of what's known; with none, all on offer (1 SCU at least, for a price).
+        let mut best: Option<(f64, Limit)> = None;
+        for (v, why) in [(scu, Limit::Hold), (self.stock, Limit::Stock), (self.demand, Limit::Demand)] {
+            if v > 0.0 && best.is_none_or(|b| v < b.0) {
+                best = Some((v, why));
+            }
+        }
+        let (mut n, mut why) = best.unwrap_or((1.0, Limit::All));
+        n = n.floor().max(1.0);
+        // What you can afford (even nothing).
+        if let Some(w) = wallet.filter(|_| self.buy > 0.0) {
+            let can = (w / self.buy).floor().max(0.0);
+            if can < n {
+                (n, why) = (can, Limit::Wallet);
+            }
+        }
+        (n, why)
+    }
     fn hold(&self, scu: f64) -> f64 {
-        if scu > 0.0 { scu.min(self.avail.max(1.0)) } else { self.avail }
+        self.load(scu, None).0
     }
     fn profit(&self, scu: f64) -> f64 {
         self.margin * self.hold(scu)
     }
     fn per_hour(&self, scu: f64) -> f64 {
         self.profit(scu) / (self.minutes / 60.0)
+    }
+    /// "SCU|limit|cost|buy|sell|margin|demand"
+    fn detail(&self, scu: f64, wallet: Option<f64>) -> String {
+        let (n, why) = self.load(scu, wallet);
+        format!("{n:.0}|{}|{:.0}|{:.0}|{:.0}|{:.0}|{:.0}", why.code(), n * self.buy, self.buy, self.sell, self.margin, self.demand)
     }
 }
 
@@ -90,6 +144,9 @@ impl TradeInfo {
         }
         snap.put(id::TRD_CHAIN, if self.chain.is_empty() { Value::Absent } else { Value::Str(self.chain.clone()) });
         snap.put(id::TRD_FIT, if self.fit.is_empty() { Value::Absent } else { Value::Str(self.fit.clone()) });
+        for (i, f) in [id::TRD_DET0, id::TRD_DET1, id::TRD_DET2, id::TRD_DET3].into_iter().enumerate() {
+            snap.put(f, self.details.get(i).cloned().map_or(Value::Absent, Value::Str));
+        }
     }
 }
 
@@ -104,6 +161,8 @@ pub struct Where {
     /// planet level, so its name is only here, not in `place`.
     pub levels: Vec<String>,
     pub cargo_scu: Option<i32>,
+    /// Your aUEC, rounded to the thousand so small changes don't redo the sums.
+    pub wallet_k: Option<i64>,
 }
 
 impl Where {
@@ -319,7 +378,7 @@ impl Market {
             rows: rows_from_prices(&here),
             routes: rows_from_routes(&routes, w.cargo_scu),
             age_min: (newest > 0.0).then(|| ((now - newest) / 60.0).max(0.0) as i32),
-            ..self.copilot(tid, &system, w.cargo_scu)
+            ..self.copilot(tid, &system, w.cargo_scu, w.wallet_k.map(|k| k as f64 * 1000.0))
         }
     }
 
@@ -358,8 +417,11 @@ impl Market {
                 commodity: text(buy, "commodity_name").to_owned(),
                 dest_id,
                 dest: self.name_of(dest_id),
+                buy: num(buy, "price_buy"),
+                sell: num(sell, "price_sell"),
                 margin,
-                avail: num(buy, "scu_buy").min(num(sell, "scu_sell").max(num(sell, "scu_sell_stock")).max(1.0)),
+                stock: num(buy, "scu_buy"),
+                demand: num(sell, "scu_sell").max(num(sell, "scu_sell_stock")),
                 minutes,
             });
         }
@@ -368,7 +430,7 @@ impl Market {
 
     /// The trade copilot: runs from here by profit per hour, a run back from the best one's end,
     /// and how the cargo fits.
-    fn copilot(&self, tid: i64, system: &str, cargo: Option<i32>) -> TradeInfo {
+    fn copilot(&self, tid: i64, system: &str, cargo: Option<i32>, wallet: Option<f64>) -> TradeInfo {
         let scu = f64::from(cargo.unwrap_or(0).max(0));
         let mut runs = self.runs_from(tid, system);
         runs.sort_by(|a, b| b.per_hour(scu).total_cmp(&a.per_hour(scu)));
@@ -379,6 +441,7 @@ impl Market {
             crate::wire::truncate_utf8(&format!("{}{}", head.replace('|', "/"), tail), 63).to_owned()
         };
         let copilot: Vec<String> = runs.iter().take(4).map(|r| line(r, &here)).collect();
+        let details: Vec<String> = runs.iter().take(4).map(|r| r.detail(scu, wallet)).collect();
         let (mut chain, mut fit) = (String::new(), String::new());
         if let Some(best) = runs.first() {
             if scu > 0.0 {
@@ -396,7 +459,7 @@ impl Market {
                 chain = format!("{}|{:.0}", crate::wire::truncate_utf8(&words, 52), ph);
             }
         }
-        TradeInfo { copilot, chain, fit, ..Default::default() }
+        TradeInfo { copilot, chain, fit, details, ..Default::default() }
     }
 }
 
@@ -454,7 +517,11 @@ impl Trade {
             _ => String::new(),
         };
         let levels: Vec<String> = [id::LOC_L5, id::LOC_L4, id::LOC_L3, id::LOC_L2].iter().map(|f| s(*f)).filter(|l| !l.is_empty()).collect();
-        let w = Where { place: s(id::LOC_PLACE), body: s(id::LOC_BODY), system: s(id::LOC_SYSTEM), levels, cargo_scu };
+        let wallet_k = match snap.get(id::UEC) {
+            Value::I64(v) => Some(*v / 1000),
+            _ => None,
+        };
+        let w = Where { place: s(id::LOC_PLACE), body: s(id::LOC_BODY), system: s(id::LOC_SYSTEM), levels, cargo_scu, wallet_k };
         let generation = *self.generation.lock().expect("trade");
         if self.last.as_ref().is_some_and(|(lw, g)| *lw == w && *g == generation) {
             return;
@@ -478,6 +545,7 @@ impl Trade {
 pub fn demo_info(place: &str) -> TradeInfo {
     TradeInfo {
         state: 2,
+        details: vec!["46|h|110860|2410|2812|402|900".into(), "46|h|77280|1680|2035|355|260".into(), "46|h|4692|102|143|41|5000".into()],
         terminal: format!("{} TDD (demo)", if place.is_empty() { "Area18" } else { place }),
         rows: vec![
             "Laranite|0|2905|0|840".into(),
@@ -509,6 +577,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_runs_load_is_held_to_the_tightest_limit() {
+        let r = Run { commodity: "Compboard".into(), dest_id: 2, dest: "Levski".into(), buy: 28114.0, sell: 34000.0, margin: 5886.0, stock: 2.0, demand: 900.0, minutes: 22.0 };
+        // On foot, no hold known: all 2 SCU in stock, as on Jade's panel.
+        assert_eq!(r.load(0.0, None), (2.0, Limit::Stock));
+        assert_eq!(r.detail(0.0, None), "2|s|56228|28114|34000|5886|900");
+        let big = Run { stock: 5000.0, ..r.clone() };
+        assert_eq!(big.load(696.0, None), (696.0, Limit::Hold));
+        assert_eq!(big.load(696.0, Some(1_000_000.0)), (35.0, Limit::Wallet));
+        assert_eq!(big.load(0.0, None), (900.0, Limit::Demand));
+        assert_eq!(big.load(696.0, Some(100.0)), (0.0, Limit::Wallet));
+    }
+
+    #[test]
     fn copilot_ranks_by_profit_per_hour_and_chains_back() {
         use serde_json::json;
         let t = |id: i64, name: &str, planet: i64, moon: i64| json!({"id": id, "name": name, "star_system_name": "Stanton", "id_star_system": 1, "id_planet": planet, "id_moon": moon});
@@ -521,7 +602,7 @@ mod tests {
                 p(2, 12, "Back", 50.0, 0.0), p(1, 12, "Back", 0.0, 80.0),
             ],
         };
-        let c = m.copilot(1, "Stanton", Some(46));
+        let c = m.copilot(1, "Stanton", Some(46), None);
         // 40/SCU in 14 min beats 50/SCU in 22 min.
         assert!(c.copilot[0].starts_with("Area18 → Near|Close|1840|14|"), "{:?}", c.copilot);
         assert!(c.chain.contains("then Back to Area18|"), "{}", c.chain);
@@ -560,7 +641,7 @@ mod tests {
                 json!({"id_terminal": 3, "id_commodity": 7, "commodity_name": "Agricium", "price_sell": 9999.0, "scu_sell": 900.0}),
             ],
         };
-        let w = Where { place: "Area18".into(), body: "ArcCorp".into(), system: "Stanton".into(), levels: vec!["Area18".into(), "ArcCorp".into()], cargo_scu: Some(100) };
+        let w = Where { place: "Area18".into(), body: "ArcCorp".into(), system: "Stanton".into(), levels: vec!["Area18".into(), "ArcCorp".into()], cargo_scu: Some(100), wallet_k: None };
         let i = m.info(&w);
         assert_eq!(i.state, 2);
         assert_eq!(i.terminal, "Area18 TDD");
@@ -578,13 +659,13 @@ mod tests {
             ],
             prices: vec![json!({"id_terminal": 9, "id_commodity": 3, "commodity_name": "Hydrogen", "price_sell": 1.2, "scu_sell": 4000.0})],
         };
-        let w = Where { place: "".into(), body: "People's Service Station Delta".into(), system: "Nyx".into(), levels: vec!["People's Service Station Delta".into()], cargo_scu: Some(46) };
+        let w = Where { place: "".into(), body: "People's Service Station Delta".into(), system: "Nyx".into(), levels: vec!["People's Service Station Delta".into()], cargo_scu: Some(46), wallet_k: None };
         let i = m.info(&w);
         assert_eq!(i.state, 2, "found the station's terminal");
         assert!(i.terminal.contains("Delta"));
         // A planet surface with no place doesn't pick a terminal that merely mentions the planet.
         let m2 = Market { terminals: vec![json!({"id": 1, "type": "commodity", "displayname": "Hurston Dynamics Admin Office", "star_system_name": "Stanton"})], prices: vec![] };
-        let w2 = Where { place: "".into(), body: "Hurston".into(), system: "Stanton".into(), levels: vec!["Hurston".into()], cargo_scu: None };
+        let w2 = Where { place: "".into(), body: "Hurston".into(), system: "Stanton".into(), levels: vec!["Hurston".into()], cargo_scu: None, wallet_k: None };
         let i2 = m2.info(&w2);
         assert_eq!(i2.state, 3);
         assert_eq!(i2.terminal, "Hurston", "shows where it looked");

@@ -117,6 +117,8 @@ int st_locks(void);
 int st_scm(void);
 int st_decoupled(void);
 int st_vtol(void);
+int st_xform(void);
+void ui_action_btn_only_if_fitted(lv_obj_t *b);
 int st_pwr_all(void);
 int st_pwr_shields(void);
 int st_pwr_engines(void);
