@@ -122,9 +122,10 @@ impl PanelLink for SerialLink {
     fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
         // The port's 20 ms timeout is for reading. A big burst (a planet's maps arriving, say)
         // can take longer than that to go out at 921600 baud: that isn't a failure, so keep
-        // writing for up to 3 s before giving up on the panel. (Before 1.2.8 one slow write
+        // writing for up to 8 s before giving up on the panel (a panel busy taking in a planet's maps
+        // stops reading for a moment; only one that has stopped altogether is dropped). (Before 1.2.8 one slow write
         // closed the port, and the same burst on reconnecting closed it again, for ever.)
-        let deadline = Instant::now() + Duration::from_secs(3);
+        let deadline = Instant::now() + Duration::from_secs(8);
         let mut off = 0;
         while off < bytes.len() {
             match self.port.write(&bytes[off..]) {
