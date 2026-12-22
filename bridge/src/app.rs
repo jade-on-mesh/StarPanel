@@ -67,6 +67,9 @@ pub struct Settings {
     /// "windows" or "vosk"; empty: Windows' own on Windows, Vosk elsewhere.
     #[serde(default)]
     pub voice_engine: String,
+    /// The on-foot body: "" (the character you made), "female" or "male".
+    #[serde(default)]
+    pub body: String,
     /// The Windows (or Linux) voice's loudness, 0-100.
     #[serde(default = "full_volume")]
     pub tts_volume: u8,
@@ -143,6 +146,7 @@ impl Default for Settings {
             tts_voice: String::new(),
             mic: String::new(),
             voice_engine: String::new(),
+            body: String::new(),
             tts_volume: 100,
             situation: true,
             versemfd: false,
@@ -258,6 +262,9 @@ pub fn args_for(s: &Settings) -> Vec<String> {
             let engine = if s.voice_engine.is_empty() { if cfg!(windows) { "windows" } else { "vosk" } } else { s.voice_engine.as_str() };
             opt("--voice-engine", engine);
         }
+    }
+    if !s.body.is_empty() {
+        opt("--body", &s.body);
     }
     if s.versemfd {
         opt("--versemfd-port", &s.versemfd_port);

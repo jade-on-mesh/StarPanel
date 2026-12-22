@@ -410,7 +410,7 @@ int main(int argc, char **argv) {
     float hyaw = 0, hpitch = 52, hzoom = 1, mrot = 0, mtilt = 0.42f, mzoom = 1;
     int drag[4] = {0}, dragging = 0;
     double rig_deg = -999;
-    const char *place_pic = NULL; int pic_w = 0, pic_h = 0, npts = 0, extra_frames = 0, trip_mirror = 0; const char *holo_file = NULL;
+    const char *place_pic = NULL; int pic_w = 0, pic_h = 0, npts = 0, extra_frames = 0, trip_mirror = 0; const char *holo_file = NULL; const char *body_file = NULL;
     int fx_which = 0, effects = 0;
     const char *bridge_page = NULL;
     int vgqr = 0;
@@ -438,6 +438,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--pts") && i + 1 < argc) npts = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc) extra_frames = atoi(argv[++i]);   // run longer (animations)
         else if (!strcmp(argv[i], "--trip-mirror")) trip_mirror = 1;
+        else if (!strcmp(argv[i], "--body-points") && i + 1 < argc) body_file = argv[++i];   // the on-foot body's points: 6 rows of u16 (the bridge's picture kind 5)
         else if (!strcmp(argv[i], "--holo-points") && i + 1 < argc) holo_file = argv[++i];   // a ship's hologram points (the bridge's .holoN.bin); add --set 0x01F1=i:1   // StarTrip with the elbow on the right
         else if (!strcmp(argv[i], "--place-pic") && i + 3 < argc) { place_pic = argv[++i]; pic_w = atoi(argv[++i]); pic_h = atoi(argv[++i]); }
         else if (!strcmp(argv[i], "--check")) check_only = 1;
@@ -514,6 +515,20 @@ int main(int argc, char **argv) {
             free(px);
         }
         if (f) fclose(f);
+    }
+    if (body_file) {
+        FILE *f = fopen(body_file, "rb");
+        if (f) {
+            fseek(f, 0, SEEK_END);
+            long len = ftell(f);
+            fseek(f, 0, SEEK_SET);
+            uint32_t w = (uint32_t)(len / 12);
+            uint16_t *px = calloc((size_t)w * 6, 2);
+            size_t got = fread(px, 2, (size_t)w * 6, f); (void)got;
+            send_planet(5, (uint16_t)w, 6, px);
+            free(px);
+            fclose(f);
+        }
     }
     if (rig_deg > -998) {
         // A made-up ship: a body (part 0) and one wing (part 1) hinged on the body's right side,

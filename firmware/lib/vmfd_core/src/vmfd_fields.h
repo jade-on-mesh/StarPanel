@@ -455,6 +455,9 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_O2_LEFT_S              0x1992  /* f32: Blood oxygen runs out in this many seconds at the current fall (absent unless falling) */
 #define VF_TEMP_LEFT_S            0x1993  /* f32: Body temperature reaches danger in this many seconds (absent unless heading there) */
 #define VF_TEMP_HEADING           0x1994  /* u8: 1 getting too cold, 2 getting too hot (with temp_left_s) */
+#define VF_BODY_REV               0x19A0  /* i32: The on-foot body hologram's points (picture kind 5): changes with a new build */
+#define VF_BODY_SEX               0x19A1  /* str: The body it's built on: "female" or "male" */
+#define VF_BODY_WORN              0x19A2  /* str: What it wears, short names: "Odyssey undersuit · Odyssey helmet" */
 
-#define VMFD_FIELD_COUNT 449
+#define VMFD_FIELD_COUNT 452
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

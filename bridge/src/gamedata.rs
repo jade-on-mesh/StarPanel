@@ -21,7 +21,7 @@ use serde_json::Value;
 
 use crate::datacore::{ref_id, DataCore};
 
-const VERSION: u32 = 2;
+const VERSION: u32 = 3;
 const CONTRACT_TYPES: [&str; 3] = ["CareerContract", "Contract", "ContractLegacy"];
 
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -76,6 +76,10 @@ pub struct GameData {
     /// Landing gear models (lowercase path) -> their animation lists.
     #[serde(default)]
     pub gear_adb: HashMap<String, String>,
+    /// Armour and clothing class (lowercase) -> (where it's worn, its female model, its male model),
+    /// for the on-foot body.
+    #[serde(default)]
+    pub wearables: HashMap<String, (String, String, String)>,
 }
 
 /// Where a vehicle's model and animations are in Data.p4k (paths as the game writes them).
@@ -424,6 +428,47 @@ pub fn extract(dcb: Vec<u8>, ini: &str, key: &str) -> Result<GameData> {
         }
         let class = rd.dc.record_name(i).trim_start_matches("EntityClassDefinition.").to_lowercase();
         gd.vehicles.insert(class, VehicleFiles { cga, adb, gear });
+    }
+
+    // What a character wears: each piece's female and male models (tagged in its SubGeometry).
+    for i in rd.dc.records_of("EntityClassDefinition") {
+        let file = rd.dc.record_file(i).to_lowercase();
+        if !file.contains("/characters/") {
+            continue;
+        }
+        let rec = rd.dc.record(i, 8);
+        let mut slot = String::new();
+        let (mut f, mut m) = (String::new(), String::new());
+        for c in rec["Components"].as_array().into_iter().flatten() {
+            match c["_type"].as_str() {
+                Some("SAttachableComponentParams") => {
+                    slot = c["AttachDef"]["Type"].as_str().unwrap_or("").to_owned();
+                }
+                Some("SGeometryResourceParams") => {
+                    let mut stack = vec![&c["Geometry"]];
+                    while let Some(v) = stack.pop() {
+                        if let Some(subs) = v["SubGeometry"].as_array() {
+                            for g in subs {
+                                let path = g["Geometry"]["Geometry"]["path"].as_str().unwrap_or("").replace('\\', "/");
+                                if path.to_lowercase().ends_with(".skin") {
+                                    match g["Tags"].as_str() {
+                                        Some("Female") if f.is_empty() => f = path.clone(),
+                                        Some("Male") if m.is_empty() => m = path.clone(),
+                                        _ => {}
+                                    }
+                                }
+                                stack.push(g);
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        if slot.starts_with("Char_") && (!f.is_empty() || !m.is_empty()) {
+            let class = rd.dc.record_name(i).trim_start_matches("EntityClassDefinition.").to_lowercase();
+            gd.wearables.insert(class, (slot, f, m));
+        }
     }
     Ok(gd)
 }

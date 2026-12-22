@@ -190,7 +190,7 @@ impl Files {
         let index = crate::p4k::index(p4k, |n| n.starts_with("data/objects/") || n.starts_with("data/animations/"))?;
         Ok(Files { p4k: p4k.to_path_buf(), index })
     }
-    fn get(&self, path: &str) -> Option<Vec<u8>> {
+    pub(crate) fn get(&self, path: &str) -> Option<Vec<u8>> {
         let mut k = path.replace('\\', "/").to_lowercase();
         if !k.starts_with("data/") {
             k = format!("data/{k}");

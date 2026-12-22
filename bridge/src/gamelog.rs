@@ -35,6 +35,8 @@ pub enum LogEvent {
     JoinPu { utc_ms: i64, shard: String },
     /// Left a server; the line names you (handle, player id) and how long you were there.
     Disconnected { utc_ms: i64, reason: String, handle: String, geid: u64, uptime_s: f32 },
+    /// Something was put on a character: who, the item's class, and the port (Armor_Helmet...).
+    Attached { actor: String, class: String, port: String },
     /// A mission ended for you: id and how ("Complete", "Fail", "Abandon"...).
     MissionEnd { utc_ms: i64, mission: String, how: String },
     /// An objective changed: mission id, objective id ("pickup_<id>_1"...), state (COMPLETED...).
@@ -114,6 +116,12 @@ pub fn parse_line(line: &str) -> Option<LogEvent> {
         let mission = bracket(line, "MissionId: ").unwrap_or("").to_owned();
         let mission = if mission.starts_with("00000000-0000-0000-0000") { String::new() } else { mission };
         return Some(LogEvent::Notice { utc_ms: utc_ms(), id, title, text, mission });
+    }
+    if line.contains("<AttachmentReceived>") {
+        let actor = line.split("Player[").nth(1)?.split(']').next()?.to_owned();
+        let class = line.split("Attachment[").nth(1)?.split(']').next()?.split(',').nth(1)?.trim().to_owned();
+        let port = line.split("Port[").nth(1)?.split(']').next()?.to_owned();
+        return Some(LogEvent::Attached { actor, class, port });
     }
     if line.contains("<[ActorState] Dead>") {
         return Some(LogEvent::ActorDead { utc_ms: utc_ms(), actor: quoted_after(line, "Actor")?.to_owned(), zone: quoted_after(line, "from zone").unwrap_or("").to_owned() });
@@ -267,7 +275,7 @@ pub fn utc_of(e: &LogEvent) -> Option<i64> {
         | LogEvent::Claim { utc_ms, .. }
         | LogEvent::QtArrived { utc_ms }
         | LogEvent::Crew { utc_ms, .. } => *utc_ms,
-        LogEvent::RefineryDone(_) | LogEvent::ContractKind { .. } => 0,
+        LogEvent::RefineryDone(_) | LogEvent::ContractKind { .. } | LogEvent::Attached { .. } => 0,
     };
     (t > 0).then_some(t)
 }

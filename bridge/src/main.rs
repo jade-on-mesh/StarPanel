@@ -5,6 +5,7 @@
 //! Unofficial and independent. Not endorsed or supported by Cloud Imperium Games or Roberts
 //! Space Industries. Uses the Star Citizen SDK crates under the Star Citizen Developer Terms.
 
+mod body;
 mod coord;
 mod demo;
 mod extras;
@@ -245,6 +246,9 @@ struct Args {
     /// downloaded from the app; the only one on Linux).
     #[arg(long, value_name = "ENGINE", default_value = "windows")]
     voice_engine: String,
+    /// The on-foot body: "auto" (the character you made), "female" or "male".
+    #[arg(long, value_name = "BODY", default_value = "auto")]
+    body: String,
     /// How loud the Windows (or Linux) voice speaks, 0-100.
     #[arg(long, value_name = "PERCENT", default_value_t = 100)]
     tts_volume: u8,
@@ -725,6 +729,9 @@ async fn main() -> Result<()> {
     let mut motion = rig::Motion::default();
     let mut xform_toggle = rig::Toggle::default();
     let mut xform_ours = false;
+    let mut body = body::Body::new();
+    let mut body_sex = body::Sex::Male;
+    let mut body_sex_at: Option<std::time::Instant> = None;
     // The last ship you sat in and its hold (SCU), for trade runs on foot.
     let mut last_hold: Option<(String, i32)> = std::fs::read(paths::data_dir().join("last_ship.json"))
         .ok()
@@ -1005,6 +1012,7 @@ async fn main() -> Result<()> {
                         refinery::BOOK.lock().expect("refinery").log_says_done(line);
                         continue;
                     }
+                    body.worn.note_log(&e, &logbook.handle);
                     if logbook.handle(&e, &mut extras, &where_, game_ms, now) {
                         if let Some(d) = director.as_mut() {
                             d.note_kill(std::time::Instant::now());
@@ -1395,6 +1403,27 @@ async fn main() -> Result<()> {
         }
         // The hologram's points go with the model, as picture kind 4.
         published.planet[4] = model.as_ref().and_then(|m| m.points.clone());
+        // The on-foot body: built on its own thread when what's worn changes.
+        {
+            if body_sex_at.is_none_or(|t: std::time::Instant| t.elapsed().as_secs() > 60) {
+                body_sex_at = Some(std::time::Instant::now());
+                body_sex = match args.body.as_str() {
+                    "female" => body::Sex::Female,
+                    "male" => body::Sex::Male,
+                    _ => body::sex_from_files(&passphrase::channel_dirs(args.game_dir.as_deref())).unwrap_or(body_sex),
+                };
+            }
+            body.tick(body_sex, gamedata::p4k_path().as_deref());
+            published.planet[5] = body.points.lock().expect("body").clone();
+            snap.put(fields_gen::id::BODY_REV, published.planet[5].as_ref().map_or(wire::Value::Absent, |t| wire::Value::I32(t.rev)));
+            snap.put(fields_gen::id::BODY_SEX, wire::Value::Str(body_sex.word().into()));
+            let worn: Vec<String> = ["Armor_Undersuit", "Armor_Torso", "Armor_Helmet"]
+                .iter()
+                .filter_map(|p| body.worn.ports.get(*p))
+                .map(|c| gamedata::current().and_then(|g| g.item_name(c).map(str::to_owned)).unwrap_or_else(|| c.clone()))
+                .collect();
+            snap.put(fields_gen::id::BODY_WORN, if worn.is_empty() { wire::Value::Absent } else { wire::Value::Str(crate::wire::truncate_utf8(&worn.join(" · "), 63).to_owned()) });
+        }
         snap.put(fields_gen::id::HOLO_REV, published.planet[4].as_ref().map_or(wire::Value::Absent, |t| wire::Value::I32(t.rev)));
         let target = match (snap.get(fields_gen::id::TGT_PRESENT), snap.get(fields_gen::id::TGT_CLASS)) {
             (wire::Value::Bool(true), wire::Value::Str(c)) => Some(model_for(c).map(|m| m.outline).unwrap_or_else(|| Arc::clone(&generic_target))),

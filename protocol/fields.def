@@ -508,3 +508,6 @@
 0x1992  o2_left_s            f32     Blood oxygen runs out in this many seconds at the current fall (absent unless falling)
 0x1993  temp_left_s          f32     Body temperature reaches danger in this many seconds (absent unless heading there)
 0x1994  temp_heading         u8      1 getting too cold, 2 getting too hot (with temp_left_s)
+0x19A0  body_rev             i32     The on-foot body hologram's points (picture kind 5): changes with a new build
+0x19A1  body_sex             str     The body it's built on: "female" or "male"
+0x19A2  body_worn            str     What it wears, short names: "Odyssey undersuit · Odyssey helmet"

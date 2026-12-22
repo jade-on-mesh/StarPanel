@@ -222,6 +222,68 @@ pub fn mesh(file: &[u8]) -> Result<IvoMesh> {
     Ok(IvoMesh { pos, tri })
 }
 
+/// Positions of a skinned (character) mesh: plain floats in model space, the first 12 bytes of
+/// each entry of this stream.
+const ST_SKIN_POS: u32 = 0x9132_9AE9;
+
+/// A character's mesh (.skinm: a body, a head, an armour piece) in model space: z up, the front
+/// facing −y, standing in the A-pose.
+pub fn skin_mesh(file: &[u8]) -> Result<(Vec<V3>, Vec<[u32; 3]>)> {
+    let ch = ivo_chunks(file)?;
+    let o = *ch.get(&CH_MESH).ok_or_else(|| anyhow!("no mesh"))?;
+    need(file, o + 48 + 120)?;
+    let (nv, ni, ns) = (u32_at(file, o + 8) as usize, u32_at(file, o + 12) as usize, u32_at(file, o + 16) as usize);
+    let t = o + 48 + 120;
+    need(file, t + ns * 48)?;
+    // A skin has more after the submeshes (128 bytes on the bodies) before its streams: they
+    // start at the index stream's id, followed by its entry size (2 or 4).
+    let mut p = (t + ns * 48..file.len().saturating_sub(8))
+        .find(|&q| u32_at(file, q) == ST_INDEX && matches!(u32_at(file, q + 4), 2 | 4))
+        .ok_or_else(|| anyhow!("no index stream"))?;
+    let (mut idx, mut verts) = (None, None);
+    while p + 8 <= file.len() {
+        let (sid, es) = (u32_at(file, p), u32_at(file, p + 4) as usize);
+        if es == 0 || es > 128 {
+            break;
+        }
+        let count = if sid == ST_INDEX { ni } else { nv };
+        if sid == ST_INDEX {
+            idx = Some((p + 8, es));
+        } else if sid == ST_SKIN_POS && es >= 12 {
+            verts = Some((p + 8, es));
+        }
+        p = (p + 8 + count * es + 7) & !7;
+    }
+    let (io, ies) = idx.ok_or_else(|| anyhow!("no index stream"))?;
+    let (vo, ves) = verts.ok_or_else(|| anyhow!("no position stream"))?;
+    need(file, io + ni * ies)?;
+    need(file, vo + nv * ves)?;
+    let f = |at: usize| f32::from_le_bytes([file[at], file[at + 1], file[at + 2], file[at + 3]]);
+    let pos: Vec<V3> = (0..nv).map(|i| [0, 1, 2].map(|k| f(vo + i * ves + k * 4))).collect();
+    if pos.iter().any(|v| v.iter().any(|x| !x.is_finite() || x.abs() > 100.0)) {
+        bail!("positions aren't a character's");
+    }
+    let index = |i: usize| -> u32 { if ies == 2 { u16_at(file, io + i * 2) as u32 } else { u32_at(file, io + i * 4) } };
+    let mut tri = Vec::with_capacity(ni / 3);
+    for s in 0..ns {
+        let r = t + s * 48;
+        let (first, count, base) = (u32_at(file, r + 4) as usize, u32_at(file, r + 8) as usize, u32_at(file, r + 16));
+        if first + count > ni {
+            continue;
+        }
+        for k in (first..first + count).step_by(3) {
+            if k + 2 >= first + count {
+                break;
+            }
+            let v = [index(k) + base, index(k + 1) + base, index(k + 2) + base];
+            if v.iter().all(|&x| (x as usize) < nv) {
+                tri.push(v);
+            }
+        }
+    }
+    Ok((pos, tri))
+}
+
 // ---------------------------------------------------------------- #dba animations
 
 #[derive(Clone, Debug, Default)]

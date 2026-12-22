@@ -903,6 +903,12 @@ pub mod id {
     pub const TEMP_LEFT_S: u16 = 0x1993;
     /// 1 getting too cold, 2 getting too hot (with temp_left_s)
     pub const TEMP_HEADING: u16 = 0x1994;
+    /// The on-foot body hologram's points (picture kind 5): changes with a new build
+    pub const BODY_REV: u16 = 0x19A0;
+    /// The body it's built on: "female" or "male"
+    pub const BODY_SEX: u16 = 0x19A1;
+    /// What it wears, short names: "Odyssey undersuit · Odyssey helmet"
+    pub const BODY_WORN: u16 = 0x19A2;
 }
 
 pub const FIELDS: &[(u16, &str, Ty)] = &[
@@ -1355,4 +1361,7 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1992, "o2_left_s", Ty::F32),
     (0x1993, "temp_left_s", Ty::F32),
     (0x1994, "temp_heading", Ty::U8),
+    (0x19A0, "body_rev", Ty::I32),
+    (0x19A1, "body_sex", Ty::Str),
+    (0x19A2, "body_worn", Ty::Str),
 ];

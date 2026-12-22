@@ -451,4 +451,7 @@ const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT] = {
     {0x1992, "o2_left_s", 4},
     {0x1993, "temp_left_s", 4},
     {0x1994, "temp_heading", 2},
+    {0x19A0, "body_rev", 3},
+    {0x19A1, "body_sex", 6},
+    {0x19A2, "body_worn", 6},
 };

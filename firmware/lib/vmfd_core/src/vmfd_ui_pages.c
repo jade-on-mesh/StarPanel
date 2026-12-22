@@ -1471,6 +1471,88 @@ static void heart_draw_cb(lv_event_t *e) {
     }
 }
 
+#ifndef VMFD_LV_BUILTIN_MEM
+// Your character as a hologram, from the game's own models (picture kind 5 from the bridge): it
+// turns a little either way, nearer points brighter, each part of the body in its injury colour.
+static uint8_t *s_body_img;
+static uint16_t *s_body_acc;
+static uint8_t *s_body_sev;
+static int s_body_w, s_body_h;
+static bool body_hologram(lv_layer_t *layer, const lv_area_t *box) {
+    vmfd_planet_t pt;
+    if (!vmfd_planet(5, &pt) || pt.h != 6 || pt.w == 0) return false;
+    int h = lv_area_get_height(box), w = h * 3 / 5;
+    if (w > lv_area_get_width(box)) { w = lv_area_get_width(box); h = w * 5 / 3; }
+    if (h < 60) return false;
+    if (w != s_body_w || h != s_body_h) {
+        free(s_body_img); free(s_body_acc); free(s_body_sev);
+        s_body_img = malloc((size_t)w * h * 4);
+        s_body_acc = malloc((size_t)w * h * 2);
+        s_body_sev = malloc((size_t)w * h);
+        s_body_w = w; s_body_h = h;
+        if (!s_body_img || !s_body_acc || !s_body_sev) { s_body_w = s_body_h = 0; return false; }
+    }
+    memset(s_body_acc, 0, (size_t)w * h * 2);
+    memset(s_body_sev, 0, (size_t)w * h);
+    int sev[7] = {0};
+    for (int i = 0; i < 6; i++) sev[i + 1] = vmfd_i((uint16_t)(VF_INJ_HEAD + i), 0);
+    float yaw = sinf(vmfd_millis() * 0.0004f) * 0.6f, cy = cosf(yaw), sy = sinf(yaw);
+    float k = (h - 4) / 256.0f / 64.0f;
+    int n = pt.w;
+    const uint16_t *px = pt.px;
+    for (int i = 0; i < n; i++) {
+        float x = (int16_t)px[i], y = (int16_t)px[n + i], z = (int16_t)px[2 * n + i];
+        // The front faces −y: seen from the front, the character's left (+x) is on your right.
+        float X = x * cy + y * sy, D = -x * sy + y * cy;
+        int sx = (int)(w / 2 + X * k), syy = (int)(h / 2 - z * k);
+        if ((unsigned)sx >= (unsigned)w || (unsigned)syy >= (unsigned)h) continue;
+        float near = 0.55f + 0.45f * (1 - (D * (1 / 64.0f) + 127) / 254);   // −y is towards you
+        int idx = syy * w + sx;
+        uint32_t a = s_body_acc[idx] + (uint32_t)(px[4 * n + i] * near * 0.9f);
+        s_body_acc[idx] = a > 65535 ? 65535 : (uint16_t)a;
+        uint8_t sv = (uint8_t)sev[(px[5 * n + i] & 0xFF) % 7];
+        if (sv > s_body_sev[idx]) s_body_sev[idx] = sv;
+    }
+    bool pulse = (vmfd_millis() / 300) & 1;
+    uint32_t cols[4] = {T->accent2, T->accent, T->caution, pulse ? T->warning : 0xFFFFFF};
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            int idx = y * w + x;
+            uint32_t v = s_body_acc[idx] * 2u;
+            // a little glow from the neighbours
+            if (x > 0) v += s_body_acc[idx - 1] / 2;
+            if (x < w - 1) v += s_body_acc[idx + 1] / 2;
+            if (y > 0) v += s_body_acc[idx - w] / 2;
+            if (y < h - 1) v += s_body_acc[idx + w] / 2;
+            uint8_t sv = s_body_sev[idx];
+            if (!sv && x > 0 && x < w - 1) sv = s_body_sev[idx - 1] > s_body_sev[idx + 1] ? s_body_sev[idx - 1] : s_body_sev[idx + 1];
+            uint32_t c = cols[sv & 3];
+            uint8_t *o = s_body_img + idx * 4;
+            uint32_t al = v > 255 ? 255 : v;
+            if ((y % 3) == 0) al = al * 220 / 256;
+            o[0] = c & 0xFF; o[1] = (c >> 8) & 0xFF; o[2] = (c >> 16) & 0xFF; o[3] = (uint8_t)al;
+        }
+    }
+    static lv_image_dsc_t dsc;
+    memset(&dsc, 0, sizeof dsc);
+    dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
+    dsc.header.cf = LV_COLOR_FORMAT_ARGB8888;
+    dsc.header.w = (uint32_t)w;
+    dsc.header.h = (uint32_t)h;
+    dsc.header.stride = (uint32_t)w * 4;
+    dsc.data = s_body_img;
+    dsc.data_size = (uint32_t)w * h * 4;
+    lv_image_cache_drop(&dsc);
+    lv_draw_image_dsc_t d;
+    lv_draw_image_dsc_init(&d);
+    d.src = &dsc;
+    int x0 = box->x1 + (lv_area_get_width(box) - w) / 2, y0 = box->y1 + (lv_area_get_height(box) - h) / 2;
+    lv_area_t area = {x0, y0, x0 + w - 1, y0 + h - 1};
+    lv_draw_image(layer, &d, &area);
+    return true;
+}
+#endif
+
 // A figure with each body part coloured by its injury: none, minor (tier 3), moderate (tier 2),
 // severe (tier 1). The game names head, torso, both arms and both legs.
 static void body_draw_cb(lv_event_t *e) {
@@ -1481,6 +1563,26 @@ static void body_draw_cb(lv_event_t *e) {
     int w = lv_area_get_width(&a), h = lv_area_get_height(&a);
     // The figure is 10 units wide and 24 tall, scaled to fit with room for the caption.
     int capt = lv_font_get_line_height(F.small) + 4;
+#ifndef VMFD_LV_BUILTIN_MEM
+    {
+        // Your own body from the game when the bridge has sent it; else the drawn figure.
+        lv_area_t hb = {a.x1, a.y1, a.x2, a.y2 - capt};
+        if (body_hologram(layer, &hb)) {
+            int worst = 0;
+            for (int i = 0; i < 6; i++) { int s2 = vmfd_i((uint16_t)(VF_INJ_HEAD + i), 0); if (s2 > worst) worst = s2; }
+            lv_draw_label_dsc_t t;
+            lv_draw_label_dsc_init(&t);
+            t.font = F.small;
+            t.align = LV_TEXT_ALIGN_CENTER;
+            static const char *words2[4] = {"NONE", "MINOR", "MODERATE", "SEVERE"};
+            t.color = C(worst >= 3 ? T->warning : worst == 2 ? T->caution : worst ? T->accent : T->dim);
+            t.text = words2[worst & 3];
+            lv_area_t ta = {a.x1, a.y2 - capt + 4, a.x2, a.y2};
+            lv_draw_label(layer, &t, &ta);
+            return;
+        }
+    }
+#endif
     float u = fminf(w / 10.0f, (h - capt) / 24.0f);
     if (u <= 1) return;
     int cx = a.x1 + w / 2, top = a.y1 + (int)((h - capt - 24 * u) / 2);
@@ -1577,14 +1679,33 @@ static void update_self(void) {
     uint16_t f[4] = {VF_HP, VF_O2, VF_HUNGER, VF_THIRST};
     for (int i = 0; i < 4; i++) {
         float v;
-        if (vmfd_get_f(f[i], &v)) { fmt_pct(b, sizeof b, v); ui_barrow_set(W.v_bars[i], v, b, sev_low(v, i == 0 ? 0.5f : 0.3f, i == 0 ? 0.25f : 0.15f)); }
+        if (vmfd_get_f(f[i], &v)) {
+            fmt_pct(b, sizeof b, v);
+            int sv = sev_low(v, i == 0 ? 0.5f : 0.3f, i == 0 ? 0.25f : 0.15f);
+            // Air running out: how long, from the bridge's watch on the fall (it flashes too).
+            float left = 1e9f;
+            if (i == 1 && vmfd_get_f(VF_O2_LEFT_S, &left) && left >= 0 && left < 600) {
+                size_t l = strlen(b);
+                snprintf(b + l, sizeof b - l, "  %d:%02d left", (int)left / 60, (int)left % 60);
+                if (left < 60) sv = SEV_WARNING; else if (sv < SEV_CAUTION) sv = SEV_CAUTION;
+            }
+            ui_barrow_set(W.v_bars[i], v, b, sv);
+        }
         else ui_barrow_set(W.v_bars[i], 0, "--", SEV_NONE);
     }
     float v;
     if (vmfd_get_f(VF_HEART_RATE, &v) && v > 0) { snprintf(b, sizeof b, "%.0f", v); ui_readout_set(W.v_hr, b, v > 160 ? SEV_WARNING : v > 120 ? SEV_CAUTION : SEV_OK); }
     else ui_readout_set(W.v_hr, "--", SEV_NONE);
     if (W.v_heart) lv_obj_invalidate(W.v_heart);
-    if (vmfd_get_f(VF_BODY_TEMP, &v)) { snprintf(b, sizeof b, "%.1f C", v); ui_readout_set(W.v_temp, b, (v > 39 || v < 35) ? SEV_CAUTION : SEV_OK); }
+    if (vmfd_get_f(VF_BODY_TEMP, &v)) {
+        // Heading for too cold or too hot: which, and how long until it gets dangerous.
+        float left = 1e9f;
+        int hd = vmfd_i(VF_TEMP_HEADING, 0);
+        if (hd && vmfd_get_f(VF_TEMP_LEFT_S, &left) && left >= 0 && left < 600)
+            snprintf(b, sizeof b, "%.1f C %s %d:%02d", v, hd == 1 ? LV_SYMBOL_DOWN : LV_SYMBOL_UP, (int)left / 60, (int)left % 60);
+        else snprintf(b, sizeof b, "%.1f C", v);
+        ui_readout_set(W.v_temp, b, (v > 39 || v < 35 || (hd && left < 60)) ? SEV_WARNING : hd ? SEV_CAUTION : SEV_OK);
+    }
     else ui_readout_set(W.v_temp, "--", SEV_NONE);
     int32_t ix = vmfd_i(VF_INTOX, 0);
     static const char *intox[] = {"SOBER", "MILD", "INTOXICATED", "OVERDOSE"};
@@ -1618,6 +1739,11 @@ static void update_self(void) {
         int32_t now = 0;
         for (int i = 0; i < 6; i++) now = now * 4 + vmfd_i((uint16_t)(VF_INJ_HEAD + i), 0);
         if (now != was) { was = now; lv_obj_invalidate(W.v_body); }
+#ifndef VMFD_LV_BUILTIN_MEM
+        // The body hologram turns: redrawn about ten times a second while it's there.
+        static uint32_t at;
+        if (vmfd_planet(5, NULL) && vmfd_millis() - at > 100) { at = vmfd_millis(); lv_obj_invalidate(W.v_body); }
+#endif
     }
 }
 
