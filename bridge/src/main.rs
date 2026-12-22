@@ -604,8 +604,22 @@ async fn main() -> Result<()> {
                         continue;
                     }
                     Some(list) if !list.iter().any(|a| a.action_name == req.action) => {
-                        tracing::warn!(panel = req.panel, action = req.action, "action is not in the game's allowlist");
-                        (req.reply)(status::NOT_ALLOWED);
+                        // Not one the game takes over telemetry: press its key instead (your
+                        // binding, else the game's default).
+                        let action = req.action.clone();
+                        let pressed = tokio::task::spawn_blocking(move || keybinds::press_action(&action)).await;
+                        match pressed {
+                            Ok(Ok(input)) => {
+                                tracing::info!(panel = req.panel, action = req.action, input, "pressed the action's key (not in the game's allowlist)");
+                                rig::note_action(&req.action);
+                                (req.reply)(1);
+                            }
+                            Ok(Err(e)) => {
+                                tracing::warn!(panel = req.panel, action = req.action, "action is not in the game's allowlist, and no key: {e}");
+                                (req.reply)(status::NOT_ALLOWED);
+                            }
+                            Err(_) => (req.reply)(status::NOT_ALLOWED),
+                        }
                         continue;
                     }
                     _ => {}

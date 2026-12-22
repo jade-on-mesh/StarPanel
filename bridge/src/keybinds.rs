@@ -113,3 +113,117 @@ mod tests {
         assert_eq!(vk_codes("mouse1"), None);
     }
 }
+
+// ---- The game's default bindings (Data.p4k: Data/Libs/Config/defaultProfile.xml) ------------------
+
+static DEFAULTS: Mutex<Option<(PathBuf, std::collections::HashMap<String, String>)>> = Mutex::new(None);
+
+/// Every action's default keyboard input ("lalt+k"), from a defaultProfile.xml tree.
+pub fn defaults_from(root: &crate::scfiles::XNode) -> std::collections::HashMap<String, String> {
+    let mut nodes = Vec::new();
+    root.walk(&mut nodes);
+    let mut out = std::collections::HashMap::new();
+    for n in nodes {
+        if !n.tag.eq_ignore_ascii_case("action") {
+            continue;
+        }
+        let Some(name) = n.attr("name") else { continue };
+        // keyboard="lalt+k", or a <keyboard input="..."/> (or <keyboard><inputdata input/>) inside.
+        let mut kb = n.attr("keyboard").map(str::to_owned);
+        if kb.as_deref().is_none_or(|k| k.trim().is_empty()) {
+            if let Some(k) = n.kid("keyboard") {
+                kb = k.attr("input").map(str::to_owned).or_else(|| k.kids.iter().find_map(|d| d.attr("input").map(str::to_owned)));
+            }
+        }
+        if let Some(k) = kb.map(|k| k.trim().to_owned()).filter(|k| !k.is_empty()) {
+            out.entry(name.to_owned()).or_insert(k);
+        }
+    }
+    out
+}
+
+/// The game's default keyboard input for an action, read once per Data.p4k.
+pub fn default_key(action: &str) -> Option<String> {
+    let p4k = crate::gamedata::p4k_path()?;
+    let mut d = DEFAULTS.lock().expect("defaults");
+    if d.as_ref().is_none_or(|(p, _)| *p != p4k) {
+        let map = (|| -> anyhow::Result<_> {
+            let e = crate::p4k::find(&p4k, &["libs/config/defaultprofile.xml"])?.into_iter().next().flatten().ok_or_else(|| anyhow::anyhow!("no defaultProfile.xml"))?;
+            Ok(defaults_from(&crate::scfiles::cryxml(&crate::p4k::read(&p4k, &e)?)?))
+        })()
+        .unwrap_or_else(|e| {
+            tracing::warn!("game's default key bindings: {e}");
+            Default::default()
+        });
+        tracing::info!(actions = map.len(), "game's default key bindings read");
+        *d = Some((p4k, map));
+    }
+    d.as_ref().and_then(|(_, m)| m.get(action).cloned())
+}
+
+/// Presses an action's key in the game, for actions the game won't take over telemetry: your
+/// binding, else the game's default. Brings the game's window to the front for it and puts the
+/// one you had back, as Locate does. Err when it has no keyboard key or the game isn't open.
+pub fn press_action(action: &str) -> anyhow::Result<String> {
+    let def = default_key(action).unwrap_or_default();
+    let input = keyboard(action, &def);
+    let vks = vk_codes(&input).ok_or_else(|| anyhow::anyhow!("{action} has no keyboard key"))?;
+    send::combo(&vks)?;
+    Ok(input)
+}
+
+#[cfg(windows)]
+mod send {
+    use std::time::Duration;
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, MAPVK_VK_TO_VSC,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, GetForegroundWindow, SetForegroundWindow};
+
+    fn key(vk: i32, up: bool) {
+        // Games read scan codes; these keys need the extended flag.
+        let ext = matches!(vk, 0xA3 | 0xA5 | 0x21..=0x28 | 0x2D | 0x2E);
+        let sc = unsafe { MapVirtualKeyW(vk as u32, MAPVK_VK_TO_VSC) } as u16;
+        let flags = KEYEVENTF_SCANCODE | if up { KEYEVENTF_KEYUP } else { 0 } | if ext { KEYEVENTF_EXTENDEDKEY } else { 0 };
+        let ki = KEYBDINPUT { wVk: 0, wScan: sc, dwFlags: flags, time: 0, dwExtraInfo: 0 };
+        let input = INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki } };
+        unsafe {
+            SendInput(1, &input, std::mem::size_of::<INPUT>() as i32);
+        }
+        std::thread::sleep(Duration::from_millis(30));
+    }
+
+    pub fn combo(vks: &[i32]) -> anyhow::Result<()> {
+        let title: Vec<u16> = "Star Citizen".encode_utf16().chain(std::iter::once(0)).collect();
+        unsafe {
+            let game = FindWindowW(std::ptr::null(), title.as_ptr());
+            if game.is_null() {
+                anyhow::bail!("the game's window isn't open");
+            }
+            let before = GetForegroundWindow();
+            if before != game {
+                SetForegroundWindow(game);
+                std::thread::sleep(Duration::from_millis(250));
+            }
+            for &v in vks {
+                key(v, false);
+            }
+            std::thread::sleep(Duration::from_millis(40));
+            for &v in vks.iter().rev() {
+                key(v, true);
+            }
+            if before != game && !before.is_null() {
+                std::thread::sleep(Duration::from_millis(150));
+                SetForegroundWindow(before);
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(not(windows))]
+mod send {
+    pub fn combo(_vks: &[i32]) -> anyhow::Result<()> {
+        anyhow::bail!("pressing the game's keys works on Windows only")
+    }
+}

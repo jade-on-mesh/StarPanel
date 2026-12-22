@@ -161,10 +161,6 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <input type="text" id="n-q" placeholder="Search places" autocomplete="off">
       <div id="n-res" style="margin-top:10px"></div>
     </div>
-    <div class="card"><h2>Photo credits</h2>
-      <p class="dim">The photos your panels show of where you are, with who took each one and its licence. Panels show the photo alone, to give it the room; the credit is here.</p>
-      <div id="pc-list"></div>
-    </div>
     <div class="card"><h2>About the data</h2><p class="dim">Places, bodies and screenshots come from <a href="https://starmap.space" target="_blank" rel="noopener">StarMap</a> (by Graupunkt and its contributors), downloaded at most once a day and kept on this PC. Screenshots are fetched only for your destination and credited to whoever uploaded them. Spotted a missing or wrong place? Add it on StarMap.</p></div>
   </section>
 
@@ -491,6 +487,10 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <label class="sw"><input type="checkbox" data-k="update_check"><span><b>Check for updates</b><span class="dim">Ask GitHub for a new release at start and every six hours.</span></span></label>
       <label class="sw"><input type="checkbox" data-k="start_with_windows"><span><b><span class="win-only">Start with Windows</span><span class="linux-only">Start when I sign in</span></b><span class="dim">Run in the background when you sign in. Open this window from the StarScreen shortcut.</span></span></label>
       <div class="fields"><label>More options <input type="text" data-t="extra" placeholder="As on the command line"></label></div>
+    </div>
+    <div class="card"><h2>Photo credits</h2>
+      <p class="dim">The photos your panels show of where you are, with who took each one and its licence. Panels show the photo alone, to give it the room; the credit is here.</p>
+      <div id="pc-list"></div>
     </div>
     <div class="row"><button class="btn" id="b-save">Save and restart</button><button class="btn ghost" id="b-folder">Open data folder</button><button class="btn ghost" id="b-quit">Quit StarScreen</button></div>
   </section>
@@ -918,7 +918,7 @@ async function creditsRefresh() {
   let r; try { r = await api("/api/credits"); } catch (e) { return; }
   $("pc-list").innerHTML = r.length ? r.map((c) => `<div style="border-top:1px solid var(--line);padding:6px 0"><b>${esc(c.place)}</b> <span class="dim">${c.who ? "by " + esc(c.who) + ", " : ""}${c.license ? esc(c.license) + ", " : ""}<a href="${esc(c.link)}" target="_blank" rel="noopener">${esc(c.source)}</a></span></div>`).join("") : '<p class="dim">No photos shown yet.</p>';
 }
-document.querySelector('nav button[data-tab="navigate"]').addEventListener("click", creditsRefresh);
+document.querySelector('nav button[data-tab="options"]').addEventListener("click", creditsRefresh);
 $("n-locate").onclick = () => api("/api/nav", { op: "locate" });
 $("n-clear").onclick = () => api("/api/nav", { op: "clear" }).then(() => setTimeout(navRefresh, 300));
 document.querySelector('nav button[data-tab="navigate"]').addEventListener("click", () => { navRefresh(); navSearch(); });
