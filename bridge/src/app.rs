@@ -1012,7 +1012,9 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             if let (Some(gd), false) = (crate::gamedata::current(), q.len() < 2) {
                 for r in gd.recipes.iter().filter(|r| r.name.to_lowercase().contains(&q)) {
                     let mine = owned.iter().any(|o| o.eq_ignore_ascii_case(&r.name));
-                    out.push(json!({"name": r.name, "minutes": r.minutes, "owned": mine, "slots": r.slots}));
+                    let mats: serde_json::Map<String, serde_json::Value> = r.slots.iter()
+                        .filter_map(|s| gd.materials.get(&s.material).map(|m| (s.material.clone(), json!(m)))).collect();
+                    out.push(json!({"name": r.name, "minutes": r.minutes, "owned": mine, "slots": r.slots, "materials": mats}));
                 }
             }
             out.sort_by_key(|r| !r["owned"].as_bool().unwrap_or(false));

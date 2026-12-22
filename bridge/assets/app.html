@@ -220,7 +220,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <div id="st-list"></div>
     </div>
     <div class="card"><h2>Crafting</h2>
-      <p class="dim">Look up a blueprint: what each slot takes, and what your materials' quality does to the result, from the game's data on this PC. Blueprints you have come first. Where two slots change the same stat, the total assumes their effects multiply; that's an estimate.</p>
+      <p class="dim">Look up a blueprint: what each slot takes, and what your materials' quality does to the result, from the game's data on this PC. Blueprints you have come first. A quality counts as its band's value first (Iron 758 counts as 710), and slots that change the same stat add their effects, as the game does.</p>
       <div class="row"><input type="text" id="cr-q" placeholder="What to make, e.g. A03, ADP Core" style="max-width:320px"></div>
       <div id="cr-res"></div>
       <div id="cr-one"></div>
@@ -935,7 +935,15 @@ $("st-add").onclick = async () => {
   $("st-amt").value = "";
 };
 function effAt(e, q) { if (q <= e.q0) return e.f0; if (q >= e.q1) return e.f1; return e.f0 + (e.f1 - e.f0) * (q - e.q0) / Math.max(1, e.q1 - e.q0); }
+// A quality counts as its band's value first (the game's quantization: Iron 758 counts as 710).
+function snapQ(r, mat, q) {
+  const m = r.materials && r.materials[mat];
+  if (!m || !m.bands) return q;
+  const b = m.bands.find((x) => q >= x[0] && q <= x[1]);
+  return b ? b[2] : q;
+}
 function effText(show, f) {
+  if (show === "add") return (f >= 0 ? "+" : "") + Math.round(f);
   if (show === "x") return "×" + f.toFixed(2);
   const pct = (show === "neg" ? 1 - f : f - 1) * 100;
   return (pct >= 0 ? "+" : "") + pct.toFixed(1) + "%";
@@ -961,11 +969,16 @@ function crShow() {
     else if (lots.length) { lot = lots[0]; q = lot.quality; }
     const need = sl.scu > 0 ? sl.scu * n : sl.count * n, unit = sl.scu > 0 ? " SCU" : "";
     const have = lot ? lot.amount : 0;
-    const effs = sl.effects.map((e) => { const f = effAt(e, q); totals[e.stat] = totals[e.stat] || { show: e.show, f: 1 }; totals[e.stat].f *= f; return `${esc(e.stat)} <b>${effText(e.show, f)}</b>`; }).join(", ");
+    const qs = snapQ(r, sl.material, q);
+    // Slots that move the same stat add their effects (checked in game): 1 + the sum of (factor - 1).
+    const effs = sl.effects.map((e) => { const f = effAt(e, qs); const t = totals[e.stat] = totals[e.stat] || { show: e.show, f: e.show === "add" ? 0 : 1 }; t.f += e.show === "add" ? f : f - 1; return `${esc(e.stat)} <b>${effText(e.show, f)}</b>`; }).join(", ");
+    const mi = r.materials && r.materials[sl.material];
+    const usual = mi && mi.spread ? ` · found at quality ${Math.round(mi.spread[0])}-${Math.round(mi.spread[1])}` : "";
+    const snapNote = qs !== q ? ` · ${q} counts as ${qs}` : "";
     const opts = lots.map((l) => `<option value="lot:${l.quality}" ${lot === l ? "selected" : ""}>Yours: quality ${l.quality} (${fmtAmt(l.amount)}${unit})</option>`).join("") + `<option value="typed" ${!lot ? "selected" : ""}>Type a quality</option>`;
     return `<div style="border-top:1px solid var(--line);padding:8px 0"><div class="row"><span class="grow"><b>${esc(sl.slot || "Slot")}</b>: ${fmtAmt(need)}${unit || "×"} ${esc(sl.material)}${sl.min_quality ? ` <span class="dim">(quality ${sl.min_quality}+)</span>` : ""}</span>
       <select id="cr-lot${i}" data-cr-i="${i}" style="width:auto">${opts}</select> ${!lot ? `<input type="number" id="cr-qv${i}" data-cr-i="${i}" min="0" max="1000" value="${q}" style="width:80px" aria-label="Quality of ${esc(sl.material)}">` : ""}</div>
-      <div class="dim" style="font-size:13px">${effs || "Quality doesn't change the result."}${lot ? (have >= need ? ' <span class="ok">enough</span>' : ` <span class="warn">${fmtAmt(need - have)}${unit} short</span>`) : ""}</div></div>`;
+      <div class="dim" style="font-size:13px">${effs || "Quality doesn't change the result."}${snapNote}${usual}${lot ? (have >= need ? ' <span class="ok">enough</span>' : ` <span class="warn">${fmtAmt(need - have)}${unit} short</span>`) : ""}</div></div>`;
   }).join("");
   const tot = Object.entries(totals).map(([k, v]) => `${esc(k)} <b>${effText(v.show, v.f)}</b>`).join(", ");
   $("cr-one").innerHTML = `<h3 style="margin-top:12px">${esc(r.name)}${r.owned ? ' <span class="ok">blueprint yours</span>' : ' <span class="dim">blueprint not in your logbook</span>'}</h3>

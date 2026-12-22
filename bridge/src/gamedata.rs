@@ -21,7 +21,7 @@ use serde_json::Value;
 
 use crate::datacore::{ref_id, DataCore};
 
-const VERSION: u32 = 9;
+const VERSION: u32 = 10;
 const CONTRACT_TYPES: [&str; 3] = ["CareerContract", "Contract", "ContractLegacy"];
 
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -97,6 +97,69 @@ pub struct GameData {
     /// and the ATLS the game sends no vehicle, only your seat.
     #[serde(default)]
     pub rides: HashMap<String, (String, String)>,
+    /// Material (the game's name) -> its quality bands and the spread you usually find it at.
+    #[serde(default)]
+    pub materials: HashMap<String, Material>,
+}
+
+/// How a material's quality counts in crafting: a quality first snaps to its band's value
+/// ([start, end, value]; Iron 758 counts as 710); and the quality it's usually found at.
+#[derive(Default, Clone, Debug, Serialize, Deserialize)]
+pub struct Material {
+    pub bands: Vec<[u16; 3]>,
+    /// min, max, mean, standard deviation.
+    pub spread: Option<[f32; 4]>,
+}
+
+fn materials(rd: &mut Reader) -> HashMap<String, Material> {
+    let mut out = HashMap::new();
+    let recs: Vec<usize> = rd.dc.records_of("ResourceType");
+    let mut raw: HashMap<String, Material> = HashMap::new();
+    for i in recs {
+        let rec = rd.dc.record(i, 4);
+        let cls = rd.dc.record_name(i).rsplit('.').next().unwrap_or("").to_owned();
+        let mut q = Vec::new();
+        objects_of(&rec, "CraftingQualityQuantization_RecordRef", &mut q);
+        let Some(qr) = q.first().map(|x| x["qualityQuantizationRecord"].clone()) else { continue };
+        let mut m = Material::default();
+        if let Some(qq) = rd.dc.find(&qr, 3) {
+            for b in qq["qualityQuantization"]["bands"].as_array().into_iter().flatten() {
+                let g = |k: &str| b[k].as_u64().unwrap_or(0).min(1000) as u16;
+                m.bands.push([g("start"), g("end"), g("mappedValue")]);
+            }
+        }
+        let mut d = Vec::new();
+        objects_of(&rec, "CraftingQualityDistribution_RecordRef", &mut d);
+        if let Some(dr) = d.first().and_then(|x| rd.dc.find(&x["qualityDistributionRecord"], 2)) {
+            let n = &dr["qualityDistribution"];
+            let f = |k: &str| n[k].as_f64().unwrap_or(0.0) as f32;
+            if n.is_object() && f("max") > 0.0 {
+                m.spread = Some([f("min"), f("max"), f("mean"), f("stddev")]);
+            }
+        }
+        if m.bands.is_empty() {
+            continue;
+        }
+        let mut name = rd.text(&rec["displayName"]);
+        if name.is_empty() {
+            name = cls.clone();
+        }
+        raw.insert(cls.to_lowercase(), m.clone());
+        out.insert(name, m);
+    }
+    // Refined materials with no quality data of their own keep the raw ore's (refining keeps quality).
+    for i in rd.dc.records_of("ResourceType") {
+        let cls = rd.dc.record_name(i).rsplit('.').next().unwrap_or("").to_lowercase();
+        let rec = rd.dc.record(i, 1);
+        let name = rd.text(&rec["displayName"]);
+        if name.is_empty() || out.contains_key(&name) {
+            continue;
+        }
+        if let Some(m) = raw.get(&format!("raw{cls}")) {
+            out.insert(name, m.clone());
+        }
+    }
+    out
 }
 
 /// Every string under an "entityClassName" key and every record a "_ref" points to, inside `v`.
@@ -215,7 +278,7 @@ pub struct Slot {
 pub struct Effect {
     pub stat: String,
     /// How the game shows it: "pct" a % change, "neg" a % change the other way round (lower is
-    /// better, like recoil), "x" the factor itself.
+    /// better, like recoil), "x" the factor itself, "add" whole steps added (power pips).
     pub show: String,
     pub q0: f32,
     pub f0: f32,
@@ -237,6 +300,8 @@ fn recipe_effects(rd: &mut Reader, ctx: &Value) -> Vec<Effect> {
         let show = if t.contains("Negated") { "neg" } else if t.contains("Percent") { "pct" } else { "x" };
         for r in m["valueRanges"].as_array().into_iter().flatten() {
             let f = |k: &str| r[k].as_f64().unwrap_or(0.0) as f32;
+            // Most ranges scale the stat; "Additive" ones add whole steps (power pips: -1 / 0 / +1).
+            let show = if r["_type"].as_str().unwrap_or("").contains("Additive") { "add" } else { show };
             out.push(Effect { stat: stat.clone(), show: show.to_owned(), q0: f("startQuality"), f0: f("modifierAtStart"), q1: f("endQuality"), f1: f("modifierAtEnd") });
         }
     }
@@ -854,6 +919,7 @@ pub fn extract(dcb: Vec<u8>, ini: &str, key: &str) -> Result<GameData> {
     gd.wikelo = wikelo_trades(&mut rd);
     gd.recipes = recipes(&mut rd);
     gd.rides = rides(&mut rd);
+    gd.materials = materials(&mut rd);
     // The ships' mining constants (the newest "Ship" set, else the plain one).
     let globals: Vec<(String, usize)> = rd.dc.records_of("MiningGlobalParams").into_iter().map(|i| (rd.dc.record_name(i), i)).collect();
     let pick = globals
