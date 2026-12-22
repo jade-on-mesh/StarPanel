@@ -302,6 +302,7 @@ const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT] = {
     {0x1519, "planet_close_rev", 3},
     {0x151A, "place_pic_rev", 3},
     {0x151B, "place_pic_credit", 6},
+    {0x151C, "place_pic_of", 6},
     {0x1600, "nav_src", 2},
     {0x1601, "nav_fix_age", 3},
     {0x1602, "nav_near", 6},

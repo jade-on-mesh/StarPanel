@@ -3101,7 +3101,8 @@ static void death_recap(void) {
 }
 
 // The arrival title shows for about 4 s when the bridge says you've arrived somewhere new.
-static lv_obj_t *s_arrive_disc, *s_arrive_facts;
+static lv_obj_t *s_arrive_disc, *s_arrive_facts, *s_arrive_pic;
+static int s_arrive_ds;
 static void show_obj(lv_obj_t *o, bool on) { if (on) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN); }
 static char s_arrive_body[40], s_arrive_f[160];
 static int s_arrive_oy, s_arrive_oh;
@@ -3327,6 +3328,52 @@ static void refinery_ask(void) {
     }
 }
 
+// "SERAPHIM STATION" against the place the picture is of: either holding the other, any case.
+static bool ci_has(const char *h, const char *n) {
+    size_t ln = strlen(n);
+    if (!ln) return false;
+    for (; *h; h++) {
+        size_t i = 0;
+        while (i < ln && h[i] && tolower((unsigned char)h[i]) == tolower((unsigned char)n[i])) i++;
+        if (i == ln) return true;
+    }
+    return false;
+}
+// The arrival card prefers the photo of the place (the one NAV shows under Location), when the
+// bridge has one of where you arrived; else the body as the globe draws it.
+static void arrive_photo(void) {
+    if (!s_arrive_pic) return;
+    static lv_image_dsc_t pic;
+    vmfd_planet_t pp;
+    const char *of = vmfd_get_s(VF_PLACE_PIC_OF);
+    bool has = of && *of && s_arrive_t[0] && (ci_has(s_arrive_t, of) || ci_has(of, s_arrive_t)) && vmfd_planet(2, &pp) && pp.w > 0 && pp.h > 0;
+    if (has && (pic.data != (const uint8_t *)pp.px || lv_image_get_src(s_arrive_pic) != &pic)) {
+        memset(&pic, 0, sizeof pic);
+        pic.header.magic = LV_IMAGE_HEADER_MAGIC;
+        pic.header.cf = LV_COLOR_FORMAT_RGB565;
+        pic.header.w = (uint32_t)pp.w;
+        pic.header.h = (uint32_t)pp.h;
+        pic.header.stride = (uint32_t)pp.w * 2;
+        pic.data = (const uint8_t *)pp.px;
+        pic.data_size = (uint32_t)pp.w * pp.h * 2;
+        lv_image_cache_drop(&pic);
+        lv_image_set_src(s_arrive_pic, &pic);
+        // Its height a bit over the globe's, kept in shape, and no wider than the card.
+        int want_h = s_arrive_ds * 3 / 2, max_w = lv_obj_get_content_width(s_arrive) - 16;
+        uint32_t sc = (uint32_t)(256L * want_h / pp.h);
+        if (max_w > 16 && (long)pp.w * sc / 256 > max_w) sc = (uint32_t)(256L * max_w / pp.w);
+        if (sc < 16) sc = 16;
+        lv_image_set_scale(s_arrive_pic, sc);
+        lv_obj_set_size(s_arrive_pic, (int32_t)((long)pp.w * sc / 256), (int32_t)((long)pp.h * sc / 256));
+        lv_image_set_inner_align(s_arrive_pic, LV_IMAGE_ALIGN_CENTER);
+    }
+    bool was = !lv_obj_has_flag(s_arrive_pic, LV_OBJ_FLAG_HIDDEN);
+    show_obj(s_arrive_pic, has);
+    if (has && s_arrive_disc) show_obj(s_arrive_disc, false);
+    else if (s_arrive_disc) show_obj(s_arrive_disc, s_arrive_body[0] != 0);
+    if (was != has) arrive_place();
+}
+
 static void arrival_title(bool live) {
     if (!s_arrive) return;
     int32_t seq = vmfd_i(VF_ARRIVE_SEQ, 0);
@@ -3365,12 +3412,14 @@ static void arrival_title(bool live) {
                 show_obj(s_arrive_facts, s_arrive_f[0] != 0);
             }
             lv_obj_remove_flag(s_arrive, LV_OBJ_FLAG_HIDDEN);
+            arrive_photo();
             arrive_place();
             lv_obj_fade_in(s_arrive, 350, 0);
             s_arrive_until = now + (card ? 6000 : 4000);
         }
     }
     s_arrive_prev = seq;
+    if (s_arrive_until) arrive_photo();   // the photo can come in while the card is up
     if (s_arrive_until && s_arrive_disc && !lv_obj_has_flag(s_arrive_disc, LV_OBJ_FLAG_HIDDEN)) ui_planet_update(s_arrive_disc);
     if (s_arrive_until && (int32_t)(now - s_arrive_until) >= 0) {
         s_arrive_until = 0;
@@ -6068,6 +6117,11 @@ static void build_overlays(void) {
     lv_obj_remove_flag(s_arrive_disc, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_move_to_index(s_arrive_disc, 0);
     lv_obj_add_flag(s_arrive_disc, LV_OBJ_FLAG_HIDDEN);
+    s_arrive_ds = ds;
+    s_arrive_pic = lv_image_create(s_arrive);
+    lv_obj_remove_flag(s_arrive_pic, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_move_to_index(s_arrive_pic, 0);
+    lv_obj_add_flag(s_arrive_pic, LV_OBJ_FLAG_HIDDEN);
     // A rebuild (a page or theme change) while a title is up shows it again.
     if (s_arrive_until && (int32_t)(s_arrive_until - vmfd_millis()) > 300) {
         ui_set_text(s_arrive_title, s_arrive_t);
@@ -6076,6 +6130,7 @@ static void build_overlays(void) {
         ui_set_text(s_arrive_facts, s_arrive_f);
         if (s_arrive_f[0]) lv_obj_remove_flag(s_arrive_facts, LV_OBJ_FLAG_HIDDEN);
         if (s_arrive_body[0]) lv_obj_remove_flag(s_arrive_disc, LV_OBJ_FLAG_HIDDEN);
+        arrive_photo();
         arrive_place();
     } else {
         lv_obj_add_flag(s_arrive, LV_OBJ_FLAG_HIDDEN);

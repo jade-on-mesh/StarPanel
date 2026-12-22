@@ -605,6 +605,8 @@ pub mod id {
     pub const PLACE_PIC_REV: u16 = 0x151A;
     /// Who took that picture, its licence and where it's from
     pub const PLACE_PIC_CREDIT: u16 = 0x151B;
+    /// The place or body that picture shows (the arrival card uses it only when it is of where you arrived)
+    pub const PLACE_PIC_OF: u16 = 0x151C;
     /// Where the position and directions come from: 0 none yet, 1 StarScreen (/showlocation), 2 VerseGuide
     pub const NAV_SRC: u16 = 0x1600;
     /// Seconds since the last /showlocation position
@@ -1240,6 +1242,7 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1519, "planet_close_rev", Ty::I32),
     (0x151A, "place_pic_rev", Ty::I32),
     (0x151B, "place_pic_credit", Ty::Str),
+    (0x151C, "place_pic_of", Ty::Str),
     (0x1600, "nav_src", Ty::U8),
     (0x1601, "nav_fix_age", Ty::I32),
     (0x1602, "nav_near", Ty::Str),

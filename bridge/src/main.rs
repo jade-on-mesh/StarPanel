@@ -1505,11 +1505,13 @@ async fn main() -> Result<()> {
                     }
                     snap.put(id::PLACE_PIC_REV, wire::Value::I32(p.rev));
                     snap.put(id::PLACE_PIC_CREDIT, wire::Value::Str(p.credit.clone()));
+                    snap.put(id::PLACE_PIC_OF, wire::Value::Str(wire::truncate_utf8(&p.of, 62).to_owned()));
                 }
                 None => {
                     published.planet[2] = None;
                     snap.put(id::PLACE_PIC_REV, wire::Value::Absent);
                     snap.put(id::PLACE_PIC_CREDIT, wire::Value::Absent);
+                    snap.put(id::PLACE_PIC_OF, wire::Value::Absent);
                 }
             }
         }

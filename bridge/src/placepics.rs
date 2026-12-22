@@ -29,6 +29,8 @@ pub struct PlacePic {
     pub px: Arc<Vec<u16>>,
     /// "VixTheFae, CC BY 4.0, Star Citizen Wiki"
     pub credit: String,
+    /// The place or body it shows.
+    pub of: String,
 }
 
 #[derive(Default)]
@@ -408,7 +410,7 @@ pub fn start() -> (mpsc::Sender<Ask>, Arc<Mutex<Shown>>) {
                                 let credit = crate::wire::truncate_utf8(&if who.is_empty() { "StarMap.space".to_owned() } else { format!("{who}, StarMap.space") }, 64).to_owned();
                                 note_credit(Credit { place: place.clone(), who: who.clone(), license: String::new(), source: "StarMap.space".into(),
                                     link: "https://starmap.space".into(), at: now() });
-                                pic = Some(Arc::new(PlacePic { rev, w, h, px: Arc::new(px), credit }));
+                                pic = Some(Arc::new(PlacePic { rev, w, h, px: Arc::new(px), credit, of: if place.is_empty() { body.clone() } else { place.clone() } }));
                             }
                             Err(err) => tracing::warn!("StarMap's screenshot of place {item} couldn't be read: {err:#}"),
                         },
@@ -432,7 +434,7 @@ pub fn start() -> (mpsc::Sender<Ask>, Arc<Mutex<Shown>>) {
                                 let credit = crate::wire::truncate_utf8(&format!("{who}{}, Star Citizen Wiki", e.license), 64).to_owned();
                                 note_credit(Credit { place: name.to_owned(), who: e.artist.clone(), license: e.license.clone(), source: "Star Citizen Wiki".into(),
                                     link: format!("https://starcitizen.tools/File:{}", e.file.replace(' ', "_")), at: now() });
-                                pic = Some(Arc::new(PlacePic { rev, w, h, px: Arc::new(px), credit }));
+                                pic = Some(Arc::new(PlacePic { rev, w, h, px: Arc::new(px), credit, of: name.to_owned() }));
                                 break;
                             }
                             Err(err) => tracing::warn!("the picture of {name} couldn't be read: {err:#}"),

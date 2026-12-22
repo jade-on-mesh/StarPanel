@@ -306,6 +306,7 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_PLANET_CLOSE_REV       0x1519  /* i32: PlanetFab close-up picture the panels should show (its rev); absent: none */
 #define VF_PLACE_PIC_REV          0x151A  /* i32: Revision of the picture of where you are (from the Star Citizen Wiki), sent as a PLANET message of kind 2 */
 #define VF_PLACE_PIC_CREDIT       0x151B  /* str: Who took that picture, its licence and where it's from */
+#define VF_PLACE_PIC_OF           0x151C  /* str: The place or body that picture shows (the arrival card uses it only when it is of where you arrived) */
 #define VF_NAV_SRC                0x1600  /* u8: Where the position and directions come from: 0 none yet, 1 StarScreen (/showlocation), 2 VerseGuide */
 #define VF_NAV_FIX_AGE            0x1601  /* i32: Seconds since the last /showlocation position */
 #define VF_NAV_NEAR               0x1602  /* str: Nearest known location, e.g. "Shubin SCD-1, 1.8 km" */
@@ -473,5 +474,5 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_SESSION_SUMMARY        0x19A4  /* str: The session that ended: "seconds|aUEC earned|contracts|kills|deaths|crashes|ships" */
 #define VF_DIST_AU                0x19A5  /* u8: 1: panels show distances over 10,000 km in AU (the app's Navigation setting) */
 
-#define VMFD_FIELD_COUNT 466
+#define VMFD_FIELD_COUNT 467
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

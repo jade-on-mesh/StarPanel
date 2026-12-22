@@ -349,6 +349,7 @@
 0x1519  planet_close_rev     i32     PlanetFab close-up picture the panels should show (its rev); absent: none
 0x151A  place_pic_rev        i32     Revision of the picture of where you are (from the Star Citizen Wiki), sent as a PLANET message of kind 2
 0x151B  place_pic_credit     str     Who took that picture, its licence and where it's from
+0x151C  place_pic_of         str     The place or body that picture shows (the arrival card uses it only when it is of where you arrived)
 
 # --- StarScreen's own navigation: /showlocation positions, StarMap locations ----------------------
 0x1600  nav_src              u8      Where the position and directions come from: 0 none yet, 1 StarScreen (/showlocation), 2 VerseGuide
