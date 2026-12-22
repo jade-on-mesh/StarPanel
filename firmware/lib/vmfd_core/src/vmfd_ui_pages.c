@@ -3440,7 +3440,7 @@ void settings_build(lv_obj_t *content) {
         lv_obj_t *sr = ui_row(opts, 8);
         lv_obj_set_width(sr, LV_PCT(100));
         lv_obj_set_flex_align(sr, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-        ui_label(sr, F.body, T->text, ui_up("Screen"));
+        ui_label(sr, F.body, T->text, ui_up(g_layout == VMFD_LAYOUT_MFD ? "Screen (side panel, buttons)" : "Screen"));
         lv_obj_t *sd = lv_dropdown_create(sr);
         lv_dropdown_set_options(sd, "Auto\nLandscape\nPortrait");
         lv_dropdown_set_selected(sd, g_settings.reserved[5] <= 2 ? g_settings.reserved[5] : 0);

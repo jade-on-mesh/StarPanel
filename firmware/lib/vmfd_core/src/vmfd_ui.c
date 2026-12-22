@@ -6412,6 +6412,9 @@ __attribute__((weak)) void vmfd_board_restart(void) {}
 
 bool vmfd_wants_turn(const vmfd_settings_t *s, int board_layout, bool native_portrait, bool square) {
     if (square || !s || s->version != 3) return false;
+    // A main panel is always landscape (its frames are drawn for a wide screen); the Screen choice
+    // is for side panels and button boxes.
+    if (vmfd_role_layout(s->reserved[4], (vmfd_layout_t)board_layout) == VMFD_LAYOUT_MFD) return native_portrait;
     switch (s->reserved[5]) {
         case 1: return native_portrait;    // landscape
         case 2: return !native_portrait;   // portrait
