@@ -120,8 +120,27 @@ impl PanelLink for SerialLink {
         }
     }
     fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
-        self.port.write_all(bytes)?;
-        self.port.flush()
+        // The port's 20 ms timeout is for reading. A big burst (a planet's maps arriving, say)
+        // can take longer than that to go out at 921600 baud: that isn't a failure, so keep
+        // writing for up to 3 s before giving up on the panel. (Before 1.2.8 one slow write
+        // closed the port, and the same burst on reconnecting closed it again, for ever.)
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let mut off = 0;
+        while off < bytes.len() {
+            match self.port.write(&bytes[off..]) {
+                Ok(n) if n > 0 => off += n,
+                Ok(_) => {}
+                Err(e) if matches!(e.kind(), io::ErrorKind::TimedOut | io::ErrorKind::Interrupted | io::ErrorKind::WouldBlock) => {}
+                Err(e) => return Err(e),
+            }
+            if off < bytes.len() && Instant::now() > deadline {
+                return Err(io::Error::new(io::ErrorKind::TimedOut, "the panel isn't taking data"));
+            }
+        }
+        match self.port.flush() {
+            Err(e) if e.kind() == io::ErrorKind::TimedOut => Ok(()),
+            r => r,
+        }
     }
     fn name(&self) -> String {
         self.name.clone()
@@ -503,7 +522,7 @@ fn run_session_inner(
             out.extend(wire::frame(&wire::ping()));
         }
         if !out.is_empty() && link.write_all(&out).is_err() {
-            tracing::info!(port, panel = panel_name, "panel write failed; closing");
+            tracing::info!(port, panel = panel_name, bytes = out.len(), "panel write failed; closing");
             return SessionEnd::Closed;
         }
     }
