@@ -39,8 +39,15 @@ static lv_obj_t *s_content, *s_rail;
 static lv_obj_t *columns(lv_obj_t *parent, int gap) {
     lv_obj_t *row = ui_box(parent);
     lv_obj_set_size(row, LV_PCT(100), LV_PCT(100));
-    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-    lv_obj_set_style_pad_column(row, gap, 0);
+    if (ui_portrait()) {
+        // A tall screen: the columns one above another, each the full width (ui_portrait_fix).
+        lv_obj_set_flex_flow(row, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_style_pad_row(row, gap, 0);
+        lv_obj_add_flag(row, LV_OBJ_FLAG_USER_1);
+    } else {
+        lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+        lv_obj_set_style_pad_column(row, gap, 0);
+    }
     return row;
 }
 

@@ -80,9 +80,25 @@ impl Worn {
     pub fn note_log(&mut self, e: &LogEvent, handle: &str) {
         match e {
             LogEvent::Attached { actor, class, port } if !handle.is_empty() && actor.eq_ignore_ascii_case(handle) => {
-                let worn = port == "Body_ItemPort" || port == "Head_ItemPort" || port.starts_with("Armor_");
-                if worn && self.ports.get(port) != Some(class) {
-                    self.ports.insert(port.clone(), class.to_lowercase());
+                // On the body: armour, clothes (shirt, jacket, trousers, shoes, gloves, hat) and
+                // the backpack. Not a helmet clipped to the hip (helmethook) or held in a hand.
+                let worn = port == "Body_ItemPort"
+                    || port == "Head_ItemPort"
+                    || port == "Hat_ItemPort"
+                    || port.eq_ignore_ascii_case("backpack")
+                    || port.starts_with("Armor_")
+                    || port.starts_with("Clothing_");
+                if !worn {
+                    return;
+                }
+                // "Default" is the game emptying the slot (taking it off).
+                let class = class.to_lowercase();
+                if class == "default" {
+                    if self.ports.remove(port).is_some() {
+                        self.rev += 1;
+                    }
+                } else if self.ports.get(port) != Some(&class) {
+                    self.ports.insert(port.clone(), class);
                     self.rev += 1;
                 }
             }
@@ -110,6 +126,47 @@ fn region(x: f32, z: f32, z0: f32, h: f32) -> u8 {
     } else {
         2
     }
+}
+
+/// A rigid model's triangles in the model's own frame: each part's vertices moved to where its node
+/// sits (the node tree is in the .cga; the triangles say which node they belong to).
+fn place_parts(cga: &[u8], m: crate::scfiles::IvoMesh) -> (Vec<[f32; 3]>, Vec<[u32; 3]>) {
+    use crate::scfiles as sc;
+    let nodes = sc::nodes(cga).unwrap_or_default();
+    // Each node's place in the whole model: its parents' places, then its own.
+    let mut world: Vec<Option<(sc::Q, sc::V3)>> = vec![None; nodes.len()];
+    fn get(i: usize, nodes: &[sc::Node], w: &mut Vec<Option<(sc::Q, sc::V3)>>, depth: u32) -> (sc::Q, sc::V3) {
+        if let Some(x) = w[i] {
+            return x;
+        }
+        let n = &nodes[i];
+        let local = (n.q, n.p);
+        let x = if n.parent < 0 || n.parent as usize >= nodes.len() || n.parent as usize == i || depth > 100 {
+            local
+        } else {
+            let pa = get(n.parent as usize, nodes, w, depth + 1);
+            let r = sc::qrot(pa.0, local.1);
+            (sc::qnorm(sc::qmul(pa.0, local.0)), [pa.1[0] + r[0], pa.1[1] + r[1], pa.1[2] + r[2]])
+        };
+        w[i] = Some(x);
+        x
+    }
+    let by_obj: std::collections::HashMap<i32, (sc::Q, sc::V3)> =
+        (0..nodes.len()).map(|i| (nodes[i].obj, get(i, &nodes, &mut world, 0))).collect();
+    let mut out = m.pos.clone();
+    let mut moved = vec![false; out.len()];
+    for (t, obj) in &m.tri {
+        let Some(x) = by_obj.get(obj) else { continue };
+        for &i in t {
+            let i = i as usize;
+            if !moved[i] {
+                moved[i] = true;
+                let r = sc::qrot(x.0, m.pos[i]);
+                out[i] = [r[0] + x.1[0], r[1] + x.1[1], r[2] + x.1[2]];
+            }
+        }
+    }
+    (out, m.tri.into_iter().map(|(t, _)| t).collect())
 }
 
 /// Turns each arm down about its shoulder until it hangs about 12° out from the body, from whatever
@@ -160,8 +217,20 @@ pub const BODY_FOLDS: usize = 2000;
 pub fn build(files: &crate::rig::Files, paths: &[String], rev: i32) -> anyhow::Result<PlanetTex> {
     let mut pos: Vec<[f32; 3]> = Vec::new();
     let mut tri: Vec<[u32; 3]> = Vec::new();
+    // Rigid pieces (a backpack: .cga), hung on a bone in the game; placed on the back below.
+    let mut rigid: Vec<(Vec<[f32; 3]>, Vec<[u32; 3]>)> = Vec::new();
     for p in paths {
         let file = format!("{p}m");
+        let lp = p.to_lowercase();
+        if lp.ends_with(".cga") || lp.ends_with(".cgf") {
+            let Some(cga) = files.get(p) else { continue };
+            let Some(b) = files.get(&file).or_else(|| files.get(p)) else { continue };
+            match crate::scfiles::mesh(&b) {
+                Ok(m) => rigid.push(place_parts(&cga, m)),
+                Err(e) => tracing::debug!("body: {file}: {e:#}"),
+            }
+            continue;
+        }
         let Some(b) = files.get(&file).or_else(|| files.get(p)) else {
             tracing::debug!("body: no {file}");
             continue;
@@ -186,6 +255,33 @@ pub fn build(files: &crate::rig::Files, paths: &[String], rev: i32) -> anyhow::R
         }
     }
     let h = (hi[2] - lo[2]).max(0.1);
+    // A backpack against the back (the body faces −y, so its back is towards +y): centred across,
+    // its top at the shoulder blades, its front touching the furthest-back point of the torso.
+    for (rp, rt) in rigid {
+        let (mut rlo, mut rhi) = ([f32::MAX; 3], [f32::MIN; 3]);
+        for v in &rp {
+            for k in 0..3 {
+                rlo[k] = rlo[k].min(v[k]);
+                rhi[k] = rhi[k].max(v[k]);
+            }
+        }
+        let biggest = (0..3).map(|k| rhi[k] - rlo[k]).fold(0.0f32, f32::max);
+        if rp.is_empty() || rhi[2] - rlo[2] > h || biggest < 0.11 * h {
+            continue; // not a sensible size (only a strap or buckle of it was read)
+        }
+        let back = pos
+            .iter()
+            .filter(|v| (v[2] - lo[2]) / h > 0.55 && (v[2] - lo[2]) / h < 0.8 && v[0].abs() < 0.12 * h)
+            .map(|v| v[1])
+            .fold(f32::MIN, f32::max);
+        let back = if back > f32::MIN { back } else { (lo[1] + hi[1]) / 2.0 };
+        let cx = (lo[0] + hi[0]) / 2.0;
+        let off = [cx - (rlo[0] + rhi[0]) / 2.0, back - rlo[1], lo[2] + 0.80 * h - rhi[2]];
+
+        let base = pos.len() as u32;
+        pos.extend(rp.iter().map(|v| [v[0] + off[0], v[1] + off[1], v[2] + off[2]]));
+        tri.extend(rt.into_iter().map(|t| t.map(|i| i + base)));
+    }
     let centre = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, (lo[2] + hi[2]) / 2.0];
     let k = 254.0 / h;
     let tagged: Vec<([u32; 3], u8)> = tri
@@ -227,7 +323,11 @@ impl Body {
         self.built_for = Some((sex, self.worn.rev));
         self.rev += 1;
         // The worn models, the body and head first; without a Game.log list yet, the bare body.
-        let order = ["Body_ItemPort", "Head_ItemPort", "Armor_Undersuit", "Armor_Legs", "Armor_Torso", "Armor_Arms", "Armor_Helmet", "Armor_Backpack"];
+        let order = [
+            "Body_ItemPort", "Head_ItemPort", "Armor_Undersuit", "Clothing_Legs", "Clothing_Feet", "Clothing_Torso_0",
+            "Clothing_Torso_1", "Clothing_Hands", "Armor_Legs", "Armor_Torso", "Armor_Arms", "Armor_Helmet", "Hat_ItemPort",
+            "Armor_Backpack", "backpack",
+        ];
         let mut paths: Vec<String> = Vec::new();
         for port in order {
             if let Some(class) = self.worn.ports.get(port) {
@@ -300,5 +400,12 @@ mod tests {
         w.note_log(&at("Armor_Torso", "x"), "SomeoneElse");
         assert_eq!(w.ports.len(), 1);
         assert_eq!(w.rev, 1);
+        // Clothes and the backpack count; the helmet taken off (slot emptied, then on the hip) goes.
+        w.note_log(&at("Clothing_Torso_1", "slaver_jacket_01"), "JadeStarwatcher");
+        w.note_log(&at("backpack", "cds_backpack_01"), "JadeStarwatcher");
+        w.note_log(&at("Armor_Helmet", "Default"), "JadeStarwatcher");
+        w.note_log(&at("helmethook_attach", "rsi_odyssey_undersuit_helmet_01_01_01"), "JadeStarwatcher");
+        assert!(w.ports.contains_key("Clothing_Torso_1") && w.ports.contains_key("backpack"));
+        assert!(!w.ports.contains_key("Armor_Helmet") && !w.ports.contains_key("helmethook_attach"));
     }
 }

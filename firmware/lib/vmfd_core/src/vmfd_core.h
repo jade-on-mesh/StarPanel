@@ -32,7 +32,8 @@ typedef struct {
     uint8_t gauge;        // round gauge panels: which instrument is shown
     uint8_t reserved[6];  // [0] settings migrations done, [1] StarTrip reversed (elbow on the right),
                           // [2] quantum tunnel and arrival cards, [3] place in a panel wall (0 none, 1 left, 2 centre, 3 right, 4 overhead, 5 low),
-                          // [4] role: 0 the board's own, 1 main panel (pages), 2 side panel (lamps and switches), 3 button box
+                          // [4] role: 0 the board's own, 1 main panel (pages), 2 side panel (lamps and switches), 3 button box,
+                          // [5] screen: 0 auto (upright boards turn sideways as a main panel), 1 landscape, 2 portrait
     // Per-maker override: indexed by the maker theme AUTO would pick; 0 = that maker's own theme,
     // else the index + 1 of the theme to use instead (normally one of the generic themes).
     uint8_t maker_theme[48];
@@ -44,6 +45,9 @@ bool vmfd_board_load_settings(vmfd_settings_t *s);   // false = use defaults
 bool vmfd_board_native_portrait(void);
 bool vmfd_board_turned(void);
 void vmfd_board_restart(void);
+// Whether the screen should be turned a quarter from how the board is built, for these settings:
+// the Screen choice (auto, landscape, portrait) and, on auto, the role.
+bool vmfd_wants_turn(const vmfd_settings_t *s, int board_layout, bool native_portrait, bool square);
 // Memory check for hunting damage (a no-op unless the panel is watching).
 void vmfd_heap_probe(const char *where);
 void vmfd_board_save_settings(const vmfd_settings_t *s);

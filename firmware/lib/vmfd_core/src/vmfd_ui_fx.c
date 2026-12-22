@@ -825,7 +825,7 @@ static void draw_tunnel(lv_layer_t *layer) {
     // Bottom line: distance left, fuel after the jump, the contract clock.
     char l[40] = "", mid[40] = "", r[40] = "";
     if (isfinite(rem)) {
-        if (rem > 1e7f && ui_dist_au()) { char d[24]; ui_fmt_au(d, sizeof d, rem); snprintf(l, sizeof l, "%s to go", d); }
+        if (ui_dist_au()) { char d[24]; ui_fmt_distance(d, sizeof d, rem); snprintf(l, sizeof l, "%s to go", d); }
         else if (rem > 1e9f) snprintf(l, sizeof l, "%.1f Gm to go", rem / 1e9f);
         else if (rem > 1e6f) snprintf(l, sizeof l, "%.0f Mm to go", rem / 1e6f);
         else snprintf(l, sizeof l, "%.0f km to go", rem / 1e3f);

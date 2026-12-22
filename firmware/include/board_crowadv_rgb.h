@@ -11,7 +11,7 @@
 // board's I/O header and can drive a buzzer or a vibration motor.
 #pragma once
 #ifndef BOARD_RGB_FREQ
-#define BOARD_RGB_FREQ 13990000
+#define BOARD_RGB_FREQ 12000000   // a little under 14 MHz: the panel reads PSRAM directly (no bounce buffer) and lost its place when PSRAM was busy
 #endif
 #define LGFX_USE_V1
 #include <LovyanGFX.hpp>

@@ -279,20 +279,26 @@ public class MicStream : Stream {
     readonly Queue<byte[]> q = new Queue<byte[]>();
     byte[] cur; int pos;
     public void Push(byte[] b, int n) { var c = new byte[n]; Buffer.BlockCopy(b, 0, c, 0, n); lock (q) { q.Enqueue(c); if (q.Count > 100) q.Dequeue(); Monitor.PulseAll(q); } }
+    // Always the whole amount asked for: the recogniser takes a short read as the end of the sound
+    // and stops listening for good (it started, then never heard a word).
     public override int Read(byte[] buffer, int offset, int count) {
-        lock (q) {
-            while ((cur == null || pos >= cur.Length) && q.Count == 0) Monitor.Wait(q);
-            if (cur == null || pos >= cur.Length) { cur = q.Dequeue(); pos = 0; }
+        int done = 0;
+        while (done < count) {
+            lock (q) {
+                while ((cur == null || pos >= cur.Length) && q.Count == 0) Monitor.Wait(q);
+                if (cur == null || pos >= cur.Length) { cur = q.Dequeue(); pos = 0; }
+            }
+            int n = Math.Min(count - done, cur.Length - pos);
+            Buffer.BlockCopy(cur, pos, buffer, offset + done, n);
+            pos += n;
+            done += n;
         }
-        int n = Math.Min(count, cur.Length - pos);
-        Buffer.BlockCopy(cur, pos, buffer, offset, n);
-        pos += n;
-        return n;
+        return done;
     }
     public override bool CanRead { get { return true; } }
     public override bool CanSeek { get { return false; } }
     public override bool CanWrite { get { return false; } }
-    public override long Length { get { return -1; } }
+    public override long Length { get { return long.MaxValue; } }
     public override long Position { get { return 0; } set { } }
     public override void Flush() { }
     public override long Seek(long o, SeekOrigin s) { return 0; }

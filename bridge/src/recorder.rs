@@ -204,7 +204,7 @@ impl Stats {
             if s >= 3600 { format!("{}h {:02}m", s / 3600, s / 60 % 60) } else { format!("{}m {:02}s", s / 60, s % 60) }
         };
         let dist = |m: f64| {
-            if crate::navcore::au() && m >= 1e7 { crate::navcore::fmt_au(m) } else if m >= 1e9 { format!("{:.2} Gm", m / 1e9) } else if m >= 1e6 { format!("{:.1} Mm", m / 1e6) } else { format!("{:.1} km", m / 1e3) }
+            if crate::navcore::au() { crate::navcore::fmt_dist(m) } else if m >= 1e9 { format!("{:.2} Gm", m / 1e9) } else if m >= 1e6 { format!("{:.1} Mm", m / 1e6) } else { format!("{:.1} km", m / 1e3) }
         };
         let route = match (self.start_place.as_str(), self.end_place.as_str()) {
             ("", "") => "--".to_owned(),

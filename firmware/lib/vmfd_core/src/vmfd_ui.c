@@ -715,7 +715,22 @@ bool ui_dist_au(void) {
 
 void ui_fmt_distance(char *out, size_t n, double m) {
     if (m < 0) m = 0;
-    if (m >= 1e7 && ui_dist_au()) { ui_fmt_au(out, n, m); return; }
+    if (ui_dist_au()) {
+        // From 10 million km in AU; below that plain km ("9,500,000 km"): no Mm or Gm.
+        if (m >= 1e10) { ui_fmt_au(out, n, m); return; }
+        if (m >= 1e6) {
+            long km = (long)(m / 1e3 + 0.5);
+            char d[16];
+            snprintf(d, sizeof d, "%ld", km);
+            int len = (int)strlen(d), o = 0;
+            for (int i = 0; i < len && o < (int)n - 4; i++) {
+                if (i > 0 && (len - i) % 3 == 0) out[o++] = ',';
+                out[o++] = d[i];
+            }
+            snprintf(out + o, n - (size_t)o, " km");
+            return;
+        }
+    }
     if (m < 1000) snprintf(out, n, "%.0f m", m);
     else if (m < 1e6) snprintf(out, n, "%.1f km", m / 1e3);
     else if (m < 1e9) snprintf(out, n, "%.2f Mm", m / 1e6);
@@ -3483,6 +3498,7 @@ static void build_page(void) {
     lv_obj_clean(s_actions);
     if (s_content_w0) { lv_obj_set_pos(s_content, s_content_x0, lv_obj_get_y(s_content)); lv_obj_set_width(s_content, s_content_w0); lv_obj_remove_flag(s_actions, LV_OBJ_FLAG_HIDDEN); }
     pages_build(s_page, s_content, s_actions);
+    ui_portrait_fix(s_content);
     if (s_content_w0 && lv_obj_get_child_count(s_actions) == 0) {
         // A page without buttons of its own (TRADE) gets their column too: built again, wider.
         lv_obj_clean(s_content);
@@ -3492,6 +3508,7 @@ static void build_page(void) {
         lv_obj_update_layout(s_content);
         s_trip_panel = 1;
         pages_build(s_page, s_content, s_actions);
+        ui_portrait_fix(s_content);
     }
     if (g_h < 400) squeeze_col(s_actions);  // a page's buttons beside it, on short screens
     ui_set_text(s_top_page, ui_up(PAGE_NAMES[s_page]));
@@ -3755,7 +3772,7 @@ static void picker_open_cb(lv_event_t *e) {
         return;
     }
     // The bar says what's open: the menu, not the page under it.
-    if (s_origin_title) ui_set_text(s_origin_title, LV_SYMBOL_CLOSE "  MENU");
+    if (s_origin_title) ui_set_text(s_origin_title, LV_SYMBOL_LIST "  MENU");   // the same menu icon as on the pages (tap again to close)
     lv_obj_update_layout(s_content);
     lv_area_t a;
     lv_obj_get_coords(s_content, &a);
@@ -6143,7 +6160,7 @@ static void update_chrome(void) {
     switch (link) {
         case VMFD_LINK_NO_BRIDGE: title = "WAITING FOR BRIDGE"; text = vmfd_board_link_hint(); break;
         case VMFD_LINK_NO_GAME: title = "NO GAME"; text = "Start Star Citizen and turn on Game Telemetry in Options > Comms, FOIP, VR & Head Tracking."; break;
-        case VMFD_LINK_CONNECTING: title = "CONNECTING"; text = "Talking to the game..."; break;
+        case VMFD_LINK_CONNECTING: title = "CONNECTING"; text = "Waiting for the game..."; break;
         case VMFD_LINK_REJECTED: title = "PASSPHRASE REJECTED"; text = "Copy the Game Telemetry Passphrase again in the game options, then restart the bridge."; break;
         default: break;
     }
@@ -6353,6 +6370,26 @@ void vmfd_ui_tick(void) {
 
 static vmfd_layout_t s_board_layout = VMFD_LAYOUT_MFD;
 void vmfd_ui_set_board_layout(vmfd_layout_t layout) { s_board_layout = layout; }
+int ui_board_layout(void) { return (int)s_board_layout; }
+
+// A main panel on a screen taller than wide: page columns stack instead of standing side by side.
+bool ui_portrait(void) { return g_layout == VMFD_LAYOUT_MFD && g_h > g_w * 115 / 100; }
+
+// Once a page is built: each stacked column full width (the pages size their columns for a row,
+// as thin strips beside each other), sharing the height as they shared the width.
+void ui_portrait_fix(lv_obj_t *root) {
+    if (!root || !ui_portrait()) return;
+    uint32_t n = lv_obj_get_child_count(root);
+    bool stacked = lv_obj_has_flag(root, LV_OBJ_FLAG_USER_1);
+    for (uint32_t i = 0; i < n; i++) {
+        lv_obj_t *c = lv_obj_get_child(root, (int32_t)i);
+        if (stacked) {
+            lv_obj_set_width(c, LV_PCT(100));
+            if (lv_obj_get_style_flex_grow(c, 0) == 0) lv_obj_set_flex_grow(c, 1);
+        }
+        ui_portrait_fix(c);
+    }
+}
 
 vmfd_layout_t vmfd_role_layout(uint8_t role, vmfd_layout_t board) {
     switch (role) {
@@ -6373,6 +6410,15 @@ __attribute__((weak)) bool vmfd_board_native_portrait(void) { return false; }
 __attribute__((weak)) bool vmfd_board_turned(void) { return false; }
 __attribute__((weak)) void vmfd_board_restart(void) {}
 
+bool vmfd_wants_turn(const vmfd_settings_t *s, int board_layout, bool native_portrait, bool square) {
+    if (square || !s || s->version != 3) return false;
+    switch (s->reserved[5]) {
+        case 1: return native_portrait;    // landscape
+        case 2: return !native_portrait;   // portrait
+        default: return native_portrait && vmfd_role_layout(s->reserved[4], (vmfd_layout_t)board_layout) == VMFD_LAYOUT_MFD;
+    }
+}
+
 static void role_pick_cb(lv_event_t *e) {
     int role = (int)(intptr_t)lv_event_get_user_data(e);
     if (s_role_menu) { lv_obj_delete_async(s_role_menu); s_role_menu = NULL; }
@@ -6380,8 +6426,8 @@ static void role_pick_cb(lv_event_t *e) {
     g_settings.reserved[4] = (uint8_t)role;
     ui_save_settings();
     vmfd_layout_t eff = vmfd_role_layout((uint8_t)role, s_board_layout);
-    // An upright board as a main panel: sideways, which takes a restart (and back again).
-    if (vmfd_board_native_portrait() && (eff == VMFD_LAYOUT_MFD) != vmfd_board_turned()) {
+    // The screen turned for this role (an upright board as a main panel, on Screen: auto): a restart.
+    if (vmfd_wants_turn(&g_settings, s_board_layout, vmfd_board_native_portrait(), g_w == g_h) != vmfd_board_turned()) {
         vmfd_board_restart();
         return;
     }

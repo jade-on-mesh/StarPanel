@@ -213,8 +213,23 @@ pub fn fmt_au(m: f64) -> String {
 /// "12.4 km", "850 m", "1.2 Gm" … (or "0.0213 AU" with that setting)
 pub fn fmt_dist(m: f64) -> String {
     let a = m.abs();
-    if au() && a >= 1.0e7 {
-        return fmt_au(m);
+    if au() {
+        // From 10 million km in AU; below that plain km ("9,500,000 km"): no Mm or Gm.
+        if a >= 1.0e10 {
+            return fmt_au(m);
+        }
+        if a >= 1.0e6 {
+            let km = (m / 1000.0).round() as i64;
+            let d = km.abs().to_string();
+            let mut s = String::new();
+            for (i, c) in d.chars().enumerate() {
+                if i > 0 && (d.len() - i) % 3 == 0 {
+                    s.push(',');
+                }
+                s.push(c);
+            }
+            return format!("{}{s} km", if km < 0 { "-" } else { "" });
+        }
     }
     if a < 1000.0 {
         format!("{:.0} m", m)
@@ -346,5 +361,10 @@ mod au_tests {
         assert_eq!(super::fmt_au(3.19e9), "0.0213 AU");
         assert_eq!(super::fmt_au(0.25 * super::AU_M), "0.250 AU");
         assert_eq!(super::fmt_au(1.42 * super::AU_M), "1.42 AU");
+        super::set_au(true);
+        assert_eq!(super::fmt_dist(9.5e9), "9,500,000 km");
+        assert_eq!(super::fmt_dist(1.2e10), "0.0802 AU");
+        assert_eq!(super::fmt_dist(4500.0), "4.5 km");
+        super::set_au(false);
     }
 }

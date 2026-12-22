@@ -21,7 +21,7 @@ use serde_json::Value;
 
 use crate::datacore::{ref_id, DataCore};
 
-const VERSION: u32 = 11;
+const VERSION: u32 = 13;
 const CONTRACT_TYPES: [&str; 3] = ["CareerContract", "Contract", "ContractLegacy"];
 
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -1046,12 +1046,18 @@ pub fn extract(dcb: Vec<u8>, ini: &str, key: &str) -> Result<GameData> {
         let rec = rd.dc.record(i, 8);
         let mut slot = String::new();
         let (mut f, mut m) = (String::new(), String::new());
+        let mut any = String::new();   // a model with no Female/Male tag: one for both (backpacks)
         for c in rec["Components"].as_array().into_iter().flatten() {
             match c["_type"].as_str() {
                 Some("SAttachableComponentParams") => {
                     slot = c["AttachDef"]["Type"].as_str().unwrap_or("").to_owned();
                 }
                 Some("SGeometryResourceParams") => {
+                    let top = c["Geometry"]["Geometry"]["Geometry"]["path"].as_str().unwrap_or("").replace('\\', "/");
+                    let tl = top.to_lowercase();
+                    if any.is_empty() && (tl.ends_with(".skin") || tl.ends_with(".cga") || tl.ends_with(".cgf")) {
+                        any = top;
+                    }
                     let mut stack = vec![&c["Geometry"]];
                     while let Some(v) = stack.pop() {
                         if let Some(subs) = v["SubGeometry"].as_array() {
@@ -1061,6 +1067,7 @@ pub fn extract(dcb: Vec<u8>, ini: &str, key: &str) -> Result<GameData> {
                                     match g["Tags"].as_str() {
                                         Some("Female") if f.is_empty() => f = path.clone(),
                                         Some("Male") if m.is_empty() => m = path.clone(),
+                                        _ if any.is_empty() => any = path.clone(),
                                         _ => {}
                                     }
                                 }
@@ -1071,6 +1078,10 @@ pub fn extract(dcb: Vec<u8>, ini: &str, key: &str) -> Result<GameData> {
                 }
                 _ => {}
             }
+        }
+        if f.is_empty() && m.is_empty() && !any.is_empty() {
+            f = any.clone();
+            m = any;
         }
         if slot.starts_with("Char_") && (!f.is_empty() || !m.is_empty()) {
             let class = rd.dc.record_name(i).trim_start_matches("EntityClassDefinition.").to_lowercase();

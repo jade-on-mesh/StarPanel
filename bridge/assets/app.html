@@ -418,7 +418,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
 
     <div class="card"><h2>Navigation</h2>
       <label class="sw"><input type="checkbox" data-k="nav_showlocation"><span><b>Positions from /showlocation</b><span class="dim">StarScreen's own navigation: when you type /showlocation in the game's chat, the game copies your position to the clipboard and StarScreen reads it (only that text; nothing else on the clipboard is read or kept). Places and directions come from StarMap.</span></span></label>
-      <label class="sw"><input type="checkbox" data-k="distance_au"><span><b>Long distances in AU</b><span class="dim">Distances over 10,000 km in astronomical units, on the panels and here: 0.0213 AU, 1.42 AU instead of Mm and Gm. 1 AU is about 149.6 million km.</span></span></label>
+      <label class="sw"><input type="checkbox" data-k="distance_au"><span><b>Long distances in AU</b><span class="dim">From 10 million km in astronomical units (0.0668 AU, 1.42 AU), below that in km (9,500,000 km), on the panels and here: no Mm or Gm. 1 AU is about 149.6 million km.</span></span></label>
       <label class="sw"><input type="checkbox" data-k="nav_locate_keys"><span><b>Locate button types /showlocation</b><span class="dim">The Locate button (here and on the panels) presses Enter, types /showlocation, presses Enter and Esc in the game for you. Only when you press it.</span></span></label>
       <div class="fields">
         <label>PlanetFab maps <input type="text" data-t="planetfab_dir" placeholder="Documents\PlanetFab"><span class="dim">Where the maps from <b>Planet maps</b> below (or your own PlanetFab equirectangular exports) are kept. They're read from this PC and never shared. Without them, StarScreen draws each body its own way.</span></label>
@@ -1208,6 +1208,8 @@ setInterval(() => { if (!$("options").classList.contains("hide")) cpLoad(false);
 <script>
 document.addEventListener("change", (e) => { if (e.target && e.target.id === "v-engine") voskRefresh(); });
 document.addEventListener("input", (e) => { if (e.target && e.target.id === "cp-vol") $("cp-vol-t").textContent = e.target.value + "%"; });
+// The volume takes effect when you let go of the slider, without Save.
+document.addEventListener("change", (e) => { if (e.target && e.target.id === "cp-vol") api("/api/companion", { volume: Number(e.target.value) }).catch(() => {}); });
 document.addEventListener("click", async (e) => {
   const t = e.target;
   if (!t) return;

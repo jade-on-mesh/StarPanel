@@ -314,7 +314,7 @@ struct Args {
     /// Don't press a button's keyboard key when the game won't take its action over telemetry.
     #[arg(long)]
     no_action_keys: bool,
-    /// Distances over 10,000 km in astronomical units (AU) instead of Mm and Gm.
+    /// Distances from 10 million km in astronomical units (AU), plain km below: no Mm or Gm.
     #[arg(long)]
     distance_au: bool,
     /// Don't watch the clipboard for /showlocation positions (StarScreen's own navigation).

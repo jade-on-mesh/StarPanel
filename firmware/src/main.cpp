@@ -56,6 +56,9 @@ extern "C" uint32_t vmfd_millis(void) { return millis(); }
 
 extern "C" vmfd_layout_t vmfd_role_layout(uint8_t role, vmfd_layout_t board);
 static bool s_native_portrait, s_turned;
+#if !ARDUINO_USB_CDC_ON_BOOT
+static void rx_begin(void);
+#endif
 extern "C" bool vmfd_board_native_portrait(void) { return s_native_portrait; }
 extern "C" bool vmfd_board_turned(void) { return s_turned; }
 extern "C" void vmfd_board_restart(void) {
@@ -604,9 +607,9 @@ void setup() {
     // An upright board picked as a main panel runs sideways (its pages are made for landscape).
     s_native_portrait = lcd.height() > lcd.width();
     {
+        // Turned a quarter for the Screen setting (landscape / portrait), or on auto for the role.
         vmfd_settings_t st;
-        if (s_native_portrait && vmfd_board_load_settings(&st) && st.version == 3 &&
-            vmfd_role_layout(st.reserved[4], (vmfd_layout_t)VMFD_LAYOUT) == VMFD_LAYOUT_MFD) {
+        if (vmfd_board_load_settings(&st) && vmfd_wants_turn(&st, VMFD_LAYOUT, s_native_portrait, lcd.width() == lcd.height())) {
             lcd.setRotation(1);
             s_turned = true;
         }
@@ -644,15 +647,65 @@ void setup() {
 
     vmfd_core_init(VMFD_LAYOUT, w, h, VMFD_PANEL_NAME);
     s_settings_view = vmfd_core_settings();
+#if !ARDUINO_USB_CDC_ON_BOOT
+    rx_begin();
+#endif
     audio_begin();
 #ifdef BOARD_WIFI_OTA
     wifi_begin();
 #endif
 }
 
+#if !ARDUINO_USB_CDC_ON_BOOT
+// A serial chip (CH340 and the like) can't make the PC wait: while the screen takes a while to
+// draw, its bytes overflow and models arrive with pieces missing (asked for again and again on
+// the CrowPanel 7"). So the other core drains the serial port the whole time into a large buffer
+// (in PSRAM when there is some), and the loop takes from that. One writer, one reader.
+static uint8_t *s_rx_ring;
+static size_t s_rx_cap;
+static volatile size_t s_rx_head, s_rx_tail;   // written by the reader task / by the loop
+
+static void rx_task(void *) {
+    uint8_t b[512];
+    for (;;) {
+        int n = Serial.available();
+        if (n <= 0) { vTaskDelay(1); continue; }
+        if (n > (int)sizeof b) n = sizeof b;
+        n = Serial.readBytes(b, n);
+        for (int i = 0; i < n; i++) {
+            size_t h = s_rx_head, nx = (h + 1) % s_rx_cap;
+            if (nx == s_rx_tail) break;   // full: drop (the panel asks for a model again)
+            s_rx_ring[h] = b[i];
+            __sync_synchronize();
+            s_rx_head = nx;
+        }
+    }
+}
+
+static void rx_begin(void) {
+    s_rx_cap = psramFound() ? 256 * 1024 : 16 * 1024;
+    s_rx_ring = (uint8_t *)(psramFound() ? heap_caps_malloc(s_rx_cap, MALLOC_CAP_SPIRAM) : malloc(s_rx_cap));
+    if (!s_rx_ring) { s_rx_cap = 0; return; }
+    xTaskCreatePinnedToCore(rx_task, "serial rx", 3072, NULL, 4, NULL, 0);
+}
+#endif
+
 void loop() {
     uint8_t buf[256];
     int n;
+#if !ARDUINO_USB_CDC_ON_BOOT
+    if (s_rx_cap) {
+        for (;;) {
+            size_t t = s_rx_tail, h = s_rx_head;
+            if (t == h) break;
+            size_t k = 0;
+            while (t != h && k < sizeof buf) { buf[k++] = s_rx_ring[t]; t = (t + 1) % s_rx_cap; }
+            __sync_synchronize();
+            s_rx_tail = t;
+            vmfd_core_rx(buf, k);
+        }
+    } else
+#endif
     while ((n = Serial.available()) > 0) {
         if (n > (int)sizeof buf) n = sizeof buf;
         n = Serial.readBytes(buf, n);

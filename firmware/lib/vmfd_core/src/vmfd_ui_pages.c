@@ -49,8 +49,15 @@ static int content_h(void) { return lv_obj_get_height(s_content); }
 static lv_obj_t *columns(lv_obj_t *parent, int gap) {
     lv_obj_t *row = ui_box(parent);
     lv_obj_set_size(row, LV_PCT(100), LV_PCT(100));
-    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-    lv_obj_set_style_pad_column(row, gap, 0);
+    if (ui_portrait()) {
+        // A tall screen: the columns one above another, each the full width (ui_portrait_fix).
+        lv_obj_set_flex_flow(row, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_style_pad_row(row, gap, 0);
+        lv_obj_add_flag(row, LV_OBJ_FLAG_USER_1);
+    } else {
+        lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+        lv_obj_set_style_pad_column(row, gap, 0);
+    }
     return row;
 }
 
@@ -2687,6 +2694,15 @@ static void fallback_cb(lv_event_t *e) {
     lv_async_call(rebuild_settings, NULL);  // after this click has been handled
 }
 
+// Screen: auto / landscape / portrait. Turning takes a restart (the screen is set up at start).
+static void screen_cb(lv_event_t *e) {
+    uint8_t v = (uint8_t)lv_dropdown_get_selected(lv_event_get_target(e));
+    if (v == g_settings.reserved[5]) return;
+    g_settings.reserved[5] = v;
+    ui_save_settings();
+    if (vmfd_wants_turn(&g_settings, ui_board_layout(), vmfd_board_native_portrait(), g_w == g_h) != vmfd_board_turned()) vmfd_board_restart();
+}
+
 static void place_cb(lv_event_t *e) {
     uint32_t row = lv_dropdown_get_selected(lv_event_get_target(e));
     if (row <= 5) {
@@ -3418,6 +3434,19 @@ void settings_build(lv_obj_t *content) {
         lv_obj_t *rb = ui_nav_btn(rr, rn[g_settings.reserved[4] > 3 ? 0 : g_settings.reserved[4]], ui_role_menu_cb, NULL, false);
         lv_obj_set_flex_grow(rb, 1);
         lv_obj_set_height(rb, g_compact ? 28 : 36);
+    }
+    if (g_w != g_h) {
+        // Landscape or portrait (or auto: upright boards turn sideways as a main panel).
+        lv_obj_t *sr = ui_row(opts, 8);
+        lv_obj_set_width(sr, LV_PCT(100));
+        lv_obj_set_flex_align(sr, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        ui_label(sr, F.body, T->text, ui_up("Screen"));
+        lv_obj_t *sd = lv_dropdown_create(sr);
+        lv_dropdown_set_options(sd, "Auto\nLandscape\nPortrait");
+        lv_dropdown_set_selected(sd, g_settings.reserved[5] <= 2 ? g_settings.reserved[5] : 0);
+        lv_obj_set_flex_grow(sd, 1);
+        style_dropdown(sd);
+        lv_obj_add_event_cb(sd, screen_cb, LV_EVENT_VALUE_CHANGED, NULL);
     }
     lv_obj_t *r = ui_row(opts, 8);
     ui_label(r, F.body, T->text, ui_up("Brightness"));

@@ -912,6 +912,8 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 }
             }
             crate::companion::save_settings(&data_dir(), &c)?;
+            // The volume at once (the reload below takes a moment, and only when the voice is set up).
+            crate::voiceaudio::VOLUME.store(c.volume.unwrap_or(100).min(100), std::sync::atomic::Ordering::Relaxed);
             crate::companion::RELOAD.store(true, std::sync::atomic::Ordering::Relaxed);
             json_ok(&stream, &json!({"ok": true, "ready": c.config().is_some()}))
         }
