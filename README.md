@@ -29,6 +29,8 @@
 
 ## New in 1.2
 
+1.2.8: fixes panels crashing and rebooting (seen on the 7" CrowPanel), which also left the hologram half-loaded: a placeholder outline under your ship, and no moving parts. The page arrows changed pages in the middle of handling the tap; pages now change once the tap is finished.
+
 1.2.7: fixes a panel reboot (a divide-by-zero in line drawing, hit by the hologram's shield ring while a ship transforms or its gear moves); the Reliant's wings fold with its VTOL, as the game reports them, so it sits wings-level on the pad; every visible moving part of a ship model now keeps some lines and points in the hologram (small fins, hinges and struts vanished before, as on the Reliant); a **wormhole** animation replaces the quantum tunnel when you go through a jump point; no made-up globe on NAV where there's no planet or moon; the page arrows no longer stay lit after a tap; the page bar says MENU while the page menu is open; the quantum screen no longer says "Arriving at Quantum travel" with no destination; flights that were cut short play back again.
 
 1.2.6: the wake word works on its own: say "computer", hear the tone, then say the command within 6 seconds (saying it all in one go still works), with Windows speech and Vosk. Options › Voice shows **Wake word heard** and a green **✓ command** when one is recognised. Picking a speech engine now switches to it straight away (before, it waited for Save and restart), and Teach says so if Vosk isn't the engine listening instead of waiting forever.

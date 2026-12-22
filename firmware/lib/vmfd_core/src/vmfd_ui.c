@@ -3190,9 +3190,13 @@ void ui_save_settings(void) { vmfd_board_save_settings(&g_settings); }
 
 // ---- Chrome (MFD layout) --------------------------------------------------------------------------
 
+// A page change asked for from a tap: done once LVGL has finished with the tap, since the page
+// (and maybe the button tapped) is rebuilt.
+static void step_page_async(void *p) { vmfd_ui_show_page((int)(intptr_t)p); }
+void ui_show_page_later(int page) { lv_async_call(step_page_async, (void *)(intptr_t)page); }
+
 static void nav_cb(lv_event_t *e) {
-    int page = (int)(intptr_t)lv_event_get_user_data(e);
-    vmfd_ui_show_page(page);
+    ui_show_page_later((int)(intptr_t)lv_event_get_user_data(e));
 }
 
 static lv_obj_t *s_root;
@@ -3524,24 +3528,21 @@ static void origin_step_cb(lv_event_t *e) {
     for (int k = 0; k < n; k++)
         if (list[k] == s_page) at = k;
     if (at < 0) at = dir > 0 ? -1 : 0;
-    // The page is rebuilt under the finger: the arrow may never see its release, and would stay
-    // lit as if held.
-    lv_obj_remove_state(lv_event_get_current_target(e), LV_STATE_PRESSED | LV_STATE_FOCUSED);
-    lv_indev_t *in = lv_indev_active();
-    if (in) lv_indev_reset(in, NULL);
-    vmfd_ui_show_page(list[(at + dir + n) % n]);
+    // The page changes once this tap is finished with: rebuilt under the finger, the arrow would
+    // never see its release (and stay lit), and LVGL must not lose objects mid-event.
+    ui_show_page_later(list[(at + dir + n) % n]);
 }
 
 static void picker_pick_cb(lv_event_t *e) {
     int page = (int)(intptr_t)lv_event_get_user_data(e);
-    if (s_picker) { lv_obj_delete(s_picker); s_picker = NULL; }
-    vmfd_ui_show_page(page);
+    if (s_picker) { lv_obj_delete_async(s_picker); s_picker = NULL; }
+    ui_show_page_later(page);
 }
 
 static void picker_open_cb(lv_event_t *e) {
     (void)e;
     if (s_picker) {
-        lv_obj_delete(s_picker);
+        lv_obj_delete_async(s_picker);
         s_picker = NULL;
         if (s_origin_title) ui_set_text(s_origin_title, ui_up(PAGE_TITLES[s_page]));
         return;
