@@ -708,7 +708,7 @@ static void update_cmbt(void) {
 
 static void map_cb(lv_event_t *e) {
     (void)e;
-    vmfd_ui_show_page(PG_MAP);
+    ui_show_page_later(PG_MAP);
 }
 
 static void build_msn(void) {

@@ -3135,7 +3135,7 @@ static lv_obj_t *s_ses;
 static int32_t s_ses_prev = -1;
 static void ses_tap_cb(lv_event_t *e) {
     (void)e;
-    if (s_ses) { lv_obj_delete(s_ses); s_ses = NULL; }
+    if (s_ses) { lv_obj_delete_async(s_ses); s_ses = NULL; }
 }
 static void session_card(void) {
     if (g_layout != VMFD_LAYOUT_MFD) return;
@@ -3198,7 +3198,7 @@ static lv_obj_t *s_rask;
 static char s_rask_was[64];
 static void rask_cb(lv_event_t *e) {
     vmfd_send_refinery((uint8_t)(intptr_t)lv_event_get_user_data(e));
-    if (s_rask) { lv_obj_delete(s_rask); s_rask = NULL; }
+    if (s_rask) { lv_obj_delete_async(s_rask); s_rask = NULL; }
 }
 static void refinery_ask(void) {
     if (g_layout != VMFD_LAYOUT_MFD) return;
@@ -3318,9 +3318,13 @@ void ui_save_settings(void) { vmfd_board_save_settings(&g_settings); }
 
 // ---- Chrome (MFD layout) --------------------------------------------------------------------------
 
+// A page change asked for from a tap: done once LVGL has finished with the tap, since the page
+// (and maybe the button tapped) is rebuilt.
+static void step_page_async(void *p) { vmfd_ui_show_page((int)(intptr_t)p); }
+void ui_show_page_later(int page) { lv_async_call(step_page_async, (void *)(intptr_t)page); }
+
 static void nav_cb(lv_event_t *e) {
-    int page = (int)(intptr_t)lv_event_get_user_data(e);
-    vmfd_ui_show_page(page);
+    ui_show_page_later((int)(intptr_t)lv_event_get_user_data(e));
 }
 
 static lv_obj_t *s_root;
@@ -3646,24 +3650,22 @@ static void scanlines(lv_obj_t *scr) {
 // the page on the glass, the page's actions as a row of slanted buttons, a chevron footer for paging,
 // and a column of capsule toggles where the cockpit's centre console sits.
 
+
 static void origin_step_cb(lv_event_t *e) {
     int dir = (int)(intptr_t)lv_event_get_user_data(e);
     int list[PG_COUNT], n = page_list(list), at = -1;
     for (int k = 0; k < n; k++)
         if (list[k] == s_page) at = k;
     if (at < 0) at = dir > 0 ? -1 : 0;
-    // The page is rebuilt under the finger: the arrow may never see its release, and would stay
-    // lit as if held.
-    lv_obj_remove_state(lv_event_get_current_target(e), LV_STATE_PRESSED | LV_STATE_FOCUSED);
-    lv_indev_t *in = lv_indev_active();
-    if (in) lv_indev_reset(in, NULL);
-    vmfd_ui_show_page(list[(at + dir + n) % n]);
+    // The page changes once this tap is finished with: rebuilt under the finger, the arrow would
+    // never see its release (and stay lit), and LVGL must not lose objects mid-event.
+    lv_async_call(step_page_async, (void *)(intptr_t)list[(at + dir + n) % n]);
 }
 
 static void picker_pick_cb(lv_event_t *e) {
     int page = (int)(intptr_t)lv_event_get_user_data(e);
-    if (s_picker) { lv_obj_delete(s_picker); s_picker = NULL; }
-    vmfd_ui_show_page(page);
+    if (s_picker) { lv_obj_delete_async(s_picker); s_picker = NULL; }
+    lv_async_call(step_page_async, (void *)(intptr_t)page);
 }
 
 // The page bar: the page's name, with the menu mark saying that a tap opens the page menu.
@@ -3677,7 +3679,7 @@ static void page_title_set(void) {
 static void picker_open_cb(lv_event_t *e) {
     (void)e;
     if (s_picker) {
-        lv_obj_delete(s_picker);
+        lv_obj_delete_async(s_picker);
         s_picker = NULL;
         page_title_set();
         return;
@@ -6275,9 +6277,10 @@ vmfd_layout_t vmfd_role_layout(uint8_t role, vmfd_layout_t board) {
 uint8_t vmfd_layout_kind(vmfd_layout_t layout) { return (uint8_t)(layout == VMFD_LAYOUT_BUTTONS ? VMFD_LAYOUT_PANEL : layout); }
 
 static lv_obj_t *s_role_menu;
+static void rebuild_async(void *u) { (void)u; ui_rebuild(); }
 static void role_pick_cb(lv_event_t *e) {
     int role = (int)(intptr_t)lv_event_get_user_data(e);
-    if (s_role_menu) { lv_obj_delete(s_role_menu); s_role_menu = NULL; }
+    if (s_role_menu) { lv_obj_delete_async(s_role_menu); s_role_menu = NULL; }
     if (role < 0) return;
     g_settings.reserved[4] = (uint8_t)role;
     ui_save_settings();
@@ -6287,13 +6290,13 @@ static void role_pick_cb(lv_event_t *e) {
     int count = 0;
     const uint16_t *subs = vmfd_ui_subscriptions(eff, &count);
     vmfd_proto_set_kind(vmfd_layout_kind(eff), subs, count);
-    ui_rebuild();
+    lv_async_call(rebuild_async, NULL);   // not while LVGL is still handling this tap
 }
 
 // The role picker: main panel (pages), side panel (lamps and switches), or button box.
 void ui_role_menu_cb(lv_event_t *e) {
     (void)e;
-    if (s_role_menu) { lv_obj_delete(s_role_menu); s_role_menu = NULL; return; }
+    if (s_role_menu) { lv_obj_delete_async(s_role_menu); s_role_menu = NULL; return; }
     s_role_menu = ui_box(lv_layer_top());
     lv_obj_add_flag(s_role_menu, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_size(s_role_menu, g_w, g_h);

@@ -410,6 +410,7 @@ int main(int argc, char **argv) {
     float hyaw = 0, hpitch = 52, hzoom = 1, mrot = 0, mtilt = 0.42f, mzoom = 1;
     int drag[4] = {0}, dragging = 0;
     double rig_deg = -999;
+    const char *rig_file = NULL;
     const char *place_pic = NULL; int pic_w = 0, pic_h = 0, npts = 0, extra_frames = 0, trip_mirror = 0; const char *holo_file = NULL; const char *body_file = NULL;
     int fx_which = 0, effects = 0;
     const char *bridge_page = NULL;
@@ -450,7 +451,8 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--holo-points") && i + 1 < argc) holo_file = argv[++i];   // a ship's hologram points (the bridge's .holoN.bin); add --set 0x01F1=i:1   // StarTrip with the elbow on the right
         else if (!strcmp(argv[i], "--place-pic") && i + 3 < argc) { place_pic = argv[++i]; pic_w = atoi(argv[++i]); pic_h = atoi(argv[++i]); }
         else if (!strcmp(argv[i], "--check")) check_only = 1;
-        else if (!strcmp(argv[i], "--rig-test") && i + 1 < argc) rig_deg = atof(argv[++i]);   // a made-up ship whose wing turns this far (moving parts)
+        else if (!strcmp(argv[i], "--rig-test") && i + 1 < argc) rig_deg = atof(argv[++i]);
+        else if (!strcmp(argv[i], "--rig-file") && i + 1 < argc) rig_file = argv[++i];   // a ship from the game's files: counts, outline, faces, part maps, parts, points (rev 777; add --set 0x01F0=i:777 --set 0x01F1=i:1)   // a made-up ship whose wing turns this far (moving parts)
         else if (!strcmp(argv[i], "--overflow")) s_overflow = 1;
         else if (!strcmp(argv[i], "--ellipsis")) s_overflow = 2;
         else if (!strcmp(argv[i], "--scroll") && i + 1 < argc) s_scroll = atoi(argv[++i]);
@@ -537,6 +539,26 @@ int main(int argc, char **argv) {
             free(px);
             fclose(f);
         }
+    }
+    if (rig_file) {
+        FILE *f = fopen(rig_file, "rb");
+        int32_t c[4] = {0};
+        if (f && fread(c, 4, 4, f) == 4) {
+            int ns = c[0], nf = c[1], np = c[2], npt = c[3];
+            int8_t (*segs)[6] = malloc((size_t)ns * 6); uint8_t *sp = malloc((size_t)ns);
+            int8_t (*tris)[9] = malloc((size_t)nf * 9); uint8_t *fp = malloc((size_t)nf);
+            float (*m)[12] = malloc((size_t)np * 48); uint16_t *px = malloc((size_t)npt * 12);
+            size_t got = fread(segs, 6, (size_t)ns, f); got += fread(sp, 1, (size_t)ns, f);
+            got += fread(tris, 9, (size_t)nf, f); got += fread(fp, 1, (size_t)nf, f);
+            got += fread(m, 48, (size_t)np, f); got += fread(px, 2, (size_t)npt * 6, f); (void)got;
+            vmfd_shape_set((const int8_t (*)[6])segs, ns, 777);
+            vmfd_faces_set((const int8_t (*)[9])tris, nf);
+            vmfd_part_maps_set(sp, ns, fp, nf, 777);
+            vmfd_parts_set((const float (*)[12])m, np, 777);
+            send_planet(4, (uint16_t)npt, 6, px);
+            free(segs); free(sp); free(tris); free(fp); free(m); free(px);
+        }
+        if (f) fclose(f);
     }
     if (rig_deg > -998) {
         // A made-up ship: a body (part 0) and one wing (part 1) hinged on the body's right side,

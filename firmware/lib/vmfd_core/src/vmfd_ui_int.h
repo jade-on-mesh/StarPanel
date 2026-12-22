@@ -107,6 +107,7 @@ void ui_shape(lv_obj_t *o, int shape);
 // Feedback.
 void ui_toast(const char *text, int sev);
 void ui_rebuild(void);
+void ui_show_page_later(int page);
 void ui_save_settings(void);
 
 // Common state functions.
