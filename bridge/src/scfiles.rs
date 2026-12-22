@@ -128,6 +128,19 @@ pub struct Node {
     pub p: V3,
 }
 
+/// Where the node table's entries and its transforms start (for checks).
+pub fn node_table(cga: &[u8]) -> Result<(usize, usize)> {
+    let ch = ivo_chunks(cga)?;
+    let o = *ch.get(&CH_NODES).ok_or_else(|| anyhow!("no node table"))?;
+    let n = u32_at(cga, o) as usize;
+    let mut q = o + 48 + n * 16;
+    for _ in 0..n {
+        let e = cga[q..].iter().position(|&c| c == 0).ok_or_else(|| anyhow!("names"))? + q;
+        q = e + 1;
+    }
+    Ok((o, q))
+}
+
 pub fn nodes(cga: &[u8]) -> Result<Vec<Node>> {
     let ch = ivo_chunks(cga)?;
     let o = *ch.get(&CH_NODES).ok_or_else(|| anyhow!("no node table"))?;

@@ -3,7 +3,7 @@
 // board definitions in ESP32_Display_Panel.
 #pragma once
 #ifndef BOARD_RGB_FREQ
-#define BOARD_RGB_FREQ 14000000
+#define BOARD_RGB_FREQ 12000000   // under 14 MHz: the panel reads PSRAM directly (no bounce buffer) and flickered when PSRAM was busy
 #endif
 #define LGFX_USE_V1
 #include <LovyanGFX.hpp>
