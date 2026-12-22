@@ -27,6 +27,21 @@
 > the old file names: a StarPanel app or panel older than 0.9.0 needs one update by hand from the
 > Releases page (its settings, ship models and places still move over the first time it starts).
 
+## New in 1.3
+
+- **Use any panel as you like.** Settings › *Use this panel as…*: a main panel (pages), a side panel (lamps and switches) or a button box, on every board, so a single 2.8" panel can be any of them.
+- **Resources.** The app's Mining tab is now *Resources*. *Resources here* on the Mission page lists what ships, ROCs and hand mining find on the body you're at, its plants (or salvage), each with its share, from your game files; *Where to find it* in the app searches every body, with Go.
+- **Storage and crafting.** Keep the materials you have and their quality in the app; look up any of the game's 1,700 recipes, pick a quality per slot and see what it does to the result, as the game works it out (quality bands, effects that add up), whether you have enough, and take the materials out of storage after crafting.
+- **Wikelo's trades.** All of them from your game files, with a checklist per trade; track one in mobiGlas and the Mission page shows what's still to bring.
+- **Ground vehicles and the ATLS.** The Flight page becomes *Drive* (or *ATLS*): speed in km/h, heading, the route, hull and fuel; quantum and flight-control pages and switches step aside. The game sends no vehicle there, only your seat: StarScreen works out the vehicle from your game files.
+- **Trade page:** buy and sell per SCU, stock and demand, what limits each run, and your last ship's hold while you're on foot.
+- **Transforming ships:** a Transform button for the Hull series (the game doesn't report it, so StarScreen follows the button and Alt+K), VTOL buttons only where fitted, and the Reliant's wings follow its landing gear.
+- **Menu from any page:** the page bar opens the page menu everywhere.
+- **Arrival cards** show the body itself (your PlanetFab map, or its drawn surface) and its gravity, air and temperature from StarMap.
+- **Master caution** says what's lit ("Caution: Thrust") and that a tap acknowledges it; it no longer flashes for lights that blink as systems switch.
+- **4" CYD:** touch takes a light press.
+- Fixes from 1.2.8 and 1.2.9: panels no longer crash on page taps, drop to *Waiting for bridge* on arriving somewhere, or miss parts of a ship's model (so ships transform); models and pictures go to panels at a pace they can take. A tapped button no longer stays lit. Panels now report the first memory damage they find to the bridge's log, to track down the 7" CrowPanel's reboots.
+
 ## New in 1.2
 
 1.2.7: fixes a panel reboot (a divide-by-zero in line drawing, hit by the hologram's shield ring while a ship transforms or its gear moves); the Reliant's wings fold with its VTOL, as the game reports them, so it sits wings-level on the pad; every visible moving part of a ship model now keeps some lines and points in the hologram (small fins, hinges and struts vanished before, as on the Reliant); a **wormhole** animation replaces the quantum tunnel when you go through a jump point; no made-up globe on NAV where there's no planet or moon; the page arrows no longer stay lit after a tap; the page bar says MENU while the page menu is open; the quantum screen no longer says "Arriving at Quantum travel" with no destination; flights that were cut short play back again.
