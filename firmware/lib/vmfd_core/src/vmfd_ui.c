@@ -3421,7 +3421,12 @@ static void fit_hdg_spd(void);
 // StarTrip reversed (Settings): the elbow on the right, page rail on the right, the page's buttons
 // on the left. Built as usual, then every piece of the frame moves to its mirror position; text
 // stays the right way round.
-static bool trip_mirrored(void) { return T->frame == VT_FRAME_ELBOW && g_settings.reserved[1]; }
+static bool trip_mirrored(void) { return T->frame == VT_FRAME_ELBOW && g_settings.reserved[1] == 1; }
+// StarTrip centred: the elbow and page rail on the left as usual, and a second elbow on the right
+// coming down beside the page's buttons, the page's name in the middle of the top bar.
+static bool trip_centred(void) { return T->frame == VT_FRAME_ELBOW && g_settings.reserved[1] == 2; }
+static lv_obj_t *s_trip_bar2;   // centred: the top bar's right-hand part
+static int trip_side_w(void) { return g_compact ? 14 : 22; }
 
 static void mirror_x(lv_obj_t *o) {
     if (!o) return;
@@ -3531,6 +3536,19 @@ static void trip_fit_title(const char *name) {
     int most = g_w * 45 / 100;
     if (tw > most) { tw = most; lv_obj_set_width(s_trip_title, tw); lv_label_set_long_mode(s_trip_title, LV_LABEL_LONG_DOT); }
     s_title_w = tw;
+    if (trip_centred()) {
+        // Left part of the bar, the name in the middle, the right part into the right elbow.
+        int side = trip_side_w();
+        int mid_x = (s_rail_w + g_w - side) / 2;
+        int tx = mid_x - tw / 2;
+        lv_obj_set_x(s_trip_title, tx);
+        lv_obj_set_style_text_align(s_trip_title, LV_TEXT_ALIGN_CENTER, 0);
+        if (s_trip_bar) { lv_obj_set_x(s_trip_bar, s_rail_w / 2); lv_obj_set_width(s_trip_bar, tx - gap - s_rail_w / 2); }
+        if (s_trip_row) { lv_obj_set_x(s_trip_row, s_rail_w + 4); lv_obj_set_width(s_trip_row, tx - gap - (s_rail_w + 4)); }
+        if (s_trip_bar2) { lv_obj_set_x(s_trip_bar2, tx + tw + gap); lv_obj_set_width(s_trip_bar2, g_w - side / 2 - (tx + tw + gap)); }
+        if (s_trip_cap) lv_obj_add_flag(s_trip_cap, LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
     int bar_end = g_w - cap_min - gap - tw - gap;
     int tx = bar_end + gap;
     lv_obj_set_x(s_trip_title, tx);
@@ -3596,15 +3614,57 @@ static void elbow_chrome(lv_obj_t *scr) {
     lv_obj_set_style_radius(inner, r, 0);
 }
 
+// Centred StarTrip: the right elbow (top bar's right part, curve, a side bar down the right edge).
+static void elbow_chrome_right(lv_obj_t *scr) {
+    int r = g_compact ? 16 : 26, side = trip_side_w(), bar_h = s_top_h - 6;
+    int bottom = g_h - s_strip_h - 4;
+    lv_obj_t *sb = ui_box(scr);
+    lv_obj_set_pos(sb, g_w - side, 0);
+    lv_obj_set_size(sb, side, bottom);
+    lv_obj_set_style_bg_color(sb, C(T->accent), 0);
+    lv_obj_set_style_bg_opa(sb, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(sb, side / 2, 0);
+    // A lilac block lower down the bar, as the consoles break their side bars up.
+    lv_obj_t *blk = ui_box(scr);
+    lv_obj_set_pos(blk, g_w - side, bottom * 2 / 3);
+    lv_obj_set_size(blk, side, bottom / 6);
+    lv_obj_set_style_bg_color(blk, C(trip_color(0)), 0);
+    lv_obj_set_style_bg_opa(blk, LV_OPA_COVER, 0);
+    s_trip_bar2 = ui_box(scr);
+    lv_obj_set_pos(s_trip_bar2, g_w / 2, 0);
+    lv_obj_set_size(s_trip_bar2, g_w / 2 - side / 2, bar_h);
+    lv_obj_set_style_bg_color(s_trip_bar2, C(T->accent), 0);
+    lv_obj_set_style_bg_opa(s_trip_bar2, LV_OPA_COVER, 0);
+    // The outer corner rounded, the inner corner curved: a filled square with a page-coloured circle.
+    lv_obj_t *corner = ui_box(scr);
+    lv_obj_set_pos(corner, g_w - side - r, 0);
+    lv_obj_set_size(corner, side + r, bar_h);
+    lv_obj_set_style_bg_color(corner, C(T->accent), 0);
+    lv_obj_set_style_bg_opa(corner, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(corner, 0, 0);
+    lv_obj_t *fill = ui_box(scr);
+    lv_obj_set_pos(fill, g_w - side - r, bar_h);
+    lv_obj_set_size(fill, r, r);
+    lv_obj_set_style_bg_color(fill, C(T->accent), 0);
+    lv_obj_set_style_bg_opa(fill, LV_OPA_COVER, 0);
+    lv_obj_t *inner = ui_box(scr);
+    lv_obj_set_pos(inner, g_w - side - 2 * r, bar_h);
+    lv_obj_set_size(inner, r * 2, r * 2);
+    lv_obj_set_style_bg_color(inner, C(T->bg), 0);
+    lv_obj_set_style_bg_opa(inner, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(inner, r, 0);
+}
+
 static void build_mfd(lv_obj_t *scr) {
     s_top_h = g_compact ? 28 : 40;
     s_rail_w = g_compact ? 70 : 100;
     s_act_w = g_compact ? 84 : 120;
     s_strip_h = s_on_foot ? 0 : (g_compact ? 22 : 30);
     bool elbow = T->frame == VT_FRAME_ELBOW;
-    s_trip_title = s_trip_bar = s_trip_row = s_trip_cap = NULL;
+    s_trip_title = s_trip_bar = s_trip_row = s_trip_cap = s_trip_bar2 = NULL;
     s_title_w = elbow ? (g_compact ? 120 : 230) : 0;
     if (elbow) elbow_chrome(scr);
+    if (elbow && trip_centred()) elbow_chrome_right(scr);
 
     // Top bar.
     lv_obj_t *top = ui_box(scr);
@@ -3667,7 +3727,9 @@ static void build_mfd(lv_obj_t *scr) {
 
     // Content.
     int cx = s_rail_w + (elbow ? UI_PAD * 2 : 0);
-    int cw = g_w - s_rail_w - s_act_w - (elbow ? UI_PAD * 2 : 0);
+    // Centred: room on the right for the second elbow's side bar.
+    int rside = trip_centred() ? trip_side_w() + UI_PAD : 0;
+    int cw = g_w - s_rail_w - s_act_w - (elbow ? UI_PAD * 2 : 0) - rside;
     s_content = ui_box(scr);
     lv_obj_set_pos(s_content, cx, s_top_h + UI_PAD);
     lv_obj_set_size(s_content, cw, g_h - s_top_h - s_strip_h - UI_PAD * 2);
@@ -3676,8 +3738,8 @@ static void build_mfd(lv_obj_t *scr) {
 
     // Action rail.
     s_actions = ui_box(scr);
-    lv_obj_set_pos(s_actions, g_w - s_act_w + UI_PAD, s_top_h + UI_PAD);
-    lv_obj_set_size(s_actions, s_act_w - UI_PAD * 2, g_h - s_top_h - s_strip_h - UI_PAD * 2);
+    lv_obj_set_pos(s_actions, g_w - s_act_w + UI_PAD - rside, s_top_h + UI_PAD + (rside ? (g_compact ? 10 : 18) : 0));
+    lv_obj_set_size(s_actions, s_act_w - UI_PAD * 2, g_h - s_top_h - s_strip_h - UI_PAD * 2 - (rside ? (g_compact ? 10 : 18) : 0));
     lv_obj_set_flex_flow(s_actions, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(s_actions, g_compact ? 4 : 6, 0);
     lv_obj_add_flag(s_actions, LV_OBJ_FLAG_SCROLLABLE);
@@ -6531,6 +6593,10 @@ int vmfd_theme_count(void) { return VMFD_THEME_COUNT; }
 const char *vmfd_theme_name(int i) { return (i >= 0 && i < VMFD_THEME_COUNT) ? VMFD_THEMES[i].name : ""; }
 const char *vmfd_theme_code(int i) { return (i >= 0 && i < VMFD_THEME_COUNT) ? VMFD_THEMES[i].code : ""; }
 void vmfd_ui_force_theme(int index) { s_forced_theme = index; }
+void vmfd_ui_set_trip_layout(int layout) {
+    g_settings.reserved[1] = (uint8_t)(layout >= 0 && layout <= 2 ? layout : 0);
+    if (s_root) ui_rebuild();
+}
 void vmfd_ui_set_trip_mirror(bool on) {
     g_settings.reserved[1] = on ? 1 : 0;
     if (s_root) ui_rebuild();

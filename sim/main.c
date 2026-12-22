@@ -439,6 +439,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--pts") && i + 1 < argc) npts = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc) extra_frames = atoi(argv[++i]);   // run longer (animations)
         else if (!strcmp(argv[i], "--trip-mirror")) trip_mirror = 1;
+        else if (!strcmp(argv[i], "--trip-centre")) trip_mirror = 2;
         else if (!strcmp(argv[i], "--body-points") && i + 1 < argc) body_file = argv[++i];
         else if (!strcmp(argv[i], "--role") && i + 1 < argc) {
             // the panel's role setting: 1 main panel, 2 side panel, 3 button box
@@ -491,7 +492,7 @@ int main(int argc, char **argv) {
     vmfd_core_init(gauge ? VMFD_LAYOUT_GAUGE : panel ? VMFD_LAYOUT_PANEL : VMFD_LAYOUT_MFD, w, h, "sim");
     // The power-on splash covers the screen for a few seconds: only shown when asked for (--fx 6 p).
     if (fx_which != 6) vmfd_ui_fx_freeze(7, 0);
-    if (trip_mirror) vmfd_ui_set_trip_mirror(true);
+    if (trip_mirror) vmfd_ui_set_trip_layout(trip_mirror);
     if (gauge && gauge_sel >= 0) vmfd_ui_gauge_select(gauge_sel);
     if (!gauge && panel && panel_tab >= 0) vmfd_ui_panel_tab(panel_tab);
     // Screenshots show pages at rest: effects stay off unless asked for (--effects, --fx).
