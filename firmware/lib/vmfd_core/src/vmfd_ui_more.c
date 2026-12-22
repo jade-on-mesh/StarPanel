@@ -277,6 +277,7 @@ static struct {
     lv_obj_t *m_none, *m_body, *m_title, *m_giver, *m_prog, *m_due, *m_age, *m_obj, *m_place, *m_place_row, *m_prev[4];
     lv_obj_t *pl_head, *pl_t[4], *pl_s[4];
     lv_obj_t *l_sys, *l_place, *l_juris, *l_arm, *l_cs, *l_uec, *l_mon, *l_priv, *l_restr, *m_haul, *m_bp, *w_crew;
+    lv_obj_t *l_res_h, *l_res[4];
     // trade
     lv_obj_t *tr_msg, *tr_where, *tr_age, *tr_cargo, *tr_rows[8][5], *tr_routes[6][3], *tr_body, *tr_rh, *tr_chain;
     // wing
@@ -757,6 +758,10 @@ static void build_msn(void) {
     // Where you are: the place, its jurisdiction, armistice, CrimeStat and your UEC (VerseGuide's
     // directions are on NAV).
     lv_obj_t *wp = panel(cols, "where you are", 1, false);
+    // It can hold more than fits on a small screen (the resources): let it scroll.
+    lv_obj_add_flag(wp, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_scroll_dir(wp, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(wp, LV_SCROLLBAR_MODE_ACTIVE);
     M.l_sys = line_label(wp, F.small, T->dim, "");
     M.l_place = wrap_label(wp, g_compact ? F.body : F.value, T->text, "");
     M.l_juris = wrap_label(wp, F.small, T->dim, "");
@@ -771,6 +776,9 @@ static void build_msn(void) {
     M.l_priv = ui_chip(chips, "PRIVATE");
     M.l_restr = ui_chip(chips, "IMPOUND ZONE");
     M.l_uec = ui_readout(wp, "uec", g_compact ? F.body : F.value);
+    // What can be harvested here, from the game's data: ship, ROC, by hand, plants (or salvage).
+    M.l_res_h = line_label(wp, F.small, T->accent, ui_up("Resources here"));
+    for (int i = 0; i < 4; i++) M.l_res[i] = wrap_label(wp, F.small, T->dim, "");
     ui_action_btn(s_rail, "mobiGlas", "mobiglas", NULL, BTN_TAP);
     ui_action_btn(s_rail, "Star map", "v_starmap", NULL, BTN_TAP);
 }
@@ -806,6 +814,18 @@ static void update_where(void) {
     ui_chip_set(M.l_priv, "PRIVATE PROPERTY", SEV_CAUTION);
     show(M.l_restr, (fl & 4) != 0);
     ui_chip_set(M.l_restr, "IMPOUND ZONE", SEV_WARNING);
+    static const char *const RES_HEAD[4] = {"SHIP", "ROC", "HAND", "PLANTS"};
+    bool any = false;
+    for (int i = 0; i < 4; i++) {
+        const char *r = vmfd_get_s((uint16_t)(VF_RES_SHIP + i));
+        show(M.l_res[i], r && *r);
+        if (!r || !*r) continue;
+        any = true;
+        bool salvage = i == 3 && r[0] == '!';
+        snprintf(b, sizeof b, "%s  %s", salvage ? "SALVAGE" : RES_HEAD[i], salvage ? r + 1 : r);
+        ui_set_text(M.l_res[i], b);
+    }
+    show(M.l_res_h, any);
 }
 
 static bool s_pl_any;

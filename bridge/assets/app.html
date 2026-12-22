@@ -182,6 +182,11 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <p class="dim">Type the number your scan shows. Each mineral has its own signature, and the number is one of them times how many rocks there are (two Gold rocks: 2 × 3585 = 7170). Built in: every ship-mining mineral, hand-mining (3000) and ROC (4000) deposits, salvage. Add your own in <code id="rs-file"></code> as <code>[{"name": "My rock", "rs": 1234}]</code><span id="rs-bases"></span>. On a panel, the OPS page in mining mode has the same keypad.</p>
       <div class="row"><input type="text" id="rs-in" placeholder="Scan signature, e.g. 7170" style="max-width:240px"> <span id="rs-out" class="grow"></span></div>
     </div>
+    <div class="card"><h2>Where to find it</h2>
+      <p class="dim">Type a mineral, plant or anything else you can mine, salvage or pick, and see where it turns up, from the game's own data on this PC. The % is its share of what you find of that kind there (ship mining, ROC, by hand, salvage or plants); * means rare or better. Your panels show what's on the body you're at under Where you are on the Mission page.</p>
+      <div class="row"><input type="text" id="hv-q" placeholder="e.g. Quantainium, Hadanite, Pitambu" style="max-width:320px"></div>
+      <div id="hv-res"></div>
+    </div>
     <div class="card"><h2>Rock calculator</h2>
       <p class="dim">Type what the scan shows. StarScreen works out whether your lasers break it (the community model: power ≥ mass ÷ (5 × (1 − resistance)); CIG never published theirs), the charge window, and what it's worth. Your gear is remembered.</p>
       <div class="fields">
@@ -893,6 +898,19 @@ document.querySelector('nav button[data-tab="navigate"]').addEventListener("clic
 setInterval(navRefresh, 1000);
 
 // ---- Mining ----
+let hvTimer;
+async function hvSearch() {
+  const q = $("hv-q").value.trim();
+  if (q.length < 2) { $("hv-res").innerHTML = ""; return; }
+  let r; try { r = await api("/api/harvest/search?q=" + encodeURIComponent(q)); } catch (e) { return; }
+  $("hv-res").innerHTML = r.length ? r.map((x) => `<div class="row" style="border-top:1px solid var(--line);padding:8px 0">
+    <div class="grow"><b>${esc(x.body)}</b>${x.system ? ' <span class="dim">' + esc(x.system) + "</span>" : ""}<div class="dim" style="font-size:13px">${esc(x.name)}${x.rarity >= 2 ? " *" : ""}, ${esc(x.how)}</div></div>
+    <span class="dim" style="min-width:70px;text-align:right">${x.share < 1 ? "<1" : Math.round(x.share)}%</span>
+    ${x.key ? `<button class="btn" data-hv-go="${esc(x.key)}">Go</button>` : ""}</div>`).join("") : '<p class="dim">Not found in the game\'s data. Check the spelling, or the game data may still be loading.</p>';
+  $("hv-res").querySelectorAll("[data-hv-go]").forEach((b) => b.onclick = () => api("/api/nav", { op: "set", target: b.dataset.hvGo }));
+}
+$("hv-q").oninput = () => { clearTimeout(hvTimer); hvTimer = setTimeout(hvSearch, 250); };
+
 const fmtLeft = (s) => s <= 0 ? "READY" : s >= 3600 ? `${Math.floor(s / 3600)} h ${String(Math.floor(s % 3600 / 60)).padStart(2, "0")} min` : `${Math.ceil(s / 60)} min`;
 async function refRefresh() {
   if ($("refinery").classList.contains("hide")) return;

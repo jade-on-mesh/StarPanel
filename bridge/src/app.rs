@@ -991,6 +991,29 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             let v = crate::navigator::VIEW.lock().expect("nav view").clone();
             json_ok(&stream, &json!(v))
         }
+        ("GET", "/api/harvest/search") => {
+            // Where something can be mined, salvaged or picked: bodies first by how common it is there.
+            let q = url_decode(&req.param("q").unwrap_or_default()).trim().to_lowercase();
+            let mut out = Vec::new();
+            if let (Some(gd), false) = (crate::gamedata::current(), q.len() < 2) {
+                let sm = crate::starmap::DATA.lock().expect("starmap");
+                let kinds = |k: char| match k { 'S' => "ship mining", 'G' => "ROC", 'F' => "by hand", 'W' => "salvage", _ => "harvest" };
+                for (code, list) in &gd.harvest {
+                    for h in list.iter().filter(|h| h.name.to_lowercase().contains(&q)) {
+                        let c = sm.containers.iter().find(|c| &c.code == code);
+                        let (name, system, key) = match c {
+                            Some(c) => (c.body.name.clone(), c.body.system.clone(), format!("body:{}", c.id)),
+                            None => (code.replace('_', " "), String::new(), String::new()),
+                        };
+                        out.push(json!({"name": h.name, "body": name, "system": system, "key": key, "how": kinds(h.kind),
+                            "share": (h.share * 10.0).round() / 10.0, "rarity": h.rarity}));
+                    }
+                }
+            }
+            out.sort_by(|a, b| b["share"].as_f64().partial_cmp(&a["share"].as_f64()).unwrap_or(std::cmp::Ordering::Equal));
+            out.truncate(60);
+            json_ok(&stream, &json!(out))
+        }
         ("GET", "/api/nav/search") => {
             let q = url_decode(&req.param("q").unwrap_or_default());
             json_ok(&stream, &json!(crate::navigator::search(&q, 60)))

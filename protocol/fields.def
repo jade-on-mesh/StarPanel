@@ -198,6 +198,10 @@
 0x0B0C  contract_since_ms    i64     When the bridge first saw this contract tracked, UTC ms
 0x0B0D  msn_place            str     A known place named in the current objective (for the star map marker); empty if none
 0x0B0E  contract_info        str     From the game's data, by contract_id: "stars 1-5|buy-in aUEC|minutes it takes|reputation"
+0x0B0F  res_ship             str     What ships can mine on this body, from the game's data: "Iron 33 Ice 33 Quantainium 2*" (share of the group in %, * rare or better)
+0x0B10  res_roc              str     What ground vehicles can mine here, same coding
+0x0B11  res_hand             str     What can be mined by hand here, same coding
+0x0B12  res_plant            str     Plants and other things to harvest here, same coding
 
 # --- force feedback and turret -----------------------------------------------------------------
 0x0C00  stick_shaker         f32     Stall warning 0..1

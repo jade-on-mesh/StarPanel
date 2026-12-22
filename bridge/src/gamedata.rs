@@ -21,7 +21,7 @@ use serde_json::Value;
 
 use crate::datacore::{ref_id, DataCore};
 
-const VERSION: u32 = 4;
+const VERSION: u32 = 5;
 const CONTRACT_TYPES: [&str; 3] = ["CareerContract", "Contract", "ContractLegacy"];
 
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -83,6 +83,125 @@ pub struct GameData {
     /// Contract id (32 hex digits, lowercase) -> what the game's data says about it.
     #[serde(default)]
     pub contract_info: HashMap<String, ContractInfo>,
+    /// The game's code for a body, lowercase ("stanton4" is microTech) -> what can be harvested
+    /// there, from its HarvestableProviderPreset.
+    #[serde(default)]
+    pub harvest: HashMap<String, Vec<Harvest>>,
+}
+
+/// One thing that can be harvested on a body.
+#[derive(Default, Clone, Debug, Serialize, Deserialize)]
+pub struct Harvest {
+    /// 'S' ship mining, 'G' ground vehicle mining, 'F' mining by hand, 'W' salvage, 'P' plants and the rest.
+    pub kind: char,
+    pub name: String,
+    /// 0 common, 1 uncommon, 2 rare, 3 epic, 4 legendary (from the preset's name; 0 when it doesn't say).
+    pub rarity: u8,
+    /// Its share of its group, in % (the game's relative probabilities).
+    pub share: f32,
+}
+
+/// "HeartoftheWoods" -> "Heart of the Woods", "SunsetBerry" -> "Sunset Berry".
+fn spaced(s: &str) -> String {
+    let mut out = String::new();
+    for (i, c) in s.chars().enumerate() {
+        if i > 0 && c.is_uppercase() {
+            out.push(' ');
+        }
+        out.push(c);
+    }
+    out.replace("ofthe ", " of the ").replace("andthe ", " and the ")
+}
+
+/// What a body's HarvestableProviderPreset record holds, by group.
+fn harvest_of(rd: &mut Reader, rec: &Value) -> Vec<Harvest> {
+    let mut out: Vec<Harvest> = Vec::new();
+    for g in rec["harvestableGroups"].as_array().cloned().unwrap_or_default() {
+        let gn = g["groupName"].as_str().unwrap_or("").to_lowercase();
+        let kind = if gn.contains("salvage") || gn.contains("derelict") || gn.contains("wreck") {
+            'W'
+        } else if gn.contains("spaceship") || gn.contains("ship_mine") {
+            'S'
+        } else if gn.contains("groundvehicle") {
+            'G'
+        } else if gn.contains("fps") {
+            'F'
+        } else {
+            'P'
+        };
+        let mut items: Vec<Harvest> = Vec::new();
+        for h in g["harvestables"].as_array().cloned().unwrap_or_default() {
+            let p = h["relativeProbability"].as_f64().unwrap_or(0.0) as f32;
+            if p <= 0.0 {
+                continue;
+            }
+            let Some(hp) = rd.dc.find(&h["harvestable"], 1) else { continue };
+            let pname = hp["_record"].as_str().unwrap_or("").split_once('.').map_or("", |x| x.1).to_owned();
+            let low = pname.to_lowercase();
+            if low.contains("test") || low.contains("debug") {
+                continue;
+            }
+            let rarity = ["_common_", "_uncommon_", "_rare_", "_epic_", "_legendary_"].iter().position(|r| low.contains(r)).unwrap_or(0) as u8;
+            // The game's name for what it gives, else the preset's last word, spaced out.
+            let mut name = String::new();
+            if kind == 'P' || kind == 'W' {
+                name = rd.item(&hp["entityClass"]).unwrap_or_default();
+                if name.contains('_') {
+                    name.clear();
+                }
+            }
+            if name.is_empty() {
+                name = spaced(pname.rsplit('_').next().unwrap_or(&pname));
+            }
+            match items.iter_mut().find(|x| x.name == name) {
+                Some(x) => x.share += p,
+                None => items.push(Harvest { kind, name, rarity, share: p }),
+            }
+        }
+        let total: f32 = items.iter().map(|x| x.share).sum();
+        if total > 0.0 {
+            for x in &mut items {
+                x.share = x.share * 100.0 / total;
+            }
+        }
+        items.sort_by(|a, b| b.share.partial_cmp(&a.share).unwrap_or(std::cmp::Ordering::Equal));
+        // A body can have two groups of the same kind: merge them.
+        for x in items {
+            match out.iter_mut().find(|y| y.kind == x.kind && y.name == x.name) {
+                Some(y) => y.share = y.share.max(x.share),
+                None => out.push(x),
+            }
+        }
+    }
+    out
+}
+
+/// One line per kind for a panel: "Iron 33 Ice 33 Quantainium 2*" (share in %, * rare or
+/// better), cut to fit in 63 bytes. Plants are a plain list ("Pitambu, Prota, Degnous*", * for
+/// the scarce ones); 'P' falls back to salvage, which starts with '!': "!Wreckage, derelict ships".
+pub fn harvest_line(list: &[Harvest], kind: char) -> String {
+    let mut s = String::new();
+    let plants = kind == 'P';
+    if plants && !list.iter().any(|h| h.kind == 'P') {
+        if list.iter().any(|h| h.kind == 'W') {
+            let ships = list.iter().any(|h| h.kind == 'W' && h.name != "Wreckage");
+            return if ships { "!Wreckage, derelict ships".to_owned() } else { "!Wreckage".to_owned() };
+        }
+        return s;
+    }
+    for h in list.iter().filter(|h| h.kind == kind) {
+        let item = if plants {
+            format!("{}{}{}", if s.is_empty() { "" } else { ", " }, h.name, if h.share < 5.0 { "*" } else { "" })
+        } else {
+            let pct = if h.share >= 1.0 { format!("{:.0}", h.share) } else { "<1".to_owned() };
+            format!("{}{} {pct}{}", if s.is_empty() { "" } else { " " }, h.name, if h.rarity >= 2 { "*" } else { "" })
+        };
+        if s.len() + item.len() > 63 {
+            break;
+        }
+        s.push_str(&item);
+    }
+    s
 }
 
 /// A contract's difficulty and terms, from its definition.
@@ -404,6 +523,16 @@ pub fn extract(dcb: Vec<u8>, ini: &str, key: &str) -> Result<GameData> {
         if !parts.is_empty() {
             let name = rd.text(&rec["depositName"]);
             gd.deposits.push(Deposit { class, name, parts });
+        }
+    }
+    // What can be harvested on each body ("HPP_Stanton4" is microTech's).
+    for i in rd.dc.records_of("HarvestableProviderPreset") {
+        let nm = rd.dc.record_name(i);
+        let Some(code) = nm.split_once(".HPP_").map(|x| x.1.to_lowercase()) else { continue };
+        let rec = rd.dc.record(i, 3);
+        let list = harvest_of(&mut rd, &rec);
+        if !list.is_empty() {
+            gd.harvest.insert(code, list);
         }
     }
     // The ships' mining constants (the newest "Ship" set, else the plain one).
@@ -787,4 +916,31 @@ pub fn start(channel_dirs: Vec<PathBuf>, data_dir: PathBuf) {
             Err(e) => tracing::warn!("game data: couldn't read {}: {e:#}", p4k.display()),
         }
     });
+}
+
+#[cfg(test)]
+mod harvest_tests {
+    use super::*;
+    #[test]
+    fn harvest_names_and_lines() {
+        assert_eq!(spaced("HeartoftheWoods"), "Heart of the Woods");
+        assert_eq!(spaced("SunsetBerry"), "Sunset Berry");
+        let l = vec![
+            Harvest { kind: 'S', name: "Iron".into(), rarity: 0, share: 32.6 },
+            Harvest { kind: 'S', name: "Quantainium".into(), rarity: 4, share: 2.0 },
+            Harvest { kind: 'F', name: "Aphorite".into(), rarity: 0, share: 61.1 },
+        ];
+        assert_eq!(harvest_line(&l, 'S'), "Iron 33 Quantainium 2*");
+        assert_eq!(harvest_line(&l, 'G'), "");
+        assert_eq!(harvest_line(&l, 'P'), "");
+        let p = vec![
+            Harvest { kind: 'P', name: "Pitambu".into(), rarity: 0, share: 50.0 },
+            Harvest { kind: 'P', name: "Degnous".into(), rarity: 0, share: 1.0 },
+        ];
+        assert_eq!(harvest_line(&p, 'P'), "Pitambu, Degnous*");
+        let w = vec![Harvest { kind: 'W', name: "Wreckage".into(), rarity: 0, share: 99.0 }, Harvest { kind: 'W', name: "Origin 890 Jump".into(), rarity: 0, share: 1.0 }];
+        assert_eq!(harvest_line(&w, 'P'), "!Wreckage, derelict ships");
+        let many: Vec<Harvest> = (0..20).map(|i| Harvest { kind: 'P', name: format!("Plant number {i}"), rarity: 0, share: 5.0 }).collect();
+        assert!(harvest_line(&many, 'P').len() <= 63);
+    }
 }

@@ -173,6 +173,10 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_CONTRACT_SINCE_MS      0x0B0C  /* i64: When the bridge first saw this contract tracked, UTC ms */
 #define VF_MSN_PLACE              0x0B0D  /* str: A known place named in the current objective (for the star map marker); empty if none */
 #define VF_CONTRACT_INFO          0x0B0E  /* str: From the game's data, by contract_id: "stars 1-5|buy-in aUEC|minutes it takes|reputation" */
+#define VF_RES_SHIP               0x0B0F  /* str: What ships can mine on this body, from the game's data: "Iron 33 Ice 33 Quantainium 2*" (share of the group in %, * rare or better) */
+#define VF_RES_ROC                0x0B10  /* str: What ground vehicles can mine here, same coding */
+#define VF_RES_HAND               0x0B11  /* str: What can be mined by hand here, same coding */
+#define VF_RES_PLANT              0x0B12  /* str: Plants and other things to harvest here, same coding */
 #define VF_STICK_SHAKER           0x0C00  /* f32: Stall warning 0..1 */
 #define VF_GUNFIRE                0x0C01  /* f32: Recoil 0..1 */
 #define VF_TURRET_PRESENT         0x0D00  /* bool: Operating a manned turret */
@@ -463,5 +467,5 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_SESSION_SEQ            0x19A3  /* i32: Changes when a play session ends (the panels show its summary) */
 #define VF_SESSION_SUMMARY        0x19A4  /* str: The session that ended: "seconds|aUEC earned|contracts|kills|deaths|crashes|ships" */
 
-#define VMFD_FIELD_COUNT 456
+#define VMFD_FIELD_COUNT 460
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

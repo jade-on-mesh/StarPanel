@@ -27,6 +27,8 @@ pub fn user_agent() -> String {
 #[derive(Debug, Clone)]
 pub struct Container {
     pub id: i64,
+    /// The game's own code for it, lowercase: "stanton4" (microTech), "pyro5c" (Adir).
+    pub code: String,
     pub body: Body,
     pub temp_min: Option<f64>,
     pub temp_max: Option<f64>,
@@ -209,6 +211,7 @@ pub fn parse_containers(j: &J) -> Vec<Container> {
             }
             Some(Container {
                 id: num(&o["item_id"]).unwrap_or(0.0) as i64,
+                code: text(&o["InternalName"]).to_lowercase(),
                 body: Body {
                     name,
                     system: text(&o["System"]),

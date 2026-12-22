@@ -1441,6 +1441,15 @@ async fn main() -> Result<()> {
                 }
             }
         }
+        {
+            // What can be harvested on the body you're on or at, from the game's data.
+            use fields_gen::id;
+            let body = match snap.get(id::LOC_BODY) { wire::Value::Str(v) => v.clone(), _ => String::new() };
+            let lines = resources_here(&body);
+            for (i, f) in [id::RES_SHIP, id::RES_ROC, id::RES_HAND, id::RES_PLANT].into_iter().enumerate() {
+                snap.put(f, match &lines { Some(l) if !l[i].is_empty() => wire::Value::Str(l[i].clone()), _ => wire::Value::Absent });
+            }
+        }
         if voice.is_some() {
             snap.put(fields_gen::id::VOICE_STATE, wire::Value::U8(voice_state.min(3)));
             snap.put(fields_gen::id::VOICE_TEXT, wire::Value::Str(voice_text.clone()));
@@ -1580,4 +1589,25 @@ async fn main() -> Result<()> {
     tokio::time::sleep(Duration::from_millis(200)).await;
     drop(source);
     Ok(())
+}
+
+/// The four "Resources here" lines (ship, ground vehicle, by hand, plants) for a body by its
+/// name, from its game code in StarMap and the game's harvestable data. Remembered per body.
+fn resources_here(body: &str) -> Option<[String; 4]> {
+    static LAST: std::sync::Mutex<Option<(String, usize, Option<[String; 4]>)>> = std::sync::Mutex::new(None);
+    if body.is_empty() {
+        return None;
+    }
+    let gd = gamedata::current()?;
+    let gen = std::sync::Arc::as_ptr(&gd) as usize;
+    let mut last = LAST.lock().expect("resources");
+    if let Some((b, g, l)) = last.as_ref() {
+        if b == body && *g == gen {
+            return l.clone();
+        }
+    }
+    let code = starmap::DATA.lock().expect("starmap").container(body).map(|c| c.code.clone()).unwrap_or_default();
+    let out = gd.harvest.get(&code).map(|list| ['S', 'G', 'F', 'P'].map(|k| gamedata::harvest_line(list, k)));
+    *last = Some((body.to_owned(), gen, out.clone()));
+    out
 }
