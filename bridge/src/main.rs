@@ -32,6 +32,7 @@ mod passphrase;
 mod paths;
 mod recorder;
 mod shipmodel;
+mod keybinds;
 mod life;
 mod situation;
 #[cfg(windows)]
@@ -788,6 +789,7 @@ async fn main() -> Result<()> {
         gamelog::follow(args.game_dir.clone(), log_tx);
         // What the game's own files say (Data.p4k: contracts and their blueprints, rocks, names).
         gamedata::start(passphrase::channel_dirs(args.game_dir.as_deref()), paths::data_dir());
+        keybinds::set_dirs(passphrase::channel_dirs(args.game_dir.as_deref()));
         // The blueprints you got in earlier sessions, from the game's backed-up logs (once each).
         let dirs = passphrase::channel_dirs(args.game_dir.as_deref());
         std::thread::spawn(move || {
@@ -1522,7 +1524,17 @@ async fn main() -> Result<()> {
                 };
                 // Some ships (the Reliant) report their transformation as VTOL and send no
                 // transformation state: their transform animation follows VTOL then.
-                let vtol = st(fields_gen::id::VTOL);
+                let mut hide_vtol = false;
+                let mut vtol = st(fields_gen::id::VTOL);
+                // The game reports VTOL on some ships with none (the Hurricane): a ship has a VTOL
+                // mode only with engines that tilt or thrusters that work only in VTOL.
+                if vtol.is_some() && r.rig.states[1].tracks.is_empty() {
+                    let real = gamedata::current().is_some_and(|gd| gd.vtol_thrusters.contains(&class_now.to_ascii_lowercase()));
+                    if !real {
+                        vtol = None;
+                        hide_vtol = true;
+                    }
+                }
                 // The Hull series: a button the game doesn't report, followed here. Others with no
                 // transformation state (the Reliant) report it as VTOL.
                 // (the state this bridge published last time isn't the game's)
@@ -1548,6 +1560,9 @@ async fn main() -> Result<()> {
                 let gear = st(fields_gen::id::GEAR);
                 if by_button {
                     snap.put(fields_gen::id::TRANSFORM, wire::Value::U8(xform.unwrap_or(1)));
+                }
+                if hide_vtol {
+                    snap.put(fields_gen::id::VTOL, wire::Value::Absent);
                 }
                 motion.step(&r.rig, [gear, vtol, xform], now);
                 let xf = r.rig.transforms(motion.prog);

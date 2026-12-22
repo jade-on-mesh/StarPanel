@@ -21,7 +21,7 @@ use serde_json::Value;
 
 use crate::datacore::{ref_id, DataCore};
 
-const VERSION: u32 = 10;
+const VERSION: u32 = 11;
 const CONTRACT_TYPES: [&str; 3] = ["CareerContract", "Contract", "ContractLegacy"];
 
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -100,6 +100,53 @@ pub struct GameData {
     /// Material (the game's name) -> its quality bands and the spread you usually find it at.
     #[serde(default)]
     pub materials: HashMap<String, Material>,
+    /// Ship classes (lowercase) that carry thrusters only active in VTOL (fixed VTOL thrusters).
+    /// With engines that tilt (the ship's VTOL animation), these are the ships with a VTOL mode.
+    #[serde(default)]
+    pub vtol_thrusters: HashSet<String>,
+}
+
+fn vtol_ships(rd: &mut Reader) -> HashSet<String> {
+    // The thrusters marked onlyActiveInVTOL.
+    let mut thr = HashSet::new();
+    let mut ships = Vec::new();
+    for i in rd.dc.records_of("EntityClassDefinition") {
+        let file = rd.dc.record_file(i).to_lowercase();
+        if file.contains("/thruster") {
+            let rec = rd.dc.record(i, 4);
+            let mut t = Vec::new();
+            objects_of(&rec, "SCItemThrusterParams", &mut t);
+            if t.iter().any(|x| x["onlyActiveInVTOL"] == true) {
+                thr.insert(rd.dc.record_name(i).split_once('.').map_or(String::new(), |x| x.1.to_lowercase()));
+            }
+        } else if file.contains("entities/spaceships/") {
+            ships.push(i);
+        }
+    }
+    let mut out = HashSet::new();
+    if thr.is_empty() {
+        return out;
+    }
+    for i in ships {
+        let rec = rd.dc.record(i, 14);
+        let (mut names, mut refs) = (Vec::new(), Vec::new());
+        class_names(&rec, &mut names, &mut refs);
+        let mut has = names.iter().any(|n| thr.contains(&n.to_lowercase()));
+        if !has {
+            for r in refs {
+                if let Some(n) = rd.dc.find(&Value::String(r), 0).and_then(|x| x["_record"].as_str().map(str::to_owned)) {
+                    if thr.contains(&n.split_once('.').map_or(n.clone(), |x| x.1.to_owned()).to_lowercase()) {
+                        has = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if has {
+            out.insert(rd.dc.record_name(i).split_once('.').map_or(String::new(), |x| x.1.to_lowercase()));
+        }
+    }
+    out
 }
 
 /// How a material's quality counts in crafting: a quality first snaps to its band's value
@@ -920,6 +967,7 @@ pub fn extract(dcb: Vec<u8>, ini: &str, key: &str) -> Result<GameData> {
     gd.recipes = recipes(&mut rd);
     gd.rides = rides(&mut rd);
     gd.materials = materials(&mut rd);
+    gd.vtol_thrusters = vtol_ships(&mut rd);
     // The ships' mining constants (the newest "Ship" set, else the plain one).
     let globals: Vec<(String, usize)> = rd.dc.records_of("MiningGlobalParams").into_iter().map(|i| (rd.dc.record_name(i), i)).collect();
     let pick = globals

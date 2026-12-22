@@ -1023,7 +1023,8 @@ mod tests {
 
 /// Ships whose transformation is a button press the game doesn't report (the Hull series): the
 /// bridge follows it itself, from the transform actions a panel or voice sends and, on Windows,
-/// from the transform key (Left Alt+K, the game's default) pressed while the game is in front.
+/// from your transform keys (from the game's keybindings; Left Alt+K by default) pressed while the
+/// game is in front.
 pub fn transform_by_button(class: &str) -> bool {
     class.to_ascii_lowercase().starts_with("misc_hull")
 }
@@ -1045,7 +1046,9 @@ pub fn note_action(action: &str) {
 #[derive(Default)]
 pub struct Toggle {
     deployed: bool,
-    key_was: bool,
+    key_was: [bool; 3],
+    keys: [Option<Vec<i32>>; 3],
+    keys_at: Option<std::time::Instant>,
 }
 
 impl Toggle {
@@ -1061,12 +1064,21 @@ impl Toggle {
             3 => self.deployed = false,
             _ => {}
         }
-        // The key, pressed (not held) while the game is in front.
-        let key = crate::voiceaudio::key_down(0xA4) && crate::voiceaudio::key_down(0x4B) && game_in_front();
-        if key && !self.key_was {
-            self.deployed = !self.deployed;
+        // Your transform keys (the game's defaults unless you changed them in its keybindings),
+        // pressed (not held) while the game is in front. Checked a few times a second.
+        if self.keys_at.is_none_or(|t| t.elapsed().as_secs() >= 5) {
+            self.keys_at = Some(std::time::Instant::now());
+            self.keys = ["v_transform_cycle", "v_transform_deploy", "v_transform_retract"]
+                .map(|a| crate::keybinds::vk_codes(&crate::keybinds::keyboard(a, if a == "v_transform_cycle" { "lalt+k" } else { "" })));
         }
-        self.key_was = key;
+        let front = game_in_front();
+        for (i, k) in self.keys.iter().enumerate() {
+            let down = front && k.as_ref().is_some_and(|ks| ks.iter().all(|&vk| crate::voiceaudio::key_down(vk)));
+            if down && !self.key_was[i] {
+                self.deployed = match i { 0 => !self.deployed, 1 => true, _ => false };
+            }
+            self.key_was[i] = down;
+        }
         if self.deployed { 3 } else { 1 }
     }
 }
