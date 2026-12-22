@@ -28,7 +28,7 @@ static int lamp_level(int32_t s) { return (s == 3 || s == 4) ? 1 : (s == 5 || s 
 
 static void mc_cb(lv_event_t *e) {
     (void)e;
-    for (int i = 0; i < 10; i++) s_acked[i] = (uint8_t)vmfd_i((uint16_t)(VF_ANN_PWR + i), 0);
+    for (int i = 0; i < 10; i++) s_acked[i] = (uint8_t)ui_lamp_state((uint16_t)(VF_ANN_PWR + i));
 }
 
 static void tab_cb(lv_event_t *e);
@@ -198,10 +198,17 @@ void panel_update(void) {
                 link == VMFD_LINK_LIVE ? SEV_GOOD : link == VMFD_LINK_NO_BRIDGE || link == VMFD_LINK_REJECTED ? SEV_WARNING : SEV_CAUTION);
 
     int worst = 0;
+    // The game's lights blink to major for a moment as systems switch: a light counts for the
+    // master caution once it has held its level for a second.
+    static uint8_t held_lv[10];
+    static uint32_t held_since[10];
+    uint32_t now_ms = vmfd_millis();
     for (int i = 0; i < 10; i++) {
         if (!lv_obj_has_flag(s_lamp_grid, LV_OBJ_FLAG_HIDDEN)) ui_lamp_update(s_lamps[i]);
-        int32_t s = vmfd_i((uint16_t)(VF_ANN_PWR + i), 0);
-        int lv = lamp_level(s);
+        int32_t s = ui_lamp_state((uint16_t)(VF_ANN_PWR + i));
+        int raw = lamp_level(s);
+        if (raw != held_lv[i]) { held_lv[i] = (uint8_t)raw; held_since[i] = now_ms; }
+        int lv = (raw == 0 || now_ms - held_since[i] >= 1000) ? raw : 0;
         if (lv == 0) s_acked[i] = 0;
         if (lv > 0 && lamp_level(s_acked[i]) < lv) {
             if (lv > worst) worst = lv;

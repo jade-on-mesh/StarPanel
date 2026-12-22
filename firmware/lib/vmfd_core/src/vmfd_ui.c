@@ -2490,14 +2490,20 @@ lv_obj_t *ui_lamp(lv_obj_t *parent, const char *text, uint16_t field, int w, int
     return l;
 }
 
+// A warning light's state as it should be read (the lamps and the master caution alike): as
+// Starglance reads them, the hit light is always major, and THR lit in NAV is the quantum drive
+// at work, not a thruster fault.
+int32_t ui_lamp_state(uint16_t field) {
+    int32_t s = vmfd_i(field, 0);
+    if (field == VF_ANN_HIT && (s == 3 || s == 4)) s += 2;
+    if (field == VF_ANN_THR && vmfd_i(VF_MASTER_MODE, 0) == 1 && s >= 3) s = 1;
+    return s;
+}
+
 void ui_lamp_update(lv_obj_t *l) {
     lamp_t *d = lv_obj_get_user_data(l);
     if (!d) return;
-    int32_t s = vmfd_i(d->field, 0);
-    // As Starglance reads them: the hit light is always major, and THR lit in NAV is the
-    // quantum drive at work, not a thruster fault.
-    if (d->field == VF_ANN_HIT && (s == 3 || s == 4)) s += 2;
-    if (d->field == VF_ANN_THR && vmfd_i(VF_MASTER_MODE, 0) == 1 && s >= 3) s = 1;
+    int32_t s = ui_lamp_state(d->field);
     bool blink_on = (vmfd_millis() / 400) % 2 == 0;
     int level = 0;  // 0 unlit, 1 caution, 2 warning
     if (s == 4 || (s == 3 && blink_on)) level = 1;

@@ -685,7 +685,7 @@ mod dump_states {
         let mut last = std::collections::HashMap::new();
         for f in &pb.frames {
             for (id, v) in &f.entries {
-                let want = [0x020Fu16, 0x0210, 0x0211, 0x0101].contains(id)
+                let want = [0x020Fu16, 0x0210, 0x0211, 0x0101, 0x0500, 0x0501, 0x0502, 0x0503, 0x0504, 0x0505, 0x0506, 0x0507, 0x0508, 0x0509].contains(id)
                     || (std::env::var("VMFR_LOC").is_ok() && matches!(id >> 8, 0x07 | 0x09) && !matches!(v, super::Value::F32(_) | super::Value::I32(_)));
                 if want && last.get(id) != Some(v) {
                     println!("{:>8.1}s {:#06x} {:?}", f.t_ms as f32 / 1000.0, id, v);
