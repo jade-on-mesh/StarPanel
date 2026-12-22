@@ -24,6 +24,9 @@ static int s_tab;
 static lv_obj_t *s_badge, *s_name, *s_link, *s_mc, *s_mc_label, *s_lamps[10], *s_lamp_grid, *s_tab_area, *s_tabs;
 static uint8_t s_acked[10];  // annunciator state the player acknowledged, per lamp
 
+static const char *const LAMP_NAMES[10] = {"POWER", "WEAPONS", "THRUST", "SHIELD", "COOLING", "QUANTUM", "RADAR", "PROX", "HIT", "MISSILE"};
+static lv_obj_t *s_mc_sub;
+
 static int lamp_level(int32_t s) { return (s == 3 || s == 4) ? 1 : (s == 5 || s == 6) ? 2 : 0; }
 
 static void mc_cb(lv_event_t *e) {
@@ -166,8 +169,16 @@ void panel_build(lv_obj_t *scr) {
     lv_obj_set_style_shadow_width(s_mc, 0, 0);
     lv_obj_set_style_radius(s_mc, T->frame == VT_FRAME_ELBOW ? LV_RADIUS_CIRCLE : T->radius, 0);
     lv_obj_set_style_border_width(s_mc, 2, 0);
-    s_mc_label = ui_label(s_mc, F.value, T->lamp_off_text, ui_up("Master caution"));
-    lv_obj_center(s_mc_label);
+    // What it says: no cautions; which lights are on (tap to acknowledge); or acknowledged.
+    lv_obj_set_flex_flow(s_mc, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(s_mc, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_all(s_mc, 2, 0);
+    lv_obj_set_style_pad_row(s_mc, 0, 0);
+    s_mc_label = ui_label(s_mc, F.value, T->lamp_off_text, ui_up("No cautions"));
+    lv_label_set_long_mode(s_mc_label, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(s_mc_label, LV_PCT(100));
+    lv_obj_set_style_text_align(s_mc_label, LV_TEXT_ALIGN_CENTER, 0);
+    s_mc_sub = ui_label(s_mc, F.small, T->lamp_off_text, "");
     lv_obj_add_event_cb(s_mc, mc_cb, LV_EVENT_CLICKED, NULL);
 
     s_lamp_grid = ui_box(scr);
@@ -175,9 +186,8 @@ void panel_build(lv_obj_t *scr) {
     lv_obj_set_flex_flow(s_lamp_grid, LV_FLEX_FLOW_ROW_WRAP);
     lv_obj_set_style_pad_row(s_lamp_grid, pad, 0);
     lv_obj_set_style_pad_column(s_lamp_grid, pad, 0);
-    static const char *names[10] = {"POWER", "WEAPONS", "THRUST", "SHIELD", "COOLING", "QUANTUM", "RADAR", "PROX", "HIT", "MISSILE"};
     int lw = (g_w - pad * 3) / 2;
-    for (int i = 0; i < 10; i++) s_lamps[i] = ui_lamp(s_lamp_grid, names[i], (uint16_t)(VF_ANN_PWR + i), lw, 32);
+    for (int i = 0; i < 10; i++) s_lamps[i] = ui_lamp(s_lamp_grid, LAMP_NAMES[i], (uint16_t)(VF_ANN_PWR + i), lw, 32);
 
     s_tab_area = ui_box(scr);
     lv_obj_set_width(s_tab_area, LV_PCT(100));
@@ -197,7 +207,8 @@ void panel_update(void) {
     ui_chip_set(s_link, link == VMFD_LINK_LIVE ? "LIVE" : link == VMFD_LINK_NO_BRIDGE ? "NO BRIDGE" : link == VMFD_LINK_NO_GAME ? "NO GAME" : link == VMFD_LINK_STALE ? "STALE" : link == VMFD_LINK_REJECTED ? "PASS?" : "CONNECT",
                 link == VMFD_LINK_LIVE ? SEV_GOOD : link == VMFD_LINK_NO_BRIDGE || link == VMFD_LINK_REJECTED ? SEV_WARNING : SEV_CAUTION);
 
-    int worst = 0;
+    int worst = 0, on = 0;
+    char lit[64] = "", ackd[64] = "";
     // The game's lights blink to major for a moment as systems switch: a light counts for the
     // master caution once it has held its level for a second.
     static uint8_t held_lv[10];
@@ -210,9 +221,13 @@ void panel_update(void) {
         if (raw != held_lv[i]) { held_lv[i] = (uint8_t)raw; held_since[i] = now_ms; }
         int lv = (raw == 0 || now_ms - held_since[i] >= 1000) ? raw : 0;
         if (lv == 0) s_acked[i] = 0;
-        if (lv > 0 && lamp_level(s_acked[i]) < lv) {
-            if (lv > worst) worst = lv;
-        }
+        if (lv == 0) continue;
+        on = on > lv ? on : lv;
+        bool new_one = lamp_level(s_acked[i]) < lv;
+        char *dst = new_one ? lit : ackd;
+        size_t n = strlen(dst);
+        snprintf(dst + n, 64 - n, "%s%s", n ? ", " : "", LAMP_NAMES[i]);
+        if (new_one && lv > worst) worst = lv;
     }
     bool blink = (vmfd_millis() / 400) % 2 == 0;
     uint32_t bg = T->lamp_off, fg = T->lamp_off_text, border = T->line;
@@ -223,12 +238,21 @@ void panel_update(void) {
     } else if (worst) {
         border = worst == 2 ? T->warning : T->caution;
         fg = border;
+    } else if (on) {
+        border = on == 2 ? T->warning : T->caution;   // acknowledged, still on: an outline only
     }
     lv_obj_set_style_bg_color(s_mc, C(bg), 0);
     lv_obj_set_style_bg_opa(s_mc, LV_OPA_COVER, 0);
     lv_obj_set_style_border_color(s_mc, C(border), 0);
-    ui_set_text(s_mc_label, ui_up(worst == 2 ? "Master warning" : "Master caution"));
+    char t[96];
+    if (worst) snprintf(t, sizeof t, "%s: %s", worst == 2 ? "Warning" : "Caution", lit);
+    else if (on) snprintf(t, sizeof t, "Acknowledged: %s", ackd);
+    else snprintf(t, sizeof t, "No cautions");
+    ui_set_text(s_mc_label, ui_up(t));
     ui_set_color(s_mc_label, fg);
+    ui_set_text(s_mc_sub, worst ? "tap to acknowledge" : "");
+    ui_set_color(s_mc_sub, fg);
+    if (worst) lv_obj_remove_flag(s_mc_sub, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(s_mc_sub, LV_OBJ_FLAG_HIDDEN);
 
     for (uint32_t i = 0; i < lv_obj_get_child_count(s_tab_area); i++) {
         lv_obj_t *b = lv_obj_get_child(s_tab_area, (int32_t)i);

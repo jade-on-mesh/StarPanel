@@ -546,21 +546,47 @@ static const int FOOT_PAGES[] = {PG_SELF, PG_MSN, PG_TRADE, PG_MAP, PG_NAV, PG_W
 #define FOOT_N ((int)(sizeof FOOT_PAGES / sizeof FOOT_PAGES[0]))
 
 static bool s_on_foot;
-static bool s_director;  // the bridge picks pages for the situation: it decides, not the seat mode
+static bool s_ground;    // driving a ground vehicle (or in an ATLS): no quantum or flight-control pages
+static uint32_t s_ground_since;
+static bool s_director;
+
+// Ground vehicles, gravlevs, boats and the ATLS suit (which the game may report as a ship).
+bool ui_ground_vehicle(void) {
+    if (!vmfd_b(VF_VEH_PRESENT)) return false;
+    int t = vmfd_i(VF_VEH_TYPE, 1);
+    const char *c = vmfd_get_s(VF_VEH_CLASS);
+    return (t >= 2 && t <= 4) || (c && strstr(c, "ATLS"));
+}
+
+bool ui_driving(void) { return s_ground; }
+
+// A page's title: the flight page is the Drive page in a ground vehicle, and ATLS in the suit.
+const char *ui_page_title(int page) {
+    if (page == PG_FLT && s_ground) {
+        const char *c = vmfd_get_s(VF_VEH_CLASS);
+        return c && strstr(c, "ATLS") ? "ATLS" : "Drive";
+    }
+    return PAGE_TITLES[page];
+}
+
+// The pages that make sense in a ground vehicle: all but quantum and flight control.
+static bool ground_page(int page) { return page != PG_QT && page != PG_IFCS; }  // the bridge picks pages for the situation: it decides, not the seat mode
 
 // The pages the rail, the picker and the chevrons offer: every one in a vehicle, only the on-foot
 // ones on foot (no flight, quantum or ship pages with no ship).
 static int page_list(int *out) {
     if (!s_on_foot) {
-        for (int i = 0; i < PG_COUNT; i++) out[i] = i;
-        return PG_COUNT;
+        int n = 0;
+        for (int i = 0; i < PG_COUNT; i++)
+            if (!s_ground || ground_page(i)) out[n++] = i;
+        return n;
     }
     for (int i = 0; i < FOOT_N; i++) out[i] = FOOT_PAGES[i];
     return FOOT_N;
 }
 
 static bool page_fits(int page) {
-    if (!s_on_foot) return true;
+    if (!s_on_foot) return !s_ground || ground_page(page);
     for (int i = 0; i < FOOT_N; i++)
         if (FOOT_PAGES[i] == page) return true;
     return false;
@@ -3431,7 +3457,7 @@ static void build_page(void) {
     }
     if (g_h < 400) squeeze_col(s_actions);  // a page's buttons beside it, on short screens
     ui_set_text(s_top_page, ui_up(PAGE_NAMES[s_page]));
-    if (s_trip_title) trip_fit_title(ui_up(PAGE_TITLES[s_page]));
+    if (s_trip_title) trip_fit_title(ui_up(ui_page_title(s_page)));
     if (T->chrome == VT_CHROME_ORIGIN || T->chrome == VT_CHROME_STD) origin_after_page();
     ui_fit_all(s_root);
     fit_hdg_spd();
@@ -3678,7 +3704,7 @@ static void picker_pick_cb(lv_event_t *e) {
 static void page_title_set(void) {
     if (!s_origin_title) return;
     char b[64];
-    snprintf(b, sizeof b, LV_SYMBOL_LIST "  %s", ui_up(PAGE_TITLES[s_page]));
+    snprintf(b, sizeof b, LV_SYMBOL_LIST "  %s", ui_up(ui_page_title(s_page)));
     ui_set_text(s_origin_title, b);
 }
 
@@ -3711,7 +3737,7 @@ static void picker_open_cb(lv_event_t *e) {
     int list[PG_COUNT], n = page_list(list);
     for (int k = 0; k < n; k++) {
         int i = list[k];
-        lv_obj_t *b = ui_nav_btn(s_picker, PAGE_TITLES[i], picker_pick_cb, (void *)(intptr_t)i, i == s_page);
+        lv_obj_t *b = ui_nav_btn(s_picker, ui_page_title(i), picker_pick_cb, (void *)(intptr_t)i, i == s_page);
         lv_obj_set_size(b, bw, bh);
     }
 }
@@ -3733,9 +3759,18 @@ static lv_obj_t *origin_tabs(lv_obj_t *parent, int first, int w, int h) {
     return row;
 }
 
+// Switches with nothing to do in a ground vehicle or the ATLS: hidden there.
+static void ground_hide(lv_obj_t *b, const char *text) {
+    static const char *const FLIGHT[] = {"VTOL", "GEAR", "GSAF", "CPLD", "ESP", "MODE"};
+    if (!s_ground) return;
+    for (unsigned i = 0; i < sizeof FLIGHT / sizeof FLIGHT[0]; i++)
+        if (!strcmp(text, FLIGHT[i])) { lv_obj_add_flag(b, LV_OBJ_FLAG_HIDDEN); return; }
+}
+
 static lv_obj_t *capsule(lv_obj_t *parent, const char *text, const char *action, ui_state_fn st, int w, int h) {
     lv_obj_t *b = ui_action_btn(parent, text, action, st, BTN_TAP);
     lv_obj_set_size(b, w, h);
+    ground_hide(b, text);
     ui_shape(b, VT_SHAPE_CAPSULE);
     return b;
 }
@@ -4046,6 +4081,7 @@ static lv_obj_t *std_tabs(lv_obj_t *parent, int first, int w, int h) {
 static lv_obj_t *std_toggle(lv_obj_t *parent, const char *text, const char *action, ui_state_fn st, int w, int h) {
     lv_obj_t *b = ui_action_btn(parent, text, action, st, BTN_TAP);
     lv_obj_set_size(b, w, h);
+    ground_hide(b, text);
     if (T->variant == VT_VAR_AEGIS) {
         lv_obj_t *sq = ui_box(b);
         int q = g_compact ? 8 : 11;
@@ -5977,8 +6013,10 @@ void ui_rebuild(void) {
     s_caps = s_origin_title = s_origin_hdg = s_origin_spd = s_picker = s_std_band = NULL;
     memset(s_strip_lamps, 0, sizeof s_strip_lamps);
     s_on_foot = foot_now();
+    s_ground = !s_on_foot && ui_ground_vehicle();
     // On foot without the bridge choosing pages, leave a ship page for the first on-foot one.
     if (s_on_foot && !page_fits(s_page) && (!s_director || !g_settings.auto_page)) s_page = FOOT_PAGES[0];
+    if (s_ground && !page_fits(s_page)) s_page = PG_FLT;   // the Drive page
     lv_obj_set_style_bg_grad_dir(scr, LV_GRAD_DIR_NONE, 0);
     if (g_layout == VMFD_LAYOUT_MFD && T->chrome == VT_CHROME_ORIGIN) build_mfd_origin(scr);
     else if (g_layout == VMFD_LAYOUT_MFD && T->chrome == VT_CHROME_STD) build_mfd_std(scr);
@@ -6231,9 +6269,16 @@ void vmfd_ui_tick(void) {
         if (!s_foot_since) s_foot_since = vmfd_millis() | 1;
         else if (vmfd_millis() - s_foot_since > 1500) refoot = true;
     } else s_foot_since = 0;
+    // Getting into a ground vehicle or out of one, held 1.5 s the same way.
+    bool ground = !foot && ui_ground_vehicle();
+    if (ground != s_ground) {
+        if (!s_ground_since) s_ground_since = vmfd_millis() | 1;
+        else if (vmfd_millis() - s_ground_since > 1500) refoot = true;
+    } else s_ground_since = 0;
     if (want != s_theme || refoot) {
         s_theme = want;
         s_foot_since = 0;
+        s_ground_since = 0;
         ui_rebuild();
     }
     fx_tick();

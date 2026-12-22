@@ -18,6 +18,7 @@ const char *const PAGE_TITLES[PG_COUNT] = {"Flight", "Self status", "Power manag
 static struct {
     lv_obj_t *speed, *compass, *heading, *gmeter, *vsi, *h2, *qtf, *boost, *alt, *ralt, *atmo;
     lv_obj_t *c_mode, *c_gear, *c_landed, *c_cpld, *c_cruise;
+    lv_obj_t *d_route, *d_eta, *d_place, *d_lights, *d_hull;
     lv_obj_t *faces[4];
     int face_count;
     lv_obj_t *shield_pct, *hull, *pwr[9];
@@ -210,6 +211,84 @@ static void fuel_jumps(char *b, size_t n) {
     size_t l = strlen(b);
     int k = (int)floorf(j + 0.05f);
     snprintf(b + l, n - l, k == 1 ? "  1 jump" : "  %d jumps", k);
+}
+
+// ---- Drive: the flight page in a ground vehicle or the ATLS suit -----------------------------------------
+// The game sends no pitch or roll, so no tilt gauge: speed in km/h, heading with the route guide,
+// hull and fuel, where you are and the way to your destination.
+static void build_drive(void) {
+    int cw = content_w(), ch = content_h(), gap = UI_PAD;
+    lv_obj_set_flex_flow(s_content, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(s_content, gap, 0);
+    lv_obj_t *top = ui_panel(s_content, NULL);
+    lv_obj_t *tp = lv_obj_get_parent(top);
+    lv_obj_set_size(tp, LV_PCT(100), (int)(ch * 0.52f));
+    lv_obj_set_flex_flow(top, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(top, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_update_layout(s_content);
+    int big = lv_obj_get_content_height(top) - 2;
+    if (big > cw * 0.4f) big = (int)(cw * 0.4f);
+    if (big < 40) big = 40;
+    int gstyle = T->gauge == VT_GAUGE_BAR ? VT_GAUGE_ARC : T->gauge;
+    W.speed = ui_gauge(top, gstyle, "speed", "km/h", 0, 150, big);
+    W.compass = compass(top, big);
+
+    lv_obj_t *bottom = ui_box(s_content);
+    lv_obj_set_width(bottom, LV_PCT(100));
+    lv_obj_set_flex_grow(bottom, 1);
+    lv_obj_set_flex_flow(bottom, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(bottom, gap, 0);
+    lv_obj_t *vp = grow_panel(bottom, "vehicle", 1);
+    lv_obj_set_flex_flow(vp, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(vp, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    W.d_hull = ui_barrow(vp, "hull");
+    W.h2 = ui_barrow(vp, "fuel");
+    W.d_lights = ui_chip(vp, "LIGHTS");
+    lv_obj_t *rp = grow_panel(bottom, "route", 1);
+    lv_obj_set_flex_flow(rp, LV_FLEX_FLOW_COLUMN);
+    W.d_route = ui_label(rp, g_compact ? F.body : F.value, T->accent, "");
+    lv_label_set_long_mode(W.d_route, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(W.d_route, LV_PCT(100));
+    W.d_eta = ui_label(rp, F.body, T->text, "");
+    W.d_place = ui_label(rp, F.small, T->dim, "");
+    lv_label_set_long_mode(W.d_place, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(W.d_place, LV_PCT(100));
+
+    ui_action_btn(s_rail, "Lights", "v_lights", st_lights, BTN_TAP);
+    ui_action_btn(s_rail, "Star map", "v_starmap", NULL, BTN_TAP);
+}
+
+static void update_drive(void) {
+    char b[48];
+    float v;
+    bool veh = vmfd_b(VF_VEH_PRESENT);
+    if (veh && vmfd_get_f(VF_SPEED, &v)) {
+        float kmh = v * 3.6f;
+        snprintf(b, sizeof b, "%.0f", kmh);
+        ui_gauge_set(W.speed, kmh > 150 ? 150 : kmh, b, SEV_OK);
+    } else ui_gauge_set(W.speed, 0, "--", SEV_NONE);
+    if (veh && vmfd_get_f(VF_HEADING, &v)) {
+        snprintf(b, sizeof b, "%03.0f", fmodf(v + 360.0f, 360.0f));
+        ui_set_text(W.heading, b);
+        int rot = (int)lrintf(270.0f - v);
+        rot = ((rot % 360) + 360) % 360;
+        lv_scale_set_rotation(W.compass, rot);
+    } else ui_set_text(W.heading, "---");
+    if (veh && vmfd_get_f(VF_HULL, &v)) { fmt_pct(b, sizeof b, v); ui_barrow_set(W.d_hull, v, b, sev_low(v, 0.5f, 0.25f)); }
+    else ui_barrow_set(W.d_hull, 0, "--", SEV_NONE);
+    if (veh && vmfd_get_f(VF_H2_FUEL, &v)) { fmt_pct(b, sizeof b, v); fuel_endure(b, sizeof b); ui_barrow_set(W.h2, v, b, sev_low(v, 0.3f, 0.15f)); }
+    else ui_barrow_set(W.h2, 0, veh ? "N/A" : "--", SEV_NONE);
+    ui_chip_set(W.d_lights, "LIGHTS", vmfd_b(VF_LIGHTS) ? SEV_GOOD : SEV_NONE);
+    // The way to your destination, from VerseGuide's directions when it has some.
+    const char *ins = vmfd_get_s(VF_VG_GUIDE_INSTR), *dist = vmfd_get_s(VF_VG_GUIDE_DIST), *eta = vmfd_get_s(VF_VG_GUIDE_ETA);
+    bool route = vmfd_i(VF_VG_GUIDE_STATE, 0) > 0 && ins && *ins;
+    ui_set_text(W.d_route, route ? ins : "No destination");
+    ui_set_color(W.d_route, route ? T->accent : T->dim);
+    snprintf(b, sizeof b, "%s%s%s", route && dist ? dist : "", route && dist && eta && *eta ? ", " : "", route && eta ? eta : "");
+    ui_set_text(W.d_eta, b);
+    const char *place = vmfd_get_s(VF_LOC_PLACE), *body = vmfd_get_s(VF_LOC_BODY);
+    snprintf(b, sizeof b, "%s%s%s", place ? place : "", place && body ? ", " : "", body ? body : "");
+    ui_set_text(W.d_place, b);
 }
 
 static void update_flt(void) {
@@ -3640,7 +3719,7 @@ void pages_build(int page, lv_obj_t *content, lv_obj_t *rail) {
     lv_obj_set_flex_flow(content, LV_FLEX_FLOW_ROW);
     lv_obj_set_style_pad_row(content, 0, 0);
     switch (page) {
-        case PG_FLT: if (VT_GAME_STYLE) build_flt_origin(); else build_flt(); break;
+        case PG_FLT: if (ui_driving()) build_drive(); else if (VT_GAME_STYLE) build_flt_origin(); else build_flt(); break;
         case PG_SHIP: shipmap_build_ship(content, rail); break;
         case PG_MAP: shipmap_build_map(content, rail); break;
         case PG_SYS: build_sys(); break;
@@ -3660,7 +3739,7 @@ void pages_build(int page, lv_obj_t *content, lv_obj_t *rail) {
 
 void pages_update(int page) {
     switch (page) {
-        case PG_FLT: if (VT_GAME_STYLE) update_flt_origin(); else update_flt(); break;
+        case PG_FLT: if (ui_driving()) update_drive(); else if (VT_GAME_STYLE) update_flt_origin(); else update_flt(); break;
         case PG_SHIP: shipmap_update_ship(); break;
         case PG_MAP: shipmap_update_map(); break;
         case PG_SYS: update_sys(); break;
