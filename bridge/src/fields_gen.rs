@@ -673,6 +673,8 @@ pub mod id {
     pub const REF_SEQ: u16 = 0x1706;
     /// The order that just became ready, e.g. "CRU-L1: Quantanium"
     pub const REF_LAST: u16 = 0x1707;
+    /// Asking whether a job was just started (your aUEC fell at a refinery station): "station|aUEC spent"
+    pub const REF_ASK: u16 = 0x1708;
     /// The scan signature asked about (0: none)
     pub const MINE_RS: u16 = 0x1710;
     /// What it could be: "what|how many|note"
@@ -1252,6 +1254,7 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1705, "ref_ready", Ty::U8),
     (0x1706, "ref_seq", Ty::I32),
     (0x1707, "ref_last", Ty::Str),
+    (0x1708, "ref_ask", Ty::Str),
     (0x1710, "mine_rs", Ty::I32),
     (0x1711, "mine_ans0", Ty::Str),
     (0x1712, "mine_ans1", Ty::Str),

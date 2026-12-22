@@ -3193,6 +3193,56 @@ static void session_card(void) {
     ui_label(s_ses, F.small, T->dim, "Tap to close");
 }
 
+// ---- "Started a refinery job?" (the bridge saw your aUEC fall at a refinery station) ------------
+static lv_obj_t *s_rask;
+static char s_rask_was[64];
+static void rask_cb(lv_event_t *e) {
+    vmfd_send_refinery((uint8_t)(intptr_t)lv_event_get_user_data(e));
+    if (s_rask) { lv_obj_delete(s_rask); s_rask = NULL; }
+}
+static void refinery_ask(void) {
+    if (g_layout != VMFD_LAYOUT_MFD) return;
+    const char *a = vmfd_get_s(VF_REF_ASK);
+    if (!a || !*a) {
+        s_rask_was[0] = 0;
+        if (s_rask) { lv_obj_delete(s_rask); s_rask = NULL; }
+        return;
+    }
+    if (!strcmp(a, s_rask_was)) return;
+    snprintf(s_rask_was, sizeof s_rask_was, "%s", a);
+    char st[64] = "", spent[24] = "";
+    const char *bar = strchr(a, '|');
+    snprintf(st, sizeof st, "%.*s", bar ? (int)(bar - a) : (int)strlen(a), a);
+    if (bar) ui_fmt_thousands(spent, sizeof spent, atol(bar + 1));
+    if (s_rask) lv_obj_delete(s_rask);
+    s_rask = ui_box(lv_layer_top());
+    int w = g_w * (g_compact ? 9 : 7) / 10;
+    lv_obj_set_size(s_rask, w, LV_SIZE_CONTENT);
+    lv_obj_align(s_rask, LV_ALIGN_CENTER, 0, 0);
+    lv_obj_set_style_bg_color(s_rask, C(T->panel), 0);
+    lv_obj_set_style_bg_opa(s_rask, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(s_rask, C(T->accent), 0);
+    lv_obj_set_style_border_width(s_rask, 2, 0);
+    lv_obj_set_style_radius(s_rask, 6, 0);
+    lv_obj_set_style_pad_all(s_rask, g_compact ? 6 : 12, 0);
+    lv_obj_set_flex_flow(s_rask, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(s_rask, g_compact ? 4 : 8, 0);
+    char b[160];
+    snprintf(b, sizeof b, "At %s, %s aUEC spent. Started a refinery job?", st, spent);
+    lv_obj_t *q = ui_label(s_rask, F.body, T->text, b);
+    lv_label_set_long_mode(q, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(q, LV_PCT(100));
+    ui_label(s_rask, F.small, T->dim, "Yes, ready in:");
+    lv_obj_t *row = ui_row(s_rask, g_compact ? 4 : 8);
+    lv_obj_set_width(row, LV_PCT(100));
+    static const char *t[5] = {"1 h", "2 h", "4 h", "8 h", "No"};
+    for (int i = 0; i < 5; i++) {
+        lv_obj_t *bt = ui_nav_btn(row, t[i], rask_cb, (void *)(intptr_t)(i < 4 ? 11 + i : 10), false);
+        lv_obj_set_flex_grow(bt, 1);
+        lv_obj_set_height(bt, g_compact ? 30 : 40);
+    }
+}
+
 static void arrival_title(bool live) {
     if (!s_arrive) return;
     int32_t seq = vmfd_i(VF_ARRIVE_SEQ, 0);
@@ -6033,6 +6083,7 @@ static void update_chrome(void) {
     arrival_title(link == VMFD_LINK_LIVE && !s_dead);
     debrief_card(link == VMFD_LINK_LIVE);
     session_card();
+    refinery_ask();
     if (s_gnd) {
         int w = vmfd_i(VF_GND_WARN, 0);
         bool show_it = link == VMFD_LINK_LIVE && !s_dead && w >= 2 && vmfd_b(VF_VEH_PRESENT) && !vmfd_b(VF_LANDED);

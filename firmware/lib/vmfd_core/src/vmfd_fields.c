@@ -336,6 +336,7 @@ const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT] = {
     {0x1705, "ref_ready", 2},
     {0x1706, "ref_seq", 3},
     {0x1707, "ref_last", 6},
+    {0x1708, "ref_ask", 6},
     {0x1710, "mine_rs", 3},
     {0x1711, "mine_ans0", 6},
     {0x1712, "mine_ans1", 6},

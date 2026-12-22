@@ -340,6 +340,7 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_REF_READY              0x1705  /* u8: Orders ready to collect */
 #define VF_REF_SEQ                0x1706  /* i32: Changes when an order becomes ready */
 #define VF_REF_LAST               0x1707  /* str: The order that just became ready, e.g. "CRU-L1: Quantanium" */
+#define VF_REF_ASK                0x1708  /* str: Asking whether a job was just started (your aUEC fell at a refinery station): "station|aUEC spent" */
 #define VF_MINE_RS                0x1710  /* i32: The scan signature asked about (0: none) */
 #define VF_MINE_ANS0              0x1711  /* str: What it could be: "what|how many|note" */
 #define VF_MINE_ANS1              0x1712  /* str: What it could be */
@@ -462,5 +463,5 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_SESSION_SEQ            0x19A3  /* i32: Changes when a play session ends (the panels show its summary) */
 #define VF_SESSION_SUMMARY        0x19A4  /* str: The session that ended: "seconds|aUEC earned|contracts|kills|deaths|crashes|ships" */
 
-#define VMFD_FIELD_COUNT 455
+#define VMFD_FIELD_COUNT 456
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

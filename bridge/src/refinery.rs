@@ -138,6 +138,21 @@ pub struct Refinery {
     last: String,
     mine_rs: i32,
     mine: Vec<String>,
+    /// Your aUEC and where you were, last tick: a drop at a refinery station may be a job started.
+    uec_was: Option<(i64, String)>,
+    /// The question on the panels: the station, how much went, when it was asked.
+    asking: Option<(String, i64, std::time::Instant)>,
+}
+
+/// A station with a refinery: the Lagrange stations (ARC-L1 Wide Forest Station...) or anything
+/// the game calls a refinery.
+pub fn refinery_station(place: &str) -> bool {
+    let up = place.to_uppercase();
+    up.contains("REFINERY")
+        || up.split(|c: char| !c.is_ascii_alphanumeric() && c != '-').any(|w| {
+            let b = w.as_bytes();
+            b.len() == 6 && b[..3].iter().all(u8::is_ascii_alphabetic) && b[3] == b'-' && b[4] == b'L' && b[5].is_ascii_digit()
+        })
 }
 
 impl Refinery {
@@ -148,6 +163,43 @@ impl Refinery {
         self.seq = self.seq.wrapping_add(1);
         self.last = format!("{}: {}", o.station, o.ores);
         Some(format!("Refinery order ready at {}.", if o.station.is_empty() { "the refinery" } else { &o.station }))
+    }
+
+    /// Every live frame: your wallet dropping by 100 aUEC or more at a refinery station, on foot,
+    /// asks the panels whether that was a refinery job (the game doesn't log one starting).
+    pub fn watch(&mut self, snap: &Snapshot) {
+        let uec = match snap.get(id::UEC) {
+            Value::I64(v) => *v,
+            _ => return,
+        };
+        let txt = |f| match snap.get(f) {
+            Value::Str(v) => v.clone(),
+            _ => String::new(),
+        };
+        let place = [id::LOC_PLACE, id::LOC_L3, id::LOC_L2].iter().map(|f| txt(*f)).find(|p| refinery_station(p)).unwrap_or_default();
+        let on_foot = matches!(snap.get(id::LOCOMOTION), Value::U8(1));
+        if let Some((was, at)) = &self.uec_was {
+            if !place.is_empty() && *at == place && on_foot && was - uec >= 100 {
+                self.asking = Some((place.clone(), was - uec, std::time::Instant::now()));
+            }
+        }
+        self.uec_was = Some((uec, place));
+        if self.asking.as_ref().is_some_and(|a| a.2.elapsed().as_secs() > 180) {
+            self.asking = None;
+        }
+    }
+
+    /// The panel's answer: 10 no; 11-14 yes, done in 1, 2, 4 or 8 hours.
+    pub fn answer(&mut self, op: u8) {
+        let Some((station, _, _)) = self.asking.take() else { return };
+        let minutes = match op {
+            11 => 60,
+            12 => 120,
+            13 => 240,
+            14 => 480,
+            _ => return,
+        };
+        BOOK.lock().expect("refinery").add(&station, "", minutes, "from a panel");
     }
 
     pub fn ask_rs(&mut self, rs: i32) {
@@ -174,6 +226,7 @@ impl Refinery {
         snap.put(id::REF_READY, Value::U8(ready.min(255) as u8));
         snap.put(id::REF_SEQ, Value::I32(self.seq));
         snap.put(id::REF_LAST, if self.last.is_empty() { Value::Absent } else { Value::Str(truncate_utf8(&self.last, 62).to_owned()) });
+        snap.put(id::REF_ASK, self.asking.as_ref().map_or(Value::Absent, |a| Value::Str(truncate_utf8(&format!("{}|{}", a.0.replace('|', "/"), a.1), 62).to_owned())));
         snap.put(id::MINE_RS, Value::I32(self.mine_rs));
         for i in 0..4 {
             snap.put(id::MINE_ANS0 + i as u16, self.mine.get(i).map_or(Value::Absent, |s| Value::Str(truncate_utf8(s, 62).to_owned())));
@@ -204,6 +257,28 @@ pub fn lookup(rs: u32) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_payment_at_a_refinery_station_asks_about_a_job() {
+        assert!(refinery_station("ARC-L1 Wide Forest Station"));
+        assert!(refinery_station("CRU-L1 Ambitious Dream Station"));
+        assert!(!refinery_station("Area18"));
+        assert!(!refinery_station("People's Service Station Delta"));
+        let mut r = Refinery::default();
+        let mut s = Snapshot::empty();
+        s.put(id::LOC_PLACE, Value::Str("ARC-L1 Wide Forest Station".into()));
+        s.put(id::LOCOMOTION, Value::U8(1));
+        s.put(id::UEC, Value::I64(100_000));
+        r.watch(&s);
+        s.put(id::UEC, Value::I64(98_500));
+        r.watch(&s);
+        let mut out = Snapshot::empty();
+        r.publish(&mut out);
+        assert_eq!(out.get(id::REF_ASK), &Value::Str("ARC-L1 Wide Forest Station|1500".into()));
+        // "No": the question goes, nothing is added.
+        r.answer(10);
+        assert!(r.asking.is_none());
+    }
 
     #[test]
     fn signatures() {

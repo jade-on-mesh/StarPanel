@@ -967,6 +967,7 @@ async fn main() -> Result<()> {
                     let _ = upd_tx.send(op);
                 }
                 wire::PanelCmd::Refinery(1) => refinery::BOOK.lock().expect("refinery").clear_ready(),
+                wire::PanelCmd::Refinery(op) if (10..=14).contains(&op) => refinery.answer(op),
                 wire::PanelCmd::Refinery(_) => {}
                 wire::PanelCmd::Mine(rs) => refinery.ask_rs(rs),
                 wire::PanelCmd::Nav { op, arg } => {
@@ -1348,6 +1349,9 @@ async fn main() -> Result<()> {
             if let Some(v) = &mut voice {
                 v.say(&say);
             }
+        }
+        if published.link == LinkState::Live {
+            refinery.watch(&snap);
         }
         refinery.publish(&mut snap);
         // Where VerseGuide's destination is, and the PlanetFab pictures of the body you're on.

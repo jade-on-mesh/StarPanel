@@ -387,6 +387,7 @@
 0x1705  ref_ready            u8      Orders ready to collect
 0x1706  ref_seq              i32     Changes when an order becomes ready
 0x1707  ref_last             str     The order that just became ready, e.g. "CRU-L1: Quantanium"
+0x1708  ref_ask              str     Asking whether a job was just started (your aUEC fell at a refinery station): "station|aUEC spent"
 0x1710  mine_rs              i32     The scan signature asked about (0: none)
 0x1711  mine_ans0            str     What it could be: "what|how many|note"
 0x1712  mine_ans1            str     What it could be
