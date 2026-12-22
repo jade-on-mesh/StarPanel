@@ -54,6 +54,15 @@ extern "C" void vmfd_port_write(const uint8_t *data, size_t len) {
 
 extern "C" uint32_t vmfd_millis(void) { return millis(); }
 
+extern "C" vmfd_layout_t vmfd_role_layout(uint8_t role, vmfd_layout_t board);
+static bool s_native_portrait, s_turned;
+extern "C" bool vmfd_board_native_portrait(void) { return s_native_portrait; }
+extern "C" bool vmfd_board_turned(void) { return s_turned; }
+extern "C" void vmfd_board_restart(void) {
+    delay(300);   // the settings are written
+    ESP.restart();
+}
+
 extern "C" bool vmfd_board_load_settings(vmfd_settings_t *s) {
     return prefs.getBytes("settings", s, sizeof *s) == sizeof *s;
 }
@@ -588,6 +597,16 @@ void setup() {
     board_pre_init();
     lcd.init();
     lcd.setRotation(0);
+    // An upright board picked as a main panel runs sideways (its pages are made for landscape).
+    s_native_portrait = lcd.height() > lcd.width();
+    {
+        vmfd_settings_t st;
+        if (s_native_portrait && vmfd_board_load_settings(&st) && st.version == 3 &&
+            vmfd_role_layout(st.reserved[4], (vmfd_layout_t)VMFD_LAYOUT) == VMFD_LAYOUT_MFD) {
+            lcd.setRotation(1);
+            s_turned = true;
+        }
+    }
     lcd.fillScreen(TFT_BLACK);
     board_set_brightness(lcd, 80);
 #if BOARD_TOUCH_NEEDS_CAL

@@ -39,6 +39,11 @@ typedef struct {
 } vmfd_settings_t;
 
 bool vmfd_board_load_settings(vmfd_settings_t *s);   // false = use defaults
+// Upright boards (the CYD 4.0) turn sideways when they're a main panel: whether this one is upright
+// on its own, and whether it was turned at start (the turn needs a restart to change).
+bool vmfd_board_native_portrait(void);
+bool vmfd_board_turned(void);
+void vmfd_board_restart(void);
 void vmfd_board_save_settings(const vmfd_settings_t *s);
 void vmfd_board_set_brightness(uint8_t pct);
 bool vmfd_board_has_speaker(void);          // a speaker or buzzer the volume setting applies to

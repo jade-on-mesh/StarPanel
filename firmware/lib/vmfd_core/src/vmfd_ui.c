@@ -6349,6 +6349,11 @@ uint8_t vmfd_layout_kind(vmfd_layout_t layout) { return (uint8_t)(layout == VMFD
 
 static lv_obj_t *s_role_menu;
 static void rebuild_async(void *u) { (void)u; ui_rebuild(); }
+// Defaults for boards (and the simulator) that never turn.
+__attribute__((weak)) bool vmfd_board_native_portrait(void) { return false; }
+__attribute__((weak)) bool vmfd_board_turned(void) { return false; }
+__attribute__((weak)) void vmfd_board_restart(void) {}
+
 static void role_pick_cb(lv_event_t *e) {
     int role = (int)(intptr_t)lv_event_get_user_data(e);
     if (s_role_menu) { lv_obj_delete_async(s_role_menu); s_role_menu = NULL; }
@@ -6356,6 +6361,11 @@ static void role_pick_cb(lv_event_t *e) {
     g_settings.reserved[4] = (uint8_t)role;
     ui_save_settings();
     vmfd_layout_t eff = vmfd_role_layout((uint8_t)role, s_board_layout);
+    // An upright board as a main panel: sideways, which takes a restart (and back again).
+    if (vmfd_board_native_portrait() && (eff == VMFD_LAYOUT_MFD) != vmfd_board_turned()) {
+        vmfd_board_restart();
+        return;
+    }
     if (eff == g_layout) return;
     g_layout = eff;
     int count = 0;
