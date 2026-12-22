@@ -21,7 +21,7 @@ use serde_json::Value;
 
 use crate::datacore::{ref_id, DataCore};
 
-const VERSION: u32 = 7;
+const VERSION: u32 = 8;
 const CONTRACT_TYPES: [&str; 3] = ["CareerContract", "Contract", "ContractLegacy"];
 
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -90,6 +90,132 @@ pub struct GameData {
     /// Wikelo's trades (the game's "TheCollector" contracts): what he wants, what he gives.
     #[serde(default)]
     pub wikelo: Vec<WikeloTrade>,
+    /// Crafting recipes: what each blueprint takes, and what its materials' quality does.
+    #[serde(default)]
+    pub recipes: Vec<Recipe>,
+}
+
+/// A crafting blueprint's recipe.
+#[derive(Default, Clone, Debug, Serialize, Deserialize)]
+pub struct Recipe {
+    /// What it makes, by the game's name.
+    pub name: String,
+    pub minutes: f32,
+    pub slots: Vec<Slot>,
+}
+
+/// One slot of a recipe (frame, conduit, case...) and the material it takes.
+#[derive(Default, Clone, Debug, Serialize, Deserialize)]
+pub struct Slot {
+    pub slot: String,
+    pub material: String,
+    /// SCU of a resource; 0 for an item.
+    pub scu: f32,
+    /// How many of an item; 0 for a resource.
+    pub count: u32,
+    pub min_quality: u32,
+    pub effects: Vec<Effect>,
+}
+
+/// How a slot's material quality changes a stat of the result: the factor goes in a straight line
+/// from `f0` at quality `q0` to `f1` at `q1`.
+#[derive(Default, Clone, Debug, Serialize, Deserialize)]
+pub struct Effect {
+    pub stat: String,
+    /// How the game shows it: "pct" a % change, "neg" a % change the other way round (lower is
+    /// better, like recoil), "x" the factor itself.
+    pub show: String,
+    pub q0: f32,
+    pub f0: f32,
+    pub q1: f32,
+    pub f1: f32,
+}
+
+fn recipe_effects(rd: &mut Reader, ctx: &Value) -> Vec<Effect> {
+    let mut mods = Vec::new();
+    objects_of(ctx, "CraftingGameplayPropertyModifierCommon", &mut mods);
+    let mut out = Vec::new();
+    for m in mods {
+        let Some(def) = rd.dc.find(&m["gameplayPropertyRecord"], 1) else { continue };
+        let mut stat = rd.text(&def["propertyName"]);
+        if stat.is_empty() {
+            stat = spaced(def["_record"].as_str().unwrap_or("").rsplit('.').next().unwrap_or("").trim_start_matches("GPP_")).replace('_', " ");
+        }
+        let t = def["displayTransformation"]["_type"].as_str().unwrap_or("");
+        let show = if t.contains("Negated") { "neg" } else if t.contains("Percent") { "pct" } else { "x" };
+        for r in m["valueRanges"].as_array().into_iter().flatten() {
+            let f = |k: &str| r[k].as_f64().unwrap_or(0.0) as f32;
+            out.push(Effect { stat: stat.clone(), show: show.to_owned(), q0: f("startQuality"), f0: f("modifierAtStart"), q1: f("endQuality"), f1: f("modifierAtEnd") });
+        }
+    }
+    out
+}
+
+/// The slots under a recipe's cost: each Select with a name holds one material (resource or item).
+fn recipe_slots(rd: &mut Reader, cost: &Value, inherited: &[Effect], out: &mut Vec<Slot>) {
+    let ty = cost["_type"].as_str().unwrap_or("");
+    let mut effects = inherited.to_vec();
+    effects.extend(recipe_effects(rd, &cost["context"]));
+    match ty {
+        "CraftingCost_Select" => {
+            let slot = rd.text(&cost["nameInfo"]["displayName"]);
+            for o in cost["options"].as_array().cloned().unwrap_or_default() {
+                let before = out.len();
+                recipe_slots(rd, &o, &effects, out);
+                for s in &mut out[before..] {
+                    if s.slot.is_empty() {
+                        s.slot = slot.clone();
+                    }
+                }
+                // A choice of materials for one slot: keep the first (the others are alternatives).
+                if o["_type"] != "CraftingCost_Select" && out.len() > before {
+                    break;
+                }
+            }
+        }
+        "CraftingCost_Resource" => {
+            let rt = rd.dc.find(&cost["resource"], 0).unwrap_or(Value::Null);
+            let mut material = rd.text(&rt["displayName"]);
+            if material.is_empty() {
+                material = rt["_record"].as_str().unwrap_or("").rsplit('.').next().unwrap_or("").replace('_', " ");
+            }
+            out.push(Slot { slot: String::new(), material, scu: cost["quantity"]["standardCargoUnits"].as_f64().unwrap_or(0.0) as f32, count: 0,
+                min_quality: cost["minQuality"].as_u64().unwrap_or(0) as u32, effects });
+        }
+        "CraftingCost_Item" => {
+            let material = rd.item(&cost["entityClass"]).unwrap_or_default();
+            out.push(Slot { slot: String::new(), material, scu: 0.0, count: cost["quantity"].as_u64().or_else(|| cost["count"].as_u64()).unwrap_or(1) as u32,
+                min_quality: cost["minQuality"].as_u64().unwrap_or(0) as u32, effects });
+        }
+        _ => {}
+    }
+}
+
+fn recipes(rd: &mut Reader) -> Vec<Recipe> {
+    let mut out: Vec<Recipe> = Vec::new();
+    for i in rd.dc.records_of("CraftingBlueprintRecord") {
+        let rec = rd.dc.record(i, 16);
+        let bp = &rec["blueprint"];
+        if bp["processSpecificData"]["_type"] != "CraftingProcess_Creation" {
+            continue;
+        }
+        let Some(name) = rd.item(&bp["processSpecificData"]["entityClass"]) else { continue };
+        if name.contains('_') || out.iter().any(|r| r.name == name) {
+            continue;
+        }
+        let Some(tier) = bp["tiers"].as_array().and_then(|t| t.first()).cloned() else { continue };
+        let costs = &tier["recipe"]["costs"];
+        let t = &costs["craftTime"];
+        let minutes = (t["days"].as_f64().unwrap_or(0.0) * 1440.0 + t["hours"].as_f64().unwrap_or(0.0) * 60.0 + t["minutes"].as_f64().unwrap_or(0.0) + t["seconds"].as_f64().unwrap_or(0.0) / 60.0) as f32;
+        let mut slots = Vec::new();
+        recipe_slots(rd, &costs["mandatoryCost"], &[], &mut slots);
+        if slots.is_empty() {
+            continue;
+        }
+        out.push(Recipe { name, minutes, slots });
+    }
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    out
 }
 
 /// One of Wikelo's trades.
@@ -628,6 +754,7 @@ pub fn extract(dcb: Vec<u8>, ini: &str, key: &str) -> Result<GameData> {
         }
     }
     gd.wikelo = wikelo_trades(&mut rd);
+    gd.recipes = recipes(&mut rd);
     // The ships' mining constants (the newest "Ship" set, else the plain one).
     let globals: Vec<(String, usize)> = rd.dc.records_of("MiningGlobalParams").into_iter().map(|i| (rd.dc.record_name(i), i)).collect();
     let pick = globals

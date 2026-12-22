@@ -90,7 +90,7 @@ label.sw { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; b
 label.sw:last-child { border-bottom: 0; }
 label.sw input { width: 20px; height: 20px; margin-top: 2px; accent-color: var(--accent); }
 label.sw b { display: block; }
-input[type=text], input[type=password], select, textarea { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; width: 100%; }
+input[type=text], input[type=password], input[type=number], select, textarea { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; width: 100%; }
 .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; padding: 12px 0 4px; }
 .fields label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
 .fields label .dim { font-weight: 400; font-size: 13px; }
@@ -213,7 +213,19 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <p class="dim" id="mm-status" style="margin-top:10px"></p>
       <p class="dim">Game data from the <a href="https://api.star-citizen.wiki" target="_blank">Star Citizen Wiki API</a>; prices and refinery yields from <a href="https://uexcorp.space" target="_blank">UEX</a>, reported by players; mineral signatures and charge windows from Mallachi's <a href="https://github.com/Diftic/SC_Signature_Scanner" target="_blank">SC Signature Scanner</a> (MIT). All downloaded on this PC.</p>
     </div>
-    <div class="card"><h2>Wikelo's trades</h2>
+    <div class="card"><h2>Storage</h2>
+      <p class="dim">The materials you have and their quality (0 to 1000, from your scanner). The game doesn't tell StarScreen what's in your inventory, so it knows only what you add here; it's kept on this PC. Resources in SCU, gems and items in pieces.</p>
+      <div class="row"><input type="text" id="st-mat" placeholder="Material, e.g. Taranite" list="st-mats" style="max-width:220px"> <input type="number" id="st-q" min="0" max="1000" placeholder="Quality" style="width:100px"> <input type="number" id="st-amt" step="0.01" min="0" placeholder="Amount" style="width:110px"> <button class="btn" id="st-add">Add</button></div>
+      <datalist id="st-mats"></datalist>
+      <div id="st-list"></div>
+    </div>
+    <div class="card"><h2>Crafting</h2>
+      <p class="dim">Look up a blueprint: what each slot takes, and what your materials' quality does to the result, from the game's data on this PC. Blueprints you have come first. Where two slots change the same stat, the total assumes their effects multiply; that's an estimate.</p>
+      <div class="row"><input type="text" id="cr-q" placeholder="What to make, e.g. A03, ADP Core" style="max-width:320px"></div>
+      <div id="cr-res"></div>
+      <div id="cr-one"></div>
+    </div>
+  <div class="card"><h2>Wikelo's trades</h2>
       <p class="dim">What Wikelo wants for each of his trades, from the game's data on this PC. Count what you've gathered here and it's kept on this PC. Track the trade's contract in your mobiGlas and your panels' Mission page shows what's still to bring.</p>
       <div class="row"><input type="text" id="wk-q" placeholder="Filter, e.g. Polaris, armor, Carinite" style="max-width:320px"> <label class="dim"><input type="checkbox" id="wk-mine"> Only ones I've started</label></div>
       <div id="wk-list"></div>
@@ -903,6 +915,72 @@ document.querySelector('nav button[data-tab="navigate"]').addEventListener("clic
 setInterval(navRefresh, 1000);
 
 // ---- Mining ----
+// ---- Storage and crafting ----
+let stLots = [], crRecipes = [], crPick = null;
+const crQual = (() => { try { return JSON.parse(localStorage.getItem("crQual") || "{}"); } catch (e) { return {}; } })();
+const crSaveQual = () => { try { localStorage.setItem("crQual", JSON.stringify(crQual)); } catch (e) {} };
+const fmtAmt = (a) => a >= 10 ? a.toFixed(1) : +a.toFixed(3) + "";
+async function stLoad(r) {
+  try { stLots = r || await api("/api/storage"); } catch (e) { return; }
+  $("st-list").innerHTML = stLots.length ? stLots.map((l, i) => `<div class="row" style="border-top:1px solid var(--line);padding:6px 0"><span class="grow"><b>${esc(l.material)}</b> <span class="dim">quality ${l.quality}</span></span><span style="min-width:80px;text-align:right">${fmtAmt(l.amount)}</span> <button class="btn ghost" data-st-del="${i}">Remove</button></div>`).join("") : '<p class="dim">Nothing saved yet.</p>';
+  $("st-list").querySelectorAll("[data-st-del]").forEach((b) => b.onclick = async () => { const l = stLots[+b.dataset.stDel]; stLoad(await api("/api/storage", { material: l.material, quality: l.quality, amount: -l.amount })); });
+  const mats = new Set(stLots.map((l) => l.material)); if (crPick) crPick.slots.forEach((sl) => mats.add(sl.material));
+  $("st-mats").innerHTML = [...mats].map((m) => `<option value="${esc(m)}">`).join("");
+  if (crPick) crShow();
+}
+$("st-add").onclick = async () => {
+  const m = $("st-mat").value.trim(), q = Math.max(0, Math.min(1000, parseInt($("st-q").value || "0", 10) || 0)), a = parseFloat($("st-amt").value || "0") || 0;
+  if (!m || a <= 0) return;
+  stLoad(await api("/api/storage", { material: m, quality: q, amount: a }));
+  $("st-amt").value = "";
+};
+function effAt(e, q) { if (q <= e.q0) return e.f0; if (q >= e.q1) return e.f1; return e.f0 + (e.f1 - e.f0) * (q - e.q0) / Math.max(1, e.q1 - e.q0); }
+function effText(show, f) {
+  if (show === "x") return "×" + f.toFixed(2);
+  const pct = (show === "neg" ? 1 - f : f - 1) * 100;
+  return (pct >= 0 ? "+" : "") + pct.toFixed(1) + "%";
+}
+async function crSearch() {
+  const q = $("cr-q").value.trim();
+  if (q.length < 2) { $("cr-res").innerHTML = ""; return; }
+  try { crRecipes = await api("/api/recipes?q=" + encodeURIComponent(q)); } catch (e) { return; }
+  $("cr-res").innerHTML = crRecipes.length ? crRecipes.map((r, i) => `<button class="btn ghost" data-cr="${i}" style="margin:3px">${esc(r.name)}${r.owned ? " ✓" : ""}</button>`).join("") : '<p class="dim">No blueprint makes that. Check the spelling, or the game data may still be loading.</p>';
+  $("cr-res").querySelectorAll("[data-cr]").forEach((b) => b.onclick = () => { crPick = crRecipes[+b.dataset.cr]; $("cr-one").innerHTML = ""; crShow(); });
+}
+$("cr-q").oninput = () => { clearTimeout(window.crTimer); window.crTimer = setTimeout(crSearch, 250); };
+function crShow() {
+  const r = crPick, n = Math.max(1, parseInt(($("cr-n") || {}).value || "1", 10) || 1);
+  const totals = {};
+  const rows = r.slots.map((sl, i) => {
+    const lots = stLots.filter((l) => l.material.toLowerCase() === sl.material.toLowerCase() && l.quality >= sl.min_quality);
+    const key = sl.material.toLowerCase();
+    const sel = ($("cr-lot" + i) || {}).value;
+    let q = crQual[key] ?? 500, lot = null;
+    if (sel && sel.startsWith("lot:")) { lot = lots.find((l) => l.quality === +sel.slice(4)); if (lot) q = lot.quality; }
+    else if (sel === "typed") q = Math.max(0, Math.min(1000, parseInt(($("cr-qv" + i) || {}).value || q, 10) || 0));
+    else if (lots.length) { lot = lots[0]; q = lot.quality; }
+    const need = sl.scu > 0 ? sl.scu * n : sl.count * n, unit = sl.scu > 0 ? " SCU" : "";
+    const have = lot ? lot.amount : 0;
+    const effs = sl.effects.map((e) => { const f = effAt(e, q); totals[e.stat] = totals[e.stat] || { show: e.show, f: 1 }; totals[e.stat].f *= f; return `${esc(e.stat)} <b>${effText(e.show, f)}</b>`; }).join(", ");
+    const opts = lots.map((l) => `<option value="lot:${l.quality}" ${lot === l ? "selected" : ""}>Yours: quality ${l.quality} (${fmtAmt(l.amount)}${unit})</option>`).join("") + `<option value="typed" ${!lot ? "selected" : ""}>Type a quality</option>`;
+    return `<div style="border-top:1px solid var(--line);padding:8px 0"><div class="row"><span class="grow"><b>${esc(sl.slot || "Slot")}</b>: ${fmtAmt(need)}${unit || "×"} ${esc(sl.material)}${sl.min_quality ? ` <span class="dim">(quality ${sl.min_quality}+)</span>` : ""}</span>
+      <select id="cr-lot${i}" data-cr-i="${i}" style="width:auto">${opts}</select> ${!lot ? `<input type="number" id="cr-qv${i}" data-cr-i="${i}" min="0" max="1000" value="${q}" style="width:80px" aria-label="Quality of ${esc(sl.material)}">` : ""}</div>
+      <div class="dim" style="font-size:13px">${effs || "Quality doesn't change the result."}${lot ? (have >= need ? ' <span class="ok">enough</span>' : ` <span class="warn">${fmtAmt(need - have)}${unit} short</span>`) : ""}</div></div>`;
+  }).join("");
+  const tot = Object.entries(totals).map(([k, v]) => `${esc(k)} <b>${effText(v.show, v.f)}</b>`).join(", ");
+  $("cr-one").innerHTML = `<h3 style="margin-top:12px">${esc(r.name)}${r.owned ? ' <span class="ok">blueprint yours</span>' : ' <span class="dim">blueprint not in your logbook</span>'}</h3>
+    <div class="row"><span class="dim">How many</span> <input type="number" id="cr-n" min="1" max="999" value="${n}" style="width:80px"> <span class="dim">~${Math.ceil(r.minutes * n)} min</span> <span class="grow"></span><button class="btn" id="cr-take">Take from storage</button></div>
+    ${rows}${tot ? `<p style="margin-top:8px">Result: ${tot}</p>` : ""}`;
+  $("cr-n").onchange = crShow;
+  $("cr-one").querySelectorAll("[data-cr-i]").forEach((el) => el.onchange = () => { const i = +el.dataset.crI, sl = r.slots[i]; const v = $("cr-qv" + i); if (v) { crQual[sl.material.toLowerCase()] = +v.value || 0; crSaveQual(); } crShow(); });
+  $("cr-take").onclick = async () => {
+    const take = [];
+    r.slots.forEach((sl, i) => { const sel = $("cr-lot" + i).value; if (sel.startsWith("lot:")) take.push([sl.material, +sel.slice(4), sl.scu > 0 ? sl.scu * n : sl.count * n]); });
+    if (!take.length) return;
+    stLoad(await api("/api/storage", { take }));
+  };
+}
+document.querySelector('nav button[data-tab="refinery"]').addEventListener("click", () => stLoad());
 let wkData = [];
 async function wkLoad() { try { const r = await api("/api/wikelo"); wkData = r.trades; wkShow(r.loaded); } catch (e) {} }
 function wkShow(loaded = true) {

@@ -54,6 +54,7 @@ mod navcore;
 mod navigator;
 mod showloc;
 mod starmap;
+mod storage;
 mod usercfg;
 mod refinery;
 mod holo;

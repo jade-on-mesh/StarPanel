@@ -991,6 +991,34 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             let v = crate::navigator::VIEW.lock().expect("nav view").clone();
             json_ok(&stream, &json!(v))
         }
+        ("GET", "/api/storage") => json_ok(&stream, &json!(crate::storage::all())),
+        ("POST", "/api/storage") => {
+            // {material, quality, amount}: adds (negative takes away). {take: [[material, quality, amount]...]} after crafting.
+            if let Some(m) = body["material"].as_str().filter(|m| !m.trim().is_empty()) {
+                crate::storage::add(m, body["quality"].as_u64().unwrap_or(0) as u32, body["amount"].as_f64().unwrap_or(0.0) as f32);
+            }
+            for t in body["take"].as_array().into_iter().flatten() {
+                if let (Some(m), Some(q), Some(a)) = (t[0].as_str(), t[1].as_u64(), t[2].as_f64()) {
+                    crate::storage::add(m, q as u32, -(a as f32));
+                }
+            }
+            json_ok(&stream, &json!(crate::storage::all()))
+        }
+        ("GET", "/api/recipes") => {
+            // Recipes by what they make; ones whose blueprint you have first.
+            let q = url_decode(&req.param("q").unwrap_or_default()).trim().to_lowercase();
+            let owned = crate::logbook::owned_names(&crate::paths::data_dir());
+            let mut out = Vec::new();
+            if let (Some(gd), false) = (crate::gamedata::current(), q.len() < 2) {
+                for r in gd.recipes.iter().filter(|r| r.name.to_lowercase().contains(&q)) {
+                    let mine = owned.iter().any(|o| o.eq_ignore_ascii_case(&r.name));
+                    out.push(json!({"name": r.name, "minutes": r.minutes, "owned": mine, "slots": r.slots}));
+                }
+            }
+            out.sort_by_key(|r| !r["owned"].as_bool().unwrap_or(false));
+            out.truncate(40);
+            json_ok(&stream, &json!(out))
+        }
         ("GET", "/api/wikelo") => {
             let gd = crate::gamedata::current();
             let trades: Vec<_> = gd.as_ref().map(|g| g.wikelo.iter().map(|t| json!({
