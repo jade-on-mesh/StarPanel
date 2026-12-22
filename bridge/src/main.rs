@@ -311,6 +311,9 @@ struct Args {
     /// navigation (which stays on for the destination picker and the rest).
     #[arg(long)]
     versemfd: bool,
+    /// Don't press a button's keyboard key when the game won't take its action over telemetry.
+    #[arg(long)]
+    no_action_keys: bool,
     /// Distances over 10,000 km in astronomical units (AU) instead of Mm and Gm.
     #[arg(long)]
     distance_au: bool,
@@ -589,6 +592,7 @@ async fn main() -> Result<()> {
     let game_links = Arc::new(std::sync::RwLock::new((receivers.channel.clone(), receivers.actions.clone())));
     {
         let game_links = Arc::clone(&game_links);
+        let action_keys = !args.no_action_keys;
         tokio::spawn(async move {
             while let Some(req) = act_rx.recv().await {
                 let (channel, allow) = game_links.read().expect("links").clone();
@@ -601,6 +605,11 @@ async fn main() -> Result<()> {
                 match allowed {
                     Some(list) if list.is_empty() => {
                         (req.reply)(status::ACTIONS_OFF);
+                        continue;
+                    }
+                    Some(list) if !action_keys && !list.iter().any(|a| a.action_name == req.action) => {
+                        tracing::warn!(panel = req.panel, action = req.action, "action is not in the game's allowlist (pressing keys is off)");
+                        (req.reply)(status::NOT_ALLOWED);
                         continue;
                     }
                     Some(list) if !list.iter().any(|a| a.action_name == req.action) => {

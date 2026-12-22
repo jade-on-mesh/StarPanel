@@ -27,6 +27,18 @@
 > the old file names: a StarPanel app or panel older than 0.9.0 needs one update by hand from the
 > Releases page (its settings, ship models and places still move over the first time it starts).
 
+## New in 1.3.1
+
+- **CrowPanel 7" fixed.** It no longer reboots, freezes or fills with green blocks and lines: the screen copy no longer clashes between the board's two cores. Every 7" board also gets a larger serial buffer, so models arrive whole.
+- **Reliant.** The wings move on the game's Transform key (Left Alt+K by default, or your own), not the landing gear. Moving parts are sent again every 2 seconds, so a hologram can't stay stuck halfway.
+- **Resources page.** A page of its own (RES, or say "show resources") with the full lists. With no contract tracked, the Mission page shows them in its empty space.
+- **Buttons the game refuses press their key.** Cycle target and the like aren't accepted over the game's telemetry, so StarScreen presses the action's keyboard key instead: your own binding, or the game's default. Options › *Press keys for buttons the game refuses*.
+- **Distances in AU.** Options › Navigation › *Long distances in AU*: over 10,000 km, 0.0213 AU or 1.42 AU instead of Mm and Gm.
+- **Self Status.** The shield ring is four quadrants (F, B, L, R), and the zoom buttons sit under Hull.
+- **Small screens as main panel.** The CYD 4.0 turns sideways when you pick *Main panel*.
+- **Location photo.** Set to the left with more room. Who took it is listed under Options › *Photo credits*.
+- **Startup sound** with the splash animation, and clearer body silhouettes on Self Status.
+
 ## New in 1.3
 
 - **Use any panel as you like.** Settings › *Use this panel as…*: a main panel (pages), a side panel (lamps and switches) or a button box, on every board, so a single 2.8" panel can be any of them.

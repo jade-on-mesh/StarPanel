@@ -91,6 +91,9 @@ pub struct Settings {
     /// Distances over 10,000 km in astronomical units (no Mm or Gm).
     #[serde(default)]
     pub distance_au: bool,
+    /// Panel buttons the game won't take over telemetry press their keyboard key instead.
+    #[serde(default = "yes")]
+    pub action_keys: bool,
     // Starglance
     pub starglance: bool,
     pub starglance_show: String,
@@ -158,6 +161,7 @@ impl Default for Settings {
             nav_showlocation: true,
             nav_locate_keys: true,
             distance_au: false,
+            action_keys: true,
             starglance: false,
             starglance_show: "wing".into(),
             starglance_hub: String::new(),
@@ -234,6 +238,7 @@ pub fn args_for(s: &Settings) -> Vec<String> {
     flag(s.versemfd, "--versemfd");
     flag(!s.nav_showlocation, "--no-showlocation");
     flag(s.distance_au, "--distance-au");
+    flag(!s.action_keys, "--no-action-keys");
     flag(!s.nav_locate_keys, "--no-locate-keys");
     flag(!s.update_check, "--no-update-check");
     let mut opt = |f: &str, v: &str| {
