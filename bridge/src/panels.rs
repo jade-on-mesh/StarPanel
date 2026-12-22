@@ -200,6 +200,11 @@ const FULL_RESEND: Duration = Duration::from_secs(2);
 const PING_EVERY: Duration = Duration::from_secs(1);
 const STATE_EVERY: Duration = Duration::from_millis(33);
 const PANEL_SILENT: Duration = Duration::from_secs(10);
+/// Bytes of models and pictures sent to a USB panel per 33 ms tick (about 60 KB/s). A panel keeps
+/// 4 KB of what arrives and reads it between drawing frames: sent all at once, a ship's model
+/// overran that, parts of it were lost, and the panel asked for it again and again (up to 1.2.8
+/// that left the hologram without its moving parts: no transformation).
+const BULK_PER_TICK: usize = 2048;
 
 /// Runs one panel session until the link fails or the panel goes silent.
 pub fn run_session(
@@ -268,6 +273,10 @@ fn run_session_inner(
     // Planet pictures go out a few chunks per pass, so state messages keep flowing meanwhile.
     let mut planet_sent: [i32; 6] = [0; 6];
     let mut planet_queue: [std::collections::VecDeque<Vec<u8>>; 6] = Default::default();
+    // Models and pictures, framed, waiting to go out at a pace the panel can take (see BULK_PER_TICK).
+    let mut bulk: std::collections::VecDeque<Vec<u8>> = std::collections::VecDeque::new();
+    let mut last_bulk = Instant::now();
+    let bulk_budget = if link.can_flash() { BULK_PER_TICK } else { usize::MAX };
     let replies: Arc<Mutex<Vec<Vec<u8>>>> = Arc::new(Mutex::new(Vec::new()));
     let mut buf = [0u8; 1024];
     let mut pending_in = first_bytes;
@@ -325,6 +334,7 @@ fn run_session_inner(
                     target_sent = 0;
                     planet_sent = [0; 6];
                     planet_queue.iter_mut().for_each(|q| q.clear());
+                    bulk.clear();
                     last_sent.iter_mut().for_each(|v| *v = None);
                     last_link = None;
                     last_full = Instant::now() - FULL_RESEND;
@@ -348,6 +358,10 @@ fn run_session_inner(
                     }
                 }
                 Some(FromPanel::Ping) => {}
+                Some(FromPanel::Cmd(wire::PanelCmd::ResendModels)) if !bulk.is_empty() || planet_queue.iter().any(|q| !q.is_empty()) => {
+                    // Still on its way (models go out at the panel's pace): starting again would never finish.
+                    tracing::debug!(port, panel = panel_name, "panel asked for models still being sent");
+                }
                 Some(FromPanel::Cmd(wire::PanelCmd::ResendModels)) => {
                     tracing::info!(port, panel = panel_name, "panel missed part of a model: sending them again");
                     shape_sent = 0;
@@ -439,13 +453,13 @@ fn run_session_inner(
             if let Some(m) = &pubd.model {
                 if m.outline.rev != shape_sent {
                     for payload in crate::shipmodel::shape_payloads(&m.outline) {
-                        out.extend(wire::frame(&payload));
+                        bulk.push_back(wire::frame(&payload));
                     }
                     shape_sent = m.outline.rev;
                 }
                 if wants_models && m.faces.rev != faces_sent {
                     for payload in crate::shipmodel::faces_payloads(&m.faces) {
-                        out.extend(wire::frame(&payload));
+                        bulk.push_back(wire::frame(&payload));
                     }
                     faces_sent = m.faces.rev;
                 }
@@ -456,13 +470,13 @@ fn run_session_inner(
                         let sv = one(&r.seg_part);
                         let segs: Vec<&[i8]> = sv.iter().map(|x| &x[..]).collect();
                         for payload in crate::shipmodel::model_payloads(3, r.rev, &segs, 200) {
-                            out.extend(wire::frame(&payload));
+                            bulk.push_back(wire::frame(&payload));
                         }
                         if wants_models {
                             let fv = one(&r.face_part);
                             let faces: Vec<&[i8]> = fv.iter().map(|x| &x[..]).collect();
                             for payload in crate::shipmodel::model_payloads(4, r.rev, &faces, 200) {
-                                out.extend(wire::frame(&payload));
+                                bulk.push_back(wire::frame(&payload));
                             }
                         }
                         maps_sent = r.rev;
@@ -470,7 +484,8 @@ fn run_session_inner(
                     }
                 }
             }
-            if let Some(p) = &pubd.parts {
+            // Where the moving parts are: only once the model they belong to has gone out.
+            if let (Some(p), true) = (&pubd.parts, bulk.is_empty()) {
                 if parts_sent.as_ref().is_none_or(|s| !Arc::ptr_eq(s, p)) {
                     out.extend(wire::frame(&wire::parts_payload(p.0, &p.1)));
                     parts_sent = Some(Arc::clone(p));
@@ -484,16 +499,18 @@ fn run_session_inner(
                             planet_sent[k] = t.rev;
                         }
                     }
-                    for _ in 0..12 {
-                        let Some(p) = planet_queue[k].pop_front() else { break };
-                        out.extend(wire::frame(&p));
+                    if bulk.len() < 4 {
+                        for _ in 0..12 {
+                            let Some(p) = planet_queue[k].pop_front() else { break };
+                            bulk.push_back(wire::frame(&p));
+                        }
                     }
                 }
             }
             if let Some(t) = &pubd.target {
                 if wants_models && t.rev != target_sent {
                     for payload in crate::shipmodel::target_payloads(t) {
-                        out.extend(wire::frame(&payload));
+                        bulk.push_back(wire::frame(&payload));
                     }
                     target_sent = t.rev;
                 }
@@ -520,6 +537,18 @@ fn run_session_inner(
         if last_ping.elapsed() >= PING_EVERY {
             last_ping = Instant::now();
             out.extend(wire::frame(&wire::ping()));
+        }
+        // Models and pictures, a tick's worth at a time (always at least one frame).
+        if last_bulk.elapsed() >= STATE_EVERY && !bulk.is_empty() {
+            last_bulk = Instant::now();
+            let mut n = 0;
+            while let Some(f) = bulk.front() {
+                if n > 0 && n + f.len() > bulk_budget {
+                    break;
+                }
+                n += f.len();
+                out.extend(bulk.pop_front().expect("front"));
+            }
         }
         if !out.is_empty() && link.write_all(&out).is_err() {
             tracing::info!(port, panel = panel_name, bytes = out.len(), "panel write failed; closing");
