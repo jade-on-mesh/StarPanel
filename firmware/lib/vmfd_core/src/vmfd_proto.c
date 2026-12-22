@@ -4,6 +4,15 @@
 #include <math.h>
 
 #include "vmfd_internal.h"
+#ifdef ESP_PLATFORM
+#include "esp_heap_caps.h"
+#endif
+
+// What the panel was doing, for the heap check below: the last messages it handled (type, and
+// the kind of model or picture) and the step of drawing it was in.
+static uint8_t s_last_in[12][2];
+static uint8_t s_last_in_at;
+volatile const char *g_vmfd_step = "";
 
 // ---- Value store ----------------------------------------------------------------------------
 
@@ -714,6 +723,9 @@ void vmfd_shape_set(const int8_t (*segs)[6], int n, int32_t rev) {
 }
 
 static void handle_payload(const uint8_t *p, size_t len) {
+    s_last_in[s_last_in_at % 12][0] = p[0];
+    s_last_in[s_last_in_at % 12][1] = len > 1 ? p[1] : 0;
+    s_last_in_at++;
     s_last_rx_ms = vmfd_millis();
     switch (p[0]) {
         case 0x02:  // WELCOME
@@ -812,8 +824,44 @@ void vmfd_core_rx(const uint8_t *data, size_t len) {
     }
 }
 
+// A note to the bridge's log ("panel log: ...").
+void vmfd_send_log(const char *t) {
+    uint8_t p[2 + 200];
+    size_t n = strlen(t);
+    if (n > 200) n = 200;
+    p[0] = 0x08;
+    p[1] = (uint8_t)n;
+    memcpy(p + 2, t, n);
+    send_payload(p, 2 + n);
+}
+
+// Once a second: is the heap still whole? The first time it isn't, say what came in last and what
+// was being drawn, so the bridge's log shows where memory got damaged (the 7" CrowPanel reboots
+// with its serial driver overwritten).
+static void heap_check(uint32_t now) {
+#ifdef ESP_PLATFORM
+    static uint32_t last;
+    static bool told;
+    if (told || now - last < 1000) return;
+    last = now;
+    if (heap_caps_check_integrity_all(false)) return;
+    told = true;
+    char b[200];
+    int n = snprintf(b, sizeof b, "HEAP DAMAGED (step %s) after:", g_vmfd_step ? (const char *)g_vmfd_step : "");
+    for (int i = 0; i < 12 && n < (int)sizeof b - 8; i++) {
+        uint8_t *e = s_last_in[(s_last_in_at + i) % 12];
+        n += snprintf(b + n, sizeof b - n, " %02X/%u", e[0], e[1]);
+    }
+    vmfd_send_log(b);
+    heap_caps_check_integrity_all(true);   // prints the damaged block to the serial port as well
+#else
+    (void)now;
+#endif
+}
+
 void vmfd_proto_tick(void) {
     uint32_t now = vmfd_millis();
+    heap_check(now);
     bool lost = (uint32_t)(now - s_last_rx_ms) > 3000;
     if (lost && s_welcomed) s_welcomed = false;  // the bridge restarted or the cable moved
     if (!s_welcomed && (uint32_t)(now - s_last_hello_ms) >= 1000) {

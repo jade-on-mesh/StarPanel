@@ -1604,7 +1604,13 @@ static bool holo_points(lv_layer_t *layer, const holo_t *h, int cx, int cy, int 
 }
 #endif
 
+static void holo_draw_cb_(lv_event_t *e);
 static void holo_draw_cb(lv_event_t *e) {
+    g_vmfd_step = "hologram";
+    holo_draw_cb_(e);
+    g_vmfd_step = "";
+}
+static void holo_draw_cb_(lv_event_t *e) {
     lv_obj_t *o = lv_event_get_target(e);
     holo_t *h = lv_event_get_user_data(e);
     lv_layer_t *layer = lv_event_get_layer(e);
@@ -2708,6 +2714,8 @@ void ui_click_sound(lv_obj_t *obj) {
 
 static void btn_style_base(lv_obj_t *b) {
     ui_click_sound(b);
+    // A tapped button would stay "focused" (drawn as held down) until something else is tapped.
+    lv_obj_remove_flag(b, LV_OBJ_FLAG_CLICK_FOCUSABLE);
     if (T->shape != VT_SHAPE_RECT) ui_shape(b, T->shape);
     lv_obj_set_style_radius(b, T->frame == VT_FRAME_ELBOW ? LV_RADIUS_CIRCLE : T->radius / 2, 0);
     lv_obj_set_style_bg_color(b, C(T->panel2), 0);
@@ -3026,43 +3034,6 @@ static void arrive_place(void) {
     lv_obj_set_y(s_arrive, y < s_arrive_oy ? s_arrive_oy : y);
 }
 
-// The arrival card's body: a lit sphere in the body's colours, with a thin orbit line.
-static void arrive_disc_cb(lv_event_t *e) {
-    lv_obj_t *o = lv_event_get_target(e);
-    lv_layer_t *layer = lv_event_get_layer(e);
-    lv_area_t a;
-    lv_obj_get_content_coords(o, &a);
-    int w = lv_area_get_width(&a), h = lv_area_get_height(&a);
-    int r = (w < h ? w : h) / 2 - 2;
-    if (r < 6) return;
-    int cx = a.x1 + w / 2, cy = a.y1 + h / 2;
-    uint32_t c[3];
-    ui_body_colors(s_arrive_body, c);
-    // Shading: steps from the dark limb to the lit side, light from the upper left.
-    for (int i = 0; i < 6; i++) {
-        float q = i / 5.0f;
-        int rr = (int)(r * (1.0f - 0.55f * q));
-        int ox = (int)(-r * 0.28f * q), oy = (int)(-r * 0.24f * q);
-        uint32_t col = i < 3 ? mix_rgb(c[0], c[1], (int)(i * 128)) : mix_rgb(c[1], c[2], (int)((i - 3) * 110));
-        lv_draw_rect_dsc_t d;
-        lv_draw_rect_dsc_init(&d);
-        d.radius = LV_RADIUS_CIRCLE;
-        d.bg_color = C(col);
-        d.bg_opa = i == 0 ? LV_OPA_COVER : (lv_opa_t)(150 - i * 12);
-        lv_area_t b = {cx + ox - rr, cy + oy - rr, cx + ox + rr, cy + oy + rr};
-        lv_draw_rect(layer, &d, &b);
-    }
-    lv_draw_arc_dsc_t ar;
-    lv_draw_arc_dsc_init(&ar);
-    ar.center.x = cx; ar.center.y = cy;
-    ar.radius = (uint16_t)(r + 1);
-    ar.width = 2;
-    ar.start_angle = 0; ar.end_angle = 360;
-    ar.color = C(T->accent);
-    ar.opa = LV_OPA_60;
-    lv_draw_arc(layer, &ar);
-}
-
 // ---- Crash debrief: the last 20 s before a crash, from the bridge ----------------------------------
 
 static lv_obj_t *s_dbf, *s_dbf_at, *s_dbf_graph, *s_dbf_c1, *s_dbf_c2, *s_dbf_row;
@@ -3319,6 +3290,7 @@ static void arrival_title(bool live) {
         }
     }
     s_arrive_prev = seq;
+    if (s_arrive_until && s_arrive_disc && !lv_obj_has_flag(s_arrive_disc, LV_OBJ_FLAG_HIDDEN)) ui_planet_update(s_arrive_disc);
     if (s_arrive_until && (int32_t)(now - s_arrive_until) >= 0) {
         s_arrive_until = 0;
         lv_obj_add_flag(s_arrive, LV_OBJ_FLAG_HIDDEN);
@@ -5944,11 +5916,12 @@ static void build_overlays(void) {
     lv_obj_set_style_text_align(s_arrive_facts, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_add_flag(s_arrive_facts, LV_OBJ_FLAG_HIDDEN);
     // The body, above the name.
-    s_arrive_disc = ui_box(s_arrive);
+    // The body itself, as the NAV globe draws it: its PlanetFab map when there is one, else its
+    // drawn surface (not a plain ball).
     int ds = (g_compact ? oh / 5 : oh / 4);
-    lv_obj_set_size(s_arrive_disc, ds, ds);
+    s_arrive_disc = ui_planet(s_arrive, ds, 0);
+    lv_obj_remove_flag(s_arrive_disc, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_move_to_index(s_arrive_disc, 0);
-    lv_obj_add_event_cb(s_arrive_disc, arrive_disc_cb, LV_EVENT_DRAW_MAIN, NULL);
     lv_obj_add_flag(s_arrive_disc, LV_OBJ_FLAG_HIDDEN);
     // A rebuild (a page or theme change) while a title is up shows it again.
     if (s_arrive_until && (int32_t)(s_arrive_until - vmfd_millis()) > 300) {

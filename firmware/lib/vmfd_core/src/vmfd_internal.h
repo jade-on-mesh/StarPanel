@@ -29,6 +29,8 @@ void vmfd_proto_set_kind(uint8_t kind, const uint16_t *subs, int sub_count);
 void vmfd_ui_tick(void);
 const uint16_t *vmfd_ui_subscriptions(vmfd_layout_t layout, int *count);  // NULL = all fields
 
+void vmfd_send_log(const char *t);
+extern volatile const char *g_vmfd_step;
 #ifdef __cplusplus
 }
 #endif

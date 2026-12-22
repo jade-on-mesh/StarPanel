@@ -456,6 +456,11 @@ async fn main() -> Result<()> {
     // Pick the source.
     let (source, addr, pass) = if args.demo {
         let ships: Vec<&'static demo::DemoShip> = match &args.demo_ship {
+            // A test hook: VMFD_DEMO_CLASS flies the demo in any ship class (for chasing a ship's model).
+            Some(_) | None if std::env::var("VMFD_DEMO_CLASS").is_ok() => {
+                let c: &'static str = Box::leak(std::env::var("VMFD_DEMO_CLASS").unwrap_or_default().into_boxed_str());
+                vec![&*Box::leak(Box::new(demo::DemoShip { name: c, class: c, maker: "", shield_faces: 1 }))]
+            }
             Some(code) => vec![demo::ship_by_code(code).with_context(|| format!("no demo ship for maker code {code}"))?],
             None => demo::SHIPS.iter().collect(),
         };
@@ -995,6 +1000,7 @@ async fn main() -> Result<()> {
                     published.events.push((published.event_seq, c));
                 }
                 let mut snap = snapshot::build(f, contract.current());
+                ride_from_seat(&mut snap);
                 if life.update(&codes, &snap) {
                     tracing::info!("back alive without a respawn event from the game: clearing KIA");
                     published.event_seq += 1;
@@ -1522,11 +1528,17 @@ async fn main() -> Result<()> {
                 // (the state this bridge published last time isn't the game's)
                 let game_xform = if xform_ours { None } else { st(fields_gen::id::TRANSFORM) };
                 let by_button = game_xform.is_none() && !r.rig.states[2].tracks.is_empty() && rig::transform_by_button(&class_now);
+                // The Reliant's wings follow its landing gear: flat with the gear down, upright once
+                // it's up (its VTOL state only says whether its engines are on). Others with no
+                // transformation state follow VTOL.
+                let by_gear = class_now.to_ascii_lowercase().starts_with("misc_reliant");
                 let xform = game_xform.or_else(|| {
                     if r.rig.states[2].tracks.is_empty() {
                         None
                     } else if by_button {
                         Some(xform_toggle.step())
+                    } else if by_gear {
+                        st(fields_gen::id::GEAR)
                     } else {
                         vtol
                     }
@@ -1619,4 +1631,23 @@ fn resources_here(body: &str) -> Option<[String; 4]> {
     let out = gd.harvest.get(&code).map(|list| ['S', 'G', 'F', 'P'].map(|k| gamedata::harvest_line(list, k)));
     *last = Some((body.to_owned(), gen, out.clone()));
     out
+}
+
+/// In a ground vehicle or the ATLS the game sends no vehicle, only your seat: fill the vehicle
+/// in from the seat (the game's files say which vehicle each seat belongs to).
+fn ride_from_seat(snap: &mut snapshot::Snapshot) {
+    use fields_gen::id;
+    if matches!(snap.get(id::VEH_PRESENT), wire::Value::Bool(true)) {
+        return;
+    }
+    let seat = match snap.get(id::SEAT) { wire::Value::Str(v) => v.to_lowercase(), _ => return };
+    let key = seat.trim().trim_end_matches(|c: char| c.is_ascii_digit()).trim_end_matches('_');
+    let Some(gd) = gamedata::current() else { return };
+    let Some((class, name)) = gd.rides.get(key) else { return };
+    let class = class.to_uppercase();
+    snap.put(id::VEH_PRESENT, wire::Value::Bool(true));
+    snap.put(id::VEH_TYPE, wire::Value::U8(2));
+    snap.put(id::VEH_NAME, wire::Value::Str(name.replace("\\n", " ").trim().to_owned()));
+    snap.put(id::VEH_MAKER_CODE, wire::Value::Str(snapshot::maker_code(&class, "")));
+    snap.put(id::VEH_CLASS, wire::Value::Str(class));
 }

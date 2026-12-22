@@ -283,7 +283,25 @@ impl FlightCalc {
                         }
                     }
                     self.arrive_sub = sub.join(", ");
-                    // The card's facts, as they are on arrival.
+                    // The card's facts: the body's own, from StarMap (what your suit reads in a ship's
+                    // cabin is the cabin's), else what your suit reads on arrival.
+                    let known = {
+                        let sm = crate::starmap::DATA.lock().expect("starmap");
+                        sm.container(p).or_else(|| sm.container(&body)).map(|c| (c.gravity_g, c.breathable, c.temp_min, c.temp_max))
+                    };
+                    if let Some((g, b, tmin, tmax)) = known.filter(|k| k.0.is_some() || k.1.is_some()) {
+                        let mut env = Vec::new();
+                        if let Some(g) = g.filter(|g| *g > 0.005) {
+                            env.push(format!("{g:.2} G"));
+                        }
+                        if let Some(b) = b {
+                            env.push(if b { "breathable".to_owned() } else { "not breathable".to_owned() });
+                        }
+                        if let (Some(a), Some(z)) = (tmin, tmax) {
+                            env.push(format!("{a:.0} to {z:.0} \u{b0}C"));
+                        }
+                        self.arrive_env = env.join(", ");
+                    } else {
                     let grav = f(snap, id::GRAVITY);
                     let press = f(snap, id::PRESSURE);
                     let breath = matches!(snap.get(id::BREATHABLE), Value::Bool(true));
@@ -298,6 +316,7 @@ impl FlightCalc {
                         None => {}
                     }
                     self.arrive_env = env.join(", ");
+                    }
                     let dest = s(snap, id::VG_ROUTE_TO);
                     self.arrive_sun = if !dest.is_empty() && (dest == *p || p.contains(&dest) || dest.contains(p.as_str())) { s(snap, id::NAV_DEST_SUN) } else { String::new() };
                     let zone = s(snap, id::NAV_ZONE);

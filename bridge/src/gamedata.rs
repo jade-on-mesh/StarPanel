@@ -21,7 +21,7 @@ use serde_json::Value;
 
 use crate::datacore::{ref_id, DataCore};
 
-const VERSION: u32 = 8;
+const VERSION: u32 = 9;
 const CONTRACT_TYPES: [&str; 3] = ["CareerContract", "Contract", "ContractLegacy"];
 
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -93,6 +93,98 @@ pub struct GameData {
     /// Crafting recipes: what each blueprint takes, and what its materials' quality does.
     #[serde(default)]
     pub recipes: Vec<Recipe>,
+    /// Seat class (lowercase, no trailing number) -> (vehicle class, its name): in ground vehicles
+    /// and the ATLS the game sends no vehicle, only your seat.
+    #[serde(default)]
+    pub rides: HashMap<String, (String, String)>,
+}
+
+/// Every string under an "entityClassName" key and every record a "_ref" points to, inside `v`.
+fn class_names(v: &Value, names: &mut Vec<String>, refs: &mut Vec<String>) {
+    match v {
+        Value::Object(m) => {
+            for (k, x) in m {
+                if k == "entityClassName" {
+                    if let Some(t) = x.as_str().filter(|t| !t.is_empty()) {
+                        names.push(t.to_owned());
+                    }
+                } else if k == "_ref" {
+                    if let Some(t) = x.as_str() {
+                        refs.push(t.to_owned());
+                    }
+                } else {
+                    class_names(x, names, refs);
+                }
+            }
+        }
+        Value::Array(a) => a.iter().for_each(|x| class_names(x, names, refs)),
+        _ => {}
+    }
+}
+
+fn rides(rd: &mut Reader) -> HashMap<String, (String, String)> {
+    let mut seats: HashMap<String, Vec<String>> = HashMap::new();
+    let mut vname: HashMap<String, String> = HashMap::new();
+    let mut all_seats = Vec::new();
+    for i in rd.dc.records_of("EntityClassDefinition") {
+        let file = rd.dc.record_file(i).to_lowercase();
+        let cls = rd.dc.record_name(i).split_once('.').map_or(String::new(), |x| x.1.to_lowercase());
+        if cls.contains("seat") && cls.contains("_scitem_") && file.contains("/scitem/") {
+            all_seats.push(cls.clone());
+        }
+        if !file.contains("entities/groundvehicles/") {
+            continue;
+        }
+        let f = file.rsplit('/').next().unwrap_or("");
+        if ["_ai_", "_ea_", "_pu_", "indestructible", "nocrimesagainst"].iter().any(|x| f.contains(x)) {
+            continue;
+        }
+        let rec = rd.dc.record(i, 14);
+        let (mut names, mut refs) = (Vec::new(), Vec::new());
+        class_names(&rec, &mut names, &mut refs);
+        for r in refs {
+            if let Some(n) = rd.dc.find(&Value::String(r), 0).and_then(|x| x["_record"].as_str().map(str::to_owned)) {
+                names.push(n.split_once('.').map_or(n.clone(), |x| x.1.to_owned()));
+            }
+        }
+        let name = rd.labels.get(&format!("vehicle_name{cls}")).filter(|t| !is_empty_text(t)).cloned().unwrap_or_default();
+        vname.insert(cls.clone(), name);
+        for n in names {
+            let n = n.to_lowercase();
+            if n.contains("seat") && n.matches('_').count() >= 2 && !n.starts_with("seat_") {
+                let v = seats.entry(n).or_default();
+                if !v.contains(&cls) {
+                    v.push(cls.clone());
+                }
+            }
+        }
+    }
+    let label = |c: &str, vname: &HashMap<String, String>| vname.get(c).filter(|n| !n.is_empty()).cloned()
+        .unwrap_or_else(|| { let (m, r) = c.split_once('_').unwrap_or((c, "")); format!("{} {}", m.to_uppercase(), spaced(&r.replace('_', " "))) });
+    let mut out = HashMap::new();
+    for (seat, mut v) in seats {
+        // The vehicle the seat is named after, else the shortest of those sharing it (variants).
+        let own: Vec<&String> = v.iter().filter(|x| seat.starts_with(&format!("{x}_"))).collect();
+        let pick = match own.iter().max_by_key(|x| x.len()) {
+            Some(x) => (*x).clone(),
+            None => {
+                v.sort_by_key(|x| x.len());
+                v[0].clone()
+            }
+        };
+        let name = label(&pick, &vname);
+        out.insert(seat, (pick, name));
+    }
+    // Power suits aren't ground vehicles in the files: their driver seats, by name.
+    for s in all_seats {
+        if s.contains("atls") && s.ends_with("_seat_driver") {
+            let veh = s.trim_end_matches("_scitem_seat_driver").trim_end_matches("_powersuit").to_owned();
+            let name = rd.labels.get(&format!("vehicle_name{veh}")).filter(|t| !is_empty_text(t)).cloned()
+                .unwrap_or_else(|| spaced(&veh.replace("argo_", "Argo ").replace('_', " ").to_uppercase().replace("ARGO ", "Argo ")));
+            out.entry(s).or_insert((veh, name));
+        }
+    }
+    out
 }
 
 /// A crafting blueprint's recipe.
@@ -265,9 +357,15 @@ fn wikelo_trades(rd: &mut Reader) -> Vec<WikeloTrade> {
                     continue;
                 }
                 let title = Reader::title_in(&c["paramOverrides"]).map(|t| rd.text(&Value::String(t.to_owned()))).unwrap_or_default();
-                let Some(tpl) = rd.dc.find(&c["template"], 10) else { continue };
+                // The items: the contract's own list (its HaulingOverride) replaces its template's.
                 let mut orders = Vec::new();
-                objects_of(&tpl, "HaulingOrder_EntityClass", &mut orders);
+                objects_of(&c, "HaulingOrder_EntityClass", &mut orders);
+                let tpl;
+                if orders.is_empty() {
+                    let Some(t) = rd.dc.find(&c["template"], 10) else { continue };
+                    tpl = t;
+                    objects_of(&tpl, "HaulingOrder_EntityClass", &mut orders);
+                }
                 let mut wants: Vec<(String, u32)> = Vec::new();
                 for o in orders {
                     let n = o["minAmount"].as_u64().unwrap_or(1).max(1) as u32;
@@ -755,6 +853,7 @@ pub fn extract(dcb: Vec<u8>, ini: &str, key: &str) -> Result<GameData> {
     }
     gd.wikelo = wikelo_trades(&mut rd);
     gd.recipes = recipes(&mut rd);
+    gd.rides = rides(&mut rd);
     // The ships' mining constants (the newest "Ship" set, else the plain one).
     let globals: Vec<(String, usize)> = rd.dc.records_of("MiningGlobalParams").into_iter().map(|i| (rd.dc.record_name(i), i)).collect();
     let pick = globals

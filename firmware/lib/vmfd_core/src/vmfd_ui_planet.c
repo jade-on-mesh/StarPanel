@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "vmfd_ui_int.h"
+#include "vmfd_internal.h"
 #include "vmfd_line.h"
 
 #define DEG (3.14159265f / 180.0f)
@@ -296,7 +297,13 @@ static void render(planet_t *st, const vmfd_planet_t *tex, bool have_tex, int st
     st->drawn = true;
 }
 
+static void planet_draw_cb_(lv_event_t *e);
 static void planet_draw_cb(lv_event_t *e) {
+    g_vmfd_step = "planet";
+    planet_draw_cb_(e);
+    g_vmfd_step = "";
+}
+static void planet_draw_cb_(lv_event_t *e) {
     lv_obj_t *o = lv_event_get_target(e);
     planet_t *st = lv_event_get_user_data(e);
     lv_layer_t *layer = lv_event_get_layer(e);
