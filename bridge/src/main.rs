@@ -731,6 +731,8 @@ async fn main() -> Result<()> {
     let mut xform_ours = false;
     // The tracked contract and the time warnings already given for it (1 ten minutes, 2 two).
     let mut contract_warned: (String, u8) = (String::new(), 0);
+    let mut game_gone_since: Option<std::time::Instant> = None;
+    let mut session_closed = false;
     let mut body = body::Body::new();
     let mut body_sex = body::Sex::Male;
     let mut body_sex_at: Option<std::time::Instant> = None;
@@ -923,6 +925,17 @@ async fn main() -> Result<()> {
                 _ => {}
             }
             last_status_log = log;
+        }
+        // The game closed: a minute without it ends the play session (its summary goes to the panels).
+        if is_game && matches!(status, ConnectionStatus::Disconnected { .. }) {
+            let since = *game_gone_since.get_or_insert(now);
+            if now.duration_since(since).as_secs() >= 60 && !session_closed {
+                session_closed = true;
+                sessions.game_closed(now);
+            }
+        } else if matches!(status, ConnectionStatus::Connected) {
+            game_gone_since = None;
+            session_closed = false;
         }
         if !is_game && matches!(status, ConnectionStatus::Disconnected { .. }) {
             // The demo or replay ran out of frames: start again at once.
@@ -1520,6 +1533,7 @@ async fn main() -> Result<()> {
                 d.tick(&snap, &mut coord.lock().expect("coord"));
             }
         }
+        sessions.publish(&mut snap);
         published.snap = Arc::new(snap);
 
         published.link = match status {

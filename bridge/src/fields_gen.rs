@@ -911,6 +911,10 @@ pub mod id {
     pub const BODY_SEX: u16 = 0x19A1;
     /// What it wears, short names: "Odyssey undersuit · Odyssey helmet"
     pub const BODY_WORN: u16 = 0x19A2;
+    /// Changes when a play session ends (the panels show its summary)
+    pub const SESSION_SEQ: u16 = 0x19A3;
+    /// The session that ended: "seconds|aUEC earned|contracts|kills|deaths|crashes|ships"
+    pub const SESSION_SUMMARY: u16 = 0x19A4;
 }
 
 pub const FIELDS: &[(u16, &str, Ty)] = &[
@@ -1367,4 +1371,6 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x19A0, "body_rev", Ty::I32),
     (0x19A1, "body_sex", Ty::Str),
     (0x19A2, "body_worn", Ty::Str),
+    (0x19A3, "session_seq", Ty::I32),
+    (0x19A4, "session_summary", Ty::Str),
 ];

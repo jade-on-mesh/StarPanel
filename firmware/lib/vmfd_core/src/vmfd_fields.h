@@ -459,6 +459,8 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_BODY_REV               0x19A0  /* i32: The on-foot body hologram's points (picture kind 5): changes with a new build */
 #define VF_BODY_SEX               0x19A1  /* str: The body it's built on: "female" or "male" */
 #define VF_BODY_WORN              0x19A2  /* str: What it wears, short names: "Odyssey undersuit · Odyssey helmet" */
+#define VF_SESSION_SEQ            0x19A3  /* i32: Changes when a play session ends (the panels show its summary) */
+#define VF_SESSION_SUMMARY        0x19A4  /* str: The session that ended: "seconds|aUEC earned|contracts|kills|deaths|crashes|ships" */
 
-#define VMFD_FIELD_COUNT 453
+#define VMFD_FIELD_COUNT 455
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

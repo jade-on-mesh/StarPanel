@@ -455,4 +455,6 @@ const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT] = {
     {0x19A0, "body_rev", 3},
     {0x19A1, "body_sex", 6},
     {0x19A2, "body_worn", 6},
+    {0x19A3, "session_seq", 3},
+    {0x19A4, "session_summary", 6},
 };

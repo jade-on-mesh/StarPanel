@@ -3130,6 +3130,69 @@ static void debrief_card(bool live) {
     lv_obj_remove_flag(s_dbf, LV_OBJ_FLAG_HIDDEN);
 }
 
+// ---- The play session that just ended: a card until tapped -----------------------------------------
+static lv_obj_t *s_ses;
+static int32_t s_ses_prev = -1;
+static void ses_tap_cb(lv_event_t *e) {
+    (void)e;
+    if (s_ses) { lv_obj_delete(s_ses); s_ses = NULL; }
+}
+static void session_card(void) {
+    if (g_layout != VMFD_LAYOUT_MFD) return;
+    int32_t seq = vmfd_i(VF_SESSION_SEQ, 0);
+    bool fresh = s_ses_prev >= 0 && seq != s_ses_prev && seq > 0;
+    s_ses_prev = seq;
+    if (!fresh) return;
+    // "seconds|aUEC earned|contracts|kills|deaths|crashes|ships"
+    const char *v = vmfd_get_s(VF_SESSION_SUMMARY);
+    if (!v || !*v) return;
+    char f[7][64] = {{0}};
+    const char *p = v;
+    for (int i = 0; i < 7; i++) {
+        const char *q = strchr(p, '|');
+        size_t k = q ? (size_t)(q - p) : strlen(p);
+        if (k > 63) k = 63;
+        memcpy(f[i], p, k);
+        if (!q) break;
+        p = q + 1;
+    }
+    if (s_ses) lv_obj_delete(s_ses);
+    s_ses = ui_box(lv_layer_top());
+    lv_obj_set_size(s_ses, g_w, g_h);
+    lv_obj_set_style_bg_color(s_ses, C(T->bg), 0);
+    lv_obj_set_style_bg_opa(s_ses, LV_OPA_90, 0);
+    lv_obj_add_flag(s_ses, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(s_ses, ses_tap_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_set_flex_flow(s_ses, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(s_ses, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(s_ses, g_compact ? 4 : 10, 0);
+    ui_label(s_ses, F.label, T->dim, ui_up("Session over"));
+    char b[160], dur[32], money[32];
+    ui_fmt_duration(dur, sizeof dur, (float)atol(f[0]));
+    long long earned = atoll(f[1]);
+    ui_fmt_thousands(money, sizeof money, earned < 0 ? -earned : earned);
+    snprintf(b, sizeof b, "%s", dur);
+    ui_label(s_ses, F.big, T->text, b);
+    snprintf(b, sizeof b, "%s%s aUEC", earned < 0 ? "-" : "+", money);
+    ui_label(s_ses, F.value, earned < 0 ? T->caution : T->ok, b);
+    {
+        static const char *w1[4] = {"contract", "kill", "death", "crash"}, *wn[4] = {"contracts", "kills", "deaths", "crashes"};
+        b[0] = 0;
+        for (int i = 0; i < 4; i++) {
+            size_t l = strlen(b);
+            snprintf(b + l, sizeof b - l, "%s%s %s", i ? "  \xC2\xB7  " : "", f[2 + i], atoi(f[2 + i]) == 1 ? w1[i] : wn[i]);
+        }
+    }
+    ui_label(s_ses, F.body, T->text, b);
+    if (f[6][0]) {
+        lv_obj_t *sh = ui_label(s_ses, F.small, T->dim, f[6]);
+        lv_label_set_long_mode(sh, LV_LABEL_LONG_WRAP);
+        lv_obj_set_width(sh, g_w * 4 / 5);
+        lv_obj_set_style_text_align(sh, LV_TEXT_ALIGN_CENTER, 0);
+    }
+    ui_label(s_ses, F.small, T->dim, "Tap to close");
+}
+
 static void arrival_title(bool live) {
     if (!s_arrive) return;
     int32_t seq = vmfd_i(VF_ARRIVE_SEQ, 0);
@@ -5969,6 +6032,7 @@ static void update_chrome(void) {
     }
     arrival_title(link == VMFD_LINK_LIVE && !s_dead);
     debrief_card(link == VMFD_LINK_LIVE);
+    session_card();
     if (s_gnd) {
         int w = vmfd_i(VF_GND_WARN, 0);
         bool show_it = link == VMFD_LINK_LIVE && !s_dead && w >= 2 && vmfd_b(VF_VEH_PRESENT) && !vmfd_b(VF_LANDED);

@@ -38,6 +38,9 @@ pub struct Sessions {
     ships: Vec<String>,
     k0: Option<(i32, i32)>,
     saved_at: Option<Instant>,
+    /// The session that just ended, for the panels' summary card, and a count that changes with it.
+    pub ended: Option<Session>,
+    pub ended_seq: i32,
     dbf_prev: Option<i32>,
 }
 
@@ -56,7 +59,7 @@ pub fn file_in(data_dir: &Path) -> PathBuf {
 impl Sessions {
     pub fn new(data_dir: &Path) -> Sessions {
         let file = file_in(data_dir);
-        Sessions { list: load(&file), file, cur: None, ships: Vec::new(), k0: None, saved_at: None, dbf_prev: None }
+        Sessions { list: load(&file), file, cur: None, ships: Vec::new(), k0: None, saved_at: None, dbf_prev: None, ended: None, ended_seq: 0 }
     }
 
     fn begin(&mut self, server: &str, now: Instant) {
@@ -72,8 +75,10 @@ impl Sessions {
             // Under two minutes with nothing in it isn't worth a line.
             if s.secs >= 120 || s.earned != 0 || s.kills > 0 {
                 self.list.retain(|x| x.start != s.start);
-                self.list.push(s);
+                self.list.push(s.clone());
                 self.save();
+                self.ended = Some(s);
+                self.ended_seq += 1;
             } else {
                 self.list.retain(|x| x.start != s.start);
                 self.save();
@@ -92,6 +97,22 @@ impl Sessions {
         if let Ok(j) = serde_json::to_vec(&self.list) {
             let _ = std::fs::write(&self.file, j);
         }
+    }
+
+    /// The game closed (no telemetry for a while): the session ends, as leaving the server does.
+    pub fn game_closed(&mut self, now: Instant) {
+        self.end(now);
+    }
+
+    /// The summary card's line: "seconds|aUEC earned|contracts|kills|deaths|crashes|ships".
+    pub fn publish(&self, snap: &mut Snapshot) {
+        snap.put(id::SESSION_SEQ, Value::I32(self.ended_seq));
+        snap.put(
+            id::SESSION_SUMMARY,
+            self.ended.as_ref().map_or(Value::Absent, |s| {
+                Value::Str(crate::wire::truncate_utf8(&format!("{}|{}|{}|{}|{}|{}|{}", s.secs, s.earned, s.contracts, s.kills, s.deaths, s.crashes, s.ships.replace('|', "/")), 63).to_owned())
+            }),
+        );
     }
 
     pub fn note_log(&mut self, e: &LogEvent, region: impl Fn(&str) -> String, now: Instant) {

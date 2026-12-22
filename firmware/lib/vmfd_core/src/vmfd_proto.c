@@ -306,7 +306,12 @@ static void apply_state(const uint8_t *p, size_t len) {
 
 // ---- Ship outline (SHAPE): rev:i32 chunk:u8 chunks:u8 count:u8 segs[count][6], 3D ------------
 #define VMFD_SHAPE_MAX 720
-static int8_t s_shape[VMFD_SHAPE_MAX][6];
+// On the heap when the first outline arrives (4 KB of static RAM the 2.8" CYD can't spare).
+static int8_t (*s_shape)[6];
+static bool shape_buf(void) {
+    if (!s_shape) s_shape = calloc(VMFD_SHAPE_MAX, 6);
+    return s_shape != NULL;
+}
 static int s_shape_n, s_shape_ready_n;
 static int32_t s_shape_rev, s_shape_ready_rev;
 static uint8_t s_shape_next;
@@ -323,6 +328,7 @@ static void apply_shape(const uint8_t *p, size_t len) {
         s_shape_next = 0;
     }
     if (chunk != s_shape_next) return;  // a chunk went missing: wait for the next whole set
+    if (!shape_buf()) return;
     for (int i = 0; i < count && s_shape_n < VMFD_SHAPE_MAX; i++, s_shape_n++)
         memcpy(s_shape[s_shape_n], p + 8 + i * 6, 6);
     s_shape_next++;
@@ -692,7 +698,7 @@ void vmfd_models_check(void) {
 int vmfd_shape(const int8_t (**segs)[6], int32_t *rev) {
     if (segs) *segs = (const int8_t (*)[6])s_shape;
     if (rev) *rev = s_shape_ready_rev;
-    return s_shape_ready_n;
+    return s_shape ? s_shape_ready_n : 0;
 }
 
 uint32_t vmfd_shape_generation(void) { return s_shape_gen; }
@@ -700,6 +706,7 @@ uint32_t vmfd_shape_generation(void) { return s_shape_gen; }
 // For the simulator and tests: install an outline directly.
 void vmfd_shape_set(const int8_t (*segs)[6], int n, int32_t rev) {
     if (n > VMFD_SHAPE_MAX) n = VMFD_SHAPE_MAX;
+    if (!shape_buf()) return;
     memcpy(s_shape, segs, (size_t)n * 6);
     s_shape_n = s_shape_ready_n = n;
     s_shape_rev = s_shape_ready_rev = rev;
