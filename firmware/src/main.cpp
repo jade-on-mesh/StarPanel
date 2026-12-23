@@ -595,7 +595,15 @@ void setup() {
 #else
     Serial.setRxBufferSize(4096);
 #endif
+#if ARDUINO_USB_CDC_ON_BOOT
     Serial.begin(921600);
+#else
+    // A UART board (through a CH340 and the like, with no flow control): the chip's receive FIFO
+    // holds 128 bytes and the core empties it once 112 have come, which leaves 16 bytes, under
+    // 0.2 ms at this speed, before bytes are lost. The 7" CrowPanel, busy feeding its screen, was
+    // late often enough to fail a check every few hundred messages. Empty it at 32: about 1 ms.
+    Serial.begin(921600, SERIAL_8N1, -1, -1, false, 20000UL, 32);
+#endif
 #if ARDUINO_USB_CDC_ON_BOOT
     Serial.setTxTimeoutMs(0);  // never block the UI when no PC is listening
 #endif
