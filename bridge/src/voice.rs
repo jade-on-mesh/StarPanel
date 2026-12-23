@@ -182,6 +182,13 @@ pub fn phrases() -> Vec<(&'static str, Cmd)> {
         ("couple", a("v_ifcs_vector_decoupling_toggle", id::IFCS_COUPLED, Some(true))),
         ("night vision", a("v_light_amplification_toggle", 0, None)),
         ("request landing", a("v_atc_request", 0, None)),
+        ("call atc", a("v_atc_request", 0, None)),
+        ("call air traffic control", a("v_atc_request", 0, None)),
+        ("contact atc", a("v_atc_request", 0, None)),
+        ("hail", a("v_target_hail", 0, None)),
+        ("hail target", a("v_target_hail", 0, None)),
+        ("hail them", a("v_target_hail", 0, None)),
+        ("hail the target", a("v_target_hail", 0, None)),
         ("flight ready", a("v_flightready", 0, None)),
         ("ping", a("v_invoke_ping", 0, None)),
     ]);

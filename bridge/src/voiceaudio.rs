@@ -411,7 +411,39 @@ mod imp {
     }
 }
 
-pub use imp::{key_down, record, stream};
+pub use imp::key_down;
+
+/// Microphone sensitivity, percent (100 = as the microphone gives it; up to 400 for a quiet one,
+/// down to 25 for a loud one or a noisy room). Applies to everything that listens.
+pub static MIC_GAIN: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(100);
+
+fn gained(samples: &[i16]) -> std::borrow::Cow<'_, [i16]> {
+    let g = MIC_GAIN.load(std::sync::atomic::Ordering::Relaxed).clamp(25, 400) as i32;
+    if g == 100 {
+        return std::borrow::Cow::Borrowed(samples);
+    }
+    std::borrow::Cow::Owned(samples.iter().map(|&v| (v as i32 * g / 100).clamp(-32767, 32767) as i16).collect())
+}
+
+/// Listens on a microphone, handing `f` each chunk (at the sensitivity setting) until it returns false.
+pub fn stream(rate: u32, mic: Option<&str>, f: &mut dyn FnMut(&[i16]) -> bool) -> Result<()> {
+    imp::stream(rate, mic, &mut |s| f(&gained(s)))
+}
+
+/// Records until `stop_when` says so (at the sensitivity setting).
+pub fn record(rate: u32, stop_when: StopWhen) -> Result<Vec<i16>> {
+    let mut seen = 0usize;
+    let mut all: Vec<i16> = Vec::new();
+    let raw = imp::record(rate, &mut |s, t| {
+        // Judge with the gain applied, as what's kept is.
+        let new = gained(&s[seen.min(s.len())..]);
+        all.extend_from_slice(&new);
+        seen = s.len();
+        stop_when(&all, t)
+    })?;
+    let _ = raw;
+    Ok(all)
+}
 
 /// The virtual-key code for a key name: F1-F24, A-Z, 0-9, or a few others.
 pub fn vk_of(name: &str) -> Option<i32> {

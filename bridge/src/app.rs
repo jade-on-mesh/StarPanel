@@ -73,6 +73,8 @@ pub struct Settings {
     /// The Windows (or Linux) voice's loudness, 0-100.
     #[serde(default = "full_volume")]
     pub tts_volume: u8,
+    /// Microphone sensitivity, percent (absent: 100).
+    pub mic_gain: Option<u16>,
     #[serde(default = "yes")]
     pub situation: bool,
     // VerseGuide's card, through VerseMFD's StarScreen module
@@ -154,6 +156,7 @@ impl Default for Settings {
             voice_engine: String::new(),
             body: String::new(),
             tts_volume: 100,
+            mic_gain: None,
             situation: true,
             versemfd: false,
             versemfd_port: String::new(),
@@ -266,6 +269,9 @@ pub fn args_for(s: &Settings) -> Vec<String> {
         opt("--tts-voice", &s.tts_voice);
         if s.tts_volume < 100 {
             opt("--tts-volume", &s.tts_volume.to_string());
+        }
+        if let Some(g) = s.mic_gain.filter(|g| *g != 100) {
+            opt("--mic-gain", &g.clamp(25, 400).to_string());
         }
         if s.voice {
             opt("--mic", &s.mic);
@@ -926,6 +932,15 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             crate::voiceaudio::VOLUME.store(c.volume.unwrap_or(100).min(100), std::sync::atomic::Ordering::Relaxed);
             crate::companion::RELOAD.store(true, std::sync::atomic::Ordering::Relaxed);
             json_ok(&stream, &json!({"ok": true, "ready": c.config().is_some()}))
+        }
+        // The sensitivity slider: at once, and kept (no restart).
+        ("POST", "/api/micgain") => {
+            let g = body["gain"].as_u64().unwrap_or(100).clamp(25, 400) as u16;
+            crate::voiceaudio::MIC_GAIN.store(g, std::sync::atomic::Ordering::Relaxed);
+            let mut s = load_settings();
+            s.mic_gain = Some(g);
+            save_settings(&s)?;
+            json_ok(&stream, &json!({"ok": true}))
         }
         ("GET", "/api/radio") => {
             let r = crate::radio::load(&data_dir());

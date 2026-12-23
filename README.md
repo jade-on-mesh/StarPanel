@@ -457,7 +457,7 @@ install, nothing leaves your PC): say the wake word and a command.
 - *computer, show map* (flight, ship, power, quantum, weapons, combat, target, mission, trade,
   recorder, debrief, wing, settings, navigation, vitals, performance...)
 - *computer, gear down / gear up / lights on / open doors / lock doors / shields off / power on /
-  nav mode / combat mode / quantum mode / decouple / night vision / request landing / flight ready / ping*
+  nav mode / combat mode / quantum mode / decouple / night vision / request landing / call ATC / hail (or hail target) / flight ready / ping*
 - *computer, status report*: hull, shields, fuel and location, spoken
 - *computer, battle stations* (or *red alert*): combat on your main panel, systems on the next
 - *computer, play the radio*, *stop the radio*, *turn it up*, *turn it down*: see [Radio](#radio)

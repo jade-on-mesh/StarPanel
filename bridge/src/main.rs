@@ -255,6 +255,9 @@ struct Args {
     /// The on-foot body: "auto" (the character you made), "female" or "male".
     #[arg(long, value_name = "BODY", default_value = "auto")]
     body: String,
+    /// Microphone sensitivity, percent (25-400; 100 as the microphone gives it).
+    #[arg(long, value_name = "PERCENT", default_value_t = 100)]
+    mic_gain: u16,
     /// How loud the Windows (or Linux) voice speaks, 0-100.
     #[arg(long, value_name = "PERCENT", default_value_t = 100)]
     tts_volume: u8,
@@ -928,6 +931,7 @@ async fn main() -> Result<()> {
         (Some(_), Some(_)) if args.wing_handle.is_empty() && !is_demo => bail!("--wing needs --wing-handle (the name your wing sees)"),
         _ => None,
     };
+    voiceaudio::MIC_GAIN.store(args.mic_gain.clamp(25, 400), std::sync::atomic::Ordering::Relaxed);
     let mut voice = if args.voice || args.speech {
         match voice::Voice::start(&args.wake, args.voice, args.tts_voice.as_deref(), args.mic.as_deref(), &args.voice_engine, &paths::data_dir(), args.tts_volume) {
             Ok(v) => {

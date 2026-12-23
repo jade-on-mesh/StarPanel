@@ -376,6 +376,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
         <label>Wake word <input type="text" data-t="wake" placeholder="computer"></label>
         <label>Microphone <select data-t="mic" id="mic-select"><option value="">Default input</option></select><span class="dim">A headset mic works best: it hears you, not the game.</span></label>
         <label><span class="win-only">Windows voice</span><span class="linux-only">Voice</span> <input type="text" data-t="tts_voice" placeholder="Default (or part of a name, e.g. Zira)"></label>
+        <label for="mic-gain">Microphone sensitivity <span class="row" style="gap:8px;align-items:center"><input type="range" id="mic-gain" min="25" max="400" step="5" style="flex:1"><span id="mic-gain-t" class="dim" style="min-width:3.5em"></span></span><span class="dim">Turn it up if the meter barely moves when you talk, down if it hears the room. Applies at once, to voice commands and the companion.</span></label>
         <label>Voice volume <input type="number" data-t="tts_volume" min="0" max="100" step="5" placeholder="100"><span class="dim">0 to 100. The ElevenLabs voice has its own, under Voice companion.</span></label>
       </div>
       <div class="row" style="gap:10px;align-items:center;margin-top:8px"><button class="btn ghost" id="mic-test" type="button">Test microphone</button><span id="mic-test-r" class="dim" aria-live="polite">Records 3 seconds from the microphone above: speak while it does.</span></div>
@@ -826,6 +827,7 @@ async function refresh() {
     settingsLoaded = true;
     document.querySelectorAll("#options [data-k]").forEach((i) => i.checked = !!S.settings[i.dataset.k]);
     loadMics(S.settings.mic || "");
+    $("mic-gain").value = S.settings.mic_gain ?? 100; $("mic-gain-t").textContent = $("mic-gain").value + "%";
     document.querySelectorAll("#options [data-t]").forEach((i) => i.value = S.settings[i.dataset.t] ?? "");
   }
   if (S.wifi) {
@@ -890,6 +892,7 @@ $("b-save").onclick = async () => {
   document.querySelectorAll("#options [data-k]").forEach((i) => s[i.dataset.k] = i.checked);
   document.querySelectorAll("#options [data-t]").forEach((i) => s[i.dataset.t] = i.type === "number" ? (i.value === "" ? 100 : Math.max(0, Math.min(100, Number(i.value) || 0))) : i.value);
   s.wifi_port = parseInt(s.wifi_port, 10) || 2962;
+  s.mic_gain = Number($("mic-gain").value) || 100;
   if (s.wing && (!s.wing_host || !s.wing_key || !s.wing_handle)) { alert("Wing pings need the relay address, the shared phrase and your handle."); return; }
   await api("/api/settings", s);
   $("g-link").textContent = "Restarting…";
@@ -1237,6 +1240,8 @@ $("cp-save").onclick = async () => {
   await cpLoad(true);
   $("cp-msg").textContent = r.ready ? "Saved. The companion is on." : "Saved, but something's missing: an ElevenLabs key, a voice, and the brain's key or agent ID.";
 };
+$("mic-gain").oninput = () => { $("mic-gain-t").textContent = $("mic-gain").value + "%"; };
+$("mic-gain").onchange = () => api("/api/micgain", { gain: Number($("mic-gain").value) });
 // Radio.
 let rdLoaded = false;
 async function rdLoad() {
