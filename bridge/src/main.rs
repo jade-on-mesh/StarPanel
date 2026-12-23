@@ -1405,6 +1405,13 @@ async fn main() -> Result<()> {
                         if cmd == voice::Cmd::StopListening {
                             tracing::info!("voice: stopped listening until \"{} {}\"", args.wake, voice::RESUME_PHRASE);
                             v.set_paused(true);
+                            // Said once, so you know commands are being ignored now.
+                            match &companion {
+                                Some(c) => {
+                                    let _ = c.tx.send(companion::Req::Line("Voice recognition off."));
+                                }
+                                None => v.say("Voice recognition off."),
+                            }
                             continue;
                         }
                         if voice::PAUSED.load(std::sync::atomic::Ordering::Relaxed) {

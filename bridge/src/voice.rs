@@ -37,7 +37,7 @@ pub enum Cmd {
     Talk,
     /// Copilot questions, answered from what the bridge knows (see `answer`).
     Ask(Question),
-    /// Ignore every command, silently, until "voice control on".
+    /// Ignore every command (after saying "Voice recognition off.") until "voice control on".
     StopListening,
     /// Back to listening after "stop listening".
     Resume,
