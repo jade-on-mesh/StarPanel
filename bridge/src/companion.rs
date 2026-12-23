@@ -51,6 +51,9 @@ pub struct Config {
     pub reactions: bool,
     /// Say something now and then when all is quiet.
     pub chatter: bool,
+    /// Strict records: every fact about the 'verse must come from the records, checked on this PC
+    /// before it's spoken. Off (the default): the records guide it, as before.
+    pub strict_lore: bool,
     /// How the voice sounds: "" as it is, "radio" or "helmet".
     pub effect: String,
 }
@@ -257,7 +260,7 @@ fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Se
                 gap = crew::quiet_gap();
                 remarks += 1;
                 set_state(3);
-                remark(&cfg, &mem, &stop).and_then(|said| {
+                remark(&cfg, &data_dir, &mem, &stop).and_then(|said| {
                     if said.is_empty() {
                         return Ok(());
                     }
@@ -391,15 +394,23 @@ fn follow_up(cfg: &Config, data_dir: &std::path::Path, said: &str, mem: &mut cra
 }
 
 /// An unprompted remark, from the brain (it hears nothing about the ship for this).
-fn remark(cfg: &Config, mem: &crate::crew::Memory, stop: &Arc<AtomicBool>) -> Result<String> {
+fn remark(cfg: &Config, data_dir: &std::path::Path, mem: &crate::crew::Memory, stop: &Arc<AtomicBool>) -> Result<String> {
     let notes = mem.about_pilot();
     let p = crate::crew::QUIET_PROMPT;
+    // Something from the records to talk about, so a remark about the 'verse has its facts: by
+    // turns an event from the timeline (this month's when there is one) and a Galactapedia article.
+    // Only the archive on this PC: nothing about the game goes with it.
+    let pick = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as usize / 1000).unwrap_or(0);
+    let lore = {
+        let gp = if pick % 2 == 1 { crate::lore::quiet_piece(data_dir, pick / 2) } else { String::new() };
+        if gp.is_empty() { crate::lorebook::quiet_piece(pick / 2, chrono::Datelike::month(&chrono::Utc::now())) } else { gp }
+    };
     let (text, audio) = match &cfg.brain {
         Brain::Agent { agent_id } => {
-            let (t, pcm, rate) = agent_turn(cfg, agent_id, p, "", &notes, &mem.history, stop)?;
+            let (t, pcm, rate) = agent_turn(cfg, agent_id, p, &lore, &notes, &mem.history, stop)?;
             (t, Some((pcm, rate)))
         }
-        _ => (in_world(&chat(cfg, p, "", &notes, &mem.history)?), None),
+        _ => (in_world(&chat(cfg, p, &lore, &notes, &mem.history)?), None),
     };
     // A remark with nothing the records back up isn't worth breaking the quiet for.
     if text == NOTHING_ON_IT {
@@ -795,6 +806,18 @@ const IN_WORLD: &str = "You live inside this universe and know nothing outside i
      from the ship's archive. If asked about something outside the 'verse, answer in character as if you \
      don't follow the question.";
 
+/// The companion as it always worked: the records are its facts, and it says when they're silent.
+const GUIDED_FACTS: &str = "Use the archive records below as your facts; when they don't cover something, say the archive \
+     has nothing on it rather than inventing details.";
+/// Strict records: facts only from the records, each with its source words for the check here.
+const STRICT_FACTS: &str = "Every fact you give about the 'verse (places, people, factions, companies, ships, dates, \
+     numbers, events, history) must come from the archive records below, never from your own memory: if the records \
+     don't say it, you don't know it. When they don't cover what the pilot asked, say the archive has nothing on it; \
+     never guess, round off or fill in names, dates or numbers. Small talk and opinions need no records. After each \
+     sentence that gives a fact about the 'verse, put the words from the records it rests on, copied exactly, three to \
+     ten of them, in double square brackets, like: Lorville is the capital of Hurston [[Lorville is the capital]]. The \
+     brackets are never read out.";
+
 fn system_prompt(cfg: &Config, lore: &str, notes: &str) -> String {
     // Only a model on this PC hears how the ship stands; a cloud brain is told it can't see.
     let ship = if cfg.brain_is_local() {
@@ -804,19 +827,14 @@ fn system_prompt(cfg: &Config, lore: &str, notes: &str) -> String {
         "You can't see the ship's systems: for fuel, damage or position, tell the pilot to ask the ship's computer.".to_owned()
     };
     format!(
-        "You are {name}, an AI companion aboard the pilot's ship. Stay in character and talk like a friendly crewmate. \
+        "You are {name}, an AI companion aboard the pilot's ship.{knows} Stay in character and talk like a friendly crewmate. \
          It's a conversation: now and then ask the pilot something back, about their flying, plans or \
          what they think, and when they've said all they want to (thanks, that's all, never mind), \
          close warmly without a question. {in_world} Your words are spoken aloud: answer in at most three short sentences, with no lists, markup \
-         or emoji. Every fact you give about the 'verse (places, people, factions, \
-         companies, ships, dates, numbers, events, history) must come from the archive records below, never from \
-         your own memory: if the records don't say it, you don't know it. When they don't cover what the pilot \
-         asked, say the archive has nothing on it; never guess, round off or fill in names, dates or numbers. \
-         Small talk and opinions need no records. After each sentence that gives a fact about the 'verse, put \
-         the words from the records it rests on, copied exactly, three to ten of them, in double square brackets, \
-         like: Lorville is the capital of Hurston [[Lorville is the capital]]. The brackets are never read out. \
-         {setting} {ship} {clock}\n\n{notes}Ship's archive records:\n{lore}",
+         or emoji. {facts} {setting} {ship} {clock}\n\n{notes}Ship's archive records:\n{lore}",
         name = cfg.name,
+        knows = if cfg.strict_lore { "" } else { " You know the 'verse: its systems, planets, factions, corporations, ships, history and news." },
+        facts = if cfg.strict_lore { STRICT_FACTS } else { GUIDED_FACTS },
         in_world = IN_WORLD,
         clock = crate::crew::set_now(),
         setting = crate::lorebook::SETTING,
@@ -848,6 +866,9 @@ fn chat(cfg: &Config, text: &str, lore: &str, notes: &str, history: &[(String, S
     }
     msgs.push(json!({"role": "user", "content": text}));
     let reply = model_call(cfg, &sys, msgs)?;
+    if !cfg.strict_lore {
+        return Ok(reply);
+    }
     // What the reply may draw on: the records, its own instructions (the ship, the place, the
     // pilot's notes) and the conversation so far.
     let mut known = sys.clone();
@@ -1130,6 +1151,9 @@ pub struct Settings {
     /// Reactions and quiet-time remarks (absent: on).
     pub reactions: Option<bool>,
     pub chatter: Option<bool>,
+    /// Strict records (absent: off).
+    #[serde(default)]
+    pub strict_lore: bool,
     /// "", "radio" or "helmet".
     pub effect: String,
 }
@@ -1166,6 +1190,7 @@ impl Settings {
             warnings: self.warnings,
             reactions: self.reactions.unwrap_or(true),
             chatter: self.chatter.unwrap_or(true),
+            strict_lore: self.strict_lore,
             effect: self.effect.trim().to_owned(),
         })
     }

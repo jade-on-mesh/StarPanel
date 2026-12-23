@@ -191,9 +191,35 @@ pub fn timeline_for(question: &str, month_now: u32) -> String {
     out
 }
 
+/// One record to start a quiet-time remark from: an event from this month in history when there
+/// is one, otherwise any event. `pick` chooses among them.
+pub fn quiet_piece(pick: usize, month_now: u32) -> String {
+    let rows = timeline();
+    if rows.is_empty() {
+        return String::new();
+    }
+    let mm = format!("-{month_now:02}-");
+    let month: Vec<usize> = rows.iter().enumerate().filter(|(_, r)| r.0.contains(&mm)).map(|(i, _)| i).collect();
+    let i = if !month.is_empty() && pick % 2 == 0 { month[pick / 2 % month.len()] } else { pick % rows.len() };
+    let r = &rows[i];
+    let mut out = format!("[Timeline: {}{}] {}\n", r.0, if r.1.is_empty() { String::new() } else { format!(", {}", r.1) }, r.2);
+    if !r.3.is_empty() {
+        out += &format!("[This Month in History piece] {}\n", crate::wire::truncate_utf8(&r.3, 1500));
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quiet_pieces() {
+        for k in 0..6 {
+            let p = quiet_piece(k * 7919, 5);
+            assert!(p.starts_with("[Timeline: "), "{p}");
+        }
+    }
 
     #[test]
     fn stars_and_ships() {

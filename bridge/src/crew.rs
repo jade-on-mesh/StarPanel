@@ -538,8 +538,9 @@ pub fn time_ask(text: &str) -> Option<bool> {
 
 /// The prompt for an unprompted remark: nothing about the ship, so it can go to any brain.
 pub const QUIET_PROMPT: &str = "(The pilot hasn't spoken for a while and things are calm. Say one short, natural, unprompted \
-     remark to them, as a crewmate would on a long flight: a thought, a bit of history or news from around the 'verse, or a \
-     light question. One or two sentences. Don't greet them and don't ask if they need anything.)";
+     remark to them, as a crewmate would on a long flight: something from the archive record below that you find \
+     interesting, a thought about it, or a light question. One or two sentences. Don't greet them and don't ask if they \
+     need anything.)";
 
 /// When to make the next remark, minutes of quiet: somewhere in 6-14.
 pub fn quiet_gap() -> Duration {

@@ -289,6 +289,26 @@ pub fn for_question(data_dir: &Path, question: &str) -> String {
     out
 }
 
+/// One Galactapedia article to start a quiet-time remark from, chosen by `pick`, from the places,
+/// factions, people and history (not the ship and item pages). Empty before the index is in.
+pub fn quiet_piece(data_dir: &Path, pick: usize) -> String {
+    let e = {
+        let idx = INDEX.lock().expect("lore index");
+        let pool: Vec<&Entry> = idx
+            .iter()
+            .filter(|e| !["Ship", "Vehicle", "Weapon", "Item", "Component"].iter().any(|c| e.category.contains(c)))
+            .collect();
+        if pool.is_empty() {
+            return String::new();
+        }
+        pool[pick % pool.len()].clone()
+    };
+    match article(data_dir, &e) {
+        Ok(t) => format!("[Galactapedia: {}] {}\n", e.title, crate::wire::truncate_utf8(&t, 2500)),
+        Err(_) => String::new(),
+    }
+}
+
 /// The Galactapedia on where you are: the best article for each name (the place, then its body
 /// and system), two at most, the first in full.
 pub fn for_place(data_dir: &Path, names: &[&str]) -> String {

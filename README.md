@@ -93,7 +93,8 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
   shows the loot of the place you're at ("Weapons (epic), Armour, Medical…"). All of it comes from
   the game's own loot tables, read once on your PC after each patch, with the game closed.
 - **"Voice control off"** works the same as "stop listening".
-- **The companion sticks to the records.** Every fact it gives about the 'verse has to come from its sources (StarScreen's lore sheets, the Galactapedia and the Star Citizen Wiki). Each answer is checked against them on your PC before it's spoken, with no extra wait: anything they don't support is left out, and with nothing found it says the archive has nothing on it.
+- **Strict records (optional, off by default).** Under Voice companion in Options. With it on, every fact the companion gives about the 'verse has to come from its sources (StarScreen's lore sheets, the Galactapedia and the Star Citizen Wiki), and each answer is checked against them on your PC before it's spoken, with no extra wait: anything they don't back up is left out. Off, it works as before.
+- **Quiet-time remarks come from the archive**: an event from the timeline (this month's when there is one) or a Galactapedia article.
 - **CrimeStat on Vitals and Navigation**: a chip from pale yellow (1) to bright red (5), hidden when you're clean.
 - **NAV fits on every theme**: on 7" panels the Drake and Origin themes cut off the distance, ETA and
   heading under the steering arrow.
