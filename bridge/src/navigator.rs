@@ -188,7 +188,7 @@ impl Navigator {
             list_title: String::new(),
             list_rows: String::new(),
             list_hint: String::new(),
-            layer: 0,
+            layer: 1,   // biomes when the body has them, else the surface
             pois_on: true,
             pts: None,
             pts_for: None,
@@ -1219,7 +1219,7 @@ mod tests {
             list_title: String::new(),
             list_rows: String::new(),
             list_hint: String::new(),
-                layer: 0,
+                layer: 1,   // biomes when the body has them, else the surface
                 pois_on: true,
                 pts: None,
                 pts_for: None,

@@ -31,7 +31,7 @@ static struct {
     char rk_buf[8];
     lv_obj_t *v_bars[4], *v_hr, *v_temp, *v_intox, *v_ext, *v_rad, *v_press, *v_grav, *v_breath, *v_arm;
     lv_obj_t *n_sys, *n_body, *n_place, *n_juris, *n_arm, *n_cs, *n_uec, *c_title, *c_giver, *c_obj, *c_prog, *c_time, *c_none;
-    lv_obj_t *g_tape, *g_arrow, *g_instr, *g_to, *g_dist, *g_eta, *g_hdg, *g_msg, *g_steer, *g_planet, *g_surf, *g_lat, *g_lon, *g_alt, *g_sun,
+    lv_obj_t *g_tape, *g_arrow, *g_instr, *g_to, *g_dist, *g_eta, *g_hdg, *g_msg, *g_steer, *g_st_title, *g_planet, *g_surf, *g_lat, *g_lon, *g_alt, *g_sun,
         *g_route, *g_src, *g_pic, *g_credit, *g_card, *g_zone, *g_here, *g_layer, *g_pois;
     lv_obj_t *pk, *pk_title, *pk_cats[8], *pk_rows[8], *pk_name[8], *pk_dist[8], *pk_fav, *pk_layer, *pk_pois;
     lv_obj_t *p_fps, *p_frame, *p_gpu, *p_main, *p_render, *p_ping, *p_loss, *p_srv, *p_vram, *p_shard, *p_off, *p_region, *p_up, *p_cig;
@@ -2157,11 +2157,16 @@ static void btn_sel(lv_obj_t *b, bool sel) {
 static void layer_texts(void) {
     int have = vmfd_i(VF_NAV_LAYERS, 0), layer = vmfd_i(VF_NAV_LAYER, 0);
     bool pois = vmfd_b(VF_NAV_POIS_ON);
-    const char *lt = (have & 2) ? (layer == 1 ? "Surface" : "Biomes") : "Biomes";
-    btn_text(W.g_layer, lt);
-    btn_text(W.pk_layer, lt);
-    btn_text(W.g_pois, pois ? "Places off" : "Places on");
-    btn_text(W.pk_pois, pois ? "Places off" : "Places on");
+    // Each button says what's shown, lit while it is on.
+    bool bio = (have & 2) && layer == 1;
+    btn_text(W.g_layer, bio ? "Biomes on" : "Biomes off");
+    btn_text(W.pk_layer, bio ? "Biomes on" : "Biomes off");
+    btn_text(W.g_pois, pois ? "Places on" : "Places off");
+    btn_text(W.pk_pois, pois ? "Places on" : "Places off");
+    btn_sel(W.g_layer, bio);
+    btn_sel(W.pk_layer, bio);
+    btn_sel(W.g_pois, pois);
+    btn_sel(W.pk_pois, pois);
 }
 
 static void pick_update(void) {
@@ -2206,6 +2211,11 @@ static void build_nav(void) {
     // Steering, across the top.
     lv_obj_t *st = ui_panel(col, "steering");
     lv_obj_t *stp = lv_obj_get_parent(st);
+    // Its title: "Steering" only while it steers you somewhere, else "Route".
+    {
+        lv_obj_t *head = lv_obj_get_child(stp, 0);
+        W.g_st_title = (head && head != st) ? lv_obj_get_child(head, -1) : NULL;
+    }
     lv_obj_set_width(stp, LV_PCT(100));
     lv_obj_set_height(stp, ch * (g_compact ? 46 : 44) / 100);
     lv_obj_set_flex_flow(st, LV_FLEX_FLOW_COLUMN);
@@ -2291,7 +2301,7 @@ static void build_nav(void) {
         lv_obj_t *lb = ui_row(rd, 4);
         lv_obj_set_width(lb, LV_PCT(100));
         W.g_layer = small_btn(lb, "Biomes", layer_cb, NULL, 48);
-        W.g_pois = small_btn(lb, "Places off", pois_cb, NULL, 48);
+        W.g_pois = small_btn(lb, "Places on", pois_cb, NULL, 48);
     }
     lv_obj_t *lp = grow_panel(row, "location", 1);
     lv_obj_set_flex_flow(lp, LV_FLEX_FLOW_COLUMN);
@@ -2351,6 +2361,7 @@ static void update_nav(void) {
     bool arrived = vmfd_b(VF_VG_ARRIVED);
     show(W.g_steer, route || warn);
     show(W.g_msg, !(route || warn));
+    if (W.g_st_title) ui_set_text(W.g_st_title, ui_up(route ? "Steering" : warn ? "Ground" : "Route"));
     {
         const char *m = vmfd_get_s(VF_VG_MSG);
         if (!on) ui_set_text(W.g_msg, st == 0 ? "Press Locate (or type /showlocation in the game's chat), then Destination." : (m && *m ? m : "Waiting for VerseGuide"));
@@ -2406,7 +2417,7 @@ static void update_nav(void) {
         const char *pl = vmfd_get_s(VF_LOC_PLACE);
         if (src == 2) snprintf(b, sizeof b, "Position from VerseGuide");
         else if (src == 3 && spot == 2 && vmfd_f(VF_SPEED, 0) > 5) snprintf(b, sizeof b, "Estimated from speed and heading");
-        else if (src == 3) snprintf(b, sizeof b, "At %s (type /showlocation for exact)", pl && *pl ? pl : "a known place");
+        else if (src == 3) snprintf(b, sizeof b, "At %s", pl && *pl ? pl : "a known place");
         else if (src == 1 && spot == 2) snprintf(b, sizeof b, "Estimated from speed and heading");
         else if (src == 1 && has_age) {
             if (age < 60) snprintf(b, sizeof b, "/showlocation %d s ago", (int)age);
