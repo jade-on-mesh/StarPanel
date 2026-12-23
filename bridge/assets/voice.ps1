@@ -1,6 +1,7 @@
 # StarScreen voice helper: Windows' built-in speech recognition and text-to-speech (System.Speech).
 # Started by the bridge with --voice or --speech. Reads lines from the bridge on stdin:
 #   MIC <device name>                           (listen to this input instead of the default; send before PHRASES)
+#   QUIET <phrase 1>|<phrase 2>|...            (no chime for these: they answer in words; send before PHRASES)
 #   PHRASES <wake>|<phrase 1>|<phrase 2>|...   (recognise "<wake> <phrase>")
 #   SAY <text>                                  (speak)
 #   VOICE <name fragment>                       (pick a voice)
@@ -170,6 +171,13 @@ public static class SpRec {
     static System.Speech.Recognition.SpeechRecognitionEngine rec;
     static string wakeLower = "";
     static bool chimed;
+    // Commands that answer in words instead of the chime (the voice companion's "Yes?").
+    public static string[] Quiet = new string[0];
+    static void ChimeUnlessQuiet(string phrase) {
+        string p = phrase.ToLowerInvariant().Trim();
+        if (wakeLower.Length > 0 && p.StartsWith(wakeLower + " ")) p = p.Substring(wakeLower.Length + 1);
+        if (Array.IndexOf(Quiet, p) < 0) SpChime.Play();
+    }
     static int levelPeak;
     static System.Speech.Recognition.Grammar wakeOnly, cmdOnly;
     static System.Threading.Timer window;
@@ -260,19 +268,20 @@ public static class SpRec {
             string conf = e.Result.Confidence.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
             string g = e.Result.Grammar != null ? e.Result.Grammar.Name : "full";
             if (g == "wake") {
-                if (!chimed) SpChime.Play();
+                SpChime.Play();
                 chimed = false;
                 Say("WAKE");
                 OpenWindow();
                 return;
             }
             chimed = false;
-            if (g == "cmd") { CloseWindow(); Say("HEARD " + wakeText + " " + e.Result.Text + "|" + conf); return; }
+            if (g == "cmd") { CloseWindow(); ChimeUnlessQuiet(e.Result.Text); Say("HEARD " + wakeText + " " + e.Result.Text + "|" + conf); return; }
             CloseWindow();
+            ChimeUnlessQuiet(e.Result.Text);
             Say("HEARD " + e.Result.Text + "|" + conf);
         };
         rec.SpeechHypothesized += (s, e) => {
-            if (!chimed && wakeLower.Length > 0 && e.Result.Text.ToLowerInvariant().StartsWith(wakeLower)) { SpChime.Play(); chimed = true; Say("WAKE"); }
+            if (!chimed && wakeLower.Length > 0 && e.Result.Text.ToLowerInvariant().StartsWith(wakeLower)) { chimed = true; Say("WAKE"); }
         };
         rec.SpeechRecognitionRejected += (s, e) => {
             chimed = false;
@@ -378,6 +387,7 @@ while ($true) {
     if ($null -eq $line) { break }
     if ($line.StartsWith('MIC ')) { $mic = $line.Substring(4).Trim() }
     elseif ($line.StartsWith('AUDIO ')) { $p = 0; if ([int]::TryParse($line.Substring(6).Trim(), [ref]$p)) { $audioPort = $p } }
+    elseif ($line.StartsWith('QUIET ')) { [SpRec]::Quiet = $line.Substring(6).ToLowerInvariant().Split('|') }
     elseif ($line.StartsWith('PHRASES ')) { $rec = Start-Recognizer $line }
     elseif ($line.StartsWith('SAY ')) { $synth.SpeakAsyncCancelAll(); [void]$synth.SpeakAsync($line.Substring(4)) }
     elseif ($line.StartsWith('VOLUME ')) { $vol = 0; if ([int]::TryParse($line.Substring(7).Trim(), [ref]$vol)) { $synth.Volume = [Math]::Max(0, [Math]::Min(100, $vol)) } }

@@ -453,7 +453,7 @@ pub fn answer(q: Question, s: &Snapshot) -> String {
         Question::Server => {
             let t = st(id::CIG_STATUS_TEXT);
             let region = st(id::SRV_REGION);
-            format!("{}{}", if t.is_empty() { "Server status unknown".into() } else { format!("Star Citizen is {}", t.to_lowercase()) }, if region.is_empty() { ".".into() } else { format!(". You're on {region}.") })
+            format!("{}{}", if t.is_empty() { "Server status unknown".into() } else { format!("The comm network is {}", t.to_lowercase()) }, if region.is_empty() { ".".into() } else { format!(". You're on {region}.") })
         }
     }
 }
@@ -618,6 +618,8 @@ impl Voice {
                 }
             }
             let all: Vec<&str> = list.iter().map(|(p, _)| *p).collect();
+            let quiet: Vec<&str> = list.iter().filter(|(_, c)| *c == Cmd::Talk).map(|(p, _)| *p).collect();
+            writeln!(stdin, "QUIET {}", quiet.join("|"))?;
             writeln!(stdin, "PHRASES {}|{}", wake, all.join("|"))?;
         }
         stdin.flush()?;

@@ -219,7 +219,17 @@ fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Se
                 let hello = format!("Hello. I'm {}. Ask me anything about the 'verse.", cfg.name);
                 speak(&cfg, &hello, &stop).map(|_| log_line("ai", &hello))
             }
-            Req::Listen { ptt } => converse(&cfg, ptt, &mut history, &out, &stop),
+            Req::Listen { ptt } => {
+                // Called by the wake word: answer in words (never the same twice running), not a chime.
+                if !ptt {
+                    let hi = next_ack(&data_dir);
+                    if speak(&cfg, &hi, &stop).is_err() {
+                        let _ = out.send(Out::WindowsSay(hi));
+                        std::thread::sleep(Duration::from_millis(900));
+                    }
+                }
+                converse(&cfg, ptt, &mut history, &out, &stop)
+            }
         };
         match r {
             Ok(()) => set_error(""),
@@ -229,6 +239,46 @@ fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Se
         // Drop listens that queued up meanwhile (a key held through a long reply).
         while let Ok(Req::Listen { .. }) = rx.try_recv() {}
     }
+}
+
+/// What the companion says when called. Each is used once before any comes round again, and a
+/// new round never starts with the one just said.
+const ACKS: &[&str] = &[
+    "Yes?", "How can I help?", "What do you need?", "I'm listening.", "Go ahead.", "What's up?",
+    "Right here.", "What can I do for you?", "Talk to me.", "At your service.", "Ready when you are.",
+    "What's on your mind?", "Standing by.", "You called?", "Here. What is it?", "Go on.",
+    "Yeah?", "What've you got?", "I'm all ears.", "Need something?", "Listening.", "What is it?",
+    "How can I help you?", "Fire away.", "Yes, Captain?", "Ready.", "What's the word?", "I'm here.",
+    "Tell me.", "What do you need from me?",
+];
+
+fn next_ack(data_dir: &std::path::Path) -> String {
+    let file = data_dir.join("companion_acks.json");
+    let mut deck: Vec<usize> = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    deck.retain(|&i| i < ACKS.len());
+    let last = std::fs::read_to_string(data_dir.join("companion_ack_last.txt")).ok().and_then(|t| t.trim().parse::<usize>().ok());
+    if deck.is_empty() {
+        deck = shuffled(ACKS.len());
+        if deck.len() > 1 && Some(deck[deck.len() - 1]) == last {
+            deck.swap(0, ACKS.len() - 1);
+        }
+    }
+    let i = deck.pop().unwrap_or(0);
+    let _ = std::fs::write(&file, serde_json::to_vec(&deck).unwrap_or_default());
+    let _ = std::fs::write(data_dir.join("companion_ack_last.txt"), i.to_string());
+    ACKS[i].to_owned()
+}
+
+fn shuffled(n: usize) -> Vec<usize> {
+    let mut x = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(1) | 1;
+    let mut v: Vec<usize> = (0..n).collect();
+    for i in (1..n).rev() {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        v.swap(i, (x % (i as u64 + 1)) as usize);
+    }
+    v
 }
 
 fn converse(cfg: &Config, ptt: bool, history: &mut Vec<(String, String)>, out: &mpsc::Sender<Out>, stop: &AtomicBool) -> Result<()> {
@@ -273,7 +323,7 @@ fn converse(cfg: &Config, ptt: bool, history: &mut Vec<(String, String)>, out: &
             history.push((text, reply));
         }
         _ => {
-            let reply = chat(cfg, &text, &lore, history)?;
+            let reply = in_world(&chat(cfg, &text, &lore, history)?);
             log_line("ai", &reply);
             speak(cfg, &reply, stop)?;
             history.push((text, reply));
@@ -421,18 +471,40 @@ fn lore_for(question: &str) -> Result<String> {
 
 const STOP: &[&str] = &["the", "and", "what", "who", "how", "why", "when", "where", "about", "tell", "can", "you", "does", "did", "was", "were", "are", "is", "that", "this", "with", "from", "for", "have", "has", "know", "me", "please"];
 
+/// Never break the fourth wall: the companion lives in the 'verse and knows nothing outside it.
+const IN_WORLD: &str = "You live inside this universe and know nothing outside it. Never mention a game, \
+     players, developers, patches, servers, lore, wikis or the real world, and never use the words \
+     \"game\", \"in-game\", \"lore\" or \"Star Citizen\". Everything you know is simply how things are, or comes \
+     from the ship's archive. If asked about something outside the 'verse, answer in character as if you \
+     don't follow the question.";
+
 fn system_prompt(cfg: &Config, lore: &str) -> String {
     format!(
-        "You are {name}, an AI companion aboard a pilot's ship in the Star Citizen universe. You know the 'verse's \
-         lore: its systems, planets, factions, corporations, ships, history and in-universe news. Stay in character \
-         and talk like a friendly crewmate. Your words are spoken aloud: answer in at most three short sentences, \
-         with no lists, markup or emoji. Use the wiki excerpts below as your facts; when they don't cover \
-         something, say you have no records on it rather than inventing details. You can't see the ship's systems \
-         or the pilot's game: for fuel, damage or position, tell them to ask the ship's computer. Don't discuss \
-         the game's real-world development unless asked.\n\nWiki excerpts (Star Citizen Wiki, starcitizen.tools):\n{lore}",
+        "You are {name}, an AI companion aboard the pilot's ship. You know the 'verse: its systems, planets, \
+         factions, corporations, ships, history and news. Stay in character and talk like a friendly crewmate. \
+         {in_world} Your words are spoken aloud: answer in at most three short sentences, with no lists, markup \
+         or emoji. Use the archive records below as your facts; when they don't cover something, say the archive \
+         has nothing on it rather than inventing details. You can't see the ship's systems: for fuel, damage or \
+         position, tell the pilot to ask the ship's computer.\n\nShip's archive records:\n{lore}",
         name = cfg.name,
+        in_world = IN_WORLD,
         lore = if lore.is_empty() { "(none found)" } else { lore }
     )
+}
+
+/// A last guard on what is spoken: out-of-world words that slipped through become in-world ones.
+pub fn in_world(text: &str) -> String {
+    let mut t = text.to_owned();
+    for (from, to) in [
+        ("in-game ", ""), ("In-game ", ""), ("in game ", ""), ("In game ", ""),
+        (" in-game", ""), (" in game", ""), (" in the lore", ""), (" in lore", ""), ("In lore, ", ""), ("In the lore, ", ""),
+        ("the Star Citizen universe", "the 'verse"), ("Star Citizen", "the 'verse"),
+        ("the game's", "the 'verse's"), ("The game's", "The 'verse's"), ("the game", "the 'verse"), ("The game", "The 'verse"),
+        ("the lore", "the records"), ("The lore", "The records"), (" lore", " history"),
+    ] {
+        t = t.replace(from, to);
+    }
+    t
 }
 
 fn chat(cfg: &Config, text: &str, lore: &str, history: &[(String, String)]) -> Result<String> {
@@ -498,12 +570,12 @@ fn agent_turn(cfg: &Config, agent_id: &str, text: &str, lore: &str, history: &[(
     let send = |ws: &mut tungstenite::WebSocket<_>, v: J| ws.send(Message::Text(v.to_string().into()));
     send(&mut ws, json!({"type": "conversation_initiation_client_data"}))?;
     // What was said before (the agent starts each conversation fresh) and the wiki's lore, as context.
-    let mut ctx = String::new();
+    let mut ctx = format!("{IN_WORLD}\n");
     for (u, a) in history.iter().rev().take(4).rev() {
         ctx += &format!("Pilot said: {u}\nYou said: {a}\n");
     }
     if !lore.is_empty() {
-        ctx += &format!("Wiki excerpts (Star Citizen Wiki, starcitizen.tools):\n{lore}");
+        ctx += &format!("Ship's archive records:\n{lore}");
     }
     if !ctx.is_empty() {
         send(&mut ws, json!({"type": "contextual_update", "text": ctx}))?;
@@ -697,5 +769,24 @@ mod tests {
         let c = Settings { eleven_key: "k".into(), voice_id: "v".into(), brain: "local".into(), ..Default::default() }.config().unwrap();
         let p = system_prompt(&c, "[Pyro] A lawless system.");
         assert!(p.contains("[Pyro] A lawless system.") && p.contains("Nova"));
+        assert!(!p.contains("Wiki") && !p.contains("starcitizen.tools"));
+    }
+
+    #[test]
+    fn acknowledgements_never_repeat_back_to_back() {
+        let d = std::env::temp_dir().join(format!("acks-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let said: Vec<String> = (0..ACKS.len() * 3).map(|_| next_ack(&d)).collect();
+        assert!(said.windows(2).all(|w| w[0] != w[1]));
+        let first: std::collections::HashSet<&String> = said[..ACKS.len()].iter().collect();
+        assert_eq!(first.len(), ACKS.len());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn spoken_words_stay_in_the_verse() {
+        assert_eq!(in_world("In lore, Hurston is owned by Hurston Dynamics."), "Hurston is owned by Hurston Dynamics.");
+        assert_eq!(in_world("The game's best ship is in-game here."), "The 'verse's best ship is here.");
+        assert_eq!(in_world("Pyro is part of the Star Citizen universe."), "Pyro is part of the 'verse.");
     }
 }
