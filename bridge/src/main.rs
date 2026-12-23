@@ -49,6 +49,7 @@ mod crew;
 mod itemfinder;
 mod uexask;
 mod lore;
+mod lorebook;
 mod radio;
 mod wifi;
 mod wing;

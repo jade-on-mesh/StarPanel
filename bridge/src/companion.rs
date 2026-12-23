@@ -700,7 +700,8 @@ pub fn voices(key: &str) -> Result<Vec<(String, String)>> {
 /// Lore for a question: the Galactapedia first (the 'verse's own encyclopedia), the Star Citizen
 /// Wiki for what it doesn't cover.
 fn lore_for(data_dir: &std::path::Path, question: &str) -> String {
-    let gp = crate::lore::for_question(data_dir, question);
+    let book = crate::lorebook::for_question(question);
+    let gp = format!("{book}{}", crate::lore::for_question(data_dir, question));
     let n = gp.matches("[Galactapedia:").count();
     let wiki = if n >= 2 { wiki_for(question, 1) } else { wiki_for(question, 2) }.unwrap_or_default();
     format!("{gp}{wiki}")
@@ -774,10 +775,11 @@ fn system_prompt(cfg: &Config, lore: &str, notes: &str) -> String {
          what they think, and when they've said all they want to (thanks, that's all, never mind), \
          close warmly without a question. {in_world} Your words are spoken aloud: answer in at most three short sentences, with no lists, markup \
          or emoji. Use the archive records below as your facts; when they don't cover something, say the archive \
-         has nothing on it rather than inventing details. {ship} {clock}\n\n{notes}Ship's archive records:\n{lore}",
+         has nothing on it rather than inventing details. {setting} {ship} {clock}\n\n{notes}Ship's archive records:\n{lore}",
         name = cfg.name,
         in_world = IN_WORLD,
         clock = crate::crew::set_now(),
+        setting = crate::lorebook::SETTING,
         lore = if lore.is_empty() { "(none found)" } else { lore }
     )
 }
@@ -861,7 +863,7 @@ fn agent_turn(cfg: &Config, agent_id: &str, text: &str, lore: &str, notes: &str,
     let send = |ws: &mut tungstenite::WebSocket<_>, v: J| ws.send(Message::Text(v.to_string().into()));
     send(&mut ws, json!({"type": "conversation_initiation_client_data"}))?;
     // What was said before (the agent starts each conversation fresh) and the wiki's lore, as context.
-    let mut ctx = format!("{IN_WORLD}\n{}\n{notes}", crate::crew::set_now());
+    let mut ctx = format!("{IN_WORLD}\n{}\n{}\n{notes}", crate::lorebook::SETTING, crate::crew::set_now());
     for (u, a) in history.iter().rev().take(4).rev() {
         ctx += &format!("Pilot said: {u}\nYou said: {a}\n");
     }
