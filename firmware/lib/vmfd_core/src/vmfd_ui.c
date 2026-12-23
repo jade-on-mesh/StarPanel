@@ -2566,6 +2566,25 @@ lv_obj_t *ui_chip(lv_obj_t *parent, const char *text) {
     return c;
 }
 
+// A CrimeStat chip: hidden at 0, else "CRIMESTAT n" on a colour from pale yellow (1) to bright red
+// (5), the same on every theme so the level reads at a glance. Dark text on all five (each passes
+// 4.5:1 on its colour).
+void ui_chip_crimestat(lv_obj_t *c, int32_t cs) {
+    if (!c) return;
+    if (cs <= 0) { lv_obj_add_flag(c, LV_OBJ_FLAG_HIDDEN); return; }
+    lv_obj_remove_flag(c, LV_OBJ_FLAG_HIDDEN);
+    static const uint32_t COL[5] = {0xF6EDB8, 0xF7D84A, 0xF6A531, 0xF26A2E, 0xFF2424};
+    int i = cs > 5 ? 4 : (int)cs - 1;
+    char b[24];
+    snprintf(b, sizeof b, "CRIMESTAT %ld", (long)cs);
+    lv_obj_t *l = lv_obj_get_child(c, 0);
+    ui_set_text(l, b);
+    lv_obj_set_style_bg_color(c, lv_color_hex(COL[i]), 0);
+    lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(c, lv_color_hex(COL[i]), 0);
+    ui_set_color(l, 0x14110A);
+}
+
 void ui_chip_set(lv_obj_t *c, const char *text, int sev) {
     lv_obj_t *l = lv_obj_get_child(c, 0);
     if (text) ui_set_text(l, ui_up(text));

@@ -66,6 +66,7 @@ lv_obj_t *ui_readout(lv_obj_t *parent, const char *title, const lv_font_t *font)
 void ui_readout_set(lv_obj_t *r, const char *text, int sev);
 lv_obj_t *ui_chip(lv_obj_t *parent, const char *text);
 void ui_chip_set(lv_obj_t *chip, const char *text, int sev);       // SEV_NONE = unlit
+void ui_chip_crimestat(lv_obj_t *chip, int32_t cs);                 // hidden at 0; 1 pale yellow .. 5 bright red
 lv_obj_t *ui_lamp(lv_obj_t *parent, const char *text, uint16_t field, int w, int h);
 void ui_lamp_update(lv_obj_t *lamp);
 
