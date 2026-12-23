@@ -397,6 +397,18 @@ impl Navigator {
     fn estimate(&mut self, live: &Snapshot, now: f64, data: &Data) {
         let Some(h) = self.here.clone() else { return };
         let Some(bn) = h.body.clone() else { return };
+        // Quantum travel or the game naming another body: the old position is no longer where
+        // you are (arriving at Hurston still showed microTech, from Ghost Hollow onwards).
+        let game_body = s(live, id::LOC_BODY);
+        let quantum = matches!(live.get(id::QT_STATE), crate::wire::Value::U8(4) | crate::wire::Value::I32(4));
+        if quantum || game_body.as_deref().is_some_and(|g| !g.is_empty() && !g.eq_ignore_ascii_case(&bn)) {
+            if self.last.is_none_or(|l| now - l.at > 30.0) {
+                self.here = None;
+                self.est_from = None;
+                self.list_dirty = true;
+            }
+            return;
+        }
         let Some(c) = data.container(&bn) else { return };
         if !c.body.is_surface() {
             return;

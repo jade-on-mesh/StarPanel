@@ -266,8 +266,12 @@ impl FlightCalc {
 
     /// A place you're in for 4 s that you weren't in during the last 10 minutes gets a title.
     fn arrival(&mut self, snap: &mut Snapshot, now: Instant) {
-        let place = s(snap, id::LOC_PLACE);
         let body = s(snap, id::LOC_BODY);
+        // In a planet's orbit the game names only the body: arriving there is arriving too.
+        let place = match s(snap, id::LOC_PLACE) {
+            p if p.is_empty() => body.clone(),
+            p => p,
+        };
         let system = s(snap, id::LOC_SYSTEM);
         let quantum = u(snap, id::QT_STATE) == Some(4);
         if place.is_empty() || quantum || place == system {
@@ -334,8 +338,13 @@ impl FlightCalc {
                     self.arrive_body = if matches!(snap.get(id::NAV_NO_BODY), Value::Bool(true)) { String::new() } else { body.clone() };
                 }
                 let p = p.clone();
-                self.arrived.retain(|(q, _)| *q != p);
+                self.arrived.retain(|(q, _)| *q != p && *q != body);
                 self.arrived.push_back((p, now));
+                // Arriving at Lorville is arriving at Hurston too: walking out of the city later
+                // doesn't title Hurston again.
+                if !body.is_empty() {
+                    self.arrived.push_back((body.clone(), now));
+                }
             }
         }
         snap.put(id::ARRIVE_SEQ, Value::I32(self.arrive_seq));

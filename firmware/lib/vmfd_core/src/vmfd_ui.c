@@ -696,10 +696,11 @@ void ui_fmt_thousands(char *out, size_t n, long long v) {
     out[o] = 0;
 }
 
-// The in-game HUD's distance units.
-// Under 1 AU: three significant figures (0.0213 AU); over it, two decimals.
+// AU in the lore's scale: Star Citizen builds its systems at a tenth of the lore's size (microTech
+// is 0.29 AU from Stanton in the game, 2.9 AU on the ARK star map), so game metres times 10.
+// Under 1 AU: three significant figures (0.213 AU); over it, two decimals.
 void ui_fmt_au(char *out, size_t n, double m) {
-    double v = m / 149597870700.0;
+    double v = m * 10.0 / 149597870700.0;
     if (v >= 1) { snprintf(out, n, "%.2f AU", v); return; }
     int mag = v > 0 ? (int)floor(log10(v)) : -3;
     int dec = 2 - mag;

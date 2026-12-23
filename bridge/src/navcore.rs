@@ -199,9 +199,15 @@ pub fn au() -> bool {
     AU_ON.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// "0.0213 AU", "1.42 AU": three significant figures under 1 AU, two decimals over it.
+/// Star Citizen's systems are built at a tenth of the lore's size: microTech orbits 43.4 Gm
+/// (0.29 AU) from Stanton in the game, 2.9 AU on the ARK star map. AU is the lore's unit, so a
+/// game distance in AU is scaled up to the lore's.
+pub const LORE_SCALE: f64 = 10.0;
+
+/// "0.213 AU", "1.42 AU" in the lore's scale: three significant figures under 1 AU, two
+/// decimals over it.
 pub fn fmt_au(m: f64) -> String {
-    let v = m / AU_M;
+    let v = m * LORE_SCALE / AU_M;
     if v.abs() >= 1.0 {
         return format!("{v:.2} AU");
     }
@@ -357,13 +363,15 @@ mod tests {
 mod au_tests {
     #[test]
     fn au_text() {
-        assert_eq!(super::fmt_au(1.0e7), "0.0000668 AU");
-        assert_eq!(super::fmt_au(3.19e9), "0.0213 AU");
-        assert_eq!(super::fmt_au(0.25 * super::AU_M), "0.250 AU");
-        assert_eq!(super::fmt_au(1.42 * super::AU_M), "1.42 AU");
+        assert_eq!(super::fmt_au(1.0e7), "0.000668 AU");
+        assert_eq!(super::fmt_au(3.19e9), "0.213 AU");
+        assert_eq!(super::fmt_au(0.025 * super::AU_M), "0.250 AU");
+        assert_eq!(super::fmt_au(0.142 * super::AU_M), "1.42 AU");
+        // microTech from Stanton: 43.4 Gm in the game, 2.9 AU in the lore.
+        assert_eq!(super::fmt_au(43.44e9), "2.90 AU");
         super::set_au(true);
         assert_eq!(super::fmt_dist(9.5e9), "9,500,000 km");
-        assert_eq!(super::fmt_dist(1.2e10), "0.0802 AU");
+        assert_eq!(super::fmt_dist(1.2e10), "0.802 AU");
         assert_eq!(super::fmt_dist(4500.0), "4.5 km");
         super::set_au(false);
     }

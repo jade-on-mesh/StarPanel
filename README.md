@@ -50,7 +50,7 @@
 - **Reliant.** The wings move on the game's Transform key (Left Alt+K by default, or your own), not the landing gear. Moving parts are sent again every 2 seconds, so a hologram can't stay stuck halfway.
 - **Resources page.** A page of its own (RES, or say "show resources") with the full lists. With no contract tracked, the Mission page shows them in its empty space.
 - **Buttons the game refuses press their key.** Cycle target and the like aren't accepted over the game's telemetry, so StarScreen presses the action's keyboard key instead: your own binding, or the game's default. Options › *Press keys for buttons the game refuses*.
-- **Distances in AU.** Options › Navigation › *Long distances in AU*: from 10 million km in AU (0.0668 AU, 1.42 AU), below that in km: no Mm or Gm.
+- **Distances in AU.** Options › Navigation › *Long distances in AU*: from 10 million km in AU, below that in km: no Mm or Gm. The game builds its systems at a tenth of the lore's size, so the AU are the lore's (game distance × 10): microTech is 2.9 AU from Stanton, as on the ARK star map.
 - **Self Status.** The shield ring is four quadrants (F, B, L, R), and the zoom buttons sit under Hull.
 - **Small screens as main panel.** The CYD 4.0 turns sideways when you pick *Main panel*.
 - **Location photo.** Set to the left with more room. Who took it is listed under Options › *Photo credits*.
