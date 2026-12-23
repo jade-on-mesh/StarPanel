@@ -349,7 +349,7 @@ pub mod id {
     pub const CONTRACT_SINCE_MS: u16 = 0x0B0C;
     /// A known place named in the current objective (for the star map marker); empty if none
     pub const MSN_PLACE: u16 = 0x0B0D;
-    /// From the game's data, by contract_id: "stars 1-5|buy-in aUEC|minutes it takes|reputation"
+    /// From the game's data, by contract_id: "stars 1-5|buy-in aUEC|minutes it takes|reputation|illegal 0/1|shareable 0/1|pay learned from your past runs (0 if none)"
     pub const CONTRACT_INFO: u16 = 0x0B0E;
     /// What ships can mine on this body, from the game's data: "Iron 33 Ice 33 Quantainium 2*" (share of the group in %, * rare or better)
     pub const RES_SHIP: u16 = 0x0B0F;
@@ -383,6 +383,8 @@ pub mod id {
     pub const CONTRACT_ENEMY1: u16 = 0x0B1D;
     /// Third kind of enemy
     pub const CONTRACT_ENEMY2: u16 = 0x0B1E;
+    /// What completing the tracked contract opens up (contracts that need a tag it gives), by title
+    pub const CONTRACT_OPENS: u16 = 0x0B1F;
     /// Stall warning 0..1
     pub const STICK_SHAKER: u16 = 0x0C00;
     /// Recoil 0..1
@@ -1157,6 +1159,7 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x0B1C, "contract_enemy0", Ty::Str),
     (0x0B1D, "contract_enemy1", Ty::Str),
     (0x0B1E, "contract_enemy2", Ty::Str),
+    (0x0B1F, "contract_opens", Ty::Str),
     (0x0C00, "stick_shaker", Ty::F32),
     (0x0C01, "gunfire", Ty::F32),
     (0x0D00, "turret_present", Ty::Bool),

@@ -1170,10 +1170,21 @@ async fn main() -> Result<()> {
                         _ => String::new(),
                     };
                     let info = (!cid.is_empty()).then(|| gamedata::current().and_then(|g| g.contract_info.get(&cid).cloned())).flatten();
+                    // "stars|buy-in|minutes|rep|illegal|shareable|pay": the pay is what it paid you
+                    // before (learned by the planner from your aUEC), 0 if not done yet.
+                    let title_now = match snap.get(fields_gen::id::CONTRACT_TITLE) {
+                        wire::Value::Str(t) => t.clone(),
+                        _ => String::new(),
+                    };
+                    let pay = planner.learned(&title_now).map_or(0.0, |l| l.pay);
                     snap.put(
                         fields_gen::id::CONTRACT_INFO,
-                        info.as_ref().map_or(wire::Value::Absent, |i| wire::Value::Str(format!("{}|{}|{:.0}|{}", i.stars, i.buy_in, i.minutes, i.rep))),
+                        info.as_ref().map_or(wire::Value::Absent, |i| {
+                            wire::Value::Str(format!("{}|{}|{:.0}|{}|{}|{}|{:.0}", i.stars, i.buy_in, i.minutes, i.rep, i.illegal as u8, i.shareable as u8, pay))
+                        }),
                     );
+                    let opens = info.as_ref().map(|i| i.opens.join(", ")).unwrap_or_default();
+                    snap.put(fields_gen::id::CONTRACT_OPENS, if opens.is_empty() { wire::Value::Absent } else { wire::Value::Str(wire::truncate_utf8(&opens, 62).to_owned()) });
                     // Its brief in four parts cut at spaces, and up to three kinds of enemy.
                     let brief = info.as_ref().map(|i| i.brief.clone()).unwrap_or_default();
                     let mut rest = brief.as_str();

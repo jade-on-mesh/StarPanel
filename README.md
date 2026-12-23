@@ -27,6 +27,15 @@
 > the old file names: a StarPanel app or panel older than 0.9.0 needs one update by hand from the
 > Releases page (its settings, ship models and places still move over the first time it starts).
 
+## New in 1.3.4
+
+- **Power page like the ship's own.** The ship's output in power segments (14 on an 85X, as its screen's 1/14), and weapons, engines, shields and coolers columns sized from the ship's parts in the game files, lit while each group is on. + and − press the game's power-split keys (tap for a segment, hold for max or min), and Reset split resets it. The game doesn't send how the segments are set, so the columns show on or off, not the level.
+- **Contracts.** From the game files, the Mission page now shows the contract's brief, the enemies you'll meet (groups by name, ships by role, faction and combat rating), whether it's illegal or shareable, and what completing it opens up. What it paid you before shows too, once you've done it.
+- **AU at the lore's scale.** Star Citizen builds its systems at a tenth of the lore's size, so AU are game distance × 10: microTech is 2.9 AU from Stanton, as on the ARK star map.
+- **Arrivals.** The arrival card shows the place's photo when there is one, and fires when you arrive in a planet's orbit too. Navigation drops its estimated position after quantum travel, so it no longer shows the planet you left.
+- **CrowPanel 7" and other USB-serial boards** read incoming data sooner, so fewer messages are lost while the screen is busy; the memory check that slowed the 7" panels is off.
+- **VerseGuide.** The VerseMFD module (1.0.1) says in its status line whether VerseGuide's values are coming in.
+
 ## New in 1.3.3
 
 - **Sunton ESP32-8048S070C (7").** The screen shows the panel again instead of stripes and a rolling band: a display timing setting corrected. Thanks to miya-sun for finding and testing the fix.

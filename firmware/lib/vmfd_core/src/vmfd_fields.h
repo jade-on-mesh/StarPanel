@@ -178,7 +178,7 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_OBJ_PREV3              0x0B0B  /* str: Earliest objective kept */
 #define VF_CONTRACT_SINCE_MS      0x0B0C  /* i64: When the bridge first saw this contract tracked, UTC ms */
 #define VF_MSN_PLACE              0x0B0D  /* str: A known place named in the current objective (for the star map marker); empty if none */
-#define VF_CONTRACT_INFO          0x0B0E  /* str: From the game's data, by contract_id: "stars 1-5|buy-in aUEC|minutes it takes|reputation" */
+#define VF_CONTRACT_INFO          0x0B0E  /* str: From the game's data, by contract_id: "stars 1-5|buy-in aUEC|minutes it takes|reputation|illegal 0/1|shareable 0/1|pay learned from your past runs (0 if none)" */
 #define VF_RES_SHIP               0x0B0F  /* str: What ships can mine on this body, from the game's data: "Iron 33 Ice 33 Quantainium 2*" (share of the group in %, * rare or better) */
 #define VF_RES_ROC                0x0B10  /* str: What ground vehicles can mine here, same coding */
 #define VF_RES_HAND               0x0B11  /* str: What can be mined by hand here, same coding */
@@ -195,6 +195,7 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_CONTRACT_ENEMY0        0x0B1C  /* str: Who you'll meet, from the contract's spawns: "Defenders, criminal, rating 4|1-2" */
 #define VF_CONTRACT_ENEMY1        0x0B1D  /* str: Second kind of enemy */
 #define VF_CONTRACT_ENEMY2        0x0B1E  /* str: Third kind of enemy */
+#define VF_CONTRACT_OPENS         0x0B1F  /* str: What completing the tracked contract opens up (contracts that need a tag it gives), by title */
 #define VF_STICK_SHAKER           0x0C00  /* f32: Stall warning 0..1 */
 #define VF_GUNFIRE                0x0C01  /* f32: Recoil 0..1 */
 #define VF_TURRET_PRESENT         0x0D00  /* bool: Operating a manned turret */
@@ -487,5 +488,5 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_SESSION_SUMMARY        0x19A4  /* str: The session that ended: "seconds|aUEC earned|contracts|kills|deaths|crashes|ships" */
 #define VF_DIST_AU                0x19A5  /* u8: 1: panels show distances over 10,000 km in AU (the app's Navigation setting) */
 
-#define VMFD_FIELD_COUNT 480
+#define VMFD_FIELD_COUNT 481
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

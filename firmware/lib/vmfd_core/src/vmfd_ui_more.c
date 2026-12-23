@@ -284,7 +284,7 @@ static struct {
     lv_obj_t *m_none, *m_body, *m_title, *m_giver, *m_prog, *m_due, *m_age, *m_obj, *m_place, *m_place_row, *m_prev[4];
     lv_obj_t *pl_head, *pl_t[4], *pl_s[4];
     lv_obj_t *l_sys, *l_place, *l_juris, *l_arm, *l_cs, *l_uec, *l_mon, *l_priv, *l_restr, *m_haul, *m_bp, *w_crew;
-    lv_obj_t *l_res_h, *l_res[4], *m_needs, *m_brief_h, *m_brief, *m_en_h, *m_en[3];
+    lv_obj_t *l_res_h, *l_res[4], *m_needs, *m_brief_h, *m_brief, *m_en_h, *m_en[3], *m_opens;
     lv_obj_t *op, *wp, *cpw, *r_box, *r_where, *r_head[4], *r_list[4], *r_none;   // the resources, big
     // trade
     lv_obj_t *tr_msg, *tr_where, *tr_age, *tr_cargo, *tr_rows[8][5], *tr_routes[6][3], *tr_body, *tr_rh, *tr_chain;
@@ -794,14 +794,19 @@ static void build_msn(void) {
         M.pl_t[i] = line_label(cp, F.body, T->text, "");
         M.pl_s[i] = line_label(cp, F.small, T->dim, "");
     }
+    // It can hold more than a small screen fits (terms, blueprints, what it opens): let it scroll.
+    lv_obj_add_flag(cp, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_scroll_dir(cp, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(cp, LV_SCROLLBAR_MODE_ACTIVE);
     M.m_body = ui_box(cp);
-    lv_obj_set_size(M.m_body, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_size(M.m_body, LV_PCT(100), LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(M.m_body, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(M.m_body, g_compact ? 2 : 6, 0);
     M.m_title = wrap_label(M.m_body, F.value, T->text, "");
     M.m_giver = line_label(M.m_body, F.body, T->dim, "");
     lv_label_set_long_mode(M.m_giver, LV_LABEL_LONG_WRAP);   // the giver and the contract's terms
     lv_obj_set_height(M.m_giver, LV_SIZE_CONTENT);
+    M.m_opens = wrap_label(M.m_body, F.small, T->accent, "");   // the next contract in its chain
     M.m_prog = ui_barrow(M.m_body, "objectives");
     M.m_due = ui_readout(M.m_body, "time left", g_compact ? F.body : F.value);
     M.m_age = ui_readout(M.m_body, "tracked for", F.body);
@@ -1016,9 +1021,29 @@ static void update_msn(void) {
                 char bb[24];
                 ui_fmt_thousands(bb, sizeof bb, buy);
                 snprintf(gl + l, sizeof gl - l, "%sbuy-in %s", sep, bb);
+                l = strlen(gl);
+                sep = "  \xC2\xB7  ";
+            }
+            int nf = split(vmfd_get_s(VF_CONTRACT_INFO), d);
+            // Newer bridges add: illegal, shareable, and what it paid you before.
+            if (nf >= 6) {
+                if (atoi(d[4])) { snprintf(gl + l, sizeof gl - l, "%sILLEGAL", sep); l = strlen(gl); sep = "  \xC2\xB7  "; }
+                if (atoi(d[5])) { snprintf(gl + l, sizeof gl - l, "%sshareable", sep); l = strlen(gl); }
+            }
+            if (nf >= 7 && atol(d[6]) > 0) {
+                char pp[24];
+                ui_fmt_thousands(pp, sizeof pp, atol(d[6]));
+                snprintf(gl + strlen(gl), sizeof gl - strlen(gl), "%spaid ~%s before", strlen(gl) ? "  \xC2\xB7  " : "", pp);
             }
         }
         ui_set_text(M.m_giver, gl);
+        if (M.m_opens) {
+            const char *op = has ? vmfd_get_s(VF_CONTRACT_OPENS) : NULL;
+            char ob[96];
+            snprintf(ob, sizeof ob, "Opens up: %s", op ? op : "");
+            ui_set_text(M.m_opens, ob);
+            show(M.m_opens, op && *op);
+        }
     }
     int done = vmfd_i(VF_OBJ_DONE, 0), total = vmfd_i(VF_OBJ_TOTAL, 0);
     snprintf(b, sizeof b, "%d / %d", done, total);

@@ -21,7 +21,7 @@ use serde_json::Value;
 
 use crate::datacore::{ref_id, DataCore};
 
-const VERSION: u32 = 15;
+const VERSION: u32 = 16;
 const CONTRACT_TYPES: [&str; 3] = ["CareerContract", "Contract", "ContractLegacy"];
 
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -649,6 +649,15 @@ pub struct ContractInfo {
     /// criminal, rating 4|1-2".
     #[serde(default)]
     pub enemies: Vec<String>,
+    /// Marked illegal (the game's Illegal flag, else its template's).
+    #[serde(default)]
+    pub illegal: bool,
+    /// Can be shared with your party (its template's setting).
+    #[serde(default)]
+    pub shareable: bool,
+    /// The contracts completing it opens (they need a tag it gives), by title.
+    #[serde(default)]
+    pub opens: Vec<String>,
 }
 
 /// "~mission(Location|Address)" and "~mission(Location)" -> "[Location]".
@@ -993,6 +1002,8 @@ pub fn extract(dcb: Vec<u8>, ini: &str, key: &str) -> Result<GameData> {
     // Contracts and the blueprints they pay.
     let mut seen = HashSet::new();
     let mut tags: HashMap<String, String> = HashMap::new();
+    // (contract, title, tags completing it gives, tags it needs), for chains.
+    let mut links: Vec<(String, String, Vec<String>, Vec<String>)> = Vec::new();
     for g in rd.dc.records_of("ContractGenerator") {
         let rec = rd.dc.record(g, 14);
         for h in rec["generators"].as_array().into_iter().flatten() {
@@ -1029,8 +1040,52 @@ pub fn extract(dcb: Vec<u8>, ini: &str, key: &str) -> Result<GameData> {
                     let desc = Reader::param_in(&c["paramOverrides"], "Description").or_else(|| Reader::param_in(&h["contractParams"], "Description")).map(str::to_owned);
                     let brief = desc.map(|d| brief_text(&rd.text(&Value::String(d)))).unwrap_or_default();
                     let enemies = rd.enemies_in(c, &mut tags);
-                    let info = ContractInfo { stars, buy_in: res["contractBuyInAmount"].as_i64().unwrap_or(0), minutes: res["timeToComplete"].as_f64().unwrap_or(0.0) as f32, rep, brief, enemies };
-                    if info.stars > 0 || info.buy_in > 0 || info.rep != 0 || !info.brief.is_empty() || !info.enemies.is_empty() {
+                    // Legal or not, and shareable: the contract's own flag, its generator's, its template's.
+                    let bool_in = |v: &Value, name: &str| v["boolParamOverrides"].as_array().and_then(|a| a.iter().find(|p| p["param"].as_str().is_some_and(|x| x.eq_ignore_ascii_case(name)))).and_then(|p| p["value"].as_bool());
+                    let tpl = rd.dc.find(&c["template"], 4);
+                    let illegal = bool_in(&c["paramOverrides"], "Illegal")
+                        .or_else(|| bool_in(&h["contractParams"], "Illegal"))
+                        .or_else(|| tpl.as_ref().and_then(|t| t["contractDisplayInfo"]["illegal"].as_bool()))
+                        .unwrap_or(false);
+                    let shareable = tpl.as_ref().and_then(|t| t["contractClass"]["additionalParams"]["canBeShared"].as_bool()).unwrap_or(false);
+                    // For "opens up": the tags completing it gives, the tags it needs, and its title.
+                    let mut gives: Vec<String> = Vec::new();
+                    for r in res["contractResults"].as_array().into_iter().flatten() {
+                        if r["_type"] == "ContractResult_CompletionTags" && r["missionResults"].as_array().and_then(|a| a.first()).is_none_or(|x| x == true) {
+                            for t in r["completionTags"].as_array().into_iter().flatten() {
+                                if let Some(id) = ref_id(&t["tag"]) {
+                                    gives.push(id.to_owned());
+                                }
+                            }
+                        }
+                    }
+                    let mut needs: Vec<String> = Vec::new();
+                    let mut pst = vec![&c["additionalPrerequisites"]];
+                    while let Some(v) = pst.pop() {
+                        match v {
+                            Value::Object(m) => {
+                                if m.get("_type").and_then(Value::as_str) == Some("ContractPrerequisite_CompletedContractTags") {
+                                    for t in m.get("requiredCompletedContractTags").map(|x| &x["tags"]).and_then(Value::as_array).into_iter().flatten() {
+                                        if let Some(id) = ref_id(t) {
+                                            needs.push(id.to_owned());
+                                        }
+                                    }
+                                } else {
+                                    pst.extend(m.values());
+                                }
+                            }
+                            Value::Array(a) => pst.extend(a.iter()),
+                            _ => {}
+                        }
+                    }
+                    let own_t = Reader::title_in(&c["paramOverrides"]).map(|t| rd.text(&Value::String(t.to_owned()))).unwrap_or_default();
+                    let mut ctitle = if own_t.is_empty() { rd.text(&Value::String(inherited.clone())) } else { own_t };
+                    if ctitle.is_empty() {
+                        ctitle = rd.display_title(&c["template"]);
+                    }
+                    links.push((contract_key(&id), brief_text(&ctitle), gives, needs));
+                    let info = ContractInfo { stars, buy_in: res["contractBuyInAmount"].as_i64().unwrap_or(0), minutes: res["timeToComplete"].as_f64().unwrap_or(0.0) as f32, rep, brief, enemies, illegal, shareable, opens: Vec::new() };
+                    if info.stars > 0 || info.buy_in > 0 || info.rep != 0 || !info.brief.is_empty() || !info.enemies.is_empty() || info.illegal || info.shareable {
                         gd.contract_info.insert(contract_key(&id), info);
                     }
                 }
@@ -1153,6 +1208,23 @@ pub fn extract(dcb: Vec<u8>, ini: &str, key: &str) -> Result<GameData> {
         }
     }
     gd.names = std::mem::take(&mut rd.names);
+
+    // Chains: completing a contract opens the ones that need a tag it gives.
+    for (key, _, gives, _) in &links {
+        if gives.is_empty() {
+            continue;
+        }
+        let mut opens: Vec<String> = Vec::new();
+        for (k2, t2, _, needs) in &links {
+            if k2 != key && !t2.is_empty() && needs.iter().any(|n| gives.contains(n)) && !opens.contains(t2) {
+                opens.push(t2.clone());
+            }
+        }
+        if !opens.is_empty() {
+            opens.truncate(2);
+            gd.contract_info.entry(key.clone()).or_default().opens = opens;
+        }
+    }
 
     // Vehicles: their model, animations and separate landing gear, for the moving hologram, and
     // their power as the ship's screen shows it.
