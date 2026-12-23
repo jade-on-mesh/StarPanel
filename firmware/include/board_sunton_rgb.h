@@ -82,7 +82,7 @@ public:
             cfg.pin_hsync = GPIO_NUM_39;
             cfg.pin_pclk = GPIO_NUM_42;
             cfg.hsync_polarity = 0;
-            cfg.hsync_front_porch = 210;
+            cfg.hsync_front_porch = 20;
             cfg.hsync_pulse_width = 30;
             cfg.hsync_back_porch = 16;
             cfg.vsync_polarity = 0;
