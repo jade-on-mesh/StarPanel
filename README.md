@@ -27,6 +27,10 @@
 > the old file names: a StarPanel app or panel older than 0.9.0 needs one update by hand from the
 > Releases page (its settings, ship models and places still move over the first time it starts).
 
+## New in 1.3.6
+
+- **Everything in 1.3.5, for every panel.** Panels that ran a 1.3.5 test build before its release say 1.3.5 but lack some of it; 1.3.6 brings them all to the full release. No other changes.
+
 ## New in 1.3.5
 
 - **The voice companion as crew.** It stays in the 'verse (never "the game" or "lore"), answers "Yes?", "Go ahead." and the like when called (never the same twice running), and reacts in character when you power up, jump, arrive, land, take off, score a kill, take a contract or go down. It fills a slow answer with a line ("Let me check the archive."), speaks up now and then on a quiet flight, remembers your conversations and what you ask it to ("remember that…", "forget…"), and keeps a conversation going: when it asks you something, just answer, no wake word needed. Its voice can sound like a comms radio or inside a helmet, and the panels show its waveform in step with your speakers. A model on your PC as its brain also knows how the ship is doing; a cloud brain never does.
