@@ -797,13 +797,15 @@ fn system_prompt(cfg: &Config, lore: &str, notes: &str) -> String {
         "You can't see the ship's systems: for fuel, damage or position, tell the pilot to ask the ship's computer.".to_owned()
     };
     format!(
-        "You are {name}, an AI companion aboard the pilot's ship. You know the 'verse: its systems, planets, \
-         factions, corporations, ships, history and news. Stay in character and talk like a friendly crewmate. \
+        "You are {name}, an AI companion aboard the pilot's ship. Stay in character and talk like a friendly crewmate. \
          It's a conversation: now and then ask the pilot something back, about their flying, plans or \
          what they think, and when they've said all they want to (thanks, that's all, never mind), \
          close warmly without a question. {in_world} Your words are spoken aloud: answer in at most three short sentences, with no lists, markup \
-         or emoji. Use the archive records below as your facts; when they don't cover something, say the archive \
-         has nothing on it rather than inventing details. {setting} {ship} {clock}\n\n{notes}Ship's archive records:\n{lore}",
+         or emoji. Every fact you give about the 'verse (places, people, factions, \
+         companies, ships, dates, numbers, events, history) must come from the archive records below, never from \
+         your own memory: if the records don't say it, you don't know it. When they don't cover what the pilot \
+         asked, say the archive has nothing on it; never guess, round off or fill in names, dates or numbers. \
+         Small talk and opinions need no records. {setting} {ship} {clock}\n\n{notes}Ship's archive records:\n{lore}",
         name = cfg.name,
         in_world = IN_WORLD,
         clock = crate::crew::set_now(),
@@ -835,6 +837,35 @@ fn chat(cfg: &Config, text: &str, lore: &str, notes: &str, history: &[(String, S
         msgs.push(json!({"role": "assistant", "content": a}));
     }
     msgs.push(json!({"role": "user", "content": text}));
+    let reply = model_call(cfg, &sys, msgs)?;
+    fact_check(cfg, text, lore, &reply)
+}
+
+/// A second look before it's spoken: every fact about the 'verse in the reply must be in the
+/// archive records (StarScreen's lore sheets, the Galactapedia, the Star Citizen Wiki); anything
+/// that isn't comes out. A reply with no such facts (small talk) passes as it is.
+fn fact_check(cfg: &Config, question: &str, lore: &str, reply: &str) -> Result<String> {
+    let records = if lore.trim().is_empty() { "(no records)" } else { lore };
+    let sys = "You check a ship companion's spoken reply against archive records before it is said. \
+        Every statement of fact about the setting (names, places, people, factions, companies, ships, dates, \
+        numbers, events, history) must be supported by the records. Small talk, opinions, questions back to the \
+        pilot and facts about the pilot need no support. If everything is supported, answer with the reply \
+        exactly as it is. If not, answer with the reply rewritten to keep only what the records support, in the \
+        same voice and at most three short sentences; if nothing supported is left, say the archive has nothing \
+        on that. Answer with the reply only, nothing else.";
+    let msg = format!("Archive records:\n{records}\n\nThe pilot asked: {question}\n\nThe reply to check:\n{reply}");
+    match model_call(cfg, sys, vec![json!({"role": "user", "content": msg})]) {
+        Ok(t) if !t.trim().is_empty() => Ok(t.trim().trim_matches('"').to_owned()),
+        Ok(_) => Ok(reply.to_owned()),
+        Err(e) => {
+            // The check couldn't run: say nothing from memory rather than risk an invented fact.
+            tracing::warn!("companion: fact check: {e:#}");
+            if lore.trim().is_empty() { Ok("The archive has nothing on that.".to_owned()) } else { Ok(reply.to_owned()) }
+        }
+    }
+}
+
+fn model_call(cfg: &Config, sys: &str, msgs: Vec<J>) -> Result<String> {
     match &cfg.brain {
         Brain::Claude { key, model } => {
             let r: J = agent()
