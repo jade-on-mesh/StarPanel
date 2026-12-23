@@ -27,6 +27,19 @@
 > the old file names: a StarPanel app or panel older than 0.9.0 needs one update by hand from the
 > Releases page (its settings, ship models and places still move over the first time it starts).
 
+## New in 1.3.2
+
+- **Arrival card.** It shows the photo of the place you arrived at (the one Navigation shows under Location), and the globe of the body you're arriving at when there is no photo.
+- **Navigation.** An ATC button after Star Map. Biomes and Places are on by default, and their buttons show whether they are on. The top card says Steering only while it steers you somewhere. Latitude, longitude and altitude take one line each, so the Surface card's buttons are no longer hidden. Shorter hints, with nothing cut off.
+- **Ship hologram.** Areas turn yellow or red only once the hull has taken damage, not for any lit warning light. The Reliant flattens when its gear goes down while it is upright, and tall ships open level.
+- **Body hologram.** The game's head when your character has none listed, arms hanging naturally, and the clothes and backpack you're wearing.
+- **StarTrip layout.** Left, right or centred (an elbow each side, the page name in the middle of the top bar).
+- **Screens.** Main panels are always landscape; side panels and button boxes have a Screen setting (auto, landscape or portrait). The menu title shows the menu icon. Combat follows Self Status. When you sit in an unpowered ship, the ship pages show it powered off.
+- **Landings.** No pull-up warning on a gentle descent, and a "Landed" callout when you touch down.
+- **Distances in AU** start at 10 million km; below that, plain km.
+- **Voice.** The Windows wake word reads the microphone properly, and the companion's volume applies as soon as you let go of the slider.
+- **7" panels.** The Waveshare 7" no longer tears. Panels report in the app's log what they're missing and how many messages arrived damaged, which helps with the CrowPanel 7" (still being looked into: it can still show speckles).
+
 ## New in 1.3.1
 
 - **CrowPanel 7" fixed.** It no longer reboots, freezes or fills with green blocks and lines: the screen copy no longer clashes between the board's two cores. Every 7" board also gets a larger serial buffer, so models arrive whole.
