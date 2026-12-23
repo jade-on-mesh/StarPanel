@@ -341,6 +341,8 @@ const WAKE_WINDOW: Duration = Duration::from_secs(6);
 /// Two short rising notes, as the Windows helper plays, to say the wake word was heard.
 fn chime() {
     std::thread::spawn(|| {
+        // Only once the speaker has stopped talking.
+        crate::voiceaudio::wait_for_quiet(Duration::from_millis(400), Duration::from_secs(3));
         let (v, rate) = crate::voice::ack_samples();
         let _ = crate::voiceaudio::play(&v, rate, &AtomicBool::new(false));
     });

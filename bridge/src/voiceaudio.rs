@@ -425,9 +425,40 @@ fn gained(samples: &[i16]) -> std::borrow::Cow<'_, [i16]> {
     std::borrow::Cow::Owned(samples.iter().map(|&v| (v as i32 * g / 100).clamp(-32767, 32767) as i16).collect())
 }
 
+/// When the microphone last heard speech (ms on CLOCK's scale), so a sound can wait until the
+/// speaker has stopped.
+static LAST_LOUD: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static CLOCK: std::sync::LazyLock<std::time::Instant> = std::sync::LazyLock::new(std::time::Instant::now);
+
+fn note_level(s: &[i16]) {
+    if s.is_empty() {
+        return;
+    }
+    let ms = s.iter().map(|&v| (v as f64) * (v as f64)).sum::<f64>() / s.len() as f64;
+    if ms.sqrt() > 500.0 {
+        LAST_LOUD.store(CLOCK.elapsed().as_millis() as u64, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// Waits until the microphone has heard no speech for `quiet` (at most `most`).
+pub fn wait_for_quiet(quiet: std::time::Duration, most: std::time::Duration) {
+    let start = std::time::Instant::now();
+    while start.elapsed() < most {
+        let since = CLOCK.elapsed().as_millis() as u64 - LAST_LOUD.load(std::sync::atomic::Ordering::Relaxed).min(CLOCK.elapsed().as_millis() as u64);
+        if since >= quiet.as_millis() as u64 {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(30));
+    }
+}
+
 /// Listens on a microphone, handing `f` each chunk (at the sensitivity setting) until it returns false.
 pub fn stream(rate: u32, mic: Option<&str>, f: &mut dyn FnMut(&[i16]) -> bool) -> Result<()> {
-    imp::stream(rate, mic, &mut |s| f(&gained(s)))
+    imp::stream(rate, mic, &mut |s| {
+        let g = gained(s);
+        note_level(&g);
+        f(&g)
+    })
 }
 
 /// Records until `stop_when` says so (at the sensitivity setting).

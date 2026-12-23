@@ -142,7 +142,19 @@ public static class SpChime {
     static System.Media.SoundPlayer player;
     // The acknowledgement sound StarScreen gives (a WAV file); the built-in blip without one.
     public static string Path = "";
+    // When the microphone last heard speech: the sound waits until the speaker has stopped.
+    static long lastLoud;
+    public static void Level(int level) { if (level >= 8) lastLoud = DateTime.UtcNow.Ticks; }
     public static void Play() {
+        System.Threading.ThreadPool.QueueUserWorkItem(_ => {
+            var start = DateTime.UtcNow;
+            while ((DateTime.UtcNow.Ticks - lastLoud) / TimeSpan.TicksPerMillisecond < 400
+                   && (DateTime.UtcNow - start).TotalMilliseconds < 3000)
+                Thread.Sleep(30);
+            PlayNow();
+        });
+    }
+    static void PlayNow() {
         try {
             if (player == null && Path.Length > 0 && File.Exists(Path)) {
                 player = new System.Media.SoundPlayer(Path);
@@ -314,7 +326,7 @@ public static class SpRec {
             if (e.AudioSignalProblem == System.Speech.Recognition.AudioSignalProblem.NoSignal || e.AudioSignalProblem == System.Speech.Recognition.AudioSignalProblem.TooSoft)
                 Say("PROBLEM " + e.AudioSignalProblem);
         };
-        rec.AudioLevelUpdated += (s, e) => { if (e.AudioLevel > levelPeak) levelPeak = e.AudioLevel; };
+        rec.AudioLevelUpdated += (s, e) => { SpChime.Level(e.AudioLevel); if (e.AudioLevel > levelPeak) levelPeak = e.AudioLevel; };
         bool named = id >= 0 || fed;
         var t = new Thread(() => {
             long lastBytes = 0;
