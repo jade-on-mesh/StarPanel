@@ -27,6 +27,17 @@
 > the old file names: a StarPanel app or panel older than 0.9.0 needs one update by hand from the
 > Releases page (its settings, ship models and places still move over the first time it starts).
 
+## New in 1.3.7
+
+- **Loot.** Ask the companion *where can I loot an FS-9 LMG?* or *where does the Arrowhead drop?*: it
+  names the kinds of place whose crates, lockers and weapon racks can hold it, its best rarity there
+  and the nearest one, and the panels show a card. *Where can I buy …* now adds where it turns up as
+  loot too, and *what loot is here?* tells you about the place you're at. The **Resources** page
+  shows the loot of the place you're at ("Weapons (epic), Armour, Medical…"). All of it comes from
+  the game's own loot tables, read once on your PC after each patch, with the game closed.
+- **NAV fits on every theme**: on 7" panels the Drake and Origin themes cut off the distance, ETA and
+  heading under the steering arrow.
+
 ## New in 1.3.6
 
 - **Everything in 1.3.5, for every panel.** Panels that ran a 1.3.5 test build before its release say 1.3.5 but lack some of it; 1.3.6 brings them all to the full release.
@@ -589,6 +600,12 @@ talk key, and **Save**. Windows only for listening and speaking.
   the companion finds it in Cornerstone's [Universal Item Finder](https://finder.cstone.space) (by
   Meepowski, used with his permission), says the cheapest shops (in your system first) and their
   prices, and the panels show a card with its picture and shops.
+- **Where to loot it:** *where can I loot an FS-9 LMG?*, *where does the Arrowhead drop?* and the
+  companion says which kinds of place have it in their crates, lockers and weapon racks (caves,
+  derelicts, distribution centres, ASD facilities, underground facilities…), its best rarity there,
+  and the nearest such place, with a card on the panels. *Where can I buy …* adds where it turns up
+  as loot too, and *what loot is here?* tells you about the place you're at. It's read from the
+  game's own loot tables on your PC; the Resources page shows the loot of the place you're at.
 - **The market:** *what's the price of Laranite?*, *where can I sell Quantainium?*, *what's the best
   route for Agricium?*, *what are the most profitable trade routes?*, *what's the ROI on medical
   supplies?*, *is anyone selling a Sadaryx on the marketplace?* are answered from

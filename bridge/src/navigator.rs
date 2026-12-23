@@ -1162,6 +1162,53 @@ pub fn spoken() -> String {
     out
 }
 
+/// The nearest places of these StarMap kinds (or with these parts in their names, "name:…"), in
+/// your system: (name, body, distance text), nearest first; with no position yet, the first few.
+pub fn nearest_of(kinds: &[String], limit: usize) -> Vec<(String, String, Option<String>)> {
+    let data = DATA.lock().expect("starmap");
+    let view = VIEW.lock().expect("nav view").clone();
+    let sys = view.system.to_lowercase();
+    let mut out: Vec<(Option<f64>, (String, String, Option<String>))> = Vec::new();
+    for p in &data.pois {
+        if !sys.is_empty() && p.system.to_lowercase() != sys {
+            continue;
+        }
+        let (t, n) = (p.kind.to_lowercase(), p.name.to_lowercase());
+        let fits = kinds.iter().any(|k| match k.strip_prefix("name:") {
+            Some(part) => n.contains(part),
+            None => k.to_lowercase() == t,
+        });
+        if !fits {
+            continue;
+        }
+        let d = data.container(&p.planet).and_then(|c| view.pos.map(|pos| nc::dist(pos, nc::to_system_m(&c.body, p.local_km, view.at))));
+        out.push((d, (p.name.clone(), p.planet.clone(), d.map(nc::fmt_dist))));
+    }
+    out.sort_by(|a, b| match (a.0, b.0) {
+        (Some(x), Some(y)) => x.total_cmp(&y),
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        _ => std::cmp::Ordering::Equal,
+    });
+    out.into_iter().take(limit).map(|x| x.1).collect()
+}
+
+/// The StarMap kind and name of the place you're at (or nearest to, within 2 km), if known.
+pub fn here_place() -> Option<(String, String)> {
+    let data = DATA.lock().expect("starmap");
+    let view = VIEW.lock().expect("nav view").clone();
+    let pos = view.pos?;
+    let mut best: Option<(f64, &starmap::Poi)> = None;
+    for p in &data.pois {
+        let Some(c) = data.container(&p.planet) else { continue };
+        let d = nc::dist(pos, nc::to_system_m(&c.body, p.local_km, view.at));
+        if d < 2_000.0 && best.is_none_or(|b| d < b.0) {
+            best = Some((d, p));
+        }
+    }
+    best.map(|(_, p)| (p.kind.clone(), p.name.clone()))
+}
+
 /// For the app: places and bodies matching the words, nearest first.
 pub fn search(q: &str, limit: usize) -> Vec<J> {
     let words: Vec<String> = q.split_whitespace().map(|w| w.to_lowercase()).filter(|w| !w.is_empty()).collect();

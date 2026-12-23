@@ -50,6 +50,7 @@ mod itemfinder;
 mod uexask;
 mod lore;
 mod lorebook;
+mod loot;
 mod radio;
 mod themes;
 mod wifi;
@@ -1708,6 +1709,25 @@ async fn main() -> Result<()> {
                 gd.wikelo.iter().find(|t| t.key == k).map(wikelo::missing_line)
             });
             snap.put(id::CONTRACT_NEEDS, needs.map_or(wire::Value::Absent, wire::Value::Str));
+            // The loot at the place you're at.
+            let loot = gamedata::current().and_then(|gd| {
+                let (kind, name) = navigator::here_place()?;
+                let ks = loot::at(&gd.loot, &kind, &name);
+                (!ks.is_empty()).then(|| (name, loot::summary(&ks)))
+            });
+            match loot {
+                Some((at, line)) => {
+                    let (a, b) = split_field(&line);
+                    snap.put(id::RES_LOOT_AT, wire::Value::Str(at));
+                    snap.put(id::RES_LOOT, wire::Value::Str(a));
+                    snap.put(id::RES_LOOT2, if b.is_empty() { wire::Value::Absent } else { wire::Value::Str(b) });
+                }
+                None => {
+                    for f in [id::RES_LOOT_AT, id::RES_LOOT, id::RES_LOOT2] {
+                        snap.put(f, wire::Value::Absent);
+                    }
+                }
+            }
             let lines = resources_here(&body);
             // Each in two fields (63 bytes each), cut at a space, so long lists aren't cut short.
             let ids = [(id::RES_SHIP, id::RES_SHIP2), (id::RES_ROC, id::RES_ROC2), (id::RES_HAND, id::RES_HAND2), (id::RES_PLANT, id::RES_PLANT2)];

@@ -21,7 +21,7 @@ use serde_json::Value;
 
 use crate::datacore::{ref_id, DataCore};
 
-const VERSION: u32 = 17;
+const VERSION: u32 = 19;
 const CONTRACT_TYPES: [&str; 3] = ["CareerContract", "Contract", "ContractLegacy"];
 
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -104,6 +104,9 @@ pub struct GameData {
     /// With engines that tilt (the ship's VTOL animation), these are the ships with a VTOL mode.
     #[serde(default)]
     pub vtol_thrusters: HashSet<String>,
+    /// Loot: what each kind of location's crates, lockers and racks can hold (see loot.rs).
+    #[serde(default)]
+    pub loot: Vec<crate::loot::Kind>,
 }
 
 fn vtol_ships(rd: &mut Reader) -> HashSet<String> {
@@ -1211,6 +1214,11 @@ pub fn extract(dcb: Vec<u8>, ini: &str, key: &str) -> Result<GameData> {
         }
     }
     gd.names = std::mem::take(&mut rd.names);
+    {
+        let names = &gd.names;
+        let named = |c: &str| names.get(c).is_some_and(|n| !n.trim().is_empty() && !n.contains("PLACEHOLDER"));
+        gd.loot = crate::loot::build(rd.dc, &named);
+    }
 
     // Chains: completing a contract opens the ones that need a tag it gives.
     for (key, _, gives, _) in &links {

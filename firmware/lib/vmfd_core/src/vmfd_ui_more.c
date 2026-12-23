@@ -285,7 +285,7 @@ static struct {
     lv_obj_t *pl_head, *pl_t[4], *pl_s[4];
     lv_obj_t *l_sys, *l_place, *l_juris, *l_arm, *l_cs, *l_uec, *l_mon, *l_priv, *l_restr, *m_haul, *m_bp, *w_crew;
     lv_obj_t *l_res_h, *l_res[4], *m_needs, *m_brief_h, *m_brief, *m_en_h, *m_en[3], *m_opens;
-    lv_obj_t *op, *wp, *cpw, *r_box, *r_where, *r_head[4], *r_list[4], *r_none;   // the resources, big
+    lv_obj_t *op, *wp, *cpw, *r_box, *r_where, *r_head[4], *r_list[4], *r_none, *r_lhead, *r_loot;   // the resources, big
     // trade
     lv_obj_t *tr_msg, *tr_where, *tr_age, *tr_cargo, *tr_rows[8][5], *tr_routes[6][3], *tr_body, *tr_rh, *tr_chain;
     // wing
@@ -748,6 +748,9 @@ static void res_block(lv_obj_t *parent) {
         M.r_head[i] = line_label(M.r_box, F.label, T->accent, ui_up(RES_HEADS[i]));
         M.r_list[i] = wrap_label(M.r_box, F.body, T->text, "");
     }
+    // The loot at the place you're at (its crates, lockers and racks), from the game's data.
+    M.r_lhead = line_label(M.r_box, F.label, T->accent, ui_up("Loot here"));
+    M.r_loot = wrap_label(M.r_box, F.body, T->text, "");
     M.r_none = wrap_label(M.r_box, F.body, T->dim, "Nothing known to harvest here.");
 }
 
@@ -768,6 +771,20 @@ static bool res_block_update(void) {
         any = true;
         ui_set_text(M.r_head[i], ui_up(salvage ? "Salvage" : RES_HEADS[i]));
         ui_set_text(M.r_list[i], b);
+    }
+    {
+        const char *at = vmfd_get_s(VF_RES_LOOT_AT), *a = vmfd_get_s(VF_RES_LOOT), *b2 = vmfd_get_s(VF_RES_LOOT2);
+        bool loot = a && *a;
+        show(M.r_lhead, loot);
+        show(M.r_loot, loot);
+        if (loot) {
+            char h[96];
+            snprintf(h, sizeof h, "Loot at %s", at && *at ? at : "this place");
+            ui_set_text(M.r_lhead, ui_up(h));
+            snprintf(b, sizeof b, "%s%s", a, b2 ? b2 : "");
+            ui_set_text(M.r_loot, b);
+            any = true;
+        }
     }
     show(M.r_none, !any);
     return any;

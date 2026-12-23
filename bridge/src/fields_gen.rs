@@ -389,6 +389,12 @@ pub mod id {
     pub const CONTRACT_ENEMY2: u16 = 0x0B1E;
     /// What completing the tracked contract opens up (contracts that need a tag it gives), by title
     pub const CONTRACT_OPENS: u16 = 0x0B1F;
+    /// The place whose loot res_loot gives (the StarMap place you're at)
+    pub const RES_LOOT_AT: u16 = 0x0B20;
+    /// What its crates, lockers and racks can hold, from the game's data: "Weapons (epic), Armour, Medical"
+    pub const RES_LOOT: u16 = 0x0B21;
+    /// The rest of res_loot (cut at a space)
+    pub const RES_LOOT2: u16 = 0x0B22;
     /// Stall warning 0..1
     pub const STICK_SHAKER: u16 = 0x0C00;
     /// Recoil 0..1
@@ -1210,6 +1216,9 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x0B1D, "contract_enemy1", Ty::Str),
     (0x0B1E, "contract_enemy2", Ty::Str),
     (0x0B1F, "contract_opens", Ty::Str),
+    (0x0B20, "res_loot_at", Ty::Str),
+    (0x0B21, "res_loot", Ty::Str),
+    (0x0B22, "res_loot2", Ty::Str),
     (0x0C00, "stick_shaker", Ty::F32),
     (0x0C01, "gunfire", Ty::F32),
     (0x0D00, "turret_present", Ty::Bool),

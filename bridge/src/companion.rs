@@ -517,6 +517,28 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, mem: &mut crate
         mem.save(data_dir);
         return Ok(Some(line));
     }
+    // Loot, from the game's own files: "where can I loot …", "what loot is here".
+    if let Some(what) = crate::loot::asks(&text) {
+        let line = match crate::gamedata::current() {
+            None => "I don't have the loot lists yet.".to_owned(),
+            Some(gd) if what.is_empty() => match crate::navigator::here_place() {
+                Some((kind, name)) => crate::loot::here_said(&gd.loot, &kind, &name),
+                None => "I need to know where we are first. Try Locate.".to_owned(),
+            },
+            Some(gd) => {
+                let near = |k: &[String]| crate::navigator::nearest_of(k, 1);
+                if let Some((name, rows)) = crate::loot::card_rows(&gd.loot, &gd.names, &what, &near) {
+                    crate::itemfinder::show_card(name, "Where it turns up as loot".into(), rows, "Loot tables: the game's files".into());
+                }
+                crate::loot::where_said(&gd.loot, &gd.names, &what, &near).unwrap_or_else(|| format!("I don't know of the {what} turning up as loot anywhere."))
+            }
+        };
+        log_line("ai", &line);
+        speak(cfg, &line, stop)?;
+        mem.push(text, line.clone());
+        mem.save(data_dir);
+        return Ok(Some(line));
+    }
     // "Where can I buy …?": Cornerstone's item finder (by Meepowski, with his permission). Its card
     // goes to the panels; the answer is said here. Only the item's name is looked up.
     if let Some(what) = crate::itemfinder::ask(&text) {
@@ -533,13 +555,19 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, mem: &mut crate
             let _ = cached(cfg, data_dir, crew::pick(data_dir, "filler", crew::FILLERS), stop);
             set_state(3);
         }
-        let line = match job.join().map_err(|_| anyhow!("the lookup was lost"))? {
+        let mut line = match job.join().map_err(|_| anyhow!("the lookup was lost"))? {
             Ok(l) => l,
             Err(e) => {
                 tracing::warn!("item finder: {e:#}");
                 "I can't reach the shop listings right now.".to_owned()
             }
         };
+        // Where it turns up as loot, too (the same lists as "where can I loot …").
+        if let Some(gd) = crate::gamedata::current() {
+            if let Some(l) = crate::loot::where_said(&gd.loot, &gd.names, &what, &|k| crate::navigator::nearest_of(k, 1)) {
+                line = format!("{line} {l}");
+            }
+        }
         log_line("ai", &line);
         speak(cfg, &line, stop)?;
         mem.push(text, line.clone());

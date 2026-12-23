@@ -198,6 +198,9 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_CONTRACT_ENEMY1        0x0B1D  /* str: Second kind of enemy */
 #define VF_CONTRACT_ENEMY2        0x0B1E  /* str: Third kind of enemy */
 #define VF_CONTRACT_OPENS         0x0B1F  /* str: What completing the tracked contract opens up (contracts that need a tag it gives), by title */
+#define VF_RES_LOOT_AT            0x0B20  /* str: The place whose loot res_loot gives (the StarMap place you're at) */
+#define VF_RES_LOOT               0x0B21  /* str: What its crates, lockers and racks can hold, from the game's data: "Weapons (epic), Armour, Medical" */
+#define VF_RES_LOOT2              0x0B22  /* str: The rest of res_loot (cut at a space) */
 #define VF_STICK_SHAKER           0x0C00  /* f32: Stall warning 0..1 */
 #define VF_GUNFIRE                0x0C01  /* f32: Recoil 0..1 */
 #define VF_TURRET_PRESENT         0x0D00  /* bool: Operating a manned turret */
@@ -512,5 +515,5 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_ITEM_PIC_REV           0x1A08  /* i32: The item's picture (picture kind 7) */
 #define VF_ITEM_SOURCE            0x1A09  /* str: Where the card's answer comes from ("Cornerstone Universal Item Finder", "UEX") */
 
-#define VMFD_FIELD_COUNT 505
+#define VMFD_FIELD_COUNT 508
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];
