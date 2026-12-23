@@ -634,6 +634,9 @@ async function voskRefresh() {
     ? "Switching to Vosk…" : "Vosk isn't the engine listening, so teaching is off. Pick Vosk above and turn on Voice commands.";
   clearTimeout(voskPoll);
   if (i.busy || (r.teaching && heard.length < 3)) voskPoll = setTimeout(voskRefresh, 1000);
+  // Just switched to Vosk: StarScreen restarts and the model takes a few seconds to load, so ask
+  // again until it's listening (while the Options tab is open).
+  else if (i.installed && !r.listening && S && S.settings.voice_engine === "vosk" && !$("options").classList.contains("hide")) voskPoll = setTimeout(voskRefresh, 2000);
 }
 
 let vSeen = null, vWakeT = 0, vCmdT = 0;
