@@ -747,13 +747,26 @@ static void draw_wormhole(lv_layer_t *layer) {
     text_centered(layer, &a3, b, 0xE6FCFF, LV_OPA_COVER, F.huge);
 }
 
+static uint32_t mix_rgb(uint32_t a, uint32_t b, float t) {
+    if (t < 0) t = 0;
+    if (t > 1) t = 1;
+    int r = (int)(((a >> 16) & 255) * (1 - t) + ((b >> 16) & 255) * t);
+    int g = (int)(((a >> 8) & 255) * (1 - t) + ((b >> 8) & 255) * t);
+    int l = (int)((a & 255) * (1 - t) + (b & 255) * t);
+    return (uint32_t)(r << 16 | g << 8 | l);
+}
+
 static void draw_tunnel(lv_layer_t *layer) {
     if (vmfd_b(VF_QT_JUMP)) { draw_wormhole(layer); return; }
     s_worm_t0 = 0;
     int w = g_w, h = g_h, cx = w / 2, cy = h * 46 / 100;
     float m = (float)(w < h ? w : h);
     uint32_t t = vmfd_millis();
-    fill(layer, 0, 0, w - 1, h - 1, 0x04060C, LV_OPA_COVER);
+    // The theme's own colours (an app setting), on a near-black so the words stay bright on it.
+    bool themed = vmfd_b(VF_QT_THEME_COLORS);
+    uint32_t glow = themed ? T->accent : 0x35689E, ring_c = themed ? mix_rgb(T->accent2, 0xFFFFFF, 0.35f) : 0xBFE4FF;
+    uint32_t streak = themed ? mix_rgb(T->accent, 0xFFFFFF, 0.6f) : 0xE8F4FF, base = themed ? mix_rgb(0x000000, T->accent, 0.04f) : 0x04060C;
+    fill(layer, 0, 0, w - 1, h - 1, base, LV_OPA_COVER);
     // The glow at the end of the tunnel.
     // Soft steps of light (round, so they read as a glow, not as shapes); kept dim behind the words.
     for (int i = 0; i < 7; i++) {
@@ -765,7 +778,8 @@ static void draw_tunnel(lv_layer_t *layer) {
         lv_draw_rect_dsc_t d;
         lv_draw_rect_dsc_init(&d);
         d.radius = LV_RADIUS_CIRCLE;
-        d.bg_color = C(gc[i_]);
+        // Themed: the same steps, from near-black up to two-thirds of the accent (dim behind the words).
+        d.bg_color = C(themed ? mix_rgb(base, glow, 0.12f + 0.55f * q) : gc[i_]);
         d.bg_opa = go[i_];
         lv_area_t a = {cx - rx, cy - ry, cx + rx, cy + ry};
         lv_draw_rect(layer, &d, &a);
@@ -781,7 +795,7 @@ static void draw_tunnel(lv_layer_t *layer) {
         float q = fmodf(ph + t * 0.0009f, 1.0f);
         float r0 = m * 0.3f + R * q * q, r1 = m * 0.3f + R * (q + 0.12f) * (q + 0.12f);
         float ca = cosf(a), sa = sinf(a) * 0.65f;
-        sp_line(layer, cx + ca * r0, cy + sa * r0, cx + ca * r1, cy + sa * r1, q > 0.6f ? 2 : 1, 0xE8F4FF, (lv_opa_t)(220 * q));
+        sp_line(layer, cx + ca * r0, cy + sa * r0, cx + ca * r1, cy + sa * r1, q > 0.6f ? 2 : 1, streak, (lv_opa_t)(220 * q));
     }
     // Rings flying past.
     for (int i = 0; i < 3; i++) {
@@ -791,7 +805,7 @@ static void draw_tunnel(lv_layer_t *layer) {
         lv_draw_rect_dsc_init(&d);
         d.radius = LV_RADIUS_CIRCLE;
         d.bg_opa = LV_OPA_TRANSP;
-        d.border_color = C(0xBFE4FF);
+        d.border_color = C(ring_c);
         d.border_width = 1 + (int)(q * 2);
         d.border_opa = (lv_opa_t)(170 * (1 - q) * q * 4 > 170 ? 170 : 170 * (1 - q) * q * 4);
         lv_area_t a = {cx - rx, cy - ry, cx + rx, cy + ry};

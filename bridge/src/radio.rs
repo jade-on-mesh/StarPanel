@@ -151,7 +151,11 @@ fn itunes_art(agent: &ureq::Agent, title: &str) -> Option<String> {
 fn picture(agent: &ureq::Agent, url: &str) -> Option<crate::planet::PlanetTex> {
     let mut bytes = Vec::new();
     agent.get(url).call().ok()?.into_reader().take(4_000_000).read_to_end(&mut bytes).ok()?;
-    let (w, h, px) = crate::placepics::to_rgb565(&bytes).ok()?;
+    decode_art(&bytes)
+}
+
+fn decode_art(bytes: &[u8]) -> Option<crate::planet::PlanetTex> {
+    let (w, h, px) = crate::placepics::to_rgb565(bytes).ok()?;
     // Square, the middle of it, ART_SIZE across.
     let (w, h) = (w as usize, h as usize);
     let side = w.min(h);
@@ -166,12 +170,56 @@ fn picture(agent: &ureq::Agent, url: &str) -> Option<crate::planet::PlanetTex> {
     Some(crate::planet::PlanetTex { kind: 6, rev, w: ART_SIZE as u16, h: ART_SIZE as u16, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: std::sync::Arc::new(out) })
 }
 
-/// Finds the art for each new title (in the background), else the station's logo.
-fn art_for(title: String, logo: String) {
+/// The Shoutcast 2 server behind a stream address: "https://host/ssl/7058" (a TLS proxy in front of
+/// port 7058) or "http://host:8000/stream" -> "http://host:PORT".
+pub fn dnas_base(url: &str) -> Option<String> {
+    let rest = url.split("://").nth(1)?;
+    let (hostport, path) = rest.split_once('/').unwrap_or((rest, ""));
+    let host = hostport.split(':').next()?;
+    if let Some(port) = path.strip_prefix("ssl/").and_then(|p| p.split('/').next()).filter(|p| p.chars().all(|c| c.is_ascii_digit()) && !p.is_empty()) {
+        return Some(format!("http://{host}:{port}"));
+    }
+    hostport.contains(':').then(|| format!("http://{hostport}"))
+}
+
+/// The cover the station itself sends for the track playing (Shoutcast 2's /playingart), if any.
+fn station_art(agent: &ureq::Agent, base: &str, which: &str) -> Option<crate::planet::PlanetTex> {
+    let r = agent.get(&format!("{base}/{which}")).query("sid", "1").call().ok()?;
+    if !r.content_type().starts_with("image/") && r.header("content-length").is_some_and(|l| l.trim() == "0") {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    r.into_reader().take(4_000_000).read_to_end(&mut bytes).ok()?;
+    if bytes.len() < 64 {
+        return None;
+    }
+    decode_art(&bytes)
+}
+
+/// Finds the art for each new title (in the background): the station's own cover for the track,
+/// else the album's from Apple's search, else the station's picture or logo.
+fn art_for(title: String, logo: String, url: String) {
     std::thread::spawn(move || {
         let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(8)).timeout_read(Duration::from_secs(15)).build();
-        let url = itunes_art(&agent, &title).or_else(|| (!logo.is_empty()).then(|| logo.clone()));
-        let pic = url.and_then(|u| picture(&agent, &u));
+        let base = dnas_base(&url);
+        // The station's cover can come a moment after the title: look twice.
+        let mut pic = None;
+        if let Some(b) = &base {
+            for wait in [1500u64, 6000] {
+                std::thread::sleep(Duration::from_millis(wait));
+                if *TITLE.lock().expect("radio") != title {
+                    return;
+                }
+                pic = station_art(&agent, b, "playingart");
+                if pic.is_some() {
+                    break;
+                }
+            }
+        }
+        let pic = pic
+            .or_else(|| itunes_art(&agent, &title).and_then(|u| picture(&agent, &u)))
+            .or_else(|| base.as_deref().and_then(|b| station_art(&agent, b, "streamart")))
+            .or_else(|| (!logo.is_empty()).then(|| picture(&agent, &logo)).flatten());
         // Still the same track?
         if *TITLE.lock().expect("radio") == title {
             *ART.lock().expect("radio art") = pic.map(std::sync::Arc::new);
@@ -350,7 +398,7 @@ fn stream(s: &Settings, run: u64) -> Result<()> {
     if s.logo.is_empty() {
         *ART.lock().expect("radio art") = None;
     } else if ART.lock().expect("radio art").is_none() {
-        art_for(String::new(), s.logo.clone());
+        art_for(String::new(), s.logo.clone(), s.url.clone());
     }
     LEVELS.lock().expect("radio levels").clear();
     let (mut bars, mut acc) = (0u64, (0.0f64, 0usize));
@@ -378,7 +426,7 @@ fn stream(s: &Settings, run: u64) -> Result<()> {
             }
             if *TITLE.lock().expect("radio") != t {
                 *TITLE.lock().expect("radio") = t.clone();
-                art_for(t, s.logo.clone());
+                art_for(t, s.logo.clone(), s.url.clone());
             }
         }
         // Decode while there's enough for the decoder to see whole frames.
@@ -475,6 +523,13 @@ mod tests {
         }
         assert_eq!(title.as_deref(), Some("Levski Nights"));
         assert_eq!(audio, [[1u8; 8], [2u8; 8]].concat().into_iter().chain([3u8; 4]).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn the_shoutcast_server_behind_a_stream() {
+        assert_eq!(dnas_base("https://us1.streamingpulse.com/ssl/7058").as_deref(), Some("http://us1.streamingpulse.com:7058"));
+        assert_eq!(dnas_base("http://radio.example:8000/stream").as_deref(), Some("http://radio.example:8000"));
+        assert_eq!(dnas_base("https://radio.example/live.mp3"), None);
     }
 
     #[test]

@@ -180,6 +180,8 @@ pub enum Req {
     React(crate::crew::Event),
     /// A fixed line (the radio's announcement), made once in the voice.
     Line(&'static str),
+    /// Say this in the voice (the clock, asked as a command).
+    Say(String),
     /// "What is this place?": the lore of where you are (place, body, system), asked for out loud.
     AboutHere(String, String, String),
 }
@@ -282,6 +284,7 @@ fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Se
                     follow_up(&cfg, &data_dir, &said, &mut mem, &out, &stop)
                 })
             }
+            Some(Req::Say(text)) => speak(&cfg, &text, &stop).map(|_| log_line("ai", &text)),
             Some(Req::Fixed(text)) => fixed(&cfg, &data_dir, &text, &stop).or_else(|e| {
                 let _ = out.send(Out::WindowsSay(text));
                 Err(e)
@@ -475,6 +478,14 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, mem: &mut crate
         return Ok(None);
     }
     log_line("you", &text);
+    // The time, from the clock: Standard Earth Time is UTC (no game data, no cloud brain needed).
+    if let Some(with_date) = crew::time_ask(&text) {
+        let line = crew::set_time(chrono::Utc::now(), with_date);
+        log_line("ai", &line);
+        speak(cfg, &line, stop)?;
+        mem.push(text, line.clone());
+        return Ok(Some(line));
+    }
     // "Remember that…", "forget…": kept on this PC.
     if let Some(ask) = crew::memory_ask(&text) {
         mem.apply(&ask);
@@ -703,9 +714,10 @@ fn system_prompt(cfg: &Config, lore: &str, notes: &str) -> String {
          what they think, and when they've said all they want to (thanks, that's all, never mind), \
          close warmly without a question. {in_world} Your words are spoken aloud: answer in at most three short sentences, with no lists, markup \
          or emoji. Use the archive records below as your facts; when they don't cover something, say the archive \
-         has nothing on it rather than inventing details. {ship}\n\n{notes}Ship's archive records:\n{lore}",
+         has nothing on it rather than inventing details. {ship} {clock}\n\n{notes}Ship's archive records:\n{lore}",
         name = cfg.name,
         in_world = IN_WORLD,
+        clock = crate::crew::set_now(),
         lore = if lore.is_empty() { "(none found)" } else { lore }
     )
 }
@@ -789,7 +801,7 @@ fn agent_turn(cfg: &Config, agent_id: &str, text: &str, lore: &str, notes: &str,
     let send = |ws: &mut tungstenite::WebSocket<_>, v: J| ws.send(Message::Text(v.to_string().into()));
     send(&mut ws, json!({"type": "conversation_initiation_client_data"}))?;
     // What was said before (the agent starts each conversation fresh) and the wiki's lore, as context.
-    let mut ctx = format!("{IN_WORLD}\n{notes}");
+    let mut ctx = format!("{IN_WORLD}\n{}\n{notes}", crate::crew::set_now());
     for (u, a) in history.iter().rev().take(4).rev() {
         ctx += &format!("Pilot said: {u}\nYou said: {a}\n");
     }

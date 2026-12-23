@@ -255,6 +255,9 @@ struct Args {
     /// The on-foot body: "auto" (the character you made), "female" or "male".
     #[arg(long, value_name = "BODY", default_value = "auto")]
     body: String,
+    /// Draw the quantum tunnel on the panels in their theme's colours.
+    #[arg(long)]
+    qt_theme_colors: bool,
     /// Microphone sensitivity, percent (25-400; 100 as the microphone gives it).
     #[arg(long, value_name = "PERCENT", default_value_t = 100)]
     mic_gain: u16,
@@ -1459,6 +1462,13 @@ async fn main() -> Result<()> {
                                 }
                                 None => v.say("The voice companion isn't set up. Add your ElevenLabs key in the app."),
                             },
+                            // The time in the companion's voice when there is one.
+                            voice::Cmd::Ask(q @ (voice::Question::Time | voice::Question::Date)) => match &companion {
+                                Some(c) => {
+                                    let _ = c.tx.send(companion::Req::Say(voice::answer(q, &live)));
+                                }
+                                None => v.say(&voice::answer(q, &live)),
+                            },
                             voice::Cmd::Ask(q) => v.say(&voice::answer(q, &live)),
                             voice::Cmd::Action { action, field, want } => {
                                 if want.is_some_and(|w| field != 0 && voice::already(&live, field, w)) {
@@ -1700,6 +1710,7 @@ async fn main() -> Result<()> {
             snap.put(fields_gen::id::VOICE_TEXT, wire::Value::Str(voice_text.clone()));
             snap.put(fields_gen::id::VOICE_SEQ, wire::Value::I32(voice_seq));
         }
+        snap.put(fields_gen::id::QT_THEME_COLORS, wire::Value::Bool(args.qt_theme_colors));
         // The radio: quiet under the companion's voice; what it's playing, for the panels.
         radio::DUCK.store(companion::STATUS.lock().expect("companion").state == 4, std::sync::atomic::Ordering::Relaxed);
         let radio_on = radio::PLAYING.load(std::sync::atomic::Ordering::Relaxed);

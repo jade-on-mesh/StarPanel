@@ -119,6 +119,7 @@
 0x0703  qt_dest              str     Destination
 0x0704  qt_eta               f32     Seconds to arrival
 0x0705  qt_remaining         f32     Metres to arrival
+0x0706  qt_theme_colors      bool    Draw the quantum tunnel in the panel theme's colours (an app setting)
 
 # --- weapons -----------------------------------------------------------------------------------
 0x0800  wpn_present          bool    Weapon controls available

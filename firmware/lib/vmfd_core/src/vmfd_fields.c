@@ -98,6 +98,7 @@ const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT] = {
     {0x0703, "qt_dest", 6},
     {0x0704, "qt_eta", 4},
     {0x0705, "qt_remaining", 4},
+    {0x0706, "qt_theme_colors", 1},
     {0x0800, "wpn_present", 1},
     {0x0801, "wpn_preset_idx", 3},
     {0x0802, "wpn_preset", 6},

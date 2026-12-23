@@ -470,6 +470,53 @@ pub fn comms(effect: &str, pcm: &[i16], rate: u32) -> Vec<i16> {
     }
 }
 
+// ---- The time: Standard Earth Time is UTC, and the year is 930 on ---------------------------------
+
+/// The 'verse's year for this one (2026 is 2956).
+pub const YEAR_OFFSET: i32 = 930;
+
+fn ordinal(d: u32) -> String {
+    let suf = match (d % 10, d % 100) {
+        (1, x) if x != 11 => "st",
+        (2, x) if x != 12 => "nd",
+        (3, x) if x != 13 => "rd",
+        _ => "th",
+    };
+    format!("{d}{suf}")
+}
+
+/// "It's 11:11 Standard Earth Time." (and the date when asked for it).
+pub fn set_time(now: chrono::DateTime<chrono::Utc>, with_date: bool) -> String {
+    use chrono::Datelike;
+    let t = now.format("%H:%M").to_string();
+    if with_date {
+        format!("It's {t} Standard Earth Time, on {} {}, {}.", now.format("%B"), ordinal(now.day()), now.year() + YEAR_OFFSET)
+    } else {
+        format!("It's {t} Standard Earth Time.")
+    }
+}
+
+/// For the prompt: the time and date as the 'verse counts them.
+pub fn set_now() -> String {
+    use chrono::Datelike;
+    let n = chrono::Utc::now();
+    format!("It is now {} Standard Earth Time (SET) on {} {}, {}.", n.format("%H:%M"), n.format("%B"), ordinal(n.day()), n.year() + YEAR_OFFSET)
+}
+
+/// A question about the time ("what time is it?") or the date ("what's the date?").
+pub fn time_ask(text: &str) -> Option<bool> {
+    let t = text.to_lowercase();
+    let date = ["what's the date", "what is the date", "what day is it", "today's date", "what's today", "what year is it", "what year"].iter().any(|p| t.contains(p));
+    let time = ["what time is it", "what's the time", "what is the time", "time is it", "current time", "got the time", "tell me the time"].iter().any(|p| t.contains(p));
+    if date {
+        Some(true)
+    } else if time {
+        Some(false)
+    } else {
+        None
+    }
+}
+
 // ---- Quiet-time remarks --------------------------------------------------------------------------
 
 /// The prompt for an unprompted remark: nothing about the ship, so it can go to any brain.
@@ -486,6 +533,17 @@ pub fn quiet_gap() -> Duration {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn standard_earth_time() {
+        use chrono::TimeZone;
+        let t = chrono::Utc.with_ymd_and_hms(2026, 12, 23, 11, 11, 0).unwrap();
+        assert_eq!(set_time(t, false), "It's 11:11 Standard Earth Time.");
+        assert_eq!(set_time(t, true), "It's 11:11 Standard Earth Time, on December 23rd, 2956.");
+        assert_eq!(time_ask("Hey, what time is it?"), Some(false));
+        assert_eq!(time_ask("what's the date today"), Some(true));
+        assert_eq!(time_ask("tell me about Pyro"), None);
+    }
 
     #[test]
     fn decks_never_repeat_back_to_back() {

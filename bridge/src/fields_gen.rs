@@ -197,6 +197,8 @@ pub mod id {
     pub const QT_ETA: u16 = 0x0704;
     /// Metres to arrival
     pub const QT_REMAINING: u16 = 0x0705;
+    /// Draw the quantum tunnel in the panel theme's colours (an app setting)
+    pub const QT_THEME_COLORS: u16 = 0x0706;
     /// Weapon controls available
     pub const WPN_PRESENT: u16 = 0x0800;
     /// Active preset index
@@ -1086,6 +1088,7 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x0703, "qt_dest", Ty::Str),
     (0x0704, "qt_eta", Ty::F32),
     (0x0705, "qt_remaining", Ty::F32),
+    (0x0706, "qt_theme_colors", Ty::Bool),
     (0x0800, "wpn_present", Ty::Bool),
     (0x0801, "wpn_preset_idx", Ty::I32),
     (0x0802, "wpn_preset", Ty::Str),

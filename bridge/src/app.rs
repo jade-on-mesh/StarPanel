@@ -75,6 +75,8 @@ pub struct Settings {
     pub tts_volume: u8,
     /// Microphone sensitivity, percent (absent: 100).
     pub mic_gain: Option<u16>,
+    /// The quantum tunnel in each panel's theme colours.
+    pub qt_theme_colors: bool,
     #[serde(default = "yes")]
     pub situation: bool,
     // VerseGuide's card, through VerseMFD's StarScreen module
@@ -157,6 +159,7 @@ impl Default for Settings {
             body: String::new(),
             tts_volume: 100,
             mic_gain: None,
+            qt_theme_colors: false,
             situation: true,
             versemfd: false,
             versemfd_port: String::new(),
@@ -233,6 +236,7 @@ pub fn args_for(s: &Settings) -> Vec<String> {
     flag(s.ship_models, "--ship-models");
     flag(!s.game_models, "--no-game-models");
     flag(s.trade, "--trade");
+    flag(s.qt_theme_colors, "--qt-theme-colors");
     flag(s.game_log, "--game-log");
     flag(!s.record, "--no-record");
     flag(s.voice, "--voice");

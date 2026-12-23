@@ -102,6 +102,7 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_QT_DEST                0x0703  /* str: Destination */
 #define VF_QT_ETA                 0x0704  /* f32: Seconds to arrival */
 #define VF_QT_REMAINING           0x0705  /* f32: Metres to arrival */
+#define VF_QT_THEME_COLORS        0x0706  /* bool: Draw the quantum tunnel in the panel theme's colours (an app setting) */
 #define VF_WPN_PRESENT            0x0800  /* bool: Weapon controls available */
 #define VF_WPN_PRESET_IDX         0x0801  /* i32: Active preset index */
 #define VF_WPN_PRESET             0x0802  /* str: Active preset name */
@@ -498,5 +499,5 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_SESSION_SUMMARY        0x19A4  /* str: The session that ended: "seconds|aUEC earned|contracts|kills|deaths|crashes|ships" */
 #define VF_DIST_AU                0x19A5  /* u8: 1: panels show distances over 10,000 km in AU (the app's Navigation setting) */
 
-#define VMFD_FIELD_COUNT 491
+#define VMFD_FIELD_COUNT 492
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];
