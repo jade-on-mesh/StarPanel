@@ -27,6 +27,12 @@
 > the old file names: a StarPanel app or panel older than 0.9.0 needs one update by hand from the
 > Releases page (its settings, ship models and places still move over the first time it starts).
 
+## New in 1.3.5
+
+- **Accepting a contract** puts the Mission page on your largest panel until you move on, and, when the objective names a place the map knows, the star map on the next largest with that place pulsing for the first minute.
+- **Navigation** only looks for where you are in the system you're in.
+- **Moving parts** start in place, and say what moves them.
+
 ## New in 1.3.4
 
 - **Power page like the ship's own.** The ship's output in power segments (14 on an 85X, as its screen's 1/14), and weapons, engines, shields and coolers columns sized from the ship's parts in the game files, lit while each group is on. + and − press the game's power-split keys (tap for a segment, hold for max or min), and Reset split resets it. The game doesn't send how the segments are set, so the columns show on or off, not the level.
