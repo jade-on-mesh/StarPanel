@@ -210,8 +210,8 @@ fn lower_arms(pos: &mut [[f32; 3]], cx: f32, z0: f32, h: f32) {
     }
 }
 
-pub const BODY_SURFACE: usize = 9800;
-pub const BODY_FOLDS: usize = 2000;
+pub const BODY_SURFACE: usize = 18000;
+pub const BODY_FOLDS: usize = 4000;
 
 /// Builds the body's points from the worn models (`paths`: .skin paths as the game writes them).
 pub fn build(files: &crate::rig::Files, paths: &[String], rev: i32) -> anyhow::Result<PlanetTex> {

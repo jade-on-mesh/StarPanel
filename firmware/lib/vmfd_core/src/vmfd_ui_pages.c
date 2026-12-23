@@ -1856,6 +1856,10 @@ static bool body_hologram(lv_layer_t *layer, const lv_area_t *box) {
     float zmid = (zhi + zlo) / 2;
     // Each point covers a few pixels on a bigger panel, so the body reads as a surface, not a speckle.
     int dot = h >= 150 ? 2 : 1;
+    // Each point's share of the light: the same overall brightness however many points there are
+    // (newer bridges send twice as many, for the finer detail).
+    float dens = 0.45f * fminf(1.0f, 11800.0f / (float)n);
+    if (n > 15000 && h < 300) dot = 1;   // with that many points, one pixel each keeps the detail
     // Where each body part lies on screen (for its bones in the injury scan): count, sums, products.
     double pm[7][6];
     memset(pm, 0, sizeof pm);
@@ -1866,7 +1870,7 @@ static bool body_hologram(lv_layer_t *layer, const lv_area_t *box) {
         int sx = (int)(w / 2 + X * k), syy = (int)(h / 2 - (z - zmid) * k);
         float near = 0.55f + 0.45f * (1 - (D * (1 / 64.0f) + 127) / 254);   // -y is towards you
         // Dimmer per point than before: with this many the surface would saturate and lose its depth.
-        uint32_t add = (uint32_t)(px[4 * n + i] * near * near * 0.45f) / (uint32_t)(dot > 1 ? dot : 1);
+        uint32_t add = (uint32_t)(px[4 * n + i] * near * near * dens) / (uint32_t)(dot > 1 ? dot : 1);
         int part = (px[5 * n + i] & 0xFF) % 7;
         uint8_t sv = (uint8_t)sev[part];
         if (part) {
@@ -1891,6 +1895,18 @@ static bool body_hologram(lv_layer_t *layer, const lv_area_t *box) {
         s_scan_sum = sum;
         s_scan_line = injury_scanning() ? (int)(h * (1.0f - (float)(vmfd_millis() - s_scan_at) / SCAN_MS)) : -1;
     }
+    // Close the pinholes between points (a pixel with lit pixels on both sides, across or up and
+    // down, takes their average), so the surface reads as solid and its shading shows the detail.
+    for (int pass = 0; pass < 2; pass++)
+    for (int y = 1; y < h - 1; y++) {
+        for (int x = 1; x < w - 1; x++) {
+            int idx = y * w + x;
+            if (s_body_acc[idx]) continue;
+            uint16_t l = s_body_acc[idx - 1], r = s_body_acc[idx + 1], u = s_body_acc[idx - w], d = s_body_acc[idx + w];
+            if (l && r) { s_body_acc[idx] = (uint16_t)((l + r) / 2); s_body_sev[idx] = s_body_sev[idx - 1]; }
+            else if (u && d) { s_body_acc[idx] = (uint16_t)((u + d) / 2); s_body_sev[idx] = s_body_sev[idx - w]; }
+        }
+    }
     bool pulse = (vmfd_millis() / 300) & 1;
     uint32_t cols[4] = {T->accent2, T->accent, T->caution, pulse ? T->warning : 0xFFFFFF};
     for (int y = 0; y < h; y++) {
@@ -1908,8 +1924,10 @@ static bool body_hologram(lv_layer_t *layer, const lv_area_t *box) {
             bool xray = sv && (!injury_scanning() || y >= s_scan_line);
             uint8_t *o = s_body_img + idx * 4;
             // The silhouette's edge glows brighter, so the shape reads at a glance.
-            if (s_body_acc[idx] && x > 0 && x < w - 1 && y > 0 && y < h - 1 &&
-                (!s_body_acc[idx - 1] || !s_body_acc[idx + 1] || !s_body_acc[idx - w] || !s_body_acc[idx + w]))
+            // (Only the outside edge: a gap inside the body, with body a few pixels beyond it, isn't one.)
+            if (s_body_acc[idx] && x > 3 && x < w - 4 && y > 3 && y < h - 4 &&
+                ((!s_body_acc[idx - 1] && !s_body_acc[idx - 4]) || (!s_body_acc[idx + 1] && !s_body_acc[idx + 4]) ||
+                 (!s_body_acc[idx - w] && !s_body_acc[idx - 4 * w]) || (!s_body_acc[idx + w] && !s_body_acc[idx + 4 * w])))
                 v += 200;
             uint32_t al = v > 255 ? 255 : v;
             if ((y % 3) == 0) al = al * 220 / 256;

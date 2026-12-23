@@ -407,7 +407,7 @@ static void apply_model(const uint8_t *p, size_t len) {
 #define VMFD_PLACE_MAXPX (320 * 180)   // kind 2: the picture of where you are
 #define VMFD_PTS_MAX (1000 * 3)        // kind 3: the known places on the body (lat, lon, kind rows)
 #define VMFD_HOLO_MAX (40000 * 6)      // kind 4: the ship hologram's points (x, y, z, facing, light[, part] rows)
-#define VMFD_BODY_MAX (12000 * 6)      // kind 5: the on-foot body's points (the same rows, part = body part)
+#define VMFD_BODY_MAX (24000 * 6)      // kind 5: the on-foot body's points (the same rows, part = body part)
 #define VMFD_ART_MAXPX (200 * 200)     // kind 6: the radio's cover art; kind 7: an item's picture
 typedef struct {
     uint8_t *buf;     // header + pixels, as they arrive
