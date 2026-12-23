@@ -353,6 +353,11 @@ impl DataCore {
         self.text(self.records[i].file)
     }
 
+    /// A record's id, as references spell it (32 hex digits).
+    pub fn record_id(&self, i: usize) -> String {
+        hex(&self.records[i].id)
+    }
+
     pub fn record_name(&self, i: usize) -> String {
         self.name(self.records[i].name)
     }

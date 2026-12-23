@@ -411,7 +411,7 @@ int main(int argc, char **argv) {
     int drag[4] = {0}, dragging = 0;
     double rig_deg = -999;
     const char *rig_file = NULL;
-    const char *place_pic = NULL; int pic_w = 0, pic_h = 0, npts = 0, extra_frames = 0, after_frames = 0, trip_mirror = 0; const char *holo_file = NULL; const char *body_file = NULL;
+    const char *place_pic = NULL; int pic_w = 0, pic_h = 0, npts = 0, extra_frames = 0, after_frames = 0, seq_frames = 0, trip_mirror = 0; const char *holo_file = NULL; const char *body_file = NULL;
     int fx_which = 0, effects = 0;
     const char *bridge_page = NULL;
     int vgqr = 0;
@@ -438,6 +438,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--drag") && i + 4 < argc) { for (int k = 0; k < 4; k++) drag[k] = atoi(argv[++i]); dragging = 1; }
         else if (!strcmp(argv[i], "--pts") && i + 1 < argc) npts = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc) extra_frames = atoi(argv[++i]);   // run longer (animations)
+        else if (!strcmp(argv[i], "--seq") && i + 1 < argc) seq_frames = atoi(argv[++i]);   // also N frames, one per 40 ms: _SEQnnn
         else if (!strcmp(argv[i], "--after") && i + 1 < argc) after_frames = atoi(argv[++i]);   // frames (60 ms) after the late sets
         else if (!strcmp(argv[i], "--trip-mirror")) trip_mirror = 1;
         else if (!strcmp(argv[i], "--trip-centre")) trip_mirror = 2;
@@ -752,6 +753,15 @@ int main(int argc, char **argv) {
             }
             snprintf(path, sizeof path, "%s/%s%s_%s.ppm", out, prefix, strcmp(theme, "auto") ? vmfd_theme_code(ti) : "AUTO", gauge ? "GAUGE" : panel ? "PANEL" : pi >= 0 ? vmfd_ui_page_name(pi) : "CURRENT");
             write_ppm(path);
+            for (int k = 0; k < seq_frames; k++) {
+                // An animation, frame by frame (for GIFs): 40 ms apart.
+                s_now += 40;
+                vmfd_core_tick();
+                lv_timer_handler();
+                lv_refr_now(NULL);
+                snprintf(path, sizeof path, "%s/%sSEQ%03d.ppm", out, prefix, k);
+                write_ppm(path);
+            }
             if (s_overflow) {
                 char tag[96];
                 snprintf(tag, sizeof tag, "%s/%s/%dx%d", strcmp(theme, "auto") ? vmfd_theme_code(ti) : "AUTO", gauge ? "GAUGE" : panel ? "PANEL" : vmfd_ui_page_name(pi), w, h);

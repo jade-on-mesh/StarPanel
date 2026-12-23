@@ -2501,29 +2501,34 @@ static void build_nav(void) {
         W.g_st_title = (head && head != st) ? lv_obj_get_child(head, -1) : NULL;
     }
     lv_obj_set_width(stp, LV_PCT(100));
-    lv_obj_set_height(stp, ch * (g_compact ? 46 : 44) / 100);
+    // As tall as what it holds (a share of the page cut off its numbers on some themes),
+    // and at least the share it had.
+    lv_obj_set_height(stp, LV_SIZE_CONTENT);
+    lv_obj_set_style_min_height(stp, ch * (g_compact ? 46 : 44) / 100, 0);
     lv_obj_set_flex_flow(st, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(st, g_compact ? 1 : 3, 0);
+    lv_obj_set_flex_grow(st, 0);
+    lv_obj_set_height(st, LV_SIZE_CONTENT);
     W.g_msg = ui_label(st, F.body, T->dim, "Press Locate, then Destination.");
     lv_label_set_long_mode(W.g_msg, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(W.g_msg, LV_PCT(100));
     W.g_steer = ui_col(st, g_compact ? 1 : 3);
     lv_obj_set_width(W.g_steer, LV_PCT(100));
-    lv_obj_set_flex_grow(W.g_steer, 1);
+    lv_obj_set_height(W.g_steer, LV_SIZE_CONTENT);
     W.g_tape = ui_box(W.g_steer);
     lv_obj_set_size(W.g_tape, LV_PCT(100), g_compact ? 30 : 40);
     lv_obj_add_event_cb(W.g_tape, tape_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
     lv_obj_t *mid = ui_row(W.g_steer, g_compact ? 6 : 12);
     lv_obj_set_width(mid, LV_PCT(100));
     lv_obj_set_flex_align(mid, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    int as = g_compact ? 34 : 56;
+    int as = g_compact ? 34 : 46;
     W.g_arrow = ui_box(mid);
     lv_obj_set_size(W.g_arrow, as, as);
     lv_obj_add_event_cb(W.g_arrow, arrow_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
     lv_obj_t *words = ui_col(mid, 0);
     lv_obj_set_flex_grow(words, 1);
     lv_obj_set_width(words, 1);
-    W.g_instr = ui_label(words, g_compact ? F.value : F.big, T->caution, "");
+    W.g_instr = ui_label(words, F.value, T->caution, "");
     lv_label_set_long_mode(W.g_instr, LV_LABEL_LONG_DOT);
     lv_obj_set_width(W.g_instr, LV_PCT(100));
     W.g_to = ui_label(words, F.body, T->text, "");
@@ -2539,9 +2544,9 @@ static void build_nav(void) {
     } else {
         lv_obj_t *nums = ui_row(W.g_steer, gap);
         lv_obj_set_width(nums, LV_PCT(100));
-        W.g_dist = ui_readout(nums, "distance", F.value);
-        W.g_eta = ui_readout(nums, "eta", F.value);
-        W.g_hdg = ui_readout(nums, "heading", F.value);
+        W.g_dist = ui_readout(nums, "distance", F.body);
+        W.g_eta = ui_readout(nums, "eta", F.body);
+        W.g_hdg = ui_readout(nums, "heading", F.body);
         for (int k = 0; k < 3; k++) lv_obj_set_flex_grow(lv_obj_get_child(nums, k), 1);
     }
 
