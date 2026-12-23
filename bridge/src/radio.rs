@@ -74,6 +74,7 @@ pub static STATION: Mutex<String> = Mutex::new(String::new());
 /// The radio's sound in 25 ms bars, each with when it reaches the speakers: (bar, level 0-63, at).
 static LEVELS: Mutex<VecDeque<(u64, u8, Instant)>> = Mutex::new(VecDeque::new());
 const BAR_SAMPLES_MS: u64 = 25;
+static WAVE_EPOCH: std::sync::LazyLock<Instant> = std::sync::LazyLock::new(Instant::now);
 
 /// Notes the bars of `pcm` (interleaved) that will be heard `delay` from now.
 fn note_levels(pcm: &[i16], channels: usize, rate: u32, delay: Duration, bars: &mut u64, acc: &mut (f64, usize)) {
@@ -90,8 +91,12 @@ fn note_levels(pcm: &[i16], channels: usize, rate: u32, delay: Duration, bars: &
             // Music sits loud: a gentle curve so the quiet parts still move.
             let lvl = ((rms * 2.2).sqrt().min(1.0) * 63.0) as u8;
             let at = now + delay.saturating_sub(Duration::from_micros(((frames - f) as u64) * 1_000_000 / rate as u64));
-            q.push_back((*bars, lvl, at));
-            *bars += 1;
+            // Bars are numbered by when they're heard (25 ms steps since StarScreen started), so the
+            // count only ever runs forward with the clock, across stops and starts: the panels
+            // keep the timeline they set at the first bar, and a radio started again showed none.
+            let b = (at.saturating_duration_since(*WAVE_EPOCH).as_millis() as u64 / BAR_SAMPLES_MS).max(*bars);
+            q.push_back((b, lvl, at));
+            *bars = b + 1;
             *acc = (0.0, 0);
         }
     }

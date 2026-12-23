@@ -1032,6 +1032,11 @@ static void wave_tick(uint32_t now) {
         static int32_t s_rms_prev;
         if (ms < s_rms_prev - 2000) s_rw.seq++;   // a new stream: its bars start again
         s_rms_prev = ms;
+        // A new timeline each time the radio starts (older bridges restarted their count).
+        static bool was_on;
+        bool on = vmfd_b(VF_RADIO_ON);
+        if (on && !was_on) s_rw.seq++;
+        was_on = on;
         wb_feed(&s_rw, vmfd_get_s(VF_RADIO_WAVE), ms, s_rw.seq < 0 ? 0 : s_rw.seq, now);
         if (s_rw.seq < 0) s_rw.seq = 0;
     }

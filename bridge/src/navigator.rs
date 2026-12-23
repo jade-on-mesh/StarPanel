@@ -411,6 +411,32 @@ impl Navigator {
         self.list_dirty = true;
     }
 
+    /// VerseGuide's live position (its spot on a planet or moon), so StarScreen's own directions
+    /// to a destination picked here start from where you really are.
+    pub fn vg_position(&mut self, body: &str, lat: f64, lon: f64, alt_m: f64) {
+        let now = showloc::now_unix();
+        let data = DATA.lock().expect("starmap");
+        let Some(c) = data.container(body) else { return };
+        if !c.body.is_surface() {
+            return;
+        }
+        let local = nc::local_km(lat, lon, c.body.radius_m / 1000.0 + alt_m / 1000.0);
+        let h = Here {
+            pos: nc::to_system_m(&c.body, local, now),
+            at: now,
+            body: Some(c.body.name.clone()),
+            system: c.body.system.clone(),
+            lat,
+            lon,
+            alt_m,
+            radius_m: c.body.radius_m,
+            estimated: false,
+            placed: None,
+        };
+        self.est_from = None;
+        self.here = Some(h);
+    }
+
     /// On a planet, between /showlocation positions: carried on from the game's speed and heading.
     fn estimate(&mut self, live: &Snapshot, now: f64, data: &Data) {
         let Some(h) = self.here.clone() else { return };
@@ -933,6 +959,18 @@ impl Navigator {
     pub fn publish(&self, snap: &mut Snapshot, verseguide: bool, maps: &crate::planet::Maps) {
         if verseguide {
             snap.put(id::NAV_SRC, Value::U8(2));
+            // VerseGuide gives the position, but a destination picked on a panel or in the app is
+            // StarScreen's: with no route of VerseGuide's own, the directions are ours.
+            if self.dest.is_some() && matches!(snap.get(id::VG_ROUTE_TO), Value::Absent) {
+                let mut own = Snapshot::empty();
+                verseguide::publish(&self.vg, &mut own);
+                for f in [
+                    id::VG_ROUTE_TO, id::VG_ROUTE_DIST, id::VG_ROUTE_HDG, id::VG_GUIDE_STATE, id::VG_GUIDE_INSTR, id::VG_GUIDE_TURN,
+                    id::VG_GUIDE_DIST, id::VG_GUIDE_ETA, id::VG_ARRIVED, id::VG_DEST_LAT, id::VG_DEST_LON,
+                ] {
+                    snap.put(f, own.get(f).clone());
+                }
+            }
         } else {
             verseguide::publish(&self.vg, snap);
             let src = match &self.here {

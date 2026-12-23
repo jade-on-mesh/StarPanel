@@ -1567,7 +1567,18 @@ async fn main() -> Result<()> {
             v.publish(&mut snap);
         }
         // VerseGuide gives the position and directions when it's on and has a position; otherwise
-        // StarScreen's own navigation does.
+        // StarScreen's own navigation does. Its position also feeds ours, for directions to a
+        // destination picked on a panel or in the app (VerseGuide has no route of its own then).
+        {
+            use fields_gen::id;
+            let on = matches!(snap.get(id::VG_STATE), wire::Value::U8(3)) && matches!(snap.get(id::VG_SPOT_SRC), wire::Value::U8(1..=2));
+            if on {
+                if let (wire::Value::Str(b), wire::Value::F32(la), wire::Value::F32(lo)) = (snap.get(id::VG_BODY), snap.get(id::VG_LAT), snap.get(id::VG_LON)) {
+                    let alt = match snap.get(id::VG_ALT) { wire::Value::F32(a) => *a as f64, _ => 0.0 };
+                    nav.vg_position(&b.clone(), *la as f64, *lo as f64, alt);
+                }
+            }
+        }
         nav.tick(&live);
         {
             let vg_live = matches!(snap.get(fields_gen::id::VG_STATE), wire::Value::U8(3)) && matches!(snap.get(fields_gen::id::VG_SPOT_SRC), wire::Value::U8(1..=2));
