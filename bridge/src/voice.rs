@@ -37,7 +37,15 @@ pub enum Cmd {
     Talk,
     /// Copilot questions, answered from what the bridge knows (see `answer`).
     Ask(Question),
+    /// Ignore every command, silently, until "voice control on".
+    StopListening,
+    /// Back to listening after "stop listening".
+    Resume,
 }
+
+/// "Stop listening" is in force: only `Resume` is acted on, and nothing chimes.
+pub static PAUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub const RESUME_PHRASE: &str = "voice control on";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Question {
@@ -130,6 +138,8 @@ pub fn phrases() -> Vec<(&'static str, Cmd)> {
         ("is this rock worth it", Ask(Question::Rock)),
         ("server status", Ask(Question::Server)),
         ("battle stations", BattleStations),
+        ("stop listening", StopListening),
+        (RESUME_PHRASE, Resume),
         ("red alert", BattleStations),
     ];
     let a = |action, field, want| Action { action, field, want };
@@ -504,6 +514,8 @@ pub struct Diag {
     pub running: bool,
     /// Listening for commands; false when the helper only speaks (warnings, the companion).
     pub listening: bool,
+    /// "Stop listening" is in force.
+    pub paused: bool,
     pub ready: bool,
     pub level: u8,
     pub recogniser: String,
@@ -618,12 +630,20 @@ impl Voice {
                 }
             }
             let all: Vec<&str> = list.iter().map(|(p, _)| *p).collect();
-            let quiet: Vec<&str> = list.iter().filter(|(_, c)| *c == Cmd::Talk).map(|(p, _)| *p).collect();
+            let quiet: Vec<&str> = list.iter().filter(|(_, c)| *c == Cmd::Talk || *c == Cmd::StopListening).map(|(p, _)| *p).collect();
             writeln!(stdin, "QUIET {}", quiet.join("|"))?;
             writeln!(stdin, "PHRASES {}|{}", wake, all.join("|"))?;
         }
         stdin.flush()?;
         Ok(Voice { child, stdin, vosk_stop, rx, wake: wake.to_owned(), list })
+    }
+
+    /// Tell the helper to stay silent (no chime) for everything but the resume phrase, or not.
+    pub fn set_paused(&mut self, on: bool) {
+        PAUSED.store(on, std::sync::atomic::Ordering::Relaxed);
+        DIAG.lock().expect("voice diag").paused = on;
+        let _ = writeln!(self.stdin, "PAUSE {}", if on { RESUME_PHRASE } else { "" });
+        let _ = self.stdin.flush();
     }
 
     pub fn say(&mut self, text: &str) {

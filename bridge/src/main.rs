@@ -1332,6 +1332,23 @@ async fn main() -> Result<()> {
                             tracing::info!("voice: heard \"{text}\" but not clearly enough ({conf:.2})");
                             continue;
                         }
+                        // "Stop listening": no answer, no chime, nothing on the panels, until "voice control on".
+                        if cmd == voice::Cmd::StopListening {
+                            tracing::info!("voice: stopped listening until \"{} {}\"", args.wake, voice::RESUME_PHRASE);
+                            v.set_paused(true);
+                            continue;
+                        }
+                        if voice::PAUSED.load(std::sync::atomic::Ordering::Relaxed) {
+                            if cmd != voice::Cmd::Resume {
+                                continue;
+                            }
+                            tracing::info!("voice: listening again");
+                            v.set_paused(false);
+                            continue;
+                        }
+                        if cmd == voice::Cmd::Resume {
+                            continue; // already listening
+                        }
                         tracing::info!("voice: {phrase}");
                         {
                             let mut d = voice::DIAG.lock().expect("voice diag");
@@ -1342,6 +1359,7 @@ async fn main() -> Result<()> {
                         voice_text = phrase.to_owned();
                         voice_seq = voice_seq.wrapping_add(1);
                         match cmd {
+                            voice::Cmd::StopListening | voice::Cmd::Resume => {}
                             voice::Cmd::Page(p) => coord.lock().expect("coord").show_on_primary(p),
                             voice::Cmd::BattleStations => {
                                 coord.lock().expect("coord").battle_stations();

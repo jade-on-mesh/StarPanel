@@ -487,7 +487,9 @@ fn listen(data_dir: &Path, wake: &str, phrases: &[&'static str], mic: Option<&st
         // The wake word alone: the tone, then a few seconds to say the command.
         let wl = wake.trim().to_lowercase();
         if !wl.is_empty() && text == wl {
-            chime();
+            if !crate::voice::PAUSED.load(std::sync::atomic::Ordering::Relaxed) {
+                chime();
+            }
             let _ = tx.send(Heard::Wake);
             awake_until = Some(Instant::now() + WAKE_WINDOW);
             return true;

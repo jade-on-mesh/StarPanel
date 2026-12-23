@@ -460,6 +460,7 @@ install, nothing leaves your PC): say the wake word and a command.
   nav mode / combat mode / quantum mode / decouple / night vision / request landing / flight ready / ping*
 - *computer, status report*: hull, shields, fuel and location, spoken
 - *computer, battle stations* (or *red alert*): combat on your main panel, systems on the next
+- *computer, stop listening*: no answer, and every command is ignored until *computer, voice control on*
 
 Commands that set a state are skipped when the ship is already in it (no gear up when you said
 down). Spoken warnings (`--speech` on its own, or with `--voice`): power failure, incoming
