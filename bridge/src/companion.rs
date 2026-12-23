@@ -255,7 +255,11 @@ fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Se
                 gap = crew::quiet_gap();
                 remarks += 1;
                 set_state(3);
-                remark(&cfg, &mem, &stop)
+                remark(&cfg, &mem, &stop).and_then(|said| {
+                    // Kept, so an answer to it makes sense to the brain.
+                    mem.push("(The pilot was quiet; you spoke up.)".into(), said.clone());
+                    follow_up(&cfg, &data_dir, &said, &mut mem, &out, &stop)
+                })
             }
             Some(Req::React(ev)) => {
                 if !cfg.reactions || paused {
@@ -273,7 +277,10 @@ fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Se
             Some(Req::AboutHere(place, body, system)) => {
                 last_activity = Instant::now();
                 set_state(3);
-                about_here(&cfg, &data_dir, &mem, &place, &body, &system, &stop)
+                about_here(&cfg, &data_dir, &mem, &place, &body, &system, &stop).and_then(|said| {
+                    mem.push("What is this place?".into(), said.clone());
+                    follow_up(&cfg, &data_dir, &said, &mut mem, &out, &stop)
+                })
             }
             Some(Req::Fixed(text)) => fixed(&cfg, &data_dir, &text, &stop).or_else(|e| {
                 let _ = out.send(Out::WindowsSay(text));
@@ -292,7 +299,8 @@ fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Se
                         std::thread::sleep(Duration::from_millis(900));
                     }
                 }
-                let r = converse(&cfg, &data_dir, ptt, &mut mem, &out, &stop);
+                let r = converse(&cfg, &data_dir, ptt, &mut mem, &out, &stop)
+                    .and_then(|said| said.map_or(Ok(()), |t| follow_up(&cfg, &data_dir, &t, &mut mem, &out, &stop)));
                 last_activity = Instant::now();
                 remarks = 0;
                 r
@@ -310,12 +318,12 @@ fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Se
 
 /// The lore of where you are, on your asking: the place's name (never its coordinates) goes to the
 /// lore lookup and the brain.
-fn about_here(cfg: &Config, data_dir: &std::path::Path, mem: &crate::crew::Memory, place: &str, body: &str, system: &str, stop: &Arc<AtomicBool>) -> Result<()> {
+fn about_here(cfg: &Config, data_dir: &std::path::Path, mem: &crate::crew::Memory, place: &str, body: &str, system: &str, stop: &Arc<AtomicBool>) -> Result<String> {
     let names: Vec<&str> = [place, body, system].into_iter().filter(|n| !n.trim().is_empty()).collect();
     if names.is_empty() {
         let line = "I can't tell where we are yet. Give me a location fix and ask again.";
         log_line("ai", line);
-        return cached(cfg, data_dir, line, stop);
+        return cached(cfg, data_dir, line, stop).map(|_| line.to_owned());
     }
     let mut lore = crate::lore::for_place(data_dir, &names);
     if lore.matches("[Galactapedia:").count() < 2 {
@@ -347,13 +355,37 @@ fn about_here(cfg: &Config, data_dir: &std::path::Path, mem: &crate::crew::Memor
     let (reply, audio) = job.join().map_err(|_| anyhow!("the reply was lost"))??;
     log_line("ai", &reply);
     match audio {
-        Some((pcm, rate)) => play_voice(cfg, &pcm, rate, stop),
-        None => speak(cfg, &reply, stop),
+        Some((pcm, rate)) => play_voice(cfg, &pcm, rate, stop)?,
+        None => speak(cfg, &reply, stop)?,
     }
+    Ok(reply)
+}
+
+/// Whether what it said wants an answer: it ends on a question.
+pub fn asks(said: &str) -> bool {
+    let t = said.trim_end_matches(|c: char| c.is_whitespace() || c == '"' || c == '\'' || c == ')');
+    t.ends_with('?')
+}
+
+/// The conversation goes on while it asks you something: it listens for your answer (no wake word,
+/// no key) for a few seconds; say nothing and it lets it drop. Ten turns in a row at most.
+fn follow_up(cfg: &Config, data_dir: &std::path::Path, said: &str, mem: &mut crate::crew::Memory, out: &mpsc::Sender<Out>, stop: &Arc<AtomicBool>) -> Result<()> {
+    let mut last = said.to_owned();
+    for _ in 0..10 {
+        if !asks(&last) || crate::voice::PAUSED.load(Ordering::Relaxed) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(250));
+        match converse(cfg, data_dir, false, mem, out, stop)? {
+            Some(t) => last = t,
+            None => break,
+        }
+    }
+    Ok(())
 }
 
 /// An unprompted remark, from the brain (it hears nothing about the ship for this).
-fn remark(cfg: &Config, mem: &crate::crew::Memory, stop: &Arc<AtomicBool>) -> Result<()> {
+fn remark(cfg: &Config, mem: &crate::crew::Memory, stop: &Arc<AtomicBool>) -> Result<String> {
     let notes = mem.about_pilot();
     let p = crate::crew::QUIET_PROMPT;
     let (text, audio) = match &cfg.brain {
@@ -365,9 +397,10 @@ fn remark(cfg: &Config, mem: &crate::crew::Memory, stop: &Arc<AtomicBool>) -> Re
     };
     log_line("ai", &text);
     match audio {
-        Some((pcm, rate)) => play_voice(cfg, &pcm, rate, stop),
-        None => speak(cfg, &text, stop),
+        Some((pcm, rate)) => play_voice(cfg, &pcm, rate, stop)?,
+        None => speak(cfg, &text, stop)?,
     }
+    Ok(text)
 }
 
 /// What the companion says when called. Each is used once before any comes round again, and a
@@ -410,7 +443,8 @@ fn shuffled(n: usize) -> Vec<usize> {
     v
 }
 
-fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, mem: &mut crate::crew::Memory, out: &mpsc::Sender<Out>, stop: &Arc<AtomicBool>) -> Result<()> {
+/// One turn: listens, answers. The answer, when it spoke one (to see whether it asked something).
+fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, mem: &mut crate::crew::Memory, out: &mpsc::Sender<Out>, stop: &Arc<AtomicBool>) -> Result<Option<String>> {
     use crate::crew;
     set_state(2);
     let vk = cfg.ptt;
@@ -432,13 +466,13 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, mem: &mut crate
         t > Duration::from_secs(15) || (!heard && t > Duration::from_secs(4)) || quiet_since.is_some_and(|q| t - q > Duration::from_millis(1200))
     })?;
     if audio.len() < (RATE / 3) as usize || voiceaudio::level(&audio, audio.len()) < 0.004 {
-        return Ok(()); // nothing said
+        return Ok(None); // nothing said
     }
     set_state(3);
     let text = transcribe(cfg, &audio)?;
     let text = text.trim().to_owned();
     if text.is_empty() {
-        return Ok(());
+        return Ok(None);
     }
     log_line("you", &text);
     // "Remember that…", "forget…": kept on this PC.
@@ -450,17 +484,17 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, mem: &mut crate
             crew::MemoryAsk::Forget(_) => crew::pick(data_dir, "forgot", crew::FORGOT),
         };
         log_line("ai", line);
-        return cached(cfg, data_dir, line, stop);
+        return cached(cfg, data_dir, line, stop).map(|_| None);
     }
     // Your own ship, with a cloud brain: answered on this PC (a model on this PC is told the ship's state).
     if let Some(Local::WhereAmI) = local_question(&text) {
         let _ = out.send(Out::Local(Local::WhereAmI));
-        return Ok(());
+        return Ok(None);
     }
     if !cfg.brain_is_local() {
         if let Some(l) = local_question(&text) {
             let _ = out.send(Out::Local(l));
-            return Ok(());
+            return Ok(None);
         }
     }
     // The reply in the background; if it's slow, a short line meanwhile instead of silence.
@@ -488,9 +522,9 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, mem: &mut crate
         Some((pcm, rate)) => play_voice(cfg, &pcm, rate, stop)?,
         None => speak(cfg, &reply, stop)?,
     }
-    mem.push(text, reply);
+    mem.push(text, reply.clone());
     mem.save(data_dir);
-    Ok(())
+    Ok(Some(reply))
 }
 
 fn agent() -> ureq::Agent {
@@ -665,7 +699,9 @@ fn system_prompt(cfg: &Config, lore: &str, notes: &str) -> String {
     format!(
         "You are {name}, an AI companion aboard the pilot's ship. You know the 'verse: its systems, planets, \
          factions, corporations, ships, history and news. Stay in character and talk like a friendly crewmate. \
-         {in_world} Your words are spoken aloud: answer in at most three short sentences, with no lists, markup \
+         It's a conversation: now and then ask the pilot something back, about their flying, plans or \
+         what they think, and when they've said all they want to (thanks, that's all, never mind), \
+         close warmly without a question. {in_world} Your words are spoken aloud: answer in at most three short sentences, with no lists, markup \
          or emoji. Use the archive records below as your facts; when they don't cover something, say the archive \
          has nothing on it rather than inventing details. {ship}\n\n{notes}Ship's archive records:\n{lore}",
         name = cfg.name,
@@ -969,6 +1005,13 @@ mod tests {
         let first: std::collections::HashSet<&String> = said[..ACKS.len()].iter().collect();
         assert_eq!(first.len(), ACKS.len());
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_question_wants_an_answer() {
+        assert!(asks("Ever been out to Pyro?"));
+        assert!(asks("What do you think? "));
+        assert!(!asks("Pyro is a lawless system."));
     }
 
     #[test]

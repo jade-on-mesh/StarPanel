@@ -553,6 +553,9 @@ talk key, and **Save**. Windows only for listening and speaking.
 - **No dead air:** when a reply takes more than a second it says a short line first ("Let me
   check the archive."), and on a calm flight it now and then says something unprompted, at most
   twice until you talk. Those remarks get no game data either.
+- **Conversations:** when it asks you something, answer: it listens a few seconds for your reply
+  (no wake word, no key) and the talk goes on, ten turns at most in a row; say nothing and it drops.
+  It asks back now and then itself, and closes without a question once you're done.
 - **About this place:** *computer, what is this place?*, *tell me about this place* or *where am I?*
   (or the same asked in conversation) and it tells you the lore of where you are: the place, then
   its planet or moon, from the Galactapedia. Only the place's name goes to the lookup and your
