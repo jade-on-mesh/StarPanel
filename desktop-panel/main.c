@@ -82,6 +82,10 @@ bool vmfd_board_wifi_supported(void) { return false; }
 const char *vmfd_board_wifi_ssid(void) { return ""; }
 void vmfd_board_wifi_save(const char *ssid, const char *pass) { (void)ssid; (void)pass; }
 void vmfd_board_wifi_scan(void) {}
+// Defined here too: weak definitions in the core do not reach other objects in a MinGW link.
+bool vmfd_board_native_portrait(void) { return false; }
+bool vmfd_board_turned(void) { return false; }
+void vmfd_board_restart(void) {}
 int vmfd_board_wifi_scan_result(char (*names)[33], int max) { (void)names; (void)max; return 0; }
 void vmfd_board_wifi_update(int op) { (void)op; }
 int vmfd_board_wifi_status(char *msg, size_t n, int *pct, char *latest, size_t ln) {
