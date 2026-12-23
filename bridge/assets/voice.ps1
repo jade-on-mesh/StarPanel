@@ -2,7 +2,7 @@
 # Started by the bridge with --voice or --speech. Reads lines from the bridge on stdin:
 #   MIC <device name>                           (listen to this input instead of the default; send before PHRASES)
 #   AWAKE 1|0                                  (commands alone are heard, without the wake word, until AWAKE 0)
-#   PAUSE [<resume phrase>]                    (stay silent except for that phrase; PAUSE alone resumes)
+#   PAUSE [<phrase>|<phrase>...]               (stay silent except for these; PAUSE alone resumes)
 #   QUIET <phrase 1>|<phrase 2>|...            (no chime for these: they answer in words; send before PHRASES)
 #   PHRASES <wake>|<phrase 1>|<phrase 2>|...   (recognise "<wake> <phrase>")
 #   SAY <text>                                  (speak)
@@ -180,7 +180,7 @@ public static class SpRec {
     static void ChimeUnlessQuiet(string phrase) {
         string p = phrase.ToLowerInvariant().Trim();
         if (wakeLower.Length > 0 && p.StartsWith(wakeLower + " ")) p = p.Substring(wakeLower.Length + 1);
-        if (PausedFor.Length > 0) { if (p == PausedFor) SpChime.Play(); return; }
+        if (PausedFor.Length > 0) { if (Array.IndexOf(PausedFor.Split('|'), p) >= 0) SpChime.Play(); return; }
         if (Array.IndexOf(Quiet, p) < 0) SpChime.Play();
     }
     static int levelPeak;

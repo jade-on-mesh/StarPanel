@@ -461,7 +461,7 @@ install, nothing leaves your PC): say the wake word and a command.
 - *computer, status report*: hull, shields, fuel and location, spoken
 - *computer, battle stations* (or *red alert*): combat on your main panel, systems on the next
 - *computer, play the radio*, *stop the radio*, *turn it up*, *turn it down*: see [Radio](#radio)
-- *computer, stop listening*: no answer, and every command is ignored until *computer, voice control on*
+- *computer, stop listening*: no answer, and every command is ignored until *computer, voice control on* or *computer, start listening*
 
 Commands that set a state are skipped when the ship is already in it (no gear up when you said
 down). Spoken warnings (`--speech` on its own, or with `--voice`): power failure, incoming

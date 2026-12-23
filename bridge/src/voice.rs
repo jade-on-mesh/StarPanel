@@ -48,6 +48,8 @@ pub enum Cmd {
 /// "Stop listening" is in force: only `Resume` is acted on, and nothing chimes.
 pub static PAUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub const RESUME_PHRASE: &str = "voice control on";
+/// Every phrase that ends "stop listening" (the helper chimes for these alone while paused).
+pub const RESUME_PHRASES: [&str; 2] = [RESUME_PHRASE, "start listening"];
 /// The wake word has been heard this play session: commands alone count until the game closes.
 pub static AWAKE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -150,6 +152,7 @@ pub fn phrases() -> Vec<(&'static str, Cmd)> {
         ("turn the radio down", Radio(3)),
         ("turn it down", Radio(3)),
         (RESUME_PHRASE, Resume),
+        ("start listening", Resume),
         ("red alert", BattleStations),
     ];
     let a = |action, field, want| Action { action, field, want };
@@ -654,7 +657,7 @@ impl Voice {
     pub fn set_paused(&mut self, on: bool) {
         PAUSED.store(on, std::sync::atomic::Ordering::Relaxed);
         DIAG.lock().expect("voice diag").paused = on;
-        let _ = writeln!(self.stdin, "PAUSE {}", if on { RESUME_PHRASE } else { "" });
+        let _ = writeln!(self.stdin, "PAUSE {}", if on { RESUME_PHRASES.join("|") } else { String::new() });
         let _ = self.stdin.flush();
     }
 
