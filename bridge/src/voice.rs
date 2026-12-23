@@ -495,6 +495,8 @@ pub enum Heard {
 #[derive(Clone, Debug, Default, serde::Serialize)]
 pub struct Diag {
     pub running: bool,
+    /// Listening for commands; false when the helper only speaks (warnings, the companion).
+    pub listening: bool,
     pub ready: bool,
     pub level: u8,
     pub recogniser: String,
@@ -548,7 +550,7 @@ impl Voice {
             cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: no console pops up from StarScreen.exe
         }
         let mut child = cmd.spawn()?;
-        *DIAG.lock().expect("voice diag") = Diag { running: true, ..Default::default() };
+        *DIAG.lock().expect("voice diag") = Diag { running: true, listening: listen, ..Default::default() };
         let mut stdin = child.stdin.take().ok_or_else(|| anyhow::anyhow!("no stdin"))?;
         let stdout = child.stdout.take().ok_or_else(|| anyhow::anyhow!("no stdout"))?;
         let (tx, rx) = mpsc::channel();

@@ -379,6 +379,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
         <label>Voice volume <input type="number" data-t="tts_volume" min="0" max="100" step="5" placeholder="100"><span class="dim">0 to 100. The ElevenLabs voice has its own, under Voice companion.</span></label>
       </div>
       <div class="row" style="gap:10px;align-items:center;margin-top:8px"><button class="btn ghost" id="mic-test" type="button">Test microphone</button><span id="mic-test-r" class="dim" aria-live="polite">Records 3 seconds from the microphone above: speak while it does.</span></div>
+      <p id="v-off" class="warn hide" aria-live="polite"></p>
       <div id="v-diag" class="vdiag hide" aria-live="polite">
         <div class="row" style="gap:10px;align-items:center"><span>Microphone</span><div class="vbar"><div id="v-lvl"></div></div><span id="v-lvl-t" class="dim"></span></div>
         <div class="row" style="gap:8px;align-items:center;margin:8px 0 4px;flex-wrap:wrap" aria-live="polite">
@@ -641,7 +642,16 @@ async function voskRefresh() {
 
 let vSeen = null, vWakeT = 0, vCmdT = 0;
 function voiceDiag(v) {
-  const on = v && v.running;
+  // Ticked but not saved, or saved off: say so instead of a listening panel stuck on "Starting…".
+  const box = document.querySelector('#options [data-k="voice"]');
+  const wanted = box ? box.checked : false;
+  const note = $("v-off");
+  if (note) {
+    const listening = v && v.running && v.listening;
+    note.classList.toggle("hide", listening || !wanted);
+    note.textContent = "Voice commands aren't on yet: click Save at the bottom to start listening.";
+  }
+  const on = v && v.running && v.listening;
   if (on) {
     const now = Date.now();
     if (vSeen && v.wake_seq !== vSeen.wake_seq) vWakeT = now + 3000;
@@ -870,6 +880,13 @@ $("b-save").onclick = async () => {
   setTimeout(() => location.reload(), 2500);
 };
 $("b-models").onclick = () => api("/api/models", {});
+// Turning voice commands on or off takes a restart too: apply it straight away.
+document.querySelectorAll('#options [data-k="voice"], #options [data-k="speech"]').forEach((b) => b.addEventListener("change", () => {
+  if (!!S.settings[b.dataset.k] === b.checked) return;
+  $("v-engine-note").textContent = b.checked ? "Turning voice on: StarScreen restarts in a moment…" : "Turning voice off: StarScreen restarts in a moment…";
+  $("v-engine-note").classList.remove("hide");
+  $("b-save").onclick();
+}));
 // Switching the speech engine takes a restart: do it straight away rather than wait for Save.
 $("v-engine").addEventListener("change", () => {
   if ((S.settings.voice_engine || "") === $("v-engine").value) return;
