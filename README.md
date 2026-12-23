@@ -27,6 +27,10 @@
 > the old file names: a StarPanel app or panel older than 0.9.0 needs one update by hand from the
 > Releases page (its settings, ship models and places still move over the first time it starts).
 
+## New in 1.3.3
+
+- **Sunton ESP32-8048S070C (7").** The screen shows the panel again instead of stripes and a rolling band: a display timing setting corrected. Thanks to miya-sun for finding and testing the fix.
+
 ## New in 1.3.2
 
 - **Arrival card.** It shows the photo of the place you arrived at (the one Navigation shows under Location), and the globe of the body you're arriving at when there is no photo.
