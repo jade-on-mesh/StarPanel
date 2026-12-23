@@ -27,6 +27,63 @@
 > the old file names: a StarPanel app or panel older than 0.9.0 needs one update by hand from the
 > Releases page (its settings, ship models and places still move over the first time it starts).
 
+<p align="center">
+  <img src="docs/img/DRAK-NAV-800.jpg" width="30%" alt="Navigation, Drake theme">
+  <img src="docs/img/ORIG-FLT-800.jpg" width="36%" alt="Flight, Origin theme">
+  <img src="docs/img/VNCL-CMBT-800.jpg" width="30%" alt="Combat, Vanduul theme">
+</p>
+<p align="center">
+  <img src="docs/img/TRIP-FLT-480.jpg" width="24%" alt="StarTrip theme on a 3.5 inch panel">
+  <img src="docs/img/GLASS-FLT-480.jpg" width="24%" alt="Glass cockpit theme on a 3.5 inch panel">
+</p>
+
+**Cheap touchscreens become your cockpit.** StarScreen turns ESP32 touchscreens, an old phone or a
+spare monitor into multifunction displays that follow your ship live: flight, power, shields,
+navigation, combat, missions and trade. Each ship maker gets its own look, and the panels press your
+game binds for you. Download it from [Releases](https://github.com/jade-on-mesh/StarScreen/releases).
+
+<table>
+<tr>
+<td width="50%"><img src="docs/img/quantum-tunnel.gif" alt="The quantum tunnel"><br><b>Quantum travel</b><br><sub>A tunnel on every panel, in your theme's colours if you like.</sub></td>
+<td width="50%"><img src="docs/img/nav-verseguide.gif" alt="Navigation steering to a place"><br><b>Navigation</b><br><sub>Steering to a place by its heading, distance and ETA, from your own /showlocation or VerseGuide.</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/img/now-arriving.gif" alt="The arrival card"><br><b>Now arriving</b><br><sub>Where you've arrived, its gravity, air and daylight.</sub></td>
+<td width="50%"><img src="docs/img/voice-companion.gif" alt="The voice companion's waveform"><br><b>A crew companion</b><br><sub>Voice commands and an in-character companion, its voice drawn on the panels as it speaks.</sub></td>
+</tr>
+</table>
+
+### What's on the panels
+
+<table>
+<tr><td width="33%"><img src="docs/img/RSI-MAP-800.jpg" alt="Star map"><br><b>Star map</b><br><sub>Your system, your route, your position and the places around you.</sub></td><td width="33%"><img src="docs/img/ANVL-SYS-800.jpg" alt="Your ship's own power"><br><b>Your ship's own power</b><br><sub>Its own columns, from weapons and shields to every cooler and the quantum drive.</sub></td><td width="33%"><img src="docs/img/MISC-VIT-800.jpg" alt="Vitals and injuries"><br><b>Vitals and injuries</b><br><sub>Health, oxygen and the environment, with injuries by body part.</sub></td></tr>
+<tr><td width="33%"><img src="docs/img/CRUS-TRADE-800.jpg" alt="Trade"><br><b>Trade</b><br><sub>Prices where you are and the best runs from here, from UEX.</sub></td><td width="33%"><img src="docs/img/ARGO-MSN-800.jpg" alt="Missions"><br><b>Missions</b><br><sub>The contract you took, its brief, its enemies and the clock.</sub></td><td width="33%"><img src="docs/img/VNCL-CMBT-800.jpg" alt="Combat"><br><b>Combat</b><br><sub>Threats, hits taken and your countermeasures.</sub></td></tr>
+</table>
+
+### 27 themes, one for every maker
+
+Drake looks like Drake, Origin like Origin. Or pick StarTrip, Steam gauges, Phosphor CRT, Night red
+and more, for every panel or one each, in the app's Themes tab. Each picture is the same flight screen.
+
+<table>
+<tr><td align="center"><img src="docs/img/themes/DRAK.jpg" width="160" alt="Drake theme"><br><sub>Drake</sub></td><td align="center"><img src="docs/img/themes/ORIG.jpg" width="160" alt="Origin theme"><br><sub>Origin</sub></td><td align="center"><img src="docs/img/themes/AEGS.jpg" width="160" alt="Aegis theme"><br><sub>Aegis</sub></td><td align="center"><img src="docs/img/themes/ANVL.jpg" width="160" alt="Anvil theme"><br><sub>Anvil</sub></td><td align="center"><img src="docs/img/themes/RSI.jpg" width="160" alt="RSI theme"><br><sub>RSI</sub></td></tr>
+<tr><td align="center"><img src="docs/img/themes/MISC.jpg" width="160" alt="MISC theme"><br><sub>MISC</sub></td><td align="center"><img src="docs/img/themes/CRUS.jpg" width="160" alt="Crusader theme"><br><sub>Crusader</sub></td><td align="center"><img src="docs/img/themes/ARGO.jpg" width="160" alt="Argo theme"><br><sub>Argo</sub></td><td align="center"><img src="docs/img/themes/CNOU.jpg" width="160" alt="Consolidated Outland theme"><br><sub>Consolidated Outland</sub></td><td align="center"><img src="docs/img/themes/BANU.jpg" width="160" alt="Banu theme"><br><sub>Banu</sub></td></tr>
+<tr><td align="center"><img src="docs/img/themes/XIAN.jpg" width="160" alt="Aopoa theme"><br><sub>Aopoa</sub></td><td align="center"><img src="docs/img/themes/GAMA.jpg" width="160" alt="Gatac theme"><br><sub>Gatac</sub></td><td align="center"><img src="docs/img/themes/GRIN.jpg" width="160" alt="Greycat theme"><br><sub>Greycat</sub></td><td align="center"><img src="docs/img/themes/KRIG.jpg" width="160" alt="Kruger theme"><br><sub>Kruger</sub></td><td align="center"><img src="docs/img/themes/VNCL.jpg" width="160" alt="Vanduul theme"><br><sub>Vanduul</sub></td></tr>
+<tr><td align="center"><img src="docs/img/themes/ESPR.jpg" width="160" alt="Esperia theme"><br><sub>Esperia</sub></td><td align="center"><img src="docs/img/themes/TMBL.jpg" width="160" alt="Tumbril theme"><br><sub>Tumbril</sub></td><td align="center"><img src="docs/img/themes/RACE.jpg" width="160" alt="Mirai theme"><br><sub>Mirai</sub></td><td align="center"><img src="docs/img/themes/TRIP.jpg" width="160" alt="StarTrip theme"><br><sub>StarTrip</sub></td><td align="center"><img src="docs/img/themes/GLASS.jpg" width="160" alt="Glass cockpit theme"><br><sub>Glass cockpit</sub></td></tr>
+<tr><td align="center"><img src="docs/img/themes/STEAM.jpg" width="160" alt="Steam gauges theme"><br><sub>Steam gauges</sub></td><td align="center"><img src="docs/img/themes/PHOS.jpg" width="160" alt="Phosphor CRT theme"><br><sub>Phosphor CRT</sub></td><td align="center"><img src="docs/img/themes/VECT.jpg" width="160" alt="Vector wireframe theme"><br><sub>Vector wireframe</sub></td><td align="center"><img src="docs/img/themes/NIGHT.jpg" width="160" alt="Night red theme"><br><sub>Night red</sub></td><td align="center"><img src="docs/img/themes/HIVIS.jpg" width="160" alt="High visibility theme"><br><sub>High visibility</sub></td></tr>
+</table>
+
+### Fits the screen you have, and one app runs it all
+
+<p>
+  <img src="docs/img/BANU-FLT-800.jpg" width="49%" alt="A 7 inch panel, Banu theme">
+  <img src="docs/img/app-themes.jpg" width="49%" alt="The StarScreen app's Themes tab">
+</p>
+
+From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a window on any monitor. The
+app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
+one button. *Pictures from the StarScreen simulator with demo flight data.*
+
 ## New in 1.3.7
 
 - **Loot.** Ask the companion *where can I loot an FS-9 LMG?* or *where does the Arrowhead drop?*: it
