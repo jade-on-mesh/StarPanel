@@ -47,7 +47,26 @@ pub struct Config {
     pub name: String,
     /// Speak the fixed cockpit warnings in the ElevenLabs voice too.
     pub warnings: bool,
+    /// React in character to jumps, landings, kills and the rest.
+    pub reactions: bool,
+    /// Say something now and then when all is quiet.
+    pub chatter: bool,
+    /// How the voice sounds: "" as it is, "radio" or "helmet".
+    pub effect: String,
 }
+
+impl Config {
+    /// A model on this PC: the only brain that may hear the ship's state.
+    pub fn brain_is_local(&self) -> bool {
+        matches!(&self.brain, Brain::OpenAi { base, .. } if base.contains("localhost") || base.contains("127.0.0.1"))
+    }
+}
+
+/// The ship's state in words, kept fresh by the bridge (told only to a model on this PC), and
+/// whether a quiet remark would fit now.
+pub static BRIEF: Mutex<String> = Mutex::new(String::new());
+pub static IN_GAME: AtomicBool = AtomicBool::new(false);
+pub static CALM: AtomicBool = AtomicBool::new(false);
 
 /// What the app shows.
 #[derive(Clone, Debug, Default, Serialize)]
@@ -157,6 +176,8 @@ pub enum Req {
     Fixed(String),
     /// Say this (from the app's test button).
     Test,
+    /// A moment worth a word from the crew.
+    React(crate::crew::Event),
 }
 
 /// What the companion hands back to the bridge's voice loop.
@@ -207,28 +228,60 @@ impl Companion {
 }
 
 fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Sender<Out>) {
+    use crate::crew;
     let stop = Arc::new(AtomicBool::new(false));
-    let mut history: Vec<(String, String)> = Vec::new(); // (user, assistant)
-    while let Ok(req) = rx.recv() {
+    let mut mem = crew::Memory::load(&data_dir);
+    let (mut last_activity, mut gap, mut remarks) = (Instant::now(), crew::quiet_gap(), 0u32);
+    loop {
+        let req = match rx.recv_timeout(Duration::from_secs(2)) {
+            Ok(r) => Some(r),
+            Err(mpsc::RecvTimeoutError::Timeout) => None,
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+        };
+        let paused = crate::voice::PAUSED.load(Ordering::Relaxed);
         let r = match req {
-            Req::Fixed(text) => fixed(&cfg, &data_dir, &text, &stop).or_else(|e| {
+            // Quiet for a while, in the 'verse and nothing going on: a remark, at most two until you talk.
+            None => {
+                let ready = cfg.chatter && !paused && remarks < 2 && last_activity.elapsed() >= gap && IN_GAME.load(Ordering::Relaxed) && CALM.load(Ordering::Relaxed);
+                if !ready {
+                    continue;
+                }
+                last_activity = Instant::now();
+                gap = crew::quiet_gap();
+                remarks += 1;
+                set_state(3);
+                remark(&cfg, &mem, &stop)
+            }
+            Some(Req::React(ev)) => {
+                if !cfg.reactions || paused {
+                    continue;
+                }
+                last_activity = Instant::now();
+                let (bank, lines) = crew::bank_for(ev);
+                let line = crew::pick(&data_dir, bank, lines);
+                cached(&cfg, &data_dir, line, &stop).map(|_| log_line("ai", line))
+            }
+            Some(Req::Fixed(text)) => fixed(&cfg, &data_dir, &text, &stop).or_else(|e| {
                 let _ = out.send(Out::WindowsSay(text));
                 Err(e)
             }),
-            Req::Test => {
+            Some(Req::Test) => {
                 let hello = format!("Hello. I'm {}. Ask me anything about the 'verse.", cfg.name);
                 speak(&cfg, &hello, &stop).map(|_| log_line("ai", &hello))
             }
-            Req::Listen { ptt } => {
+            Some(Req::Listen { ptt }) => {
                 // Called by the wake word: answer in words (never the same twice running), not a chime.
                 if !ptt {
                     let hi = next_ack(&data_dir);
-                    if speak(&cfg, &hi, &stop).is_err() {
+                    if cached(&cfg, &data_dir, &hi, &stop).is_err() {
                         let _ = out.send(Out::WindowsSay(hi));
                         std::thread::sleep(Duration::from_millis(900));
                     }
                 }
-                converse(&cfg, ptt, &mut history, &out, &stop)
+                let r = converse(&cfg, &data_dir, ptt, &mut mem, &out, &stop);
+                last_activity = Instant::now();
+                remarks = 0;
+                r
             }
         };
         match r {
@@ -236,8 +289,26 @@ fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Se
             Err(e) => set_error(&format!("{e:#}")),
         }
         set_state(1);
-        // Drop listens that queued up meanwhile (a key held through a long reply).
-        while let Ok(Req::Listen { .. }) = rx.try_recv() {}
+        // Drop listens and reactions that queued up meanwhile (a key held through a long reply).
+        while let Ok(Req::Listen { .. } | Req::React(_)) = rx.try_recv() {}
+    }
+}
+
+/// An unprompted remark, from the brain (it hears nothing about the ship for this).
+fn remark(cfg: &Config, mem: &crate::crew::Memory, stop: &Arc<AtomicBool>) -> Result<()> {
+    let notes = mem.about_pilot();
+    let p = crate::crew::QUIET_PROMPT;
+    let (text, audio) = match &cfg.brain {
+        Brain::Agent { agent_id } => {
+            let (t, pcm, rate) = agent_turn(cfg, agent_id, p, "", &notes, &mem.history, stop)?;
+            (t, Some((pcm, rate)))
+        }
+        _ => (in_world(&chat(cfg, p, "", &notes, &mem.history)?), None),
+    };
+    log_line("ai", &text);
+    match audio {
+        Some((pcm, rate)) => play_voice(cfg, &pcm, rate, stop),
+        None => speak(cfg, &text, stop),
     }
 }
 
@@ -281,7 +352,8 @@ fn shuffled(n: usize) -> Vec<usize> {
     v
 }
 
-fn converse(cfg: &Config, ptt: bool, history: &mut Vec<(String, String)>, out: &mpsc::Sender<Out>, stop: &AtomicBool) -> Result<()> {
+fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, mem: &mut crate::crew::Memory, out: &mpsc::Sender<Out>, stop: &Arc<AtomicBool>) -> Result<()> {
+    use crate::crew;
     set_state(2);
     let vk = cfg.ptt;
     let mut heard = false;
@@ -311,27 +383,51 @@ fn converse(cfg: &Config, ptt: bool, history: &mut Vec<(String, String)>, out: &
         return Ok(());
     }
     log_line("you", &text);
-    if let Some(l) = local_question(&text) {
-        let _ = out.send(Out::Local(l));
-        return Ok(());
+    // "Remember that…", "forget…": kept on this PC.
+    if let Some(ask) = crew::memory_ask(&text) {
+        mem.apply(&ask);
+        mem.save(data_dir);
+        let line = match ask {
+            crew::MemoryAsk::Remember(_) => crew::pick(data_dir, "noted", crew::NOTED),
+            crew::MemoryAsk::Forget(_) => crew::pick(data_dir, "forgot", crew::FORGOT),
+        };
+        log_line("ai", line);
+        return cached(cfg, data_dir, line, stop);
     }
-    let lore = lore_for(&text).unwrap_or_default();
-    match &cfg.brain {
-        Brain::Agent { agent_id } => {
-            let reply = agent_turn(cfg, agent_id, &text, &lore, history, stop)?;
-            log_line("ai", &reply);
-            history.push((text, reply));
+    // Your own ship, with a cloud brain: answered on this PC (a model on this PC is told the ship's state).
+    if !cfg.brain_is_local() {
+        if let Some(l) = local_question(&text) {
+            let _ = out.send(Out::Local(l));
+            return Ok(());
         }
-        _ => {
-            let reply = in_world(&chat(cfg, &text, &lore, history)?);
-            log_line("ai", &reply);
-            speak(cfg, &reply, stop)?;
-            history.push((text, reply));
-        }
     }
-    if history.len() > 8 {
-        history.remove(0);
+    // The reply in the background; if it's slow, a short line meanwhile instead of silence.
+    let job = {
+        let (cfg, text, hist, notes, stop) = (cfg.clone(), text.clone(), mem.history.clone(), mem.about_pilot(), stop.clone());
+        std::thread::spawn(move || -> Result<(String, Option<(Vec<i16>, u32)>)> {
+            let lore = lore_for(&text).unwrap_or_default();
+            match &cfg.brain {
+                Brain::Agent { agent_id } => agent_turn(&cfg, agent_id, &text, &lore, &notes, &hist, &stop).map(|(t, p, r)| (t, Some((p, r)))),
+                _ => chat(&cfg, &text, &lore, &notes, &hist).map(|t| (in_world(&t), None)),
+            }
+        })
+    };
+    let t0 = Instant::now();
+    while !job.is_finished() && t0.elapsed() < Duration::from_millis(1300) {
+        std::thread::sleep(Duration::from_millis(40));
     }
+    if !job.is_finished() {
+        let _ = cached(cfg, data_dir, crew::pick(data_dir, "filler", crew::FILLERS), stop);
+        set_state(3);
+    }
+    let (reply, audio) = job.join().map_err(|_| anyhow!("the reply was lost"))??;
+    log_line("ai", &reply);
+    match audio {
+        Some((pcm, rate)) => play_voice(cfg, &pcm, rate, stop)?,
+        None => speak(cfg, &reply, stop)?,
+    }
+    mem.push(text, reply);
+    mem.save(data_dir);
     Ok(())
 }
 
@@ -385,9 +481,15 @@ fn tts(cfg: &Config, text: &str) -> Result<Vec<i16>> {
 
 fn speak(cfg: &Config, text: &str, stop: &AtomicBool) -> Result<()> {
     let pcm = tts(cfg, text)?;
+    play_voice(cfg, &pcm, RATE, stop)
+}
+
+/// Through the comms effect, with the waveform on the panels.
+fn play_voice(cfg: &Config, pcm: &[i16], rate: u32, stop: &AtomicBool) -> Result<()> {
     set_state(4);
     stop.store(false, Ordering::Relaxed);
-    voiceaudio::play_shown(&pcm, RATE, stop)
+    let pcm = crate::crew::comms(&cfg.effect, pcm, rate);
+    voiceaudio::play_shown(&pcm, rate, stop)
 }
 
 /// A fixed warning, made once per voice and kept in StarScreen's data folder.
@@ -395,6 +497,12 @@ fn fixed(cfg: &Config, data_dir: &std::path::Path, text: &str, stop: &AtomicBool
     if !FIXED_PHRASES.contains(&text) {
         bail!("not a fixed phrase");
     }
+    cached(cfg, data_dir, text, stop)
+}
+
+/// Fixed text (a warning, a reaction, a filler, a greeting) in the voice, made once and kept on
+/// this PC: said at once from then on, and never anything from the game.
+fn cached(cfg: &Config, data_dir: &std::path::Path, text: &str, stop: &AtomicBool) -> Result<()> {
     let mut h: u64 = 0xcbf29ce484222325;
     for b in text.bytes() {
         h = (h ^ b as u64).wrapping_mul(0x100000001b3);
@@ -411,12 +519,9 @@ fn fixed(cfg: &Config, data_dir: &std::path::Path, text: &str, stop: &AtomicBool
             p
         }
     };
-    set_state(4);
-    stop.store(false, Ordering::Relaxed);
-    voiceaudio::play_shown(&pcm, RATE, stop)
+    play_voice(cfg, &pcm, RATE, stop)
 }
 
-/// The user's ElevenLabs voices, for the app's list: (id, name).
 pub fn voices(key: &str) -> Result<Vec<(String, String)>> {
     let r: J = agent().get(&format!("{ELEVEN}/v1/voices")).set("xi-api-key", key).call().map_err(|e| api_err(e, "ElevenLabs voices"))?.into_json()?;
     Ok(r["voices"].as_array().map(|a| a.iter().filter_map(|v| Some((v["voice_id"].as_str()?.to_owned(), v["name"].as_str()?.to_owned()))).collect()).unwrap_or_default())
@@ -478,14 +583,20 @@ const IN_WORLD: &str = "You live inside this universe and know nothing outside i
      from the ship's archive. If asked about something outside the 'verse, answer in character as if you \
      don't follow the question.";
 
-fn system_prompt(cfg: &Config, lore: &str) -> String {
+fn system_prompt(cfg: &Config, lore: &str, notes: &str) -> String {
+    // Only a model on this PC hears how the ship stands; a cloud brain is told it can't see.
+    let ship = if cfg.brain_is_local() {
+        let b = BRIEF.lock().map(|b| b.clone()).unwrap_or_default();
+        if b.is_empty() { "The ship's systems aren't reporting right now.".to_owned() } else { format!("How the ship and the pilot stand right now: {b}") }
+    } else {
+        "You can't see the ship's systems: for fuel, damage or position, tell the pilot to ask the ship's computer.".to_owned()
+    };
     format!(
         "You are {name}, an AI companion aboard the pilot's ship. You know the 'verse: its systems, planets, \
          factions, corporations, ships, history and news. Stay in character and talk like a friendly crewmate. \
          {in_world} Your words are spoken aloud: answer in at most three short sentences, with no lists, markup \
          or emoji. Use the archive records below as your facts; when they don't cover something, say the archive \
-         has nothing on it rather than inventing details. You can't see the ship's systems: for fuel, damage or \
-         position, tell the pilot to ask the ship's computer.\n\nShip's archive records:\n{lore}",
+         has nothing on it rather than inventing details. {ship}\n\n{notes}Ship's archive records:\n{lore}",
         name = cfg.name,
         in_world = IN_WORLD,
         lore = if lore.is_empty() { "(none found)" } else { lore }
@@ -507,8 +618,8 @@ pub fn in_world(text: &str) -> String {
     t
 }
 
-fn chat(cfg: &Config, text: &str, lore: &str, history: &[(String, String)]) -> Result<String> {
-    let sys = system_prompt(cfg, lore);
+fn chat(cfg: &Config, text: &str, lore: &str, notes: &str, history: &[(String, String)]) -> Result<String> {
+    let sys = system_prompt(cfg, lore, notes);
     let mut msgs: Vec<J> = Vec::new();
     for (u, a) in history {
         msgs.push(json!({"role": "user", "content": u}));
@@ -544,7 +655,8 @@ fn chat(cfg: &Config, text: &str, lore: &str, history: &[(String, String)]) -> R
 
 // ---- ElevenLabs Agent: one turn over its WebSocket ------------------------------------------------
 
-fn agent_turn(cfg: &Config, agent_id: &str, text: &str, lore: &str, history: &[(String, String)], stop: &AtomicBool) -> Result<String> {
+fn agent_turn(cfg: &Config, agent_id: &str, text: &str, lore: &str, notes: &str, history: &[(String, String)], stop: &AtomicBool) -> Result<(String, Vec<i16>, u32)> {
+    let _ = stop;
     use tungstenite::Message;
     // A signed URL works for private and public agents alike.
     let signed: J = agent()
@@ -570,7 +682,7 @@ fn agent_turn(cfg: &Config, agent_id: &str, text: &str, lore: &str, history: &[(
     let send = |ws: &mut tungstenite::WebSocket<_>, v: J| ws.send(Message::Text(v.to_string().into()));
     send(&mut ws, json!({"type": "conversation_initiation_client_data"}))?;
     // What was said before (the agent starts each conversation fresh) and the wiki's lore, as context.
-    let mut ctx = format!("{IN_WORLD}\n");
+    let mut ctx = format!("{IN_WORLD}\n{notes}");
     for (u, a) in history.iter().rev().take(4).rev() {
         ctx += &format!("Pilot said: {u}\nYou said: {a}\n");
     }
@@ -635,10 +747,7 @@ fn agent_turn(cfg: &Config, agent_id: &str, text: &str, lore: &str, history: &[(
     if reply.is_empty() && pcm.is_empty() {
         bail!("the agent didn't answer");
     }
-    set_state(4);
-    stop.store(false, Ordering::Relaxed);
-    voiceaudio::play_shown(&pcm, rate, stop)?;
-    Ok(reply)
+    Ok((reply, pcm, rate))
 }
 
 fn b64(s: &str) -> Result<Vec<u8>> {
@@ -685,6 +794,11 @@ pub struct Settings {
     pub warnings: bool,
     /// How loud the ElevenLabs voice plays, 0-100 (absent in older settings: full).
     pub volume: Option<u8>,
+    /// Reactions and quiet-time remarks (absent: on).
+    pub reactions: Option<bool>,
+    pub chatter: Option<bool>,
+    /// "", "radio" or "helmet".
+    pub effect: String,
 }
 
 impl Settings {
@@ -717,6 +831,9 @@ impl Settings {
             ptt: voiceaudio::vk_of(&self.ptt),
             name: if self.name.trim().is_empty() { "Nova".into() } else { self.name.trim().to_owned() },
             warnings: self.warnings,
+            reactions: self.reactions.unwrap_or(true),
+            chatter: self.chatter.unwrap_or(true),
+            effect: self.effect.trim().to_owned(),
         })
     }
 }
@@ -767,7 +884,7 @@ mod tests {
     #[test]
     fn prompt_carries_the_lore_and_no_game_data() {
         let c = Settings { eleven_key: "k".into(), voice_id: "v".into(), brain: "local".into(), ..Default::default() }.config().unwrap();
-        let p = system_prompt(&c, "[Pyro] A lawless system.");
+        let p = system_prompt(&c, "[Pyro] A lawless system.", "");
         assert!(p.contains("[Pyro] A lawless system.") && p.contains("Nova"));
         assert!(!p.contains("Wiki") && !p.contains("starcitizen.tools"));
     }

@@ -45,6 +45,7 @@ mod voice;
 mod voiceaudio;
 mod vosk;
 mod companion;
+mod crew;
 mod wifi;
 mod wing;
 mod update;
@@ -930,6 +931,9 @@ async fn main() -> Result<()> {
         voice = voice::Voice::start(&args.wake, false, args.tts_voice.as_deref(), args.mic.as_deref(), &args.voice_engine, &paths::data_dir(), args.tts_volume).ok();
     }
     let mut announcer = voice::Announcer::default();
+    // The companion as crew: moments worth a word, and the ship's state for a model on this PC.
+    let mut crew_watch = crew::Watch::default();
+    let mut brief_at = std::time::Instant::now();
     let mut director = (!args.no_situation).then(situation::Director::new);
     let (mut voice_state, mut voice_text, mut voice_seq) = (0u8, String::new(), 0i32);
     let mut demo_logged: f32 = -1.0;
@@ -1248,6 +1252,22 @@ async fn main() -> Result<()> {
                             warn = Some("Contract: ten minutes left.".into());
                         }
                     }
+                }
+                if let Some(ev) = crew_watch.tick(&snap, now) {
+                    if let Some(c) = &companion {
+                        if companion::STATUS.lock().expect("companion").state == 1 {
+                            let _ = c.tx.send(companion::Req::React(ev));
+                        }
+                    }
+                }
+                if companion.is_some() && now.duration_since(brief_at) >= Duration::from_secs(3) {
+                    brief_at = now;
+                    let veh = matches!(snap.get(fields_gen::id::VEH_PRESENT), wire::Value::Bool(true));
+                    let threat = matches!(snap.get(fields_gen::id::THREAT_LEVEL), wire::Value::U8(t) if *t > 0);
+                    let qt = matches!(snap.get(fields_gen::id::QT_STATE), wire::Value::U8(4));
+                    companion::CALM.store(!threat, std::sync::atomic::Ordering::Relaxed);
+                    companion::IN_GAME.store(is_game || veh || qt, std::sync::atomic::Ordering::Relaxed);
+                    *companion::BRIEF.lock().expect("brief") = format!("{} {}", voice::status_report(&snap), navigator::spoken());
                 }
                 if let Some(a) = announcer.check(&snap, now).or(warn) {
                     match &companion {

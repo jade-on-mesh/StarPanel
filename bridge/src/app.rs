@@ -883,6 +883,7 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 "has_eleven_key": !c.eleven_key.is_empty(), "has_claude_key": !c.claude_key.is_empty(), "has_openai_key": !c.openai_key.is_empty(),
                 "voice_id": c.voice_id, "brain": c.brain, "agent_id": c.agent_id, "claude_model": c.claude_model,
                 "openai_base": c.openai_base, "openai_model": c.openai_model, "ptt": c.ptt, "name": c.name, "warnings": c.warnings, "volume": c.volume.unwrap_or(100),
+                "reactions": c.reactions.unwrap_or(true), "chatter": c.chatter.unwrap_or(true), "effect": c.effect,
                 "ready": c.config().is_some(), "state": st.state, "error": st.error, "log": st.log,
             }))
         }
@@ -906,6 +907,15 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 }
                 if let Some(w) = body["warnings"].as_bool() {
                     c.warnings = w;
+                }
+                if let Some(w) = body["reactions"].as_bool() {
+                    c.reactions = Some(w);
+                }
+                if let Some(w) = body["chatter"].as_bool() {
+                    c.chatter = Some(w);
+                }
+                if let Some(v) = txt("effect", 20) {
+                    c.effect = if ["radio", "helmet"].contains(&v.as_str()) { v } else { String::new() };
                 }
                 if let Some(v) = body["volume"].as_u64() {
                     c.volume = Some(v.min(100) as u8);

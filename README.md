@@ -527,6 +527,21 @@ talk key, and **Save**. Windows only for listening and speaking.
 - **Warnings in this voice** (optional): the fixed warnings (*Shields down.*, *Incoming missile.*...)
   are made once in your ElevenLabs voice and kept in `%LOCALAPPDATA%\StarScreen\voice_cache`.
   They're fixed phrases, so no game numbers are ever sent.
+- **Stays in the 'verse:** it never mentions a game, players, developers, servers or lore; it
+  greets you in words when called ("Yes?", "Go ahead."), never the same line twice running.
+- **Crew moments** (on by default): a word in character when you power up, jump, drop out of
+  quantum, land, take off, score a kill, take a contract or go down, with a cooldown for each. The
+  lines are fixed text voiced once and kept on your PC, so nothing from the game is sent.
+- **No dead air:** when a reply takes more than a second it says a short line first ("Let me
+  check the archive."), and on a calm flight it now and then says something unprompted, at most
+  twice until you talk. Those remarks get no game data either.
+- **Memory:** the conversation carries over between sessions, and so does anything you ask it to
+  remember (*remember that I fly for the Wildcats*); *forget that…* or *forget everything*. Kept in
+  `companion_memory.json` on your PC.
+- **Voice sound:** as it is, a comms radio or inside the helmet. While it speaks, the panels show its
+  waveform, kept in step with what the speakers are playing.
+- **A model on your PC** as the brain also gets the ship's state (hull, shields, fuel, place,
+  contract), so it can talk about it in its own voice; a cloud brain never does.
 - Your words go to ElevenLabs (speech to text and the voice) and to the brain you chose, under
   their terms and on your account. Keys are kept in `companion.json` in StarScreen's data folder
   and never shown back in the app; **Remove keys** deletes them.
