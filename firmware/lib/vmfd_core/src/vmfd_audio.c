@@ -284,7 +284,7 @@ static inline int32_t wave(voice_t *v, uint32_t freq) {
 // ---- The radio from the bridge: 16 kHz μ-law, a ring the link fills and render empties -----------
 #define RADIO_RING 8192                 // half a second
 #define RADIO_START 4000                // a quarter-second buffered before it plays
-static uint8_t s_radio[RADIO_RING];
+static uint8_t *s_radio;                // allocated when the radio first plays (the ESP32's static RAM is full)
 static volatile uint32_t s_radio_w, s_radio_r;
 static volatile bool s_radio_on;
 static volatile uint32_t s_radio_last;   // s_clock when data last came
@@ -297,6 +297,11 @@ static int16_t ulaw(uint8_t u) {
 }
 
 void vmfd_audio_stream(const uint8_t *ulaw_bytes, size_t n) {
+    if (!s_radio) {
+        uint8_t *b = (uint8_t *)malloc(RADIO_RING);
+        if (!b) return;
+        s_radio = b;
+    }
     for (size_t i = 0; i < n; i++) {
         if (s_radio_w - s_radio_r >= RADIO_RING) break;   // full: drop the rest
         s_radio[s_radio_w % RADIO_RING] = ulaw_bytes[i];
@@ -318,7 +323,8 @@ void vmfd_audio_render(int16_t *out, int n) {
     int vol = s_volume;
     uint32_t have = s_radio_w - s_radio_r;
     if (!s_radio_on && have >= RADIO_START) s_radio_on = true;
-    if (s_radio_on && have == 0) s_radio_on = false;   // ran dry: buffer again before playing on
+    if (s_radio_on && have == 0) s_radio_on = false;
+    if (!s_radio) s_radio_on = false;   // ran dry: buffer again before playing on
     uint32_t loud_f = 0;
     int loud = 0;
     for (int k = 0; k < n; k++) {
