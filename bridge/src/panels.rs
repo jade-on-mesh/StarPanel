@@ -26,11 +26,28 @@ pub struct PanelInfo {
     pub board: String,
     /// Where it sits in a panel wall: 0 none, 1 left, 2 centre, 3 right, 4 overhead, 5 low.
     pub place: u8,
+    /// Its theme setting: 0 AUTO, else the theme's index + 1 (themes::CODES); 255 not told yet.
+    pub theme: u8,
 }
 
 /// Places the app set for panels (by port), waiting to be sent to them.
 pub static PLACE_SET: std::sync::LazyLock<Mutex<std::collections::HashMap<String, u8>>> =
     std::sync::LazyLock::new(|| Mutex::new(std::collections::HashMap::new()));
+
+/// Themes the app set for panels (by port), waiting to be sent to them.
+pub static THEME_SET: std::sync::LazyLock<Mutex<std::collections::HashMap<String, u8>>> =
+    std::sync::LazyLock::new(|| Mutex::new(std::collections::HashMap::new()));
+
+/// Sends each connected panel the theme the app now wants for it.
+pub fn apply_themes() {
+    let panels = PANELS.lock().expect("panels").clone();
+    let mut set = THEME_SET.lock().expect("themes");
+    for (port, p) in panels {
+        if let Some(w) = crate::themes::wanted_now(&p.name).filter(|w| *w != p.theme) {
+            set.insert(port, w);
+        }
+    }
+}
 
 /// The panels connected now, by port.
 pub static PANELS: std::sync::LazyLock<Mutex<std::collections::BTreeMap<String, PanelInfo>>> =
@@ -322,7 +339,7 @@ fn run_session_inner(
                     }
                     PANELS.lock().expect("panels").insert(
                         port.clone(),
-                        PanelInfo { port: port.clone(), name: name.clone(), kind, fw: fw.clone(), board: board.clone(), place: 0 },
+                        PanelInfo { port: port.clone(), name: name.clone(), kind, fw: fw.clone(), board: board.clone(), place: 0, theme: 255 },
                     );
                     wants_models = kind == 1;
                     // A panel switched to a side panel or button box (its role in Settings) stops
@@ -385,6 +402,15 @@ fn run_session_inner(
                     planet_sent = [0; 8];
                     planet_queue.iter_mut().for_each(|q| q.clear());
                 }
+                Some(FromPanel::Cmd(wire::PanelCmd::Theme(t))) => {
+                    if let Some(pi) = PANELS.lock().expect("panels").get_mut(&port) {
+                        pi.theme = t;
+                    }
+                    // The app picked another theme for it: send that.
+                    if let Some(w) = crate::themes::wanted_now(&panel_name).filter(|w| *w != t) {
+                        THEME_SET.lock().expect("themes").insert(port.clone(), w);
+                    }
+                }
                 Some(FromPanel::Cmd(wire::PanelCmd::Place(place))) => {
                     if let Some(pi) = PANELS.lock().expect("panels").get_mut(&port) {
                         pi.place = place;
@@ -432,6 +458,9 @@ fn run_session_inner(
         }
         if let Some(place) = PLACE_SET.lock().expect("places").remove(&port) {
             out.extend(wire::frame(&wire::setting(1, place)));
+        }
+        if let Some(t) = THEME_SET.lock().expect("themes").remove(&port) {
+            out.extend(wire::frame(&wire::setting(2, t)));
         }
 
         // State: changes at most every 33 ms (30 a second), everything every 2 s.

@@ -3562,6 +3562,17 @@ static void dead_tap_cb(lv_event_t *e) {
 }
 vmfd_settings_t *vmfd_core_settings(void) { return &g_settings; }
 void vmfd_ui_setting(uint8_t key, uint8_t value) {
+    // The theme picked in the app: for ships and on foot alike (AUTO keeps the on-foot theme).
+    if (key == 2 && value <= VMFD_THEME_COUNT) {
+        if (g_settings.theme != value || (value > 0 && g_settings.fallback != value - 1)) {
+            g_settings.theme = value;
+            if (value > 0) g_settings.fallback = (uint8_t)(value - 1);
+            vmfd_board_save_settings(&g_settings);
+            if (s_page == PG_SET) ui_rebuild();
+        }
+        vmfd_send_theme(g_settings.theme);
+        return;
+    }
     if (key == 1 && value <= 5 && g_settings.reserved[3] != value) {
         g_settings.reserved[3] = value;
         vmfd_board_save_settings(&g_settings);
@@ -6565,6 +6576,11 @@ static void threat_tick(void) {
 }
 
 void vmfd_ui_tick(void) {
+    // The theme setting changed (here or from the app): tell the app.
+    {
+        static int told = -1;
+        if (told != g_settings.theme) { told = g_settings.theme; vmfd_send_theme(g_settings.theme); }
+    }
     int want = desired_theme();
     // Getting in or out of a vehicle: rebuild once it has held for 1.5 s, so a seat change
     // or a moment's gap in telemetry doesn't rebuild the screen over and over.

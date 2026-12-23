@@ -641,6 +641,11 @@ void vmfd_send_wing_ping(const char *handle) {
     send_payload(p, 3 + n);
 }
 
+void vmfd_send_theme(uint8_t theme) {
+    uint8_t p[3] = {0x0B, 12, theme};
+    send_payload(p, 3);
+}
+
 void vmfd_send_place(uint8_t place) {
     uint8_t p[3] = {0x0B, 11, place};
     send_payload(p, 3);
@@ -812,6 +817,7 @@ static void handle_payload_(const uint8_t *p, size_t len) {
                 }
                 // Where this panel sits in a panel wall, for the app and the page picks.
                 vmfd_send_place(vmfd_core_settings()->reserved[3]);
+                vmfd_send_theme(vmfd_core_settings()->theme);
             }
             break;
         case 0x03:
@@ -849,7 +855,7 @@ static void handle_payload_(const uint8_t *p, size_t len) {
         case 0x0D:
             apply_planet(p, len);
             break;
-        case 0x0E:  // SETTING from the app: key 1 = place in a panel wall
+        case 0x0E:  // SETTING from the app: key 1 = place in a panel wall, 2 = theme
             if (len >= 3) vmfd_ui_setting(p[1], p[2]);
             break;
         case 0x0F:  // PARTS: where the ship's moving parts are now

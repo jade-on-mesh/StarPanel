@@ -698,6 +698,13 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
         let page = PAGE.replace("{{KEY}}", &ctx.key).replace("{{VERSION}}", env!("CARGO_PKG_VERSION")).replace("{{LOGO}}", LOGO).replace("{{MBTC}}", &png_uri(MBTC)).replace("{{ICON}}", &png_uri(ICON));
         return respond(&stream, "200 OK", "text/html; charset=utf-8", page.as_bytes());
     }
+    if req.method == "GET" && req.path.starts_with("/theme/") {
+        let code = req.path.trim_start_matches("/theme/").trim_end_matches(".jpg");
+        return match crate::themes::picture(code) {
+            Some(p) => respond(&stream, "200 OK", "image/jpeg", p),
+            None => respond(&stream, "404 Not Found", "text/plain", b""),
+        };
+    }
     if !req.path.starts_with("/api/") {
         return respond(&stream, "404 Not Found", "text/plain", b"");
     }
@@ -1093,6 +1100,34 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             out.sort_by_key(|r| !r["owned"].as_bool().unwrap_or(false));
             out.truncate(40);
             json_ok(&stream, &json!(out))
+        }
+        ("GET", "/api/themes") => {
+            let c = crate::themes::CHOICES.lock().expect("themes").clone();
+            let panels: Vec<_> = crate::panels::PANELS.lock().expect("panels").values().map(|p| json!({
+                "port": p.port, "name": p.name, "board": p.board,
+                "theme": match p.theme { 0 => "AUTO".to_owned(), t => crate::themes::CODES.get(t as usize - 1).map(|(c, _)| c.to_string()).unwrap_or_default() },
+            })).collect();
+            json_ok(&stream, &json!({
+                "themes": crate::themes::CODES.iter().map(|(c, n)| json!({"code": c, "name": n})).collect::<Vec<_>>(),
+                "global": c.global, "per": c.panels, "panels": panels,
+            }))
+        }
+        ("POST", "/api/themes") => {
+            let mut c = crate::themes::CHOICES.lock().expect("themes").clone();
+            let ok = |v: &str| v.is_empty() || crate::themes::value_of(v).is_some();
+            if let Some(g) = body["global"].as_str().filter(|g| ok(g)) {
+                c.global = g.to_owned();
+            }
+            if let (Some(name), Some(t)) = (body["panel"].as_str(), body["theme"].as_str().filter(|t| ok(t))) {
+                if t.is_empty() {
+                    c.panels.remove(name);
+                } else {
+                    c.panels.insert(name.to_owned(), t.to_owned());
+                }
+            }
+            crate::themes::save(&c)?;
+            crate::panels::apply_themes();
+            json_ok(&stream, &json!({"ok": true}))
         }
         ("GET", "/api/credits") => json_ok(&stream, &json!(crate::placepics::credits())),
         ("GET", "/api/wikelo") => {

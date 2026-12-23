@@ -51,6 +51,7 @@ mod uexask;
 mod lore;
 mod lorebook;
 mod radio;
+mod themes;
 mod wifi;
 mod wing;
 mod update;
@@ -1081,7 +1082,7 @@ async fn main() -> Result<()> {
                         nav.command(c);
                     }
                 }
-                wire::PanelCmd::PageShown(_) | wire::PanelCmd::ResendModels | wire::PanelCmd::Place(_) => {}
+                wire::PanelCmd::PageShown(_) | wire::PanelCmd::ResendModels | wire::PanelCmd::Place(_) | wire::PanelCmd::Theme(_) => {}
             }
         }
 

@@ -463,6 +463,8 @@ pub enum PanelCmd {
     Crew { op: u8, text: String },
     /// Where the panel sits in a panel wall: 0 none, 1 left, 2 centre, 3 right, 4 overhead, 5 low.
     Place(u8),
+    /// The panel's theme setting (0 AUTO, else the index + 1).
+    Theme(u8),
 }
 
 pub mod cmd {
@@ -477,9 +479,11 @@ pub mod cmd {
     pub const MINE: u8 = 9;
     pub const CREW: u8 = 10;
     pub const PLACE: u8 = 11;
+    pub const THEME: u8 = 12;
 }
 
-/// A setting the app changed for one panel: key 1 = its place in a panel wall (value as PLACE).
+/// A setting the app changed for one panel: key 1 = its place in a panel wall (value as PLACE),
+/// key 2 = its theme (0 AUTO, else the index + 1).
 pub fn setting(key: u8, value: u8) -> Vec<u8> {
     vec![msg::SETTING, key, value]
 }
@@ -537,6 +541,7 @@ pub fn parse_from_panel(payload: &[u8]) -> Option<FromPanel> {
                 cmd::TRADE_REFRESH => PanelCmd::TradeRefresh,
                 cmd::CREW => PanelCmd::Crew { op: r.u8()?, text: r.str().unwrap_or_default() },
                 cmd::PLACE => PanelCmd::Place(r.u8()?),
+                cmd::THEME => PanelCmd::Theme(r.u8()?),
                 cmd::UPDATE => PanelCmd::Update(r.u8()?),
                 cmd::RESEND_MODELS => PanelCmd::ResendModels,
                 cmd::REFINERY => PanelCmd::Refinery(r.u8()?),
