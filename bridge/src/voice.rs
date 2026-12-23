@@ -160,6 +160,13 @@ pub fn phrases() -> Vec<(&'static str, Cmd)> {
         ("flight ready", a("v_flightready", 0, None)),
         ("ping", a("v_invoke_ping", 0, None)),
     ]);
+    // "Computer, vitals" works as well as "computer, show vitals".
+    let short: Vec<(&'static str, Cmd)> = v.iter().filter_map(|(p, c)| p.strip_prefix("show ").map(|s| (s, c.clone()))).collect();
+    for (p, c) in short {
+        if !v.iter().any(|(q, _)| *q == p) {
+            v.push((p, c));
+        }
+    }
     v
 }
 
