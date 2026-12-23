@@ -258,6 +258,9 @@ fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Se
                 remarks += 1;
                 set_state(3);
                 remark(&cfg, &mem, &stop).and_then(|said| {
+                    if said.is_empty() {
+                        return Ok(());
+                    }
                     // Kept, so an answer to it makes sense to the brain.
                     mem.push("(The pilot was quiet; you spoke up.)".into(), said.clone());
                     follow_up(&cfg, &data_dir, &said, &mut mem, &out, &stop)
@@ -398,6 +401,10 @@ fn remark(cfg: &Config, mem: &crate::crew::Memory, stop: &Arc<AtomicBool>) -> Re
         }
         _ => (in_world(&chat(cfg, p, "", &notes, &mem.history)?), None),
     };
+    // A remark with nothing the records back up isn't worth breaking the quiet for.
+    if text == NOTHING_ON_IT {
+        return Ok(String::new());
+    }
     log_line("ai", &text);
     match audio {
         Some((pcm, rate)) => play_voice(cfg, &pcm, rate, stop)?,
@@ -805,7 +812,10 @@ fn system_prompt(cfg: &Config, lore: &str, notes: &str) -> String {
          companies, ships, dates, numbers, events, history) must come from the archive records below, never from \
          your own memory: if the records don't say it, you don't know it. When they don't cover what the pilot \
          asked, say the archive has nothing on it; never guess, round off or fill in names, dates or numbers. \
-         Small talk and opinions need no records. {setting} {ship} {clock}\n\n{notes}Ship's archive records:\n{lore}",
+         Small talk and opinions need no records. After each sentence that gives a fact about the 'verse, put \
+         the words from the records it rests on, copied exactly, three to ten of them, in double square brackets, \
+         like: Lorville is the capital of Hurston [[Lorville is the capital]]. The brackets are never read out. \
+         {setting} {ship} {clock}\n\n{notes}Ship's archive records:\n{lore}",
         name = cfg.name,
         in_world = IN_WORLD,
         clock = crate::crew::set_now(),
@@ -838,31 +848,114 @@ fn chat(cfg: &Config, text: &str, lore: &str, notes: &str, history: &[(String, S
     }
     msgs.push(json!({"role": "user", "content": text}));
     let reply = model_call(cfg, &sys, msgs)?;
-    fact_check(cfg, text, lore, &reply)
+    // What the reply may draw on: the records, its own instructions (the ship, the place, the
+    // pilot's notes) and the conversation so far.
+    let mut known = sys.clone();
+    known.push('\n');
+    known.push_str(text);
+    for (u, a) in history {
+        known.push('\n');
+        known.push_str(u);
+        known.push('\n');
+        known.push_str(a);
+    }
+    Ok(grounded(&reply, &known))
 }
 
-/// A second look before it's spoken: every fact about the 'verse in the reply must be in the
-/// archive records (StarScreen's lore sheets, the Galactapedia, the Star Citizen Wiki); anything
-/// that isn't comes out. A reply with no such facts (small talk) passes as it is.
-fn fact_check(cfg: &Config, question: &str, lore: &str, reply: &str) -> Result<String> {
-    let records = if lore.trim().is_empty() { "(no records)" } else { lore };
-    let sys = "You check a ship companion's spoken reply against archive records before it is said. \
-        Every statement of fact about the setting (names, places, people, factions, companies, ships, dates, \
-        numbers, events, history) must be supported by the records. Small talk, opinions, questions back to the \
-        pilot and facts about the pilot need no support. If everything is supported, answer with the reply \
-        exactly as it is. If not, answer with the reply rewritten to keep only what the records support, in the \
-        same voice and at most three short sentences; if nothing supported is left, say the archive has nothing \
-        on that. Answer with the reply only, nothing else.";
-    let msg = format!("Archive records:\n{records}\n\nThe pilot asked: {question}\n\nThe reply to check:\n{reply}");
-    match model_call(cfg, sys, vec![json!({"role": "user", "content": msg})]) {
-        Ok(t) if !t.trim().is_empty() => Ok(t.trim().trim_matches('"').to_owned()),
-        Ok(_) => Ok(reply.to_owned()),
-        Err(e) => {
-            // The check couldn't run: say nothing from memory rather than risk an invented fact.
-            tracing::warn!("companion: fact check: {e:#}");
-            if lore.trim().is_empty() { Ok("The archive has nothing on that.".to_owned()) } else { Ok(reply.to_owned()) }
+/// The fact check, done here rather than by asking the model again (no second wait): a sentence is
+/// spoken only if every source quote it gives is in the records word for word, and every name and
+/// number in it appears in the records or the conversation. Anything else is dropped; with
+/// nothing left, the archive has nothing on it.
+const NOTHING_ON_IT: &str = "The archive has nothing on that.";
+
+pub(crate) fn grounded(reply: &str, known: &str) -> String {
+    let hay = norm(known);
+    let mut kept: Vec<String> = Vec::new();
+    let mut dropped = 0;
+    for sent in sentences(reply) {
+        let mut quotes = Vec::new();
+        let mut spoken = String::new();
+        let mut rest = sent.as_str();
+        while let Some(a) = rest.find("[[") {
+            spoken.push_str(&rest[..a]);
+            match rest[a + 2..].find("]]") {
+                Some(b) => {
+                    quotes.push(rest[a + 2..a + 2 + b].to_owned());
+                    rest = &rest[a + 2 + b + 2..];
+                }
+                None => {
+                    rest = "";
+                }
+            }
+        }
+        spoken.push_str(rest);
+        let spoken = spoken.split_whitespace().collect::<Vec<_>>().join(" ");
+        let spoken = spoken.replace(" .", ".").replace(" ,", ",").replace(" ?", "?").replace(" !", "!");
+        if spoken.trim().is_empty() {
+            continue;
+        }
+        let quotes_ok = quotes.iter().all(|q| {
+            let q = norm(q);
+            q.is_empty() || hay.contains(&q)
+        });
+        if quotes_ok && names_known(&spoken, &hay) {
+            kept.push(spoken.trim().to_owned());
+        } else {
+            dropped += 1;
+            tracing::info!("companion: dropped an unsupported sentence: {spoken}");
         }
     }
+    if kept.is_empty() {
+        return if dropped > 0 { NOTHING_ON_IT.to_owned() } else { reply.replace("[[", "").replace("]]", "") };
+    }
+    kept.join(" ")
+}
+
+/// Splits at a space after . ! or ?, unless a source quote follows (it belongs to that sentence).
+fn sentences(t: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let mut it = t.chars().peekable();
+    while let Some(c) = it.next() {
+        cur.push(c);
+        let closes = matches!(c, '.' | '!' | '?') || (c == ']' && cur.ends_with("]]"));
+        if closes && it.peek().map_or(false, |n| n.is_whitespace()) {
+            let ahead: String = it.clone().collect();
+            let ahead = ahead.trim_start();
+            let ended = matches!(c, '.' | '!' | '?') || cur.trim_end_matches(']').rsplit("[[").nth(1).map_or(false, |b| b.trim_end().ends_with(['.', '!', '?']));
+            if ended && !ahead.starts_with("[[") {
+                out.push(std::mem::take(&mut cur));
+            }
+        }
+    }
+    if !cur.trim().is_empty() { out.push(cur); }
+    out
+}
+
+fn norm(t: &str) -> String {
+    let t: String = t
+        .chars()
+        .map(|c| match c { '\u{2019}' | '\u{2018}' => '\'', c if c.is_alphanumeric() || c == '\'' => c.to_ascii_lowercase(), _ => ' ' })
+        .collect();
+    format!(" {} ", t.split_whitespace().collect::<Vec<_>>().join(" "))
+}
+
+/// Every number and every name (a capitalised word not opening the sentence) must be known.
+fn names_known(sent: &str, hay: &str) -> bool {
+    const COMMON: &[&str] = &["i", "i'm", "i'd", "i'll", "i've", "ok", "okay"];
+    for (i, w) in sent.split_whitespace().enumerate() {
+        let w = w.trim_matches(|c: char| !c.is_alphanumeric());
+        let w = w.strip_suffix("'s").or_else(|| w.strip_suffix("\u{2019}s")).unwrap_or(w);
+        if w.is_empty() { continue; }
+        let lw = w.to_lowercase();
+        if COMMON.contains(&lw.as_str()) { continue; }
+        let num = w.chars().any(|c| c.is_ascii_digit());
+        let name = i > 0 && w.chars().next().map_or(false, |c| c.is_uppercase());
+        if (num || name) && !hay.contains(&format!(" {} ", norm(w).trim())) {
+            return false;
+        }
+    }
+    true
 }
 
 fn model_call(cfg: &Config, sys: &str, msgs: Vec<J>) -> Result<String> {
@@ -1097,6 +1190,16 @@ pub fn save_settings(data_dir: &std::path::Path, s: &Settings) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn grounded_keeps_only_supported() {
+        let known = "Ship's archive records:\nLorville is the capital of Hurston, run by Hurston Dynamics since 2865.\nWhere is Lorville?";
+        assert_eq!(grounded("Lorville is Hurston's capital. [[Lorville is the capital of Hurston]] Want to go?", known), "Lorville is Hurston's capital. Want to go?");
+        // A made-up date, a made-up name, a quote not in the records: all dropped.
+        assert_eq!(grounded("It was founded in 2790 [[founded in 2790]]. The Messer family built it. Hurston Dynamics runs it [[run by Hurston Dynamics since 2865]].", known), "Hurston Dynamics runs it.");
+        assert_eq!(grounded("The Vanduul burned it in 2900.", known), "The archive has nothing on that.");
+        assert_eq!(grounded("Sounds good to me, pilot!", known), "Sounds good to me, pilot!");
+    }
 
     #[test]
     fn own_game_questions_stay_local() {
