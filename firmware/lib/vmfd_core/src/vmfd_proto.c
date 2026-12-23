@@ -915,8 +915,11 @@ static void heap_check(uint32_t now) {
     last = now;
     if (heap_caps_check_integrity_all(false)) return;
     told = true;
+    // Which memory: internal RAM or PSRAM (they're damaged by different things).
+    bool in_ok = heap_caps_check_integrity(MALLOC_CAP_INTERNAL, false), ps_ok = heap_caps_check_integrity(MALLOC_CAP_SPIRAM, false);
     char b[200];
-    int n = snprintf(b, sizeof b, "HEAP DAMAGED (step %s) after:", g_vmfd_step ? (const char *)g_vmfd_step : "");
+    int n = snprintf(b, sizeof b, "HEAP DAMAGED in %s%s (step %s, %lus up) after:", in_ok ? "" : "internal RAM ", ps_ok ? "" : "PSRAM",
+                     g_vmfd_step ? (const char *)g_vmfd_step : "", (unsigned long)(now / 1000));
     for (int i = 0; i < 12 && n < (int)sizeof b - 8; i++) {
         uint8_t *e = s_last_in[(s_last_in_at + i) % 12];
         n += snprintf(b + n, sizeof b - n, " %02X/%u", e[0], e[1]);

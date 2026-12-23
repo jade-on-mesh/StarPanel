@@ -672,22 +672,23 @@ static void rx_task(void *) {
         if (n <= 0) { vTaskDelay(1); continue; }
         if (n > (int)sizeof b) n = sizeof b;
         n = Serial.readBytes(b, n);
-        for (int i = 0; i < n; i++) {
-            size_t h = s_rx_head, nx = (h + 1) % s_rx_cap;
-            if (nx == s_rx_tail) break;   // full: drop (the panel asks for a model again)
-            s_rx_ring[h] = b[i];
-            __sync_synchronize();
-            s_rx_head = nx;
-        }
+        size_t h = s_rx_head, t = s_rx_tail;
+        size_t room = (t + s_rx_cap - h - 1) % s_rx_cap;
+        if ((size_t)n > room) n = (int)room;   // full: drop (the panel asks for a model again)
+        size_t first = s_rx_cap - h < (size_t)n ? s_rx_cap - h : (size_t)n;
+        memcpy(s_rx_ring + h, b, first);
+        if ((size_t)n > first) memcpy(s_rx_ring, b + first, (size_t)n - first);
+        __sync_synchronize();
+        s_rx_head = (h + (size_t)n) % s_rx_cap;
     }
 }
 
 static void rx_begin(void) {
-    // In internal RAM: on the RGB panels the screen is fed from PSRAM, and every byte written
-    // there takes from it. 32 KB is a third of a second at full speed.
-    s_rx_cap = 32 * 1024;
-    s_rx_ring = (uint8_t *)heap_caps_malloc(s_rx_cap, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-    if (!s_rx_ring) { s_rx_cap = 16 * 1024; s_rx_ring = (uint8_t *)malloc(s_rx_cap); }
+    // Big enough to ride out a slow frame (32 KB filled up while the 7" CrowPanel drew its star
+    // map, and the bytes dropped then failed their checks): 256 KB of PSRAM. A few tens of KB a
+    // second is nothing beside what the screen reads from it.
+    s_rx_cap = psramFound() ? 256 * 1024 : 16 * 1024;
+    s_rx_ring = (uint8_t *)(psramFound() ? heap_caps_malloc(s_rx_cap, MALLOC_CAP_SPIRAM) : malloc(s_rx_cap));
     if (!s_rx_ring) { s_rx_cap = 0; return; }
     xTaskCreatePinnedToCore(rx_task, "serial rx", 3072, NULL, 4, NULL, 0);
 }
