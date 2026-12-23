@@ -92,6 +92,7 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
   loot too, and *what loot is here?* tells you about the place you're at. The **Resources** page
   shows the loot of the place you're at ("Weapons (epic), Armour, Medical…"). All of it comes from
   the game's own loot tables, read once on your PC after each patch, with the game closed.
+- **"Voice control off"** works the same as "stop listening".
 - **NAV fits on every theme**: on 7" panels the Drake and Origin themes cut off the distance, ETA and
   heading under the steering arrow.
 
@@ -547,7 +548,7 @@ install, nothing leaves your PC): say the wake word and a command.
 - *computer, status report*: hull, shields, fuel and location, spoken
 - *computer, battle stations* (or *red alert*): combat on your main panel, systems on the next
 - *computer, play the radio*, *stop the radio*, *turn it up*, *turn it down*: see [Radio](#radio)
-- *computer, stop listening*: it says "Voice recognition off." and every command is ignored until *computer, voice control on* or *computer, start listening*
+- *computer, stop listening* or *computer, voice control off*: it says "Voice recognition off." and every command is ignored until *computer, voice control on* or *computer, start listening*
 
 Commands that set a state are skipped when the ship is already in it (no gear up when you said
 down). Spoken warnings (`--speech` on its own, or with `--voice`): power failure, incoming

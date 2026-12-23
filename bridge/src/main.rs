@@ -1404,7 +1404,7 @@ async fn main() -> Result<()> {
                         if companion::STATUS.lock().expect("companion").state >= 2 {
                             continue;
                         }
-                        // "Stop listening": no answer, no chime, nothing on the panels, until "voice control on".
+                        // "Stop listening" or "voice control off": no answer, no chime, nothing on the panels, until "voice control on".
                         if cmd == voice::Cmd::StopListening {
                             tracing::info!("voice: stopped listening until \"{} {}\"", args.wake, voice::RESUME_PHRASE);
                             v.set_paused(true);

@@ -734,7 +734,7 @@ function voiceDiag(v) {
   $("v-lvl-t").textContent = v.level < 3 ? "no sound: check the input below or in Windows" : v.level < 12 ? "quiet" : "hearing you";
   const lines = [];
   if (v.awake && !v.paused) lines.push('Wake word heard: commands work without "' + (S.settings.wake || "computer") + '" until the game closes.');
-  if (v.paused) lines.push('Paused by "stop listening": say "' + (S.settings.wake || "computer") + ', voice control on" or "start listening" to resume.');
+  if (v.paused) lines.push('Paused by "stop listening" or "voice control off": say "' + (S.settings.wake || "computer") + ', voice control on" or "start listening" to resume.');
   if (v.error) lines.push("Not listening: " + v.error);
   else if (!v.ready) lines.push("Starting…");
   if (v.recogniser) lines.push("Recogniser: " + v.recogniser);

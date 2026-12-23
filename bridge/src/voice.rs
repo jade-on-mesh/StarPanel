@@ -68,7 +68,7 @@ pub fn ack_samples() -> (Vec<i16>, u32) {
 /// "Stop listening" is in force: only `Resume` is acted on, and nothing chimes.
 pub static PAUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub const RESUME_PHRASE: &str = "voice control on";
-/// Every phrase that ends "stop listening" (the helper chimes for these alone while paused).
+/// Every phrase that ends "stop listening" or "voice control off" (the helper chimes for these alone while paused).
 pub const RESUME_PHRASES: [&str; 2] = [RESUME_PHRASE, "start listening"];
 /// The wake word has been heard this play session: commands alone count until the game closes.
 pub static AWAKE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -176,6 +176,7 @@ pub fn phrases() -> Vec<(&'static str, Cmd)> {
         ("server status", Ask(Question::Server)),
         ("battle stations", BattleStations),
         ("stop listening", StopListening),
+        ("voice control off", StopListening),
         ("play the radio", Radio(0)),
         ("stop the radio", Radio(1)),
         ("turn the radio up", Radio(2)),
