@@ -1656,6 +1656,104 @@ static void heart_draw_cb(lv_event_t *e) {
 #ifndef VMFD_LV_BUILTIN_MEM
 // Your character as a hologram, from the game's own models (picture kind 5 from the bridge): it
 // turns a little either way, nearer points brighter, each part of the body in its injury colour.
+// The injury scan (an idea from BlackXparrow's Xparrow): when you're newly hurt, a line sweeps up
+// the hologram and shows the bones of each injured part, tinted by how bad it is: minor, moderate,
+// severe. The bones stay while the injury does. They're placed from each part's own points.
+static uint32_t s_scan_at;   // when the scan started (0 = none yet)
+static int s_scan_sum = -1;
+#define SCAN_MS 1800
+static bool injury_scanning(void) { return s_scan_at && vmfd_millis() - s_scan_at < SCAN_MS; }
+static int s_scan_line;      // the sweep's row in the hologram, while scanning
+
+static void bone(lv_layer_t *layer, lv_draw_line_dsc_t *l, float x1, float y1, float x2, float y2) {
+    l->p1.x = (lv_value_precise_t)x1; l->p1.y = (lv_value_precise_t)y1;
+    l->p2.x = (lv_value_precise_t)x2; l->p2.y = (lv_value_precise_t)y2;
+    // A dark edge first, so the bone shows on the part's colour.
+    lv_draw_line_dsc_t sh = *l;
+    sh.width = l->width + 3; sh.color = C(T->bg); sh.opa = LV_OPA_70;
+    lv_draw_line(layer, &sh);
+    lv_draw_line(layer, l);
+}
+
+static void joint(lv_layer_t *layer, uint32_t col, lv_opa_t opa, float x, float y, int r) {
+    lv_draw_arc_dsc_t a;
+    lv_draw_arc_dsc_init(&a);
+    a.center.x = (int32_t)x; a.center.y = (int32_t)y;
+    a.radius = (uint16_t)(r < 2 ? 2 : r); a.width = 2;
+    a.start_angle = 0; a.end_angle = 360;
+    a.color = C(col); a.opa = opa;
+    lv_draw_arc(layer, &a);
+}
+
+static void injury_scan(lv_layer_t *layer, int x0, int y0, int w, int h, const int sev[7], double pm[7][6]) {
+    int sum = 0;
+    for (int i = 1; i < 7; i++) sum += sev[i];
+    uint32_t now = vmfd_millis();
+    bool scanning = injury_scanning();
+    float line = (float)s_scan_line;   // y of the sweep
+    if (scanning) {
+        // The sweep: a bright line with a fading wake below it.
+        lv_draw_rect_dsc_t r;
+        lv_draw_rect_dsc_init(&r);
+        r.bg_color = C(T->accent);
+        for (int k = 0; k < 4; k++) {
+            r.bg_opa = (lv_opa_t)(k == 0 ? LV_OPA_80 : LV_OPA_30 / k);
+            lv_area_t a = {x0, y0 + (int)line + k * 3, x0 + w - 1, y0 + (int)line + k * 3 + (k ? 2 : 1)};
+            if (a.y1 >= y0 && a.y2 < y0 + h) lv_draw_rect(layer, &r, &a);
+        }
+    }
+    if (!sum) return;
+    bool pulse = (now / 400) & 1;
+    for (int part = 1; part < 7; part++) {
+        double *m = pm[part];
+        if (!sev[part] || m[0] < 8) continue;
+        double cxp = m[1] / m[0], cyp = m[2] / m[0];
+        // Below the sweep only while it's going; all of it afterwards.
+        if (scanning && cyp < line) continue;
+        double vxx = m[3] / m[0] - cxp * cxp, vyy = m[4] / m[0] - cyp * cyp, vxy = m[5] / m[0] - cxp * cyp;
+        // The part's long axis and its length (about two standard deviations each way).
+        double ang = 0.5 * atan2(2 * vxy, vxx - vyy);
+        double l1 = (vxx + vyy) / 2 + sqrt(((vxx - vyy) / 2) * ((vxx - vyy) / 2) + vxy * vxy);
+        double l2 = (vxx + vyy) - l1;
+        float half = (float)(sqrt(l1 > 0 ? l1 : 0) * 1.7), wide = (float)(sqrt(l2 > 0 ? l2 : 0) * 1.7);
+        if (part >= 3) half *= 0.88f;   // limbs: from shoulder or hip to the wrist or ankle
+        float ux = (float)cos(ang), uy = (float)sin(ang);
+        float cx = x0 + (float)cxp, cy = y0 + (float)cyp;
+        uint32_t col = sev[part] >= 3 ? T->warning : sev[part] == 2 ? T->caution : T->accent;
+        lv_opa_t opa = (lv_opa_t)(sev[part] >= 3 && pulse ? LV_OPA_COVER : LV_OPA_80);
+        lv_draw_line_dsc_t l;
+        lv_draw_line_dsc_init(&l);
+        l.color = C(col); l.opa = opa; l.width = h >= 150 ? 2 : 1; l.round_start = 1; l.round_end = 1;
+        if (part == 1) {
+            // The skull: a round outline with the jaw below it.
+            float r = fmaxf(half, wide) * 0.75f;
+            joint(layer, col, opa, cx, cy - r * 0.15f, (int)r);
+            bone(layer, &l, cx - r * 0.5f, cy + r * 0.8f, cx + r * 0.5f, cy + r * 0.8f);
+        } else if (part == 2) {
+            // The spine along the torso, the ribs across it, the pelvis at the bottom.
+            float px = -uy, py = ux;   // across
+            if (uy < 0) { ux = -ux; uy = -uy; }   // down the screen
+            bone(layer, &l, cx - ux * half, cy - uy * half, cx + ux * half, cy + uy * half);
+            for (int k = 0; k < 4; k++) {
+                float t = -0.7f + k * 0.28f, rx = cx + ux * half * t, ry = cy + uy * half * t, rw = wide * (0.9f - k * 0.08f);
+                bone(layer, &l, rx, ry, rx + px * rw, ry + py * rw + rw * 0.25f);
+                bone(layer, &l, rx, ry, rx - px * rw, ry - py * rw + rw * 0.25f);
+            }
+            float bx = cx + ux * half * 0.85f, by = cy + uy * half * 0.85f;
+            bone(layer, &l, bx - px * wide * 0.7f, by - py * wide * 0.7f, bx + px * wide * 0.7f, by + py * wide * 0.7f);
+        } else {
+            // An arm or a leg: two long bones with the elbow or knee between them.
+            float ax = cx - ux * half, ay = cy - uy * half, bx = cx + ux * half, by = cy + uy * half;
+            bone(layer, &l, ax, ay, cx, cy);
+            bone(layer, &l, cx, cy, bx, by);
+            int jr = (int)(wide * 0.35f) + 1;
+            joint(layer, col, opa, ax, ay, jr);
+            joint(layer, col, opa, cx, cy, jr);
+            joint(layer, col, opa, bx, by, jr);
+        }
+    }
+}
+
 static uint8_t *s_body_img;
 static uint16_t *s_body_acc;
 static uint8_t *s_body_sev;
@@ -1700,6 +1798,9 @@ static bool body_hologram(lv_layer_t *layer, const lv_area_t *box) {
     float zmid = (zhi + zlo) / 2;
     // Each point covers a few pixels on a bigger panel, so the body reads as a surface, not a speckle.
     int dot = h >= 150 ? 2 : 1;
+    // Where each body part lies on screen (for its bones in the injury scan): count, sums, products.
+    double pm[7][6];
+    memset(pm, 0, sizeof pm);
     for (int i = 0; i < n; i++) {
         float x = (int16_t)px[i], y = (int16_t)px[n + i], z = (int16_t)px[2 * n + i];
         // The front faces -y: seen from the front, the character's left (+x) is on your right.
@@ -1708,7 +1809,12 @@ static bool body_hologram(lv_layer_t *layer, const lv_area_t *box) {
         float near = 0.55f + 0.45f * (1 - (D * (1 / 64.0f) + 127) / 254);   // -y is towards you
         // Dimmer per point than before: with this many the surface would saturate and lose its depth.
         uint32_t add = (uint32_t)(px[4 * n + i] * near * near * 0.45f) / (uint32_t)(dot > 1 ? dot : 1);
-        uint8_t sv = (uint8_t)sev[(px[5 * n + i] & 0xFF) % 7];
+        int part = (px[5 * n + i] & 0xFF) % 7;
+        uint8_t sv = (uint8_t)sev[part];
+        if (part) {
+            double *m = pm[part];
+            m[0] += 1; m[1] += sx; m[2] += syy; m[3] += (double)sx * sx; m[4] += (double)syy * syy; m[5] += (double)sx * syy;
+        }
         for (int dy = 0; dy < dot; dy++)
             for (int dx = 0; dx < dot; dx++) {
                 int qx = sx + dx - dot / 2, qy = syy + dy - dot / 2;
@@ -1718,6 +1824,14 @@ static bool body_hologram(lv_layer_t *layer, const lv_area_t *box) {
                 s_body_acc[idx] = a > 65535 ? 65535 : (uint16_t)a;
                 if (sv > s_body_sev[idx]) s_body_sev[idx] = sv;
             }
+    }
+    {
+        // A new or worse injury starts the scan (here, so the picture and the sweep agree).
+        int sum = 0;
+        for (int i = 1; i < 7; i++) sum += sev[i];
+        if (s_scan_sum >= 0 && sum > s_scan_sum) s_scan_at = vmfd_millis() ? vmfd_millis() : 1;
+        s_scan_sum = sum;
+        s_scan_line = injury_scanning() ? (int)(h * (1.0f - (float)(vmfd_millis() - s_scan_at) / SCAN_MS)) : -1;
     }
     bool pulse = (vmfd_millis() / 300) & 1;
     uint32_t cols[4] = {T->accent2, T->accent, T->caution, pulse ? T->warning : 0xFFFFFF};
@@ -1733,6 +1847,7 @@ static bool body_hologram(lv_layer_t *layer, const lv_area_t *box) {
             uint8_t sv = s_body_sev[idx];
             if (!sv && x > 0 && x < w - 1) sv = s_body_sev[idx - 1] > s_body_sev[idx + 1] ? s_body_sev[idx - 1] : s_body_sev[idx + 1];
             uint32_t c = cols[sv & 3];
+            bool xray = sv && (!injury_scanning() || y >= s_scan_line);
             uint8_t *o = s_body_img + idx * 4;
             // The silhouette's edge glows brighter, so the shape reads at a glance.
             if (s_body_acc[idx] && x > 0 && x < w - 1 && y > 0 && y < h - 1 &&
@@ -1740,6 +1855,7 @@ static bool body_hologram(lv_layer_t *layer, const lv_area_t *box) {
                 v += 200;
             uint32_t al = v > 255 ? 255 : v;
             if ((y % 3) == 0) al = al * 220 / 256;
+            if (xray) al = al * 110 / 256;   // see-through, for the bones
             o[0] = c & 0xFF; o[1] = (c >> 8) & 0xFF; o[2] = (c >> 16) & 0xFF; o[3] = (uint8_t)al;
         }
     }
@@ -1759,6 +1875,7 @@ static bool body_hologram(lv_layer_t *layer, const lv_area_t *box) {
     int x0 = box->x1 + (lv_area_get_width(box) - w) / 2, y0 = box->y1 + (lv_area_get_height(box) - h) / 2;
     lv_area_t area = {x0, y0, x0 + w - 1, y0 + h - 1};
     lv_draw_image(layer, &d, &area);
+    injury_scan(layer, x0, y0, w, h, sev, pm);
     return true;
 }
 #endif
@@ -1994,7 +2111,7 @@ static void update_self(void) {
 #ifndef VMFD_LV_BUILTIN_MEM
         // The body hologram turns: redrawn about ten times a second while it's there.
         static uint32_t at;
-        if (vmfd_planet(5, NULL) && vmfd_millis() - at > 100) { at = vmfd_millis(); lv_obj_invalidate(W.v_body); }
+        if (vmfd_planet(5, NULL) && vmfd_millis() - at > (injury_scanning() ? 40u : 100u)) { at = vmfd_millis(); lv_obj_invalidate(W.v_body); }
 #endif
     }
 }
