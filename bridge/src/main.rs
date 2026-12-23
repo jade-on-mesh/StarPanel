@@ -1527,8 +1527,9 @@ async fn main() -> Result<()> {
             use fields_gen::id;
             let place = match snap.get(id::LOC_PLACE) { wire::Value::Str(v) => v.clone(), _ => String::new() };
             let body = match snap.get(id::LOC_BODY) { wire::Value::Str(v) => v.clone(), _ => String::new() };
+            let system = match snap.get(id::LOC_SYSTEM) { wire::Value::Str(v) => v.clone(), _ => String::new() };
             // StarMap's screenshot of where you're going, else the wiki's picture of where you are.
-            let starmap = nav.dest_picture().or_else(|| navigator::Navigator::here_picture(&place, &body));
+            let starmap = nav.dest_picture().or_else(|| navigator::Navigator::here_picture(&place, &body, &system));
             let ask = placepics::Ask { place, body, starmap };
             if ask != place_asked && !(ask.place.is_empty() && ask.body.is_empty() && ask.starmap.is_none()) {
                 let _ = place_tx.send(ask.clone());

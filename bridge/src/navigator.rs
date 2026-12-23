@@ -211,10 +211,11 @@ impl Navigator {
     }
 
     /// StarMap's screenshot of the place the game says you're at, if StarMap knows it.
-    pub fn here_picture(place: &str, body: &str) -> Option<(String, i64)> {
+    pub fn here_picture(place: &str, body: &str, system: &str) -> Option<(String, i64)> {
         let data = DATA.lock().expect("starmap");
         let body = (!body.is_empty()).then_some(body);
-        match_place(&data, place, body).or_else(|| match_place(&data, body?, None)).map(|p| (p.planet.clone(), p.id))
+        let system = (!system.is_empty()).then_some(system);
+        match_place(&data, place, body, system).or_else(|| match_place(&data, body?, None, system)).map(|p| (p.planet.clone(), p.id))
     }
 
     pub fn body(&self) -> Option<String> {
@@ -285,7 +286,8 @@ impl Navigator {
         let data = DATA.lock().expect("starmap");
         let new_fix = *self.fixes.lock().expect("fix");
         if let Some(f) = new_fix.filter(|f| Some(f.seq) != self.last.map(|l| l.seq)) {
-            self.take_fix(f, &data);
+            let sys = s(live, id::LOC_SYSTEM).filter(|x| !x.is_empty());
+            self.take_fix(f, &data, sys.as_deref());
         }
         self.place_by_name(live, now, &data);
         self.estimate(live, now, &data);
@@ -299,9 +301,18 @@ impl Navigator {
         self.publish_view(now, &data);
     }
 
-    fn take_fix(&mut self, f: Fix, data: &Data) {
-        let bodies = data.bodies();
-        let body = nc::body_at(&bodies, f.pos).cloned();
+    /// `system` is the star system the game says you're in. Every system's coordinates start at
+    /// its own star, so a position is only looked up among that system's bodies: otherwise a
+    /// spot in Nyx could land on Hurston, which sits there in Stanton's frame.
+    fn take_fix(&mut self, f: Fix, data: &Data, system: Option<&str>) {
+        let all = data.bodies();
+        let in_system: Vec<_> = match system {
+            Some(sys) if all.iter().any(|b| b.system.eq_ignore_ascii_case(sys)) => {
+                all.iter().filter(|b| b.system.eq_ignore_ascii_case(sys)).cloned().collect()
+            }
+            _ => all,
+        };
+        let body = nc::body_at(&in_system, f.pos).cloned();
         let mut h = Here { pos: f.pos, at: f.at, body: body.as_ref().map(|b| b.name.clone()), system: String::new(), lat: 0.0, lon: 0.0, alt_m: 0.0, radius_m: 0.0, estimated: false, placed: None };
         if let Some(b) = &body {
             h.system = b.system.clone();
@@ -312,8 +323,11 @@ impl Navigator {
                 h.alt_m = r * 1000.0 - b.radius_m;
                 h.radius_m = b.radius_m;
             }
+        } else if let Some(sys) = system.filter(|sys| in_system.iter().any(|b| b.system.eq_ignore_ascii_case(sys))) {
+            // In open space, in the system the game names.
+            h.system = in_system.first().map(|b| b.system.clone()).unwrap_or_else(|| sys.to_owned());
         } else {
-            // In open space: the system whose star is nearest.
+            // In open space, and the game hasn't said where: the system whose star is nearest.
             h.system = data
                 .containers
                 .iter()
@@ -363,7 +377,8 @@ impl Navigator {
         }
         self.placed_for = key;
         let body = s(live, id::LOC_BODY);
-        let Some(p) = match_place(data, &place, body.as_deref()) else { return };
+        let system = s(live, id::LOC_SYSTEM).filter(|x| !x.is_empty());
+        let Some(p) = match_place(data, &place, body.as_deref(), system.as_deref()) else { return };
         // A fresh /showlocation already says where you are.
         if self.last.is_some_and(|l| now - l.at < 30.0) {
             return;
@@ -730,7 +745,7 @@ impl Navigator {
         let system = h.as_ref().map(|h| h.system.clone()).filter(|s| !s.is_empty()).or_else(|| s(live, id::LOC_SYSTEM).filter(|s| !s.is_empty()));
         let body = h.as_ref().and_then(|h| h.body.clone());
         let anchor: Option<Poi> = if h.is_none() {
-            s(live, id::LOC_PLACE).and_then(|pl| match_place(data, &pl, s(live, id::LOC_BODY).as_deref()).cloned())
+            s(live, id::LOC_PLACE).and_then(|pl| match_place(data, &pl, s(live, id::LOC_BODY).as_deref(), system.as_deref()).cloned())
         } else {
             None
         };
@@ -1053,17 +1068,23 @@ fn mission_words(text: &str) -> Vec<String> {
     v
 }
 
-fn match_place<'a>(data: &'a Data, place: &str, body: Option<&str>) -> Option<&'a Poi> {
+/// `system` is the star system the game says you're in: a place in another system never matches
+/// (a room at a Nyx station once "placed" you on Hurston by a shared name).
+fn match_place<'a>(data: &'a Data, place: &str, body: Option<&str>, system: Option<&str>) -> Option<&'a Poi> {
     let norm = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
     let want = norm(place);
     if want.len() < 4 {
         return None;
     }
-    // The game's "body" is sometimes the place itself (a station in a belt): then look everywhere.
+    // Only when StarMap knows places in that system, so a system it spells differently still works.
+    let system = system.filter(|sys| data.pois.iter().any(|p| p.system.eq_ignore_ascii_case(sys)));
+    let in_system = |p: &&Poi| system.is_none_or(|sys| p.system.eq_ignore_ascii_case(sys));
+    // The game's "body" is sometimes the place itself (a station in a belt): then look all over
+    // the system.
     let body = body.filter(|b| !data.is_not_a_body(b));
-    let on_body = |p: &&Poi| body.is_none_or(|b| p.planet.eq_ignore_ascii_case(b));
+    let on_body = |p: &&Poi| body.is_none_or(|b| p.planet.eq_ignore_ascii_case(b)) && in_system(p);
     let pool: Vec<&Poi> = match body {
-        Some(b) if data.by_body.contains_key(&b.to_lowercase()) => data.pois_on(b).collect(),
+        Some(b) if data.by_body.contains_key(&b.to_lowercase()) => data.pois_on(b).filter(in_system).collect(),
         _ => data.pois.iter().filter(on_body).collect(),
     };
     if let Some(p) = pool.iter().find(|p| norm(&p.name) == want) {
@@ -1162,10 +1183,11 @@ mod tests {
     #[test]
     fn places_you_by_the_games_place_name() {
         let data = sample();
-        assert_eq!(match_place(&data, "Derelict Outpost #001", Some("Daymar")).map(|p| p.id), Some(107));
-        assert_eq!(match_place(&data, "derelict outpost 001", None).map(|p| p.id), Some(107));
-        assert!(match_place(&data, "Derelict Outpost #001", Some("Hurston")).is_none());
-        assert!(match_place(&data, "Cave", Some("Daymar")).is_none(), "too vague");
+        assert_eq!(match_place(&data, "Derelict Outpost #001", Some("Daymar"), None).map(|p| p.id), Some(107));
+        assert_eq!(match_place(&data, "derelict outpost 001", None, None).map(|p| p.id), Some(107));
+        assert_eq!(match_place(&data, "Derelict Outpost #001", Some("Daymar"), Some("Stanton")).map(|p| p.id), Some(107));
+        assert!(match_place(&data, "Derelict Outpost #001", Some("Hurston"), None).is_none());
+        assert!(match_place(&data, "Cave", Some("Daymar"), None).is_none(), "too vague");
         let mut n = nav();
         let mut live = Snapshot::empty();
         live.put(id::LOC_PLACE, Value::Str("Derelict Outpost #001".into()));
@@ -1290,8 +1312,45 @@ mod tests {
         assert!(d.is_not_a_body("People's Service Station Delta"));
         assert!(!d.is_not_a_body("Daymar"));
         assert!(!d.is_not_a_body("Nyx I"), "a name StarMap doesn't know stays a body");
-        let p = match_place(&d, "People's Service Station Delta", Some("People's Service Station Delta")).expect("found anyway");
+        let p = match_place(&d, "People's Service Station Delta", Some("People's Service Station Delta"), Some("Nyx")).expect("found anyway");
         assert_eq!(p.id, 900);
+    }
+
+    #[test]
+    fn another_systems_places_and_bodies_never_place_you() {
+        // StarScreen once showed "Hurston" at People's Service Station Delta in Nyx: a name and a
+        // position were matched against every system, not the one the game said.
+        let mut d = sample();
+        let extra = json!([
+            {"item_id":900,"System":"Nyx","Planet":"keeger_segment_social_002","PoiName":"People's Service Station Delta","Type":"RestStop","XCoord":14.4,"YCoord":-20.0,"ZCoord":7.1},
+            {"item_id":901,"System":"Nyx","Planet":"keeger_segment_social_002","PoiName":"Moraine Base #001","Type":"RestStop","XCoord":1.0,"YCoord":2.0,"ZCoord":3.0}
+        ]);
+        d.pois.extend(starmap::parse_pois(&extra));
+        d.containers.extend(starmap::parse_containers(&json!([
+            {"item_id":20,"System":"Nyx","ObjectContainer":"Nyx","Type":"Star","XCoord":0,"YCoord":0,"ZCoord":0,"BodyRadius":696000000}
+        ])));
+        let station = Some("People's Service Station Delta");
+        // A place name only Stanton has: found when the game says nothing of the system, never in Nyx.
+        assert_eq!(match_place(&d, "Derelict Outpost #001", station, None).map(|p| p.id), Some(107));
+        assert!(match_place(&d, "Derelict Outpost #001", station, Some("Nyx")).is_none());
+        assert_eq!(match_place(&d, "Moraine Base #001", station, Some("Nyx")).map(|p| p.id), Some(901));
+        // A system StarMap has no places for is no filter at all.
+        assert_eq!(match_place(&d, "Derelict Outpost #001", Some("Daymar"), Some("Pyro")).map(|p| p.id), Some(107));
+
+        // A /showlocation in Nyx at the spot where Daymar sits in Stanton's frame: not on Daymar.
+        std::env::set_var("STARSCREEN_DATA_DIR", std::env::temp_dir().join("starscreen-nav-test"));
+        let daymar = d.container("Daymar").unwrap().body.clone();
+        let t = 1_766_000_000.0;
+        let pos = nc::to_system_m(&daymar, nc::local_km(10.0, 20.0, 296.0), t);
+        let mut n = nav();
+        n.take_fix(Fix { pos, at: t, seq: 1 }, &d, Some("Nyx"));
+        let h = n.here.clone().expect("a position");
+        assert_eq!(h.body, None, "Daymar is in Stanton");
+        assert_eq!(h.system, "Nyx");
+        // The same fix in Stanton is on Daymar.
+        let mut n = nav();
+        n.take_fix(Fix { pos, at: t, seq: 1 }, &d, Some("Stanton"));
+        assert_eq!(n.here.clone().and_then(|h| h.body).as_deref(), Some("Daymar"));
     }
 
     #[test]
@@ -1305,7 +1364,7 @@ mod tests {
         let pos = nc::to_system_m(&daymar, nc::local_km(48.4, 129.5, 295.3), t);
         // take_fix writes the track; keep that out of the user's folder in tests.
         std::env::set_var("STARSCREEN_DATA_DIR", std::env::temp_dir().join("starscreen-nav-test"));
-        n.take_fix(Fix { pos, at: t, seq: 1 }, &data);
+        n.take_fix(Fix { pos, at: t, seq: 1 }, &data, None);
         let h = n.here.clone().unwrap();
         assert_eq!(h.body.as_deref(), Some("Daymar"));
         assert!((h.lat - 48.4).abs() < 1e-6 && (h.lon - 129.5).abs() < 1e-6, "{} {}", h.lat, h.lon);
