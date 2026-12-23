@@ -284,6 +284,8 @@ const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT] = {
     {0x1303, "comp_wave", 6},
     {0x1304, "comp_wave_ms", 3},
     {0x1305, "comp_wave_seq", 3},
+    {0x1306, "radio_title", 6},
+    {0x1307, "radio_on", 1},
     {0x1400, "upd_state", 2},
     {0x1401, "upd_latest", 6},
     {0x1402, "upd_bridge", 6},

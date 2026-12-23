@@ -460,6 +460,7 @@ install, nothing leaves your PC): say the wake word and a command.
   nav mode / combat mode / quantum mode / decouple / night vision / request landing / flight ready / ping*
 - *computer, status report*: hull, shields, fuel and location, spoken
 - *computer, battle stations* (or *red alert*): combat on your main panel, systems on the next
+- *computer, play the radio*, *stop the radio*, *turn it up*, *turn it down*: see [Radio](#radio)
 - *computer, stop listening*: no answer, and every command is ignored until *computer, voice control on*
 
 Commands that set a state are skipped when the ship is already in it (no gear up when you said
@@ -508,6 +509,16 @@ parts follow the game's own animations at the game's speed.
   aren't drawn yet.
 - Nothing from the game's files leaves your PC, and none of it ships with StarScreen.
 - Without Game.log, or with it off, the FleetYards models (`--ship-models`) are used as before.
+
+## Radio
+
+**Options › Radio** plays an internet radio station, The People's Radio of Levski by default, through
+your PC's sound output or the speaker of a panel that has one (CrowPanel 3.5", CYD 2.8" and 4"). Say
+*computer, play the radio*, *stop the radio*, *turn it up* / *turn the radio up* or *turn it down* /
+*turn the radio down*. The companion announces it ("Now playing The People's Radio."), the radio
+dips while the companion talks, and the panels show each new track. StarScreen decodes the stream
+(Shoutcast or Icecast MP3) on your PC; a panel gets it as 16 kHz audio over its link. Any other
+MP3 station's address can go in the **Station** box.
 
 ## Voice companion
 

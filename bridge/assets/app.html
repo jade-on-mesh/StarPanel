@@ -421,6 +421,16 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <div id="cp-log" class="cp-log" aria-live="polite"></div>
     </div>
 
+    <div class="card" id="rd-card"><h2>Radio</h2>
+      <p class="dim">An internet radio station on your PC's speakers or a panel's own speaker. Say <i>computer, play the radio</i>, <i>stop the radio</i>, <i>turn it up</i> or <i>turn it down</i> (also <i>turn the radio up</i>, <i>turn the radio down</i>). It turns itself down while the companion talks, and the panels show what's playing.</p>
+      <div class="fields">
+        <label>Play through <select id="rd-out"><option value="windows">This PC's sound output</option><option value="panel">A panel's speaker (CrowPanel 3.5", CYD 2.8" and 4")</option></select></label>
+        <label>Station <input type="text" id="rd-url" placeholder="https://us1.streamingpulse.com/ssl/7058"><span class="dim">Any Shoutcast or Icecast MP3 stream. Empty: The People's Radio of Levski.</span></label>
+      </div>
+      <div class="fields"><label for="rd-vol">Volume <span class="row" style="gap:8px;align-items:center"><input type="range" id="rd-vol" min="0" max="100" step="5" style="flex:1"><span id="rd-vol-t" class="dim" style="min-width:3em"></span></span></label></div>
+      <div class="row" style="gap:8px;margin-top:10px"><button class="btn" id="rd-play" type="button">Play</button><button class="btn ghost" id="rd-stop" type="button">Stop</button><span id="rd-msg" class="dim grow"></span></div>
+    </div>
+
     <div class="card"><h2>Navigation</h2>
       <label class="sw"><input type="checkbox" data-k="nav_showlocation"><span><b>Positions from /showlocation</b><span class="dim">StarScreen's own navigation: when you type /showlocation in the game's chat, the game copies your position to the clipboard and StarScreen reads it (only that text; nothing else on the clipboard is read or kept). Places and directions come from StarMap.</span></span></label>
       <label class="sw"><input type="checkbox" data-k="distance_au"><span><b>Long distances in AU</b><span class="dim">From 10 million km in astronomical units at the lore's scale, below that in km (9,500,000 km), on the panels and here: no Mm or Gm. The game builds its systems at a tenth of the lore's size, so these AU are the lore's: microTech is 2.9 AU from Stanton, as on the ARK star map.</span></span></label>
@@ -1227,6 +1237,28 @@ $("cp-save").onclick = async () => {
   await cpLoad(true);
   $("cp-msg").textContent = r.ready ? "Saved. The companion is on." : "Saved, but something's missing: an ElevenLabs key, a voice, and the brain's key or agent ID.";
 };
+// Radio.
+let rdLoaded = false;
+async function rdLoad() {
+  let r; try { r = await api("/api/radio"); } catch (e) { return; }
+  if (!rdLoaded) {
+    rdLoaded = true;
+    $("rd-out").value = r.output || "windows";
+    $("rd-url").value = r.url === "https://us1.streamingpulse.com/ssl/7058" ? "" : (r.url || "");
+    $("rd-vol").value = r.volume ?? 60;
+  }
+  $("rd-vol-t").textContent = $("rd-vol").value + "%";
+  $("rd-msg").textContent = r.error ? "Can't play: " + r.error : r.playing ? (r.title ? "Playing: " + r.title : "Playing " + (r.name || "")) : "Off";
+  $("rd-msg").className = r.error ? "warn grow" : "dim grow";
+}
+const rdSend = (extra) => api("/api/radio", Object.assign({ output: $("rd-out").value, url: $("rd-url").value, volume: Number($("rd-vol").value) }, extra || {})).then(rdLoad);
+$("rd-play").onclick = () => rdSend({ op: "play" });
+$("rd-stop").onclick = () => rdSend({ op: "stop" });
+$("rd-out").onchange = () => rdSend();
+$("rd-url").onchange = () => rdSend();
+$("rd-vol").oninput = () => { $("rd-vol-t").textContent = $("rd-vol").value + "%"; };
+$("rd-vol").onchange = () => api("/api/radio", { volume: Number($("rd-vol").value) }).then(rdLoad);
+setInterval(() => { if (!$("options").classList.contains("hide")) rdLoad(); }, 1500);
 $("cp-test").onclick = () => api("/api/companion/test", {});
 $("cp-clear").onclick = async () => { await api("/api/companion", { clear: true }); cpLogLen = -1; await cpLoad(true); $("cp-msg").textContent = "Keys removed; the companion is off."; };
 setInterval(() => { if (!$("options").classList.contains("hide")) cpLoad(false); }, 1000);

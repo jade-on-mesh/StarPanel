@@ -61,6 +61,8 @@ pub fn wave_now() -> Option<(i32, i32, String)> {
     Some((s.seq, ms as i32, format!("{bar},{levels}")))
 }
 
+pub use imp::Stream;
+
 /// Plays at the volume setting.
 pub fn play(samples: &[i16], rate: u32, stop: &AtomicBool) -> Result<()> {
     let v = VOLUME.load(std::sync::atomic::Ordering::Relaxed).min(100) as i32;
@@ -122,6 +124,73 @@ mod imp {
             waveOutClose(h);
         }
         Ok(())
+    }
+
+    /// Sound that keeps coming (the radio): a few 100 ms buffers queued on the speakers; `write`
+    /// waits while they're full, so it runs at the sound card's own pace.
+    pub struct Stream {
+        h: HWAVEOUT,
+        q: std::collections::VecDeque<(Box<WAVEHDR>, Vec<i16>)>,
+        pending: Vec<i16>,
+        pub rate: u32,
+        pub channels: u16,
+    }
+
+    unsafe impl Send for Stream {}
+
+    impl Stream {
+        pub fn open(rate: u32, channels: u16) -> Result<Stream> {
+            unsafe {
+                let mut h: HWAVEOUT = std::ptr::null_mut();
+                let f = WAVEFORMATEX { wFormatTag: WAVE_FORMAT_PCM as u16, nChannels: channels, nSamplesPerSec: rate, nAvgBytesPerSec: rate * 2 * channels as u32, nBlockAlign: 2 * channels, wBitsPerSample: 16, cbSize: 0 };
+                let r = waveOutOpen(&mut h, WAVE_MAPPER, &f, 0, 0, CALLBACK_NULL);
+                if r != 0 {
+                    bail!("can't open the speakers (wave error {r})");
+                }
+                Ok(Stream { h, q: Default::default(), pending: Vec::new(), rate, channels })
+            }
+        }
+
+        pub fn write(&mut self, samples: &[i16]) -> Result<()> {
+            self.pending.extend_from_slice(samples);
+            let chunk = (self.rate as usize / 10) * self.channels as usize;
+            while self.pending.len() >= chunk {
+                let data: Vec<i16> = self.pending.drain(..chunk).collect();
+                // Wait for room: five buffers queued (half a second) at most.
+                while self.q.len() >= 5 {
+                    let done = self.q.front().is_some_and(|(h, _)| unsafe { std::ptr::addr_of!(h.dwFlags).read_volatile() } & WHDR_DONE != 0);
+                    if done {
+                        if let Some((mut h, _d)) = self.q.pop_front() {
+                            unsafe { waveOutUnprepareHeader(self.h, &mut *h, HDR) };
+                        }
+                    } else {
+                        std::thread::sleep(Duration::from_millis(10));
+                    }
+                }
+                let mut data = data;
+                let mut hdr: Box<WAVEHDR> = Box::new(unsafe { std::mem::zeroed() });
+                hdr.lpData = data.as_mut_ptr() as *mut u8;
+                hdr.dwBufferLength = (data.len() * 2) as u32;
+                unsafe {
+                    waveOutPrepareHeader(self.h, &mut *hdr, HDR);
+                    waveOutWrite(self.h, &mut *hdr, HDR);
+                }
+                self.q.push_back((hdr, data));
+            }
+            Ok(())
+        }
+    }
+
+    impl Drop for Stream {
+        fn drop(&mut self) {
+            unsafe {
+                waveOutReset(self.h);
+                for (h, _) in self.q.iter_mut() {
+                    waveOutUnprepareHeader(self.h, &mut **h, HDR);
+                }
+                waveOutClose(self.h);
+            }
+        }
     }
 
     /// The input device whose name contains `want` (case ignored), else the Windows default.
@@ -217,6 +286,43 @@ mod imp {
     use std::process::{Command, Stdio};
 
     /// Plays through PulseAudio/PipeWire (pacat) or ALSA (aplay), whichever is there.
+    /// Sound that keeps coming (the radio), through pacat or aplay.
+    pub struct Stream {
+        child: std::process::Child,
+        pub rate: u32,
+        pub channels: u16,
+    }
+
+    impl Stream {
+        pub fn open(rate: u32, channels: u16) -> Result<Stream> {
+            let (r, c) = (rate.to_string(), channels.to_string());
+            let tries: [(&str, Vec<&str>); 2] = [
+                ("pacat", vec!["--playback", "--raw", "--format=s16le", "--channels", &c, "--rate", &r, "--latency-msec=300"]),
+                ("aplay", vec!["-q", "-f", "S16_LE", "-c", &c, "-r", &r, "-t", "raw"]),
+            ];
+            for (prog, args) in tries {
+                if let Ok(child) = Command::new(prog).args(&args).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
+                    return Ok(Stream { child, rate, channels });
+                }
+            }
+            anyhow::bail!("no sound player found (pacat or aplay)")
+        }
+
+        pub fn write(&mut self, samples: &[i16]) -> Result<()> {
+            use std::io::Write;
+            let bytes: Vec<u8> = samples.iter().flat_map(|v| v.to_le_bytes()).collect();
+            self.child.stdin.as_mut().ok_or_else(|| anyhow::anyhow!("the sound player closed"))?.write_all(&bytes)?;
+            Ok(())
+        }
+    }
+
+    impl Drop for Stream {
+        fn drop(&mut self) {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+    }
+
     pub fn play(samples: &[i16], rate: u32, stop: &AtomicBool) -> Result<()> {
         use std::io::Write;
         let r = rate.to_string();

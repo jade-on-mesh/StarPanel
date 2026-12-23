@@ -47,6 +47,7 @@ mod vosk;
 mod companion;
 mod crew;
 mod lore;
+mod radio;
 mod wifi;
 mod wing;
 mod update;
@@ -1395,6 +1396,21 @@ async fn main() -> Result<()> {
                         voice_seq = voice_seq.wrapping_add(1);
                         match cmd {
                             voice::Cmd::StopListening | voice::Cmd::Resume => {}
+                            voice::Cmd::Radio(0) => {
+                                let line = crew::pick(&data_dir, "radio", radio::ANNOUNCE);
+                                match &companion {
+                                    Some(c) => {
+                                        let _ = c.tx.send(companion::Req::Line(line));
+                                    }
+                                    None => v.say(line),
+                                }
+                                radio::play(&data_dir);
+                            }
+                            voice::Cmd::Radio(1) => radio::stop(),
+                            voice::Cmd::Radio(k) => {
+                                let vol = radio::nudge(&data_dir, k == 2);
+                                tracing::info!("radio: volume {vol}");
+                            }
                             voice::Cmd::Page(p) => coord.lock().expect("coord").show_on_primary(p),
                             voice::Cmd::BattleStations => {
                                 coord.lock().expect("coord").battle_stations();
@@ -1650,6 +1666,11 @@ async fn main() -> Result<()> {
             snap.put(fields_gen::id::VOICE_TEXT, wire::Value::Str(voice_text.clone()));
             snap.put(fields_gen::id::VOICE_SEQ, wire::Value::I32(voice_seq));
         }
+        // The radio: quiet under the companion's voice; what it's playing, for the panels.
+        radio::DUCK.store(companion::STATUS.lock().expect("companion").state == 4, std::sync::atomic::Ordering::Relaxed);
+        let radio_on = radio::PLAYING.load(std::sync::atomic::Ordering::Relaxed);
+        snap.put(fields_gen::id::RADIO_ON, wire::Value::Bool(radio_on));
+        snap.put(fields_gen::id::RADIO_TITLE, if radio_on { wire::Value::Str(crate::wire::truncate_utf8(&radio::TITLE.lock().expect("radio"), 63).to_owned()) } else { wire::Value::Absent });
         // The companion's waveform, kept in step with the sound card's play position.
         match voiceaudio::wave_now() {
             Some((seq, ms, wave)) => {

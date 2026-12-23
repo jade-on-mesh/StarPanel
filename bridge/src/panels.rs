@@ -280,6 +280,7 @@ fn run_session_inner(
     // Models and pictures, framed, waiting to go out at a pace the panel can take (see BULK_PER_TICK).
     let mut bulk: std::collections::VecDeque<Vec<u8>> = std::collections::VecDeque::new();
     let mut last_bulk = Instant::now();
+    let mut radio_seq: u64 = 0;
     let mut bulk_budget = if link.can_flash() { BULK_PER_TICK } else { usize::MAX };
     let replies: Arc<Mutex<Vec<Vec<u8>>>> = Arc::new(Mutex::new(Vec::new()));
     let mut buf = [0u8; 1024];
@@ -495,6 +496,18 @@ fn run_session_inner(
                         parts_sent = None;
                     }
                 }
+            }
+            // The radio, to a panel with a speaker, as it comes.
+            if crate::radio::has_speaker(&board) {
+                let (next, frames) = crate::radio::panel_frames(radio_seq);
+                for (k, f) in frames.iter().enumerate() {
+                    let mut p = Vec::with_capacity(f.len() + 2);
+                    p.push(wire::msg::AUDIO);
+                    p.push((next as usize - frames.len() + k) as u8);
+                    p.extend_from_slice(f);
+                    out.extend(wire::frame(&p));
+                }
+                radio_seq = next;
             }
             // Where the moving parts are: only once the model they belong to has gone out.
             if let (Some(p), true) = (&pubd.parts, bulk.is_empty()) {

@@ -281,6 +281,30 @@ static inline int32_t wave(voice_t *v, uint32_t freq) {
     }
 }
 
+// ---- The radio from the bridge: 16 kHz μ-law, a ring the link fills and render empties -----------
+#define RADIO_RING 8192                 // half a second
+#define RADIO_START 4000                // a quarter-second buffered before it plays
+static uint8_t s_radio[RADIO_RING];
+static volatile uint32_t s_radio_w, s_radio_r;
+static volatile bool s_radio_on;
+static volatile uint32_t s_radio_last;   // s_clock when data last came
+
+static int16_t ulaw(uint8_t u) {
+    u = ~u;
+    int t = ((u & 0x0F) << 3) + 0x84;
+    t <<= (u & 0x70) >> 4;
+    return (int16_t)((u & 0x80) ? (0x84 - t) : (t - 0x84));
+}
+
+void vmfd_audio_stream(const uint8_t *ulaw_bytes, size_t n) {
+    for (size_t i = 0; i < n; i++) {
+        if (s_radio_w - s_radio_r >= RADIO_RING) break;   // full: drop the rest
+        s_radio[s_radio_w % RADIO_RING] = ulaw_bytes[i];
+        s_radio_w++;
+    }
+    s_radio_last = s_clock;
+}
+
 void vmfd_audio_render(int16_t *out, int n) {
     if (!s_init) init_tables();
     while (s_q_tail != s_q_head) {
@@ -292,6 +316,9 @@ void vmfd_audio_render(int16_t *out, int n) {
         s_haptic_req_ms = 0;
     }
     int vol = s_volume;
+    uint32_t have = s_radio_w - s_radio_r;
+    if (!s_radio_on && have >= RADIO_START) s_radio_on = true;
+    if (s_radio_on && have == 0) s_radio_on = false;   // ran dry: buffer again before playing on
     uint32_t loud_f = 0;
     int loud = 0;
     for (int k = 0; k < n; k++) {
@@ -318,6 +345,10 @@ void vmfd_audio_render(int16_t *out, int n) {
             if (k == 0 && amp > loud) { loud = amp; loud_f = f; }
             v->pos++;
         }
+        if (s_radio_on && s_radio_r != s_radio_w) {
+            mix += ulaw(s_radio[s_radio_r % RADIO_RING]);
+            s_radio_r++;
+        }
         mix = mix * vol / 100;
         // Soft limit.
         if (mix > 24000) mix = 24000 + (mix - 24000) / 4;
@@ -335,6 +366,7 @@ bool vmfd_audio_haptic(void) { return (int32_t)(s_haptic_until - s_clock) > 0; }
 
 bool vmfd_audio_busy(void) {
     if (s_q_tail != s_q_head) return true;
+    if (s_radio_on || s_radio_w != s_radio_r) return true;
     for (int i = 0; i < VOICES; i++) if (s_v[i].len) return true;
     return false;
 }

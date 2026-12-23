@@ -2,6 +2,7 @@
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
+#include <stddef.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -26,6 +27,8 @@ void vmfd_audio_play(int snd);
 void vmfd_audio_set_volume(uint8_t v);
 void vmfd_audio_set_profile(int profile);
 void vmfd_audio_haptic_pulse(uint16_t ms);
+// The radio from the bridge: 16 kHz μ-law samples, mixed in with the panel's own sounds.
+void vmfd_audio_stream(const uint8_t *ulaw_bytes, size_t n);
 
 #ifdef __cplusplus
 }

@@ -11,6 +11,8 @@ name = "starscreen-bridge"
 path = "src/main.rs"
 
 [dependencies]
+# MP3 decoding for the radio (pure Rust port of minimp3; MIT OR Apache-2.0).
+nanomp3-core = "0.2"
 ruzstd = "0.8"
 png = "0.17"
 # Star Citizen SDK crates, pinned to one release. Update the rev when you update the game.

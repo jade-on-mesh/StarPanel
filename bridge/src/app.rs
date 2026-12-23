@@ -927,6 +927,38 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             crate::companion::RELOAD.store(true, std::sync::atomic::Ordering::Relaxed);
             json_ok(&stream, &json!({"ok": true, "ready": c.config().is_some()}))
         }
+        ("GET", "/api/radio") => {
+            let r = crate::radio::load(&data_dir());
+            let playing = crate::radio::PLAYING.load(std::sync::atomic::Ordering::Relaxed);
+            json_ok(&stream, &json!({
+                "url": r.url, "name": r.name, "output": r.output, "volume": r.volume, "playing": playing,
+                "title": crate::radio::TITLE.lock().expect("radio").clone(), "error": crate::radio::ERROR.lock().expect("radio").clone(),
+            }))
+        }
+        ("POST", "/api/radio") => {
+            let mut r = crate::radio::load(&data_dir());
+            if let Some(v) = body["url"].as_str() {
+                let v = v.trim();
+                r.url = if v.is_empty() { crate::radio::DEFAULT_URL.into() } else { v.to_owned() };
+            }
+            if let Some(v) = body["output"].as_str() {
+                r.output = if v == "panel" { "panel".into() } else { "windows".into() };
+            }
+            if let Some(v) = body["volume"].as_u64() {
+                r.volume = v.min(100) as u8;
+            }
+            crate::radio::save(&data_dir(), &r)?;
+            crate::radio::VOLUME.store(r.volume, std::sync::atomic::Ordering::Relaxed);
+            let playing = crate::radio::PLAYING.load(std::sync::atomic::Ordering::Relaxed);
+            match body["op"].as_str() {
+                Some("play") => crate::radio::play(&data_dir()),
+                Some("stop") => crate::radio::stop(),
+                // A new station or output takes effect at once if it's playing.
+                _ if playing && (body["url"].is_string() || body["output"].is_string()) => crate::radio::play(&data_dir()),
+                _ => {}
+            }
+            json_ok(&stream, &json!({"ok": true}))
+        }
         ("GET", "/api/companion/voices") => {
             let c = crate::companion::load_settings(&data_dir());
             if c.eleven_key.is_empty() {

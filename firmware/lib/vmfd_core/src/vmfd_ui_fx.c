@@ -1271,6 +1271,15 @@ static void alerts(void) {
         }
     }
     s_voice_prev = vs;
+    // The radio's track, when it changes.
+    static char s_radio_prev[64];
+    const char *rt = vmfd_b(VF_RADIO_ON) ? vmfd_get_s(VF_RADIO_TITLE) : NULL;
+    if (rt && *rt && strcmp(rt, s_radio_prev)) {
+        char m[90];
+        snprintf(m, sizeof m, "Now playing: %s", rt);
+        ui_toast(m, SEV_NONE);
+    }
+    snprintf(s_radio_prev, sizeof s_radio_prev, "%s", rt ? rt : "");
 }
 
 // ---- The tick -----------------------------------------------------------------------------------

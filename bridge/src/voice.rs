@@ -41,6 +41,8 @@ pub enum Cmd {
     StopListening,
     /// Back to listening after "stop listening".
     Resume,
+    /// The radio: 0 play, 1 stop, 2 louder, 3 quieter.
+    Radio(u8),
 }
 
 /// "Stop listening" is in force: only `Resume` is acted on, and nothing chimes.
@@ -141,6 +143,12 @@ pub fn phrases() -> Vec<(&'static str, Cmd)> {
         ("server status", Ask(Question::Server)),
         ("battle stations", BattleStations),
         ("stop listening", StopListening),
+        ("play the radio", Radio(0)),
+        ("stop the radio", Radio(1)),
+        ("turn the radio up", Radio(2)),
+        ("turn it up", Radio(2)),
+        ("turn the radio down", Radio(3)),
+        ("turn it down", Radio(3)),
         (RESUME_PHRASE, Resume),
         ("red alert", BattleStations),
     ];

@@ -28,6 +28,7 @@ pub mod msg {
     /// Bridge to panel: where a ship's moving parts are now (gear, VTOL, wings...):
     /// `rev:i32 ‖ n:u8 ‖ n × (q:i16×4 ‖ t:i16×3)`, see rig.rs.
     pub const PARTS: u8 = 0x0F;
+    pub const AUDIO: u8 = 0x10;
 }
 
 /// The PARTS message for an outline's moving parts.

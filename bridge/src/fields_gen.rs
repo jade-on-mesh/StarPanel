@@ -569,6 +569,10 @@ pub mod id {
     pub const COMP_WAVE_MS: u16 = 0x1304;
     /// Changes for each reply
     pub const COMP_WAVE_SEQ: u16 = 0x1305;
+    /// What the radio station says it's playing
+    pub const RADIO_TITLE: u16 = 0x1306;
+    /// The radio is playing
+    pub const RADIO_ON: u16 = 0x1307;
     /// 0 not checked, 1 checking, 2 up to date, 3 update available, 4 downloading, 5 installing, 6 failed
     pub const UPD_STATE: u16 = 0x1400;
     /// Newest release, e.g. 0.2.1
@@ -1258,6 +1262,8 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1303, "comp_wave", Ty::Str),
     (0x1304, "comp_wave_ms", Ty::I32),
     (0x1305, "comp_wave_seq", Ty::I32),
+    (0x1306, "radio_title", Ty::Str),
+    (0x1307, "radio_on", Ty::Bool),
     (0x1400, "upd_state", Ty::U8),
     (0x1401, "upd_latest", Ty::Str),
     (0x1402, "upd_bridge", Ty::Str),

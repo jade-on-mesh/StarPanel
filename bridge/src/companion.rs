@@ -178,6 +178,8 @@ pub enum Req {
     Test,
     /// A moment worth a word from the crew.
     React(crate::crew::Event),
+    /// A fixed line (the radio's announcement), made once in the voice.
+    Line(&'static str),
 }
 
 /// What the companion hands back to the bridge's voice loop.
@@ -262,6 +264,10 @@ fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Se
                 let line = crew::pick(&data_dir, bank, lines);
                 cached(&cfg, &data_dir, line, &stop).map(|_| log_line("ai", line))
             }
+            Some(Req::Line(line)) => cached(&cfg, &data_dir, line, &stop).map(|_| log_line("ai", line)).or_else(|e| {
+                let _ = out.send(Out::WindowsSay(line.to_owned()));
+                Err(e)
+            }),
             Some(Req::Fixed(text)) => fixed(&cfg, &data_dir, &text, &stop).or_else(|e| {
                 let _ = out.send(Out::WindowsSay(text));
                 Err(e)

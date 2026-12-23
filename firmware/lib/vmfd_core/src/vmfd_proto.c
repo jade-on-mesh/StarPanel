@@ -5,6 +5,7 @@
 #include <math.h>
 
 #include "vmfd_internal.h"
+#include "vmfd_audio.h"
 #ifdef ESP_PLATFORM
 #include "esp_heap_caps.h"
 #endif
@@ -852,6 +853,9 @@ static void handle_payload_(const uint8_t *p, size_t len) {
             break;
         case 0x0F:  // PARTS: where the ship's moving parts are now
             apply_parts(p, len);
+            break;
+        case 0x10:  // AUDIO: the radio, [seq] then 16 kHz μ-law samples
+            if (len > 2) vmfd_audio_stream(p + 2, len - 2);
             break;
         default: break;  // PING and unknown
     }
