@@ -510,6 +510,26 @@ pub const ANNOUNCE: &[&str] = &[
 mod tests {
     use super::*;
 
+    /// Plays the station (to the panel stream, no speakers) for 20 s and prints the waveform the
+    /// panels would get, twice over with a stop between. STARSCREEN_RADIO_TEST=1 to run.
+    #[test]
+    #[ignore]
+    fn live_waveform() {
+        let dd = std::env::temp_dir().join("radiotest");
+        std::fs::create_dir_all(&dd).unwrap();
+        std::fs::write(dd.join("radio.json"), r#"{"url":"https://us1.streamingpulse.com/ssl/7058","name":"t","logo":"","output":"panel","volume":60}"#).unwrap();
+        for round in 0..2 {
+            play(&dd);
+            for i in 0..20 {
+                std::thread::sleep(Duration::from_millis(500));
+                let w = wave_now();
+                println!("round {round} t {i}: {:?} err {:?}", w.map(|(ms, s)| (ms, s.chars().take(30).collect::<String>())), ERROR.lock().unwrap());
+            }
+            stop();
+            std::thread::sleep(Duration::from_secs(2));
+        }
+    }
+
     #[test]
     fn icy_metadata_comes_out_of_the_audio() {
         let mut stream = vec![1u8; 8];

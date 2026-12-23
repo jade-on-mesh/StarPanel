@@ -1029,16 +1029,17 @@ static void wave_tick(uint32_t now) {
     // The radio's clock runs whatever page is shown (its page reads it).
     {
         int32_t ms = vmfd_i(VF_RADIO_WAVE_MS, 0);
-        static int32_t s_rms_prev;
-        if (ms < s_rms_prev - 2000) s_rw.seq++;   // a new stream: its bars start again
-        s_rms_prev = ms;
-        // A new timeline each time the radio starts (older bridges restarted their count).
+        // A new timeline when a stream's bars start again or the radio comes on. (The count is kept
+        // apart from the buffer's own: bumping that one directly never reset it, so after the first
+        // stream the waveform stayed flat until the panel restarted.)
+        static int32_t s_rms_prev, s_rgen;
         static bool was_on;
         bool on = vmfd_b(VF_RADIO_ON);
-        if (on && !was_on) s_rw.seq++;
+        if (ms > 0 && ms < s_rms_prev - 2000) s_rgen++;
+        if (on && !was_on) s_rgen++;
+        if (ms > 0) s_rms_prev = ms;
         was_on = on;
-        wb_feed(&s_rw, vmfd_get_s(VF_RADIO_WAVE), ms, s_rw.seq < 0 ? 0 : s_rw.seq, now);
-        if (s_rw.seq < 0) s_rw.seq = 0;
+        wb_feed(&s_rw, vmfd_get_s(VF_RADIO_WAVE), ms, s_rgen, now);
     }
     if (!s_wave) return;
     bool speaking = wb_feed(&s_cw, vmfd_get_s(VF_COMP_WAVE), vmfd_i(VF_COMP_WAVE_MS, 0), vmfd_i(VF_COMP_WAVE_SEQ, 0), now);
