@@ -801,6 +801,7 @@ async fn main() -> Result<()> {
     };
     let mut rig_asked: std::collections::HashSet<String> = Default::default();
     let mut power_for: (String, Option<gamedata::PowerSum>) = Default::default();
+    let mut power_layout = String::new();
     let mut asked: std::collections::HashSet<String> = Default::default();
     let mut model_for = |class: &str| -> Option<shipmodel::ShipModel> {
         let key = shipmodel::class_key(class);
@@ -1911,11 +1912,14 @@ async fn main() -> Result<()> {
                 _ => String::new(),
             };
             if class != power_for.0 {
-                let found = gamedata::current().and_then(|g| rig::lookup(&g.vehicles, &class).and_then(|(_, v)| v.power));
-                if found.is_some() || class.is_empty() {
-                    power_for = (class, found);
+                let found = gamedata::current().and_then(|g| rig::lookup(&g.vehicles, &class).map(|(_, v)| (v.power, v.power_cols.clone())));
+                let found_power = found.as_ref().and_then(|f| f.0);
+                if found_power.is_some() || class.is_empty() {
+                    power_for = (class, found_power);
+                    power_layout = found.map(|f| f.1).unwrap_or_default();
                 }
             }
+            snap.put(fields_gen::id::PWR_LAYOUT, if power_layout.is_empty() { wire::Value::Absent } else { wire::Value::Str(power_layout.clone()) });
             let pw = power_for.1;
             let put = |snap: &mut snapshot::Snapshot, i: u16, v: Option<u8>| snap.put(i, v.map_or(wire::Value::Absent, wire::Value::U8));
             put(&mut snap, fields_gen::id::PWR_OUTPUT, pw.map(|p| p.output));

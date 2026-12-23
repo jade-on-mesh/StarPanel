@@ -38,7 +38,7 @@ static struct {
     lv_obj_t *v_body, *v_inj, *qt_spare;
     lv_obj_t *h_mode1, *h_mode2, *h_spd_bar, *h_spd, *h_g, *h_ab, *h_h, *h_ab_bar, *h_decoy, *h_noise, *h_dsq, *h_nsq;
     lv_obj_t *f_h2_arc, *f_qt_arc, *f_h2_val, *f_qt_val, *t_scale, *t_val, *t_unit;
-    lv_obj_t *o_cols[5], *o_stat[4], *o_out, *o_pwr_dot[9], *v_heart, *p_col[4], *p_out, *p_sys;
+    lv_obj_t *o_cols[5], *o_stat[4], *o_out, *o_pwr_dot[9], *v_heart, *p_col[12], *p_out, *p_sys;
 } W;
 
 static lv_obj_t *s_content, *s_rail;
@@ -780,7 +780,7 @@ static const struct { const char *name; const char *shortname; uint16_t segs; ui
     {"Weapons", "Wpn", VF_PWR_SEG_WPN, VF_PWR_WEAPONS, "v_engineering_assignment_weapons_increase", "v_engineering_assignment_weapons_decrease", "v_engineering_assignment_weapons_max", "v_engineering_assignment_weapons_min"},
     {"Engines", "Eng", VF_PWR_SEG_ENG, VF_PWR_ENGINES, "v_engineering_assignment_engine_increase", "v_engineering_assignment_engine_decrease", "v_engineering_assignment_engine_max", "v_engineering_assignment_engine_min"},
     {"Shields", "Shld", VF_PWR_SEG_SHD, VF_PWR_SHIELD_GEN, "v_engineering_assignment_shields_increase", "v_engineering_assignment_shields_decrease", "v_engineering_assignment_shields_max", "v_engineering_assignment_shields_min"},
-    {"Coolers", "Cool", VF_PWR_SEG_COOL, VF_PWR_COOLERS, NULL, NULL, NULL, NULL},
+    {"Coolers", "Cl", VF_PWR_SEG_COOL, VF_PWR_COOLERS, NULL, NULL, NULL, NULL},
 };
 
 static int s_pcol_avail;   // the most height a column's segments can take
@@ -832,28 +832,81 @@ static lv_obj_t *pcol_btn(lv_obj_t *parent, const char *sym, const char *tap, co
     return b;
 }
 
-// Four columns in `parent`, each w wide and h high. Returns the row.
+// The ship's own columns (pwr_layout from the bridge, from its default loadout): a code and the
+// segments for each; without it, the four groups. s_pl_n columns, s_pl_seg[i] segments,
+// s_pl_kind[i] = PCOL index (0-3) for a group with buttons, else 4 + an index into PL_MORE.
+static const struct { char code; const char *name, *shortname; uint16_t power; } PL_MORE[] = {
+    {'L', "Life", "Life", VF_PWR_LIFE}, {'R', "Radar", "Rdr", VF_PWR_SENSORS}, {'Q', "Quantum", "QT", 0},
+    {'I', "QED", "QED", 0}, {'P', "EMP", "EMP", 0}, {'T', "Tractor", "Trac", 0}, {'M', "Mining", "Mine", 0},
+    {'V', "Salvage", "Salv", 0}, {'N', "Scanner", "Scan", 0},
+};
+static int s_pl_n, s_pl_kind[12], s_pl_seg[12];
+static char s_pl_sig[96];
+
+static void power_layout_parse(void) {
+    char lay[96];
+    const char *g = vmfd_get_s(VF_PWR_LAYOUT);
+    snprintf(lay, sizeof lay, "%s", g ? g : "");
+    snprintf(s_pl_sig, sizeof s_pl_sig, "%s", lay);
+    s_pl_n = 0;
+    for (char *t = strtok(lay, "|"); t && s_pl_n < 12; t = strtok(NULL, "|")) {
+        if (!t[0]) continue;
+        int n = atoi(t + 1), k = -1;
+        static const char main4[4] = {'W', 'E', 'S', 'C'};
+        for (int i = 0; i < 4; i++) if (t[0] == main4[i]) k = i;
+        for (int i = 0; k < 0 && i < (int)(sizeof PL_MORE / sizeof PL_MORE[0]); i++) if (t[0] == PL_MORE[i].code) k = 4 + i;
+        if (k < 0) continue;
+        s_pl_kind[s_pl_n] = k;
+        s_pl_seg[s_pl_n++] = n;
+    }
+    if (!s_pl_n) for (int i = 0; i < 4; i++) { s_pl_kind[i] = i; s_pl_seg[i] = -1; s_pl_n = 4; }
+}
+
+static void pl_rebuild(void *u) { (void)u; ui_rebuild(); }
+
+// True when the ship's layout has changed since the page was built (the page is then rebuilt).
+static bool ui_power_layout_changed(void) {
+    const char *g = vmfd_get_s(VF_PWR_LAYOUT);
+    char lay[96];
+    snprintf(lay, sizeof lay, "%s", g ? g : "");
+    return strcmp(lay, s_pl_sig) != 0;
+}
+
+// The power columns in `parent`, w wide and h high. Returns the row.
 static lv_obj_t *power_cols(lv_obj_t *parent, int w, int h) {
     lv_obj_t *row = ui_row(parent, g_compact ? 3 : 6);
     // A share of whatever width the row gets (a fixed width overflowed StarTrip's narrow panel).
     lv_obj_set_size(row, w, h);
     lv_obj_set_style_max_width(row, LV_PCT(100), 0);
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
+    power_layout_parse();
     int cw = g_compact ? 50 : 80;
-    for (int i = 0; i < 4; i++) {
+    int pct = 88 / s_pl_n;
+    bool tight = g_compact || s_pl_n > 6;
+    for (int i = 0; i < 12; i++) W.p_col[i] = NULL;
+    for (int i = 0; i < s_pl_n; i++) {
+        int k = s_pl_kind[i];
         lv_obj_t *c = ui_col(row, g_compact ? 2 : 4);
-        lv_obj_set_size(c, LV_PCT(22), h);
+        lv_obj_set_size(c, 1, h);
+        lv_obj_set_flex_grow(c, 1);
+        (void)pct;
         lv_obj_set_style_max_width(c, cw, 0);
         lv_obj_set_flex_align(c, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-        if (PCOL[i].inc) pcol_btn(c, LV_SYMBOL_PLUS, PCOL[i].inc, PCOL[i].max, cw);
+        if (k < 4 && PCOL[k].inc) pcol_btn(c, LV_SYMBOL_PLUS, PCOL[k].inc, PCOL[k].max, cw);
         lv_obj_t *bar = ui_box(c);
         lv_obj_set_width(bar, LV_PCT(88));
         lv_obj_set_height(bar, 10);
         lv_obj_set_user_data(bar, (void *)(intptr_t)0);
         lv_obj_add_event_cb(bar, pcol_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
         W.p_col[i] = bar;
-        if (PCOL[i].dec) pcol_btn(c, LV_SYMBOL_MINUS, PCOL[i].dec, PCOL[i].min, cw);
-        ui_label(c, F.small, T->text, ui_up(g_compact ? PCOL[i].shortname : PCOL[i].name));
+        if (k < 4 && PCOL[k].dec) pcol_btn(c, LV_SYMBOL_MINUS, PCOL[k].dec, PCOL[k].min, cw);
+        const char *nm = k < 4 ? (tight ? PCOL[k].shortname : PCOL[k].name) : (tight ? PL_MORE[k - 4].shortname : PL_MORE[k - 4].name);
+        char one[2] = {k < 4 ? "WESC"[k] : PL_MORE[k - 4].code, 0};
+        if (g_compact && s_pl_n > 6) nm = one;   // a small screen with many columns: one letter each
+        lv_obj_t *lb = ui_label(c, F.small, T->text, ui_up(nm));
+        lv_label_set_long_mode(lb, LV_LABEL_LONG_CLIP);
+        lv_obj_set_width(lb, LV_PCT(100));
+        lv_obj_set_style_text_align(lb, LV_TEXT_ALIGN_CENTER, 0);
     }
     // What's left for the segments once the buttons and the name are in.
     int btn = g_compact ? 20 : 30, gapc = g_compact ? 2 : 4;
@@ -863,14 +916,19 @@ static lv_obj_t *power_cols(lv_obj_t *parent, int w, int h) {
 }
 
 static void power_cols_update(void) {
+    // Another ship (another layout): build the page again.
+    if (W.p_col[0] && ui_power_layout_changed()) { snprintf(s_pl_sig, sizeof s_pl_sig, "%s", vmfd_get_s(VF_PWR_LAYOUT) ? vmfd_get_s(VF_PWR_LAYOUT) : ""); lv_async_call(pl_rebuild, NULL); return; }
     int32_t out = 0;
     char b[24];
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < s_pl_n && i < 12; i++) {
         if (!W.p_col[i]) continue;
         int32_t n = 0;
         bool on = false;
-        vmfd_get_i(PCOL[i].segs, &n);
-        int st = vmfd_get_b(PCOL[i].power, &on) ? (on ? 2 : 1) : 0;
+        int k = s_pl_kind[i];
+        if (s_pl_seg[i] >= 0) n = s_pl_seg[i];
+        else vmfd_get_i(PCOL[k].segs, &n);
+        uint16_t pf = k < 4 ? PCOL[k].power : PL_MORE[k - 4].power;
+        int st = pf && vmfd_get_b(pf, &on) ? (on ? 2 : 1) : 0;
         intptr_t u = (n > 0 ? (n > 40 ? 40 : n) : 4) | (st << 8);
         if ((intptr_t)lv_obj_get_user_data(W.p_col[i]) != u) {
             lv_obj_set_user_data(W.p_col[i], (void *)u);

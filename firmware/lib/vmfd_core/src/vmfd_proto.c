@@ -525,7 +525,7 @@ static void apply_parts(const uint8_t *p, size_t len) {
     for (int i = 0; i < n; i++) {
         const uint8_t *q = p + 6 + i * 14;
         float v[7];
-        for (int k = 0; k < 8; k++) v[k] = (float)(int16_t)(q[k * 2] | (q[k * 2 + 1] << 8));
+        for (int k = 0; k < 7; k++) v[k] = (float)(int16_t)(q[k * 2] | (q[k * 2 + 1] << 8));
         float x = v[0] / 32767.0f, y = v[1] / 32767.0f, z = v[2] / 32767.0f, w = v[3] / 32767.0f;
         float l = sqrtf(x * x + y * y + z * z + w * w);
         if (l < 1e-6f) { x = y = z = 0; w = 1; l = 1; }

@@ -21,7 +21,7 @@ use serde_json::Value;
 
 use crate::datacore::{ref_id, DataCore};
 
-const VERSION: u32 = 16;
+const VERSION: u32 = 17;
 const CONTRACT_TYPES: [&str; 3] = ["CareerContract", "Contract", "ContractLegacy"];
 
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -741,6 +741,9 @@ pub struct VehicleFiles {
     /// Power segments: the plants' output and each column's share (from the default loadout).
     #[serde(default)]
     pub power: Option<PowerSum>,
+    /// The ship's own power columns, as its power screen lays them out: "W4|E4|S2|C2|…" (power_columns).
+    #[serde(default)]
+    pub power_cols: String,
 }
 
 /// The model (.cga) and animation list of an entity record, from its components.
@@ -1273,7 +1276,8 @@ pub fn extract(dcb: Vec<u8>, ini: &str, key: &str) -> Result<GameData> {
         let class = rd.dc.record_name(i).trim_start_matches("EntityClassDefinition.").to_lowercase();
         let items = power_items(&mut rd.dc, &rec, &classes);
         let power = (!items.is_empty()).then(|| power_sum(&items));
-        gd.vehicles.insert(class, VehicleFiles { cga, adb, gear, power });
+        let power_cols = power_columns(&items);
+        gd.vehicles.insert(class, VehicleFiles { cga, adb, gear, power, power_cols });
     }
 
     // What a character wears: each piece's female and male models (tagged in its SubGeometry).
@@ -1746,6 +1750,35 @@ pub fn power_sum(items: &[PowerItem]) -> PowerSum {
     }
 }
 
+/// The ship's own power columns (an idea from BlackXparrow's Xparrow): weapons, engines and shields
+/// as groups, then a column for each other powered item it carries (every cooler, the quantum
+/// drive, radar, life support, tractor beam, mining or salvage head…), in the order the game's
+/// power screen shows them, each as many segments as it draws.
+pub fn power_columns(items: &[PowerItem]) -> String {
+    let s = power_sum(items);
+    let mut cols: Vec<(String, u8)> = Vec::new();
+    // One letter each (a panel's text field holds 63 bytes): W weapons, E engines, S shields,
+    // C cooler, L life support, R radar, Q quantum drive, I QED, P EMP, T tractor, M mining,
+    // V salvage, N scanner.
+    for (code, n) in [("W", s.weapons), ("E", s.engines), ("S", s.shields)] {
+        if n > 0 {
+            cols.push((code.into(), n));
+        }
+    }
+    const EACH: &[(&str, &str)] = &[
+        ("Cooler", "C"), ("LifeSupportGenerator", "L"), ("Radar", "R"), ("QuantumDrive", "Q"),
+        ("QuantumInterdictionGenerator", "I"), ("EMP", "P"), ("TractorBeam", "T"), ("TowingBeam", "T"),
+        ("WeaponMining", "M"), ("SalvageHead", "V"), ("SalvageModifier", "V"), ("Scanner", "N"),
+    ];
+    for (kind, code) in EACH {
+        for it in items.iter().filter(|p| p.kind == *kind && p.draws > 0.0) {
+            cols.push(((*code).into(), it.draws.ceil().clamp(1.0, 40.0) as u8));
+        }
+    }
+    cols.truncate(12);
+    cols.iter().map(|(c, n)| format!("{c}{n}")).collect::<Vec<_>>().join("|")
+}
+
 #[cfg(test)]
 mod power_tests {
     use super::*;
@@ -1771,6 +1804,7 @@ mod power_tests {
         ];
         let p = power_sum(&items);
         assert_eq!((p.output, p.weapons, p.engines, p.shields, p.coolers, p.other), (14, 4, 4, 2, 4, 6));
+        assert_eq!(power_columns(&items), "W4|E4|S2|C2|C2|L1|R2|Q3");
     }
 }
 

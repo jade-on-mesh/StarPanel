@@ -80,6 +80,7 @@ const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT] = {
     {0x040C, "pwr_seg_shd", 2},
     {0x040D, "pwr_seg_cool", 2},
     {0x040E, "pwr_seg_other", 2},
+    {0x040F, "pwr_layout", 6},
     {0x0500, "ann_pwr", 2},
     {0x0501, "ann_wpn", 2},
     {0x0502, "ann_thr", 2},

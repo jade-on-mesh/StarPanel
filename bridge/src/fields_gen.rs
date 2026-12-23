@@ -161,6 +161,8 @@ pub mod id {
     pub const PWR_SEG_COOL: u16 = 0x040D;
     /// Segments the other systems take (quantum drive, radar, life support …)
     pub const PWR_SEG_OTHER: u16 = 0x040E;
+    /// The ship's own power columns "W4|E4|S2|C2|C2|L1|R2|Q3": a letter (W E S C L R Q I P T M V N) and segments each
+    pub const PWR_LAYOUT: u16 = 0x040F;
     /// Power
     pub const ANN_PWR: u16 = 0x0500;
     /// Weapons
@@ -1094,6 +1096,7 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x040C, "pwr_seg_shd", Ty::U8),
     (0x040D, "pwr_seg_cool", Ty::U8),
     (0x040E, "pwr_seg_other", Ty::U8),
+    (0x040F, "pwr_layout", Ty::Str),
     (0x0500, "ann_pwr", Ty::U8),
     (0x0501, "ann_wpn", Ty::U8),
     (0x0502, "ann_thr", Ty::U8),

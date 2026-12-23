@@ -84,6 +84,7 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_PWR_SEG_SHD            0x040C  /* u8: Segments the shields column takes */
 #define VF_PWR_SEG_COOL           0x040D  /* u8: Segments the coolers column takes */
 #define VF_PWR_SEG_OTHER          0x040E  /* u8: Segments the other systems take (quantum drive, radar, life support …) */
+#define VF_PWR_LAYOUT             0x040F  /* str: The ship's own power columns "W4|E4|S2|C2|C2|L1|R2|Q3": a letter (W E S C L R Q I P T M V N) and segments each */
 #define VF_ANN_PWR                0x0500  /* u8: Power */
 #define VF_ANN_WPN                0x0501  /* u8: Weapons */
 #define VF_ANN_THR                0x0502  /* u8: Thrusters */
@@ -511,5 +512,5 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_ITEM_PIC_REV           0x1A08  /* i32: The item's picture (picture kind 7) */
 #define VF_ITEM_SOURCE            0x1A09  /* str: Where the card's answer comes from ("Cornerstone Universal Item Finder", "UEX") */
 
-#define VMFD_FIELD_COUNT 504
+#define VMFD_FIELD_COUNT 505
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

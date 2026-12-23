@@ -95,6 +95,7 @@
 0x040C  pwr_seg_shd          u8      Segments the shields column takes
 0x040D  pwr_seg_cool         u8      Segments the coolers column takes
 0x040E  pwr_seg_other        u8      Segments the other systems take (quantum drive, radar, life support …)
+0x040F  pwr_layout           str     The ship's own power columns "W4|E4|S2|C2|C2|L1|R2|Q3": a letter (W E S C L R Q I P T M V N) and segments each
 
 # --- annunciators: 1 nominal, 2 off, 3 minor flash, 4 minor on, 5 major flash, 6 major on --------
 0x0500  ann_pwr              u8      Power
