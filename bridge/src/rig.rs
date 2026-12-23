@@ -18,7 +18,7 @@ use crate::gamedata::VehicleFiles;
 use crate::p4k::Entry;
 use crate::scfiles::{self as sc, Q, V3};
 
-pub const VERSION: u32 = 7;
+pub const VERSION: u32 = 8;
 /// Samples kept per animation track, across its length.
 const SAMPLES: usize = 33;
 /// The most moving parts a panel is told about (part 0 is the ship itself).
@@ -48,6 +48,9 @@ pub struct StateAnim {
     /// How long the move takes.
     pub secs: f32,
     pub tracks: Vec<STrack>,
+    /// What moves it: "group/animation", " reversed" when played backwards (for --check-rig).
+    #[serde(default)]
+    pub from: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -76,6 +79,10 @@ pub struct Rig {
     /// And how many of them are left once only what's seen from outside is kept.
     #[serde(default)]
     pub part_vis: Vec<u32>,
+    /// Animation groups in the ship's list that move nothing here (none of gear, VTOL or
+    /// transform): where a ship's change of shape could be missed. For --check-rig.
+    #[serde(default)]
+    pub unused_groups: Vec<String>,
 }
 
 /// Game space (x right, y forward, z up) to the panel's (x right, y up, nose towards −z).
@@ -314,6 +321,17 @@ fn state_of(group: &str) -> Option<usize> {
 
 /// (state, animation name, reversed) for every fragment that deploys something.
 fn fragments(adb: &sc::XNode) -> Vec<(usize, String, bool)> {
+    fragments_from(adb).into_iter().map(|(s, n, r, _)| (s, n, r)).collect()
+}
+
+/// The animation list's groups that no state uses (see `Rig::unused_groups`).
+fn unused_groups(adb: &sc::XNode) -> Vec<String> {
+    let Some(list) = adb.kid("FragmentList") else { return Vec::new() };
+    list.kids.iter().filter(|g| state_of(&g.tag).is_none()).map(|g| g.tag.clone()).collect()
+}
+
+/// As `fragments`, with the group each came from.
+fn fragments_from(adb: &sc::XNode) -> Vec<(usize, String, bool, String)> {
     let mut out = Vec::new();
     let Some(list) = adb.kid("FragmentList") else { return out };
     for group in &list.kids {
@@ -339,7 +357,7 @@ fn fragments(adb: &sc::XNode) -> Vec<(usize, String, bool)> {
             for a in all.iter().filter(|n| n.tag == "Animation") {
                 let Some(name) = a.attr("name").filter(|n| !n.is_empty()) else { continue };
                 let speed: f32 = a.attr("speed").and_then(|s| s.parse().ok()).unwrap_or(1.0);
-                out.push((state, name.to_lowercase(), (speed < 0.0) != flip));
+                out.push((state, name.to_lowercase(), (speed < 0.0) != flip, group.tag.clone()));
             }
         }
     }
@@ -433,7 +451,7 @@ pub fn build_with(f: &Files, class: &str, v: &VehicleFiles, key: &str, gear_adb:
             tris.push((ni, t.map(|k| piece.mesh.pos[k as usize])));
         }
         let mut used: HashSet<(usize, String)> = HashSet::new();
-        let mut frags = piece.adb.as_ref().map(fragments).unwrap_or_default();
+        let mut frags: Vec<(usize, String, bool, String)> = piece.adb.as_ref().map(fragments_from).unwrap_or_default();
         if only.is_none() && !frags.iter().any(|f| f.0 == TRANSFORM) {
             // A change of shape the animation list doesn't name (the Hull B's spindle).
             let mut names: Vec<&String> = piece.anims.keys().chain(piece.alias.keys()).collect();
@@ -441,7 +459,7 @@ pub fn build_with(f: &Files, class: &str, v: &VehicleFiles, key: &str, gear_adb:
             names.dedup();
             for n in names {
                 if SHAPE_ANIMS.iter().any(|k| n.ends_with(k)) {
-                    frags.push((TRANSFORM, n.clone(), false));
+                    frags.push((TRANSFORM, n.clone(), false, "(by name)".into()));
                 }
             }
         }
@@ -452,11 +470,11 @@ pub fn build_with(f: &Files, class: &str, v: &VehicleFiles, key: &str, gear_adb:
                 let mut names: Vec<&String> = piece.anims.keys().chain(piece.alias.keys()).collect();
                 names.sort();
                 names.dedup();
-                let out: Vec<(usize, String, bool)> = names.iter().filter(|n| n.contains("deploy") || n.contains("extend")).map(|n| (state, (*n).clone(), false)).collect();
-                frags = if out.is_empty() { names.iter().filter(|n| n.contains("retract")).map(|n| (state, (*n).clone(), true)).collect() } else { out };
+                let out: Vec<(usize, String, bool, String)> = names.iter().filter(|n| n.contains("deploy") || n.contains("extend")).map(|n| (state, (*n).clone(), false, "(gear part)".into())).collect();
+                frags = if out.is_empty() { names.iter().filter(|n| n.contains("retract")).map(|n| (state, (*n).clone(), true, "(gear part)".into())).collect() } else { out };
             }
         }
-        for (state, name, rev) in frags {
+        for (state, name, rev, group) in frags {
             if only.is_some_and(|o| o != state) {
                 continue;
             }
@@ -466,6 +484,7 @@ pub fn build_with(f: &Files, class: &str, v: &VehicleFiles, key: &str, gear_adb:
                 continue;
             }
             let st = &mut states[state];
+            st.from.push(format!("{group}/{name}{}", if rev { " reversed" } else { "" }));
             st.secs = st.secs.max(anim.frames / 30.0);
             for (h, tr) in &anim.tracks {
                 let Some(&ni) = by_hash.get(h) else { continue };
@@ -598,6 +617,7 @@ pub fn build_with(f: &Files, class: &str, v: &VehicleFiles, key: &str, gear_adb:
         tris: tris.len(),
         part_tris: Vec::new(),
         part_vis: Vec::new(),
+        unused_groups: ship.adb.as_ref().map(unused_groups).unwrap_or_default(),
     };
     let mut rig = rig0;
 
@@ -897,7 +917,11 @@ pub fn ship_model(rig: &Arc<Rig>, class: &str) -> crate::shipmodel::ShipModel {
 #[derive(Default)]
 pub struct Motion {
     pub prog: [f32; 3],
-    started: bool,
+    /// Per state: the game has said where it is at least once. Until then the part is put
+    /// straight where the game says, not moved there: right after spawning the game can take a
+    /// moment to send the gear or the transformation, and a ship that started landed (or
+    /// transformed) then played the whole move instead of starting in place.
+    started: [bool; 3],
     last: Option<std::time::Instant>,
 }
 
@@ -914,8 +938,9 @@ impl Motion {
                 Some(1) | Some(4) => 0.0,
                 _ => self.prog[s],
             };
-            if !self.started {
+            if !self.started[s] {
                 self.prog[s] = target;
+                self.started[s] = matches!(states[s], Some(1..=4));
                 continue;
             }
             let secs = rig.states.get(s).map_or(1.0, |a| a.secs).max(0.3);
@@ -926,7 +951,6 @@ impl Motion {
                 moving = true;
             }
         }
-        self.started = true;
         moving
     }
 }
@@ -943,7 +967,7 @@ mod tests {
             version: VERSION,
             key: String::new(),
             nodes: vec![RNode { parent: -1, q: [0.0, 0.0, 0.0, 1.0], p: [0.0; 3] }, RNode { parent: 0, q: [0.0, 0.0, 0.0, 1.0], p: [1.0, 0.0, 0.0] }],
-            states: vec![StateAnim::default(), StateAnim::default(), StateAnim { secs: 2.0, tracks: vec![STrack { node: 1, rot, pos: Vec::new() }] }],
+            states: vec![StateAnim::default(), StateAnim::default(), StateAnim { secs: 2.0, tracks: vec![STrack { node: 1, rot, pos: Vec::new() }], from: Vec::new() }],
             parts: vec![1],
             centre: [0.0; 3],
             size: 2.54,
@@ -956,6 +980,7 @@ mod tests {
             tris: 0,
             part_tris: Vec::new(),
             part_vis: Vec::new(),
+            unused_groups: Vec::new(),
         }
     }
 
@@ -972,6 +997,21 @@ mod tests {
         let t = [x1[0][4], x1[0][5], x1[0][6]].map(|v| v as f32 / 64.0);
         let h = sc::qrot(q, [100.0, 0.0, 0.0]);
         assert!((h[0] + t[0] - 100.0).abs() < 1.0 && (h[2] + t[2]).abs() < 1.0, "{h:?} {t:?}");
+    }
+
+    #[test]
+    fn a_state_the_game_sends_late_starts_in_place() {
+        let r = tiny();
+        let mut m = Motion::default();
+        let t0 = std::time::Instant::now();
+        // Spawned: nothing from the game yet, then "deployed": straight there, not played.
+        m.step(&r, [None, None, None], t0);
+        m.step(&r, [None, None, None], t0 + std::time::Duration::from_millis(300));
+        assert!(!m.step(&r, [None, None, Some(3)], t0 + std::time::Duration::from_millis(600)));
+        assert_eq!(m.prog[2], 1.0);
+        // After that, a change is played at the animation's speed.
+        assert!(m.step(&r, [None, None, Some(4)], t0 + std::time::Duration::from_millis(1100)));
+        assert!((m.prog[2] - 0.75).abs() < 0.01, "{}", m.prog[2]);
     }
 
     #[test]

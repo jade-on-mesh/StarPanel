@@ -426,11 +426,28 @@ async fn main() -> Result<()> {
             };
             let t = std::time::Instant::now();
             match rig::get(&mut files, &dd, &p4k, &key, v, &gd.gear_adb) {
-                Ok(r) => println!(
-                    "{key}: {} triangles, {} parts, gear {} tracks ({:.1} s), vtol {} ({:.1} s), transform {} ({:.1} s); {} segments, {} faces, {} points; {:.1} s",
-                    r.tris, r.parts.len(), r.states[0].tracks.len(), r.states[0].secs, r.states[1].tracks.len(), r.states[1].secs, r.states[2].tracks.len(), r.states[2].secs,
-                    r.segs.len(), r.faces.len(), r.npoints, t.elapsed().as_secs_f32()
-                ),
+                Ok(r) => {
+                    println!(
+                        "{key}: {} triangles, {} parts, gear {} tracks ({:.1} s), vtol {} ({:.1} s), transform {} ({:.1} s); {} segments, {} faces, {} points; {:.1} s",
+                        r.tris, r.parts.len(), r.states[0].tracks.len(), r.states[0].secs, r.states[1].tracks.len(), r.states[1].secs, r.states[2].tracks.len(), r.states[2].secs,
+                        r.segs.len(), r.faces.len(), r.npoints, t.elapsed().as_secs_f32()
+                    );
+                    // What moves each state, and how the bridge drives it: for ships that change
+                    // shape wrongly (or not at all).
+                    let lc = key.to_ascii_lowercase();
+                    let drive = if rig::transform_by_button(&lc) { "the transform button (followed here)" } else { "the game's transformation, else VTOL" };
+                    for (n, st) in ["gear", "vtol", "transform"].iter().zip(&r.states) {
+                        if !st.from.is_empty() {
+                            println!("  {n}: {}", st.from.join(", "));
+                        }
+                    }
+                    if !r.states[2].tracks.is_empty() {
+                        println!("  transform follows {drive}{}", if rig::starts_transformed(&lc) { "; starts transformed" } else { "" });
+                    }
+                    if !r.unused_groups.is_empty() {
+                        println!("  groups that move nothing: {}", r.unused_groups.join(", "));
+                    }
+                }
                 Err(e) => println!("{key}: {e:#}"),
             }
         }
