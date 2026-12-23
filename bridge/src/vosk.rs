@@ -500,7 +500,7 @@ fn listen(data_dir: &Path, wake: &str, phrases: &[&'static str], mic: Option<&st
                 r
             }
             // A command alone counts only just after the wake word.
-            None if wl.is_empty() || awake_until.is_some_and(|t| Instant::now() < t) => text.as_str(),
+            None if wl.is_empty() || crate::voice::AWAKE.load(std::sync::atomic::Ordering::Relaxed) || awake_until.is_some_and(|t| Instant::now() < t) => text.as_str(),
             None => return true,
         };
         awake_until = None;

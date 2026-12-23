@@ -563,6 +563,12 @@ pub mod id {
     pub const VOICE_TEXT: u16 = 0x1301;
     /// Changes on every command heard
     pub const VOICE_SEQ: u16 = 0x1302;
+    /// The voice companion's voice as it speaks: "<first bar>,<levels>", one level per 25 ms bar ('0' silent to 'o' loudest), from the bar now playing onwards
+    pub const COMP_WAVE: u16 = 0x1303;
+    /// How far into the companion's reply the speakers are, in ms (0 when it isn't speaking)
+    pub const COMP_WAVE_MS: u16 = 0x1304;
+    /// Changes for each reply
+    pub const COMP_WAVE_SEQ: u16 = 0x1305;
     /// 0 not checked, 1 checking, 2 up to date, 3 update available, 4 downloading, 5 installing, 6 failed
     pub const UPD_STATE: u16 = 0x1400;
     /// Newest release, e.g. 0.2.1
@@ -1249,6 +1255,9 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1300, "voice_state", Ty::U8),
     (0x1301, "voice_text", Ty::Str),
     (0x1302, "voice_seq", Ty::I32),
+    (0x1303, "comp_wave", Ty::Str),
+    (0x1304, "comp_wave_ms", Ty::I32),
+    (0x1305, "comp_wave_seq", Ty::I32),
     (0x1400, "upd_state", Ty::U8),
     (0x1401, "upd_latest", Ty::Str),
     (0x1402, "upd_bridge", Ty::Str),

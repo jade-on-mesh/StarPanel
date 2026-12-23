@@ -46,6 +46,8 @@ pub enum Cmd {
 /// "Stop listening" is in force: only `Resume` is acted on, and nothing chimes.
 pub static PAUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub const RESUME_PHRASE: &str = "voice control on";
+/// The wake word has been heard this play session: commands alone count until the game closes.
+pub static AWAKE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Question {
@@ -516,6 +518,8 @@ pub struct Diag {
     pub listening: bool,
     /// "Stop listening" is in force.
     pub paused: bool,
+    /// The wake word was heard this session: commands alone count.
+    pub awake: bool,
     pub ready: bool,
     pub level: u8,
     pub recogniser: String,
@@ -643,6 +647,16 @@ impl Voice {
         PAUSED.store(on, std::sync::atomic::Ordering::Relaxed);
         DIAG.lock().expect("voice diag").paused = on;
         let _ = writeln!(self.stdin, "PAUSE {}", if on { RESUME_PHRASE } else { "" });
+        let _ = self.stdin.flush();
+    }
+
+    /// Commands without the wake word, for the rest of the play session (or not).
+    pub fn set_awake(&mut self, on: bool) {
+        if AWAKE.swap(on, std::sync::atomic::Ordering::Relaxed) == on {
+            return;
+        }
+        DIAG.lock().expect("voice diag").awake = on;
+        let _ = writeln!(self.stdin, "AWAKE {}", if on { 1 } else { 0 });
         let _ = self.stdin.flush();
     }
 

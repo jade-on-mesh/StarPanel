@@ -8,6 +8,59 @@ use std::time::Duration;
 /// How loud played sound is, 0-100 (the ElevenLabs voice's volume setting).
 pub static VOLUME: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(100);
 
+/// The companion's voice as it plays, for the panels' waveform: a level per 25 ms bar, and the
+/// moment the first sample left the speakers (from the sound card's own play position).
+pub struct Shown {
+    pub seq: i32,
+    pub env: Vec<u8>,
+    pub zero: Option<std::time::Instant>,
+}
+
+pub static SHOWN: std::sync::Mutex<Option<Shown>> = std::sync::Mutex::new(None);
+static SHOWN_SEQ: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+pub const BAR_MS: u32 = 25;
+
+/// Levels 0-63 per bar, scaled to the reply's loudest bar (a quiet voice still fills the band).
+pub fn envelope(samples: &[i16], rate: u32) -> Vec<u8> {
+    let n = (rate * BAR_MS / 1000).max(1) as usize;
+    let rms: Vec<f32> = samples.chunks(n).map(|c| (c.iter().map(|&v| (v as f32) * (v as f32)).sum::<f32>() / c.len() as f32).sqrt()).collect();
+    let peak = rms.iter().cloned().fold(1.0f32, f32::max);
+    rms.iter().map(|r| ((r / peak).sqrt() * 63.0).round().clamp(0.0, 63.0) as u8).collect()
+}
+
+/// The sound card has played `samples` so far: when sample 0 was heard. Position reports lag
+/// a little and never lead, so the earliest moment they imply is the truest.
+fn played(samples: u64, rate: u32) {
+    if samples == 0 {
+        return;
+    }
+    let at = std::time::Instant::now().checked_sub(Duration::from_micros(samples * 1_000_000 / rate as u64));
+    if let (Some(at), Ok(mut g)) = (at, SHOWN.lock()) {
+        if let Some(s) = g.as_mut() {
+            s.zero = Some(s.zero.map_or(at, |z| z.min(at)));
+        }
+    }
+}
+
+/// Plays like `play`, and shows the waveform on the panels while it does.
+pub fn play_shown(samples: &[i16], rate: u32, stop: &AtomicBool) -> Result<()> {
+    let seq = SHOWN_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+    *SHOWN.lock().expect("shown") = Some(Shown { seq, env: envelope(samples, rate), zero: None });
+    let r = play(samples, rate, stop);
+    *SHOWN.lock().expect("shown") = None;
+    r
+}
+
+/// For the panels: (reply, ms into it, "<bar>,<levels from that bar>"), while one is playing.
+pub fn wave_now() -> Option<(i32, i32, String)> {
+    let g = SHOWN.lock().ok()?;
+    let s = g.as_ref()?;
+    let ms = s.zero.map_or(0, |z| z.elapsed().as_millis() as u32);
+    let bar = (ms / BAR_MS) as usize;
+    let levels: String = s.env.iter().skip(bar).take(48).map(|&l| (b'0' + l.min(63)) as char).collect();
+    Some((s.seq, ms as i32, format!("{bar},{levels}")))
+}
+
 /// Plays at the volume setting.
 pub fn play(samples: &[i16], rate: u32, stop: &AtomicBool) -> Result<()> {
     let v = VOLUME.load(std::sync::atomic::Ordering::Relaxed).min(100) as i32;
@@ -57,7 +110,13 @@ mod imp {
                     waveOutReset(h);
                     break;
                 }
-                std::thread::sleep(Duration::from_millis(20));
+                // Where the sound card is, for the panels' waveform.
+                let mut mt: windows_sys::Win32::Media::MMTIME = std::mem::zeroed();
+                mt.wType = windows_sys::Win32::Media::TIME_SAMPLES;
+                if waveOutGetPosition(h, &mut mt, std::mem::size_of::<windows_sys::Win32::Media::MMTIME>() as u32) == 0 && mt.wType == windows_sys::Win32::Media::TIME_SAMPLES {
+                    super::played(mt.u.sample as u64, rate);
+                }
+                std::thread::sleep(Duration::from_millis(5));
             }
             waveOutUnprepareHeader(h, &mut hdr, HDR);
             waveOutClose(h);
@@ -169,7 +228,11 @@ mod imp {
             let Ok(mut child) = Command::new(prog).args(&args).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() else { continue };
             let bytes: Vec<u8> = samples.iter().flat_map(|v| v.to_le_bytes()).collect();
             if let Some(mut i) = child.stdin.take() {
-                for part in bytes.chunks((rate as usize / 5) * 2) {
+                for (k, part) in bytes.chunks((rate as usize / 5) * 2).enumerate() {
+                    if k == 0 {
+                        // No play position from pacat or aplay: count from the first write.
+                        super::played(1, rate);
+                    }
                     if stop.load(std::sync::atomic::Ordering::Relaxed) || i.write_all(part).is_err() {
                         break;
                     }
@@ -308,5 +371,28 @@ mod tests {
         assert_eq!(&w[..4], b"RIFF");
         assert_eq!(w.len(), 44 + 6);
         assert!(level(&[0; 100], 100) < 0.001);
+    }
+}
+
+#[cfg(test)]
+mod wave_tests {
+    use super::*;
+
+    #[test]
+    fn waveform_follows_the_play_position() {
+        let mut pcm = vec![0i16; 16000];
+        for (i, v) in pcm.iter_mut().enumerate().skip(8000) {
+            *v = if i % 2 == 0 { 8000 } else { -8000 };
+        }
+        let env = envelope(&pcm, 16000);
+        assert_eq!(env.len(), 40);
+        assert_eq!((env[0], env[39]), (0, 63));
+        *SHOWN.lock().unwrap() = Some(Shown { seq: 7, env, zero: Some(std::time::Instant::now() - Duration::from_millis(510)) });
+        let (seq, ms, w) = wave_now().unwrap();
+        assert_eq!(seq, 7);
+        assert!((510..560).contains(&ms));
+        assert!(w.starts_with("20,o") && w.len() <= 63, "{w}");
+        *SHOWN.lock().unwrap() = None;
+        assert!(wave_now().is_none());
     }
 }

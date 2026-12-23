@@ -324,6 +324,9 @@
 0x1300  voice_state          u8      0 off, 1 waiting for the wake word, 2 listening, 3 heard
 0x1301  voice_text           str     Last command heard
 0x1302  voice_seq            i32     Changes on every command heard
+0x1303  comp_wave            str     The voice companion's voice as it speaks: "<first bar>,<levels>", one level per 25 ms bar ('0' silent to 'o' loudest), from the bar now playing onwards
+0x1304  comp_wave_ms         i32     How far into the companion's reply the speakers are, in ms (0 when it isn't speaking)
+0x1305  comp_wave_seq        i32     Changes for each reply
 
 # --- updates: new releases on GitHub for the bridge and panel firmware -------------------------
 0x1400  upd_state            u8      0 not checked, 1 checking, 2 up to date, 3 update available, 4 downloading, 5 installing, 6 failed

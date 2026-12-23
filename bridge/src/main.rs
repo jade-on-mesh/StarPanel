@@ -1000,6 +1000,10 @@ async fn main() -> Result<()> {
             if now.duration_since(since).as_secs() >= 60 && !session_closed {
                 session_closed = true;
                 sessions.game_closed(now);
+                // A new play session needs the wake word again.
+                if let Some(v) = &mut voice {
+                    v.set_awake(false);
+                }
             }
         } else if matches!(status, ConnectionStatus::Connected) {
             game_gone_since = None;
@@ -1322,14 +1326,24 @@ async fn main() -> Result<()> {
                     }
                     voice::Heard::Level(l) => voice::DIAG.lock().expect("voice diag").level = l,
                     voice::Heard::Wake => {
-                        let mut d = voice::DIAG.lock().expect("voice diag");
-                        d.wake_seq = d.wake_seq.wrapping_add(1);
+                        {
+                            let mut d = voice::DIAG.lock().expect("voice diag");
+                            d.wake_seq = d.wake_seq.wrapping_add(1);
+                        }
+                        if !voice::AWAKE.load(std::sync::atomic::Ordering::Relaxed) {
+                            tracing::info!("voice: wake word heard; commands work without it until the game closes");
+                            v.set_awake(true);
+                        }
                     }
                     voice::Heard::Phrase(text, conf) => {
                         voice::DIAG.lock().expect("voice diag").last = format!("\"{text}\" ({:.0}%)", conf * 100.0);
                         let Some((phrase, cmd)) = v.command_for(&text) else { continue };
                         if conf < 0.45 {
                             tracing::info!("voice: heard \"{text}\" but not clearly enough ({conf:.2})");
+                            continue;
+                        }
+                        // Talking with the companion: what you say is for it, not commands.
+                        if companion::STATUS.lock().expect("companion").state >= 2 {
                             continue;
                         }
                         // "Stop listening": no answer, no chime, nothing on the panels, until "voice control on".
@@ -1614,6 +1628,18 @@ async fn main() -> Result<()> {
             snap.put(fields_gen::id::VOICE_STATE, wire::Value::U8(voice_state.min(3)));
             snap.put(fields_gen::id::VOICE_TEXT, wire::Value::Str(voice_text.clone()));
             snap.put(fields_gen::id::VOICE_SEQ, wire::Value::I32(voice_seq));
+        }
+        // The companion's waveform, kept in step with the sound card's play position.
+        match voiceaudio::wave_now() {
+            Some((seq, ms, wave)) => {
+                snap.put(fields_gen::id::COMP_WAVE, wire::Value::Str(wave));
+                snap.put(fields_gen::id::COMP_WAVE_MS, wire::Value::I32(ms));
+                snap.put(fields_gen::id::COMP_WAVE_SEQ, wire::Value::I32(seq));
+            }
+            None => {
+                snap.put(fields_gen::id::COMP_WAVE, wire::Value::Absent);
+                snap.put(fields_gen::id::COMP_WAVE_MS, wire::Value::I32(0));
+            }
         }
         match &model {
             Some(m) => snap.put(fields_gen::id::SHAPE_REV, wire::Value::I32(m.outline.rev)),

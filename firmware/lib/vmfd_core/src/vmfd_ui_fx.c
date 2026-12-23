@@ -7,6 +7,7 @@
 // shrink (only the uncovered strip redraws), glitch bars are small objects.
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "vmfd_audio.h"
@@ -906,6 +907,105 @@ static void full_draw_cb(lv_event_t *e) {
     }
 }
 
+// ---- The voice companion's waveform -------------------------------------------------------------
+// The bridge sends the levels ahead of time with how far the speakers are into the reply; the
+// panel keeps its own clock against that position (the earliest it implies: links only delay),
+// so the bars move with the voice however the link jitters.
+#define WRING 64
+static lv_obj_t *s_wave;
+static uint8_t s_wring[WRING];
+static int32_t s_wseq = -1, s_wtop = -1;
+static uint32_t s_wanchor, s_wlast;
+static bool s_wanchored;
+static char s_wprev[72];
+
+static float wave_level(int bar) {
+    if (bar < 0 || bar > s_wtop || s_wtop - bar >= WRING) return 0;
+    return s_wring[bar & (WRING - 1)] / 63.0f;
+}
+
+static void wave_draw_cb(lv_event_t *e) {
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_coords(lv_event_get_target_obj(e), &a);
+    int w = lv_area_get_width(&a), h = lv_area_get_height(&a);
+    lv_draw_rect_dsc_t d;
+    lv_draw_rect_dsc_init(&d);
+    d.bg_color = C(T->bg);
+    d.bg_opa = LV_OPA_70;
+    d.radius = h / 2;
+    d.border_color = C(T->accent);
+    d.border_opa = LV_OPA_40;
+    d.border_width = 1;
+    lv_draw_rect(layer, &d, &a);
+    uint32_t now = vmfd_millis();
+    float fade = 1.0f;
+    const char *live = vmfd_get_s(VF_COMP_WAVE);
+    if (!live || !*live) fade = 1.0f - (float)(now - s_wlast) / 400.0f;
+    if (fade <= 0 || !s_wanchored) return;
+    float t = (float)(uint32_t)(now - s_wanchor) / 25.0f;  // bars into the reply, fractional
+    int bw = w / 70 < 2 ? 2 : w / 70, gap = bw > 3 ? bw / 2 : 1;
+    int n = (w - h) / (bw + gap);
+    if (n < 3) return;
+    n |= 1;
+    int x0 = a.x1 + (w - n * (bw + gap) + gap) / 2, mid = (a.y1 + a.y2) / 2, half = h / 2 - 4;
+    for (int i = 0; i < n; i++) {
+        int dist = i - n / 2;
+        if (dist < 0) dist = -dist;
+        float bt = t - dist;
+        int b = (int)floorf(bt);
+        float f = bt - b, lv = wave_level(b) * (1 - f) + wave_level(b + 1) * f;
+        int bh = (int)(lv * half);
+        if (bh < 1) bh = 1;
+        float edge = 1.0f - (float)dist / (n / 2 + 1);
+        int x = x0 + i * (bw + gap);
+        d.bg_color = C(T->accent);
+        d.bg_opa = (lv_opa_t)(LV_OPA_COVER * (0.35f + 0.65f * edge) * fade);
+        d.radius = bw / 2;
+        d.border_width = 0;
+        lv_area_t r = {x, mid - bh, x + bw - 1, mid + bh};
+        lv_draw_rect(layer, &d, &r);
+    }
+}
+
+static void wave_tick(uint32_t now) {
+    if (!s_wave) return;
+    const char *w = vmfd_get_s(VF_COMP_WAVE);
+    bool speaking = w && *w;
+    if (speaking) {
+        int32_t seq = vmfd_i(VF_COMP_WAVE_SEQ, 0), ms = vmfd_i(VF_COMP_WAVE_MS, 0);
+        if (seq != s_wseq) {
+            s_wseq = seq;
+            s_wtop = -1;
+            s_wanchored = false;
+            s_wprev[0] = 0;
+            memset(s_wring, 0, sizeof s_wring);
+        }
+        if (ms > 0) {
+            uint32_t cand = now - (uint32_t)ms;
+            if (!s_wanchored || (int32_t)(cand - s_wanchor) < 0) s_wanchor = cand;
+            s_wanchored = true;
+        }
+        if (strcmp(w, s_wprev)) {
+            snprintf(s_wprev, sizeof s_wprev, "%s", w);
+            int bar = atoi(w);
+            const char *c = strchr(w, ',');
+            for (int i = 0; c && c[1 + i]; i++) {
+                int b = bar + i;
+                s_wring[b & (WRING - 1)] = (uint8_t)(c[1 + i] - '0') & 63;
+                if (b > s_wtop) s_wtop = b;
+            }
+        }
+        s_wlast = now;
+    }
+    bool show = s_wseq >= 0 && (speaking || now - s_wlast < 400);
+    if (show == lv_obj_has_flag(s_wave, LV_OBJ_FLAG_HIDDEN)) {
+        if (show) lv_obj_remove_flag(s_wave, LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_add_flag(s_wave, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (show) lv_obj_invalidate(s_wave);
+}
+
 static lv_obj_t *layer_obj(void) {
     lv_obj_t *o = lv_obj_create(lv_layer_top());
     lv_obj_remove_style_all(o);
@@ -929,6 +1029,14 @@ void fx_build(lv_obj_t *content) {
     for (int i = 0; i < BARS; i++) {
         s_bars[i] = layer_obj();
         lv_obj_set_style_bg_opa(s_bars[i], LV_OPA_60, 0);
+    }
+    s_wave = layer_obj();
+    {
+        int wh = g_h / 8 < 36 ? 36 : g_h / 8, ww = g_w * 3 / 4;
+        lv_obj_set_size(s_wave, ww, wh);
+        lv_obj_set_pos(s_wave, (g_w - ww) / 2, g_h - wh - g_h / 20);
+        lv_obj_add_event_cb(s_wave, wave_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
+        s_wseq = -1;
     }
     // Always shown (it draws nothing when idle), so effects never redraw the whole screen to appear.
     lv_obj_remove_flag(s_full, LV_OBJ_FLAG_HIDDEN);
@@ -1230,6 +1338,7 @@ static void glitch(float dmg, float hull, bool force) {
 void fx_tick(void) {
     if (!s_full) return;
     uint32_t now = vmfd_millis();
+    wave_tick(now);
     alerts();
     bool live = vmfd_link() == VMFD_LINK_LIVE;
     bool veh = live && vmfd_b(VF_VEH_PRESENT);

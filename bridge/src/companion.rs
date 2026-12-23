@@ -387,7 +387,7 @@ fn speak(cfg: &Config, text: &str, stop: &AtomicBool) -> Result<()> {
     let pcm = tts(cfg, text)?;
     set_state(4);
     stop.store(false, Ordering::Relaxed);
-    voiceaudio::play(&pcm, RATE, stop)
+    voiceaudio::play_shown(&pcm, RATE, stop)
 }
 
 /// A fixed warning, made once per voice and kept in StarScreen's data folder.
@@ -413,7 +413,7 @@ fn fixed(cfg: &Config, data_dir: &std::path::Path, text: &str, stop: &AtomicBool
     };
     set_state(4);
     stop.store(false, Ordering::Relaxed);
-    voiceaudio::play(&pcm, RATE, stop)
+    voiceaudio::play_shown(&pcm, RATE, stop)
 }
 
 /// The user's ElevenLabs voices, for the app's list: (id, name).
@@ -637,7 +637,7 @@ fn agent_turn(cfg: &Config, agent_id: &str, text: &str, lore: &str, history: &[(
     }
     set_state(4);
     stop.store(false, Ordering::Relaxed);
-    voiceaudio::play(&pcm, rate, stop)?;
+    voiceaudio::play_shown(&pcm, rate, stop)?;
     Ok(reply)
 }
 

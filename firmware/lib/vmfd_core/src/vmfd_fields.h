@@ -285,6 +285,9 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_VOICE_STATE            0x1300  /* u8: 0 off, 1 waiting for the wake word, 2 listening, 3 heard */
 #define VF_VOICE_TEXT             0x1301  /* str: Last command heard */
 #define VF_VOICE_SEQ              0x1302  /* i32: Changes on every command heard */
+#define VF_COMP_WAVE              0x1303  /* str: The voice companion's voice as it speaks: "<first bar>,<levels>", one level per 25 ms bar ('0' silent to 'o' loudest), from the bar now playing onwards */
+#define VF_COMP_WAVE_MS           0x1304  /* i32: How far into the companion's reply the speakers are, in ms (0 when it isn't speaking) */
+#define VF_COMP_WAVE_SEQ          0x1305  /* i32: Changes for each reply */
 #define VF_UPD_STATE              0x1400  /* u8: 0 not checked, 1 checking, 2 up to date, 3 update available, 4 downloading, 5 installing, 6 failed */
 #define VF_UPD_LATEST             0x1401  /* str: Newest release, e.g. 0.2.1 */
 #define VF_UPD_BRIDGE             0x1402  /* str: This bridge's version */
@@ -488,5 +491,5 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_SESSION_SUMMARY        0x19A4  /* str: The session that ended: "seconds|aUEC earned|contracts|kills|deaths|crashes|ships" */
 #define VF_DIST_AU                0x19A5  /* u8: 1: panels show distances over 10,000 km in AU (the app's Navigation setting) */
 
-#define VMFD_FIELD_COUNT 481
+#define VMFD_FIELD_COUNT 484
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

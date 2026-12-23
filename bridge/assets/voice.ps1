@@ -1,6 +1,7 @@
 # StarScreen voice helper: Windows' built-in speech recognition and text-to-speech (System.Speech).
 # Started by the bridge with --voice or --speech. Reads lines from the bridge on stdin:
 #   MIC <device name>                           (listen to this input instead of the default; send before PHRASES)
+#   AWAKE 1|0                                  (commands alone are heard, without the wake word, until AWAKE 0)
 #   PAUSE [<resume phrase>]                    (stay silent except for that phrase; PAUSE alone resumes)
 #   QUIET <phrase 1>|<phrase 2>|...            (no chime for these: they answer in words; send before PHRASES)
 #   PHRASES <wake>|<phrase 1>|<phrase 2>|...   (recognise "<wake> <phrase>")
@@ -187,13 +188,22 @@ public static class SpRec {
     static System.Threading.Timer window;
 
     // After the wake word alone: the commands alone are heard for 6 seconds.
+    // Once the wake word has been heard this session, commands alone are heard until the game closes.
+    public static bool Awake;
+    public static void SetAwake(bool on) {
+        Awake = on;
+        if (on) { if (cmdOnly != null) cmdOnly.Enabled = true; if (window != null) window.Dispose(); window = null; }
+        else CloseWindow();
+    }
     static void OpenWindow() {
         if (cmdOnly == null) return;
+        if (Awake) { cmdOnly.Enabled = true; return; }
         cmdOnly.Enabled = true;
         if (window != null) window.Dispose();
         window = new System.Threading.Timer(_ => CloseWindow(), null, 6000, System.Threading.Timeout.Infinite);
     }
     static void CloseWindow() {
+        if (Awake) return;
         if (cmdOnly != null && cmdOnly.Enabled) cmdOnly.Enabled = false;
     }
     public static void Say(string line) { lock (gate) { Console.Out.WriteLine(line); Console.Out.Flush(); } }
@@ -391,6 +401,7 @@ while ($true) {
     if ($null -eq $line) { break }
     if ($line.StartsWith('MIC ')) { $mic = $line.Substring(4).Trim() }
     elseif ($line.StartsWith('AUDIO ')) { $p = 0; if ([int]::TryParse($line.Substring(6).Trim(), [ref]$p)) { $audioPort = $p } }
+    elseif ($line.StartsWith('AWAKE ')) { [SpRec]::SetAwake($line.Substring(6).Trim() -eq '1') }
     elseif ($line.StartsWith('PAUSE')) { [SpRec]::PausedFor = $line.Substring(5).Trim().ToLowerInvariant() }
     elseif ($line.StartsWith('QUIET ')) { [SpRec]::Quiet = $line.Substring(6).ToLowerInvariant().Split('|') }
     elseif ($line.StartsWith('PHRASES ')) { $rec = Start-Recognizer $line }
