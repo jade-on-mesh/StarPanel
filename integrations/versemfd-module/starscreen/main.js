@@ -26,6 +26,7 @@ var paths = [];         // the VerseGuide values we follow
 var pending = {};       // changes not yet sent
 var dirty = false;
 var full = {};          // everything we know, sent again after a reconnect
+var shown = "";         // the status line now
 
 function port() {
   var s = vmfd.settings || {};
@@ -59,9 +60,23 @@ function connect() {
   ws = vmfd.ws.open("ws://127.0.0.1:" + port());
   if (ws === null) {
     connecting = false;
+    shown = "";
     vmfd.status("Can't open the bridge's address", { error: true });
     retryAt = ticks + 50;
   }
+}
+
+function status(text) {
+  if (text !== shown) { shown = text; vmfd.status(text); }
+}
+
+// What the status line says while connected: whether VerseGuide's values are coming in.
+function liveStatus() {
+  var n = 0;
+  for (var k in full) if (full[k] !== null && full[k] !== undefined && full[k] !== "") n++;
+  if (!paths.length) return "Connected; waiting for the VerseGuide module";
+  if (!n) return "Connected; no VerseGuide values yet (is VerseGuide Desktop running?)";
+  return "Sending VerseGuide to StarScreen";
 }
 
 function send(msg) {
@@ -72,15 +87,15 @@ vmfd.onWs(function (e) {
   if (e.id !== ws) return;
   if (e.type === "open") {
     connecting = false;
-    send({ t: "hello", app: "VerseMFD module starscreen", version: "1.0.0" });
+    send({ t: "hello", app: "VerseMFD module starscreen", version: "1.0.1" });
     send({ t: "vg", snapshot: true, values: full });
-    vmfd.status(paths.length ? "Sending VerseGuide to StarScreen" : "Connected; waiting for the VerseGuide module");
+    status(liveStatus());
   } else if (e.type === "message") {
     // The bridge only says welcome; nothing it sends is acted on.
   } else if (e.type === "close") {
     ws = null;
     connecting = false;
-    vmfd.status("StarScreen isn't listening: in StarScreen's Options, turn on VerseGuide through VerseMFD and click Save");
+    status("StarScreen isn't listening: in StarScreen's Options, turn on VerseGuide through VerseMFD and click Save");
     retryAt = ticks + 30;
   }
 });
@@ -104,6 +119,7 @@ vmfd.onTick(function () {
     pending = {};
     dirty = false;
   }
+  if (ws !== null && !connecting && ticks % 10 === 0) status(liveStatus());
 });
 
 vmfd.onSettings(function () {
