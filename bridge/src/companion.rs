@@ -200,6 +200,7 @@ impl Companion {
         let (tx, req_rx) = mpsc::channel::<Req>();
         let (out_tx, rx) = mpsc::channel::<Out>();
         let c = cfg.clone();
+        crate::lore::start(&data_dir);
         std::thread::spawn(move || worker(c, data_dir, req_rx, out_tx));
         set_state(1);
         tracing::info!("voice companion ready ({})", match &cfg.brain {
@@ -403,9 +404,9 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, mem: &mut crate
     }
     // The reply in the background; if it's slow, a short line meanwhile instead of silence.
     let job = {
-        let (cfg, text, hist, notes, stop) = (cfg.clone(), text.clone(), mem.history.clone(), mem.about_pilot(), stop.clone());
+        let (cfg, text, hist, notes, stop, dd) = (cfg.clone(), text.clone(), mem.history.clone(), mem.about_pilot(), stop.clone(), data_dir.to_path_buf());
         std::thread::spawn(move || -> Result<(String, Option<(Vec<i16>, u32)>)> {
-            let lore = lore_for(&text).unwrap_or_default();
+            let lore = lore_for(&dd, &text);
             match &cfg.brain {
                 Brain::Agent { agent_id } => agent_turn(&cfg, agent_id, &text, &lore, &notes, &hist, &stop).map(|(t, p, r)| (t, Some((p, r)))),
                 _ => chat(&cfg, &text, &lore, &notes, &hist).map(|t| (in_world(&t), None)),
@@ -530,7 +531,16 @@ pub fn voices(key: &str) -> Result<Vec<(String, String)>> {
 // ---- Lore: the Star Citizen Wiki (starcitizen.tools, CC BY-SA) ------------------------------------
 
 /// Up to two wiki articles' introductions for what was asked, with their titles.
-fn lore_for(question: &str) -> Result<String> {
+/// Lore for a question: the Galactapedia first (the 'verse's own encyclopedia), the Star Citizen
+/// Wiki for what it doesn't cover.
+fn lore_for(data_dir: &std::path::Path, question: &str) -> String {
+    let gp = crate::lore::for_question(data_dir, question);
+    let n = gp.matches("[Galactapedia:").count();
+    let wiki = if n >= 2 { wiki_for(question, 1) } else { wiki_for(question, 2) }.unwrap_or_default();
+    format!("{gp}{wiki}")
+}
+
+fn wiki_for(question: &str, limit: u32) -> Result<String> {
     let q: String = question.chars().filter(|c| c.is_alphanumeric() || c.is_whitespace() || *c == '\'' || *c == '-').collect();
     let words: Vec<&str> = q.split_whitespace().filter(|w| w.len() > 2 && !STOP.contains(&w.to_lowercase().as_str())).collect();
     if words.is_empty() {
@@ -542,7 +552,7 @@ fn lore_for(question: &str) -> Result<String> {
         .query("action", "query")
         .query("list", "search")
         .query("srsearch", &search)
-        .query("srlimit", "2")
+        .query("srlimit", &limit.to_string())
         .query("format", "json")
         .set("User-Agent", "StarScreen (github.com/jade-on-mesh/StarScreen)")
         .call()

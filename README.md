@@ -517,9 +517,13 @@ talk key, and **Save**. Windows only for listening and speaking.
 
 - **Talk:** hold the talk key (F8, Mouse4, CapsLock...) while you speak, or with voice commands on
   say *computer, let's talk* and then your question.
-- **What it knows:** each question pulls the matching articles' introductions from the
-  [Star Citizen Wiki](https://starcitizen.tools) (CC BY-SA) and hands them to the brain, which
-  answers in character in a sentence or three. The conversation shows in the app.
+- **What it knows:** RSI's [Galactapedia](https://robertsspaceindustries.com/galactapedia), the
+  'verse's own encyclopedia, comes first. StarScreen keeps an index of all its articles' titles and
+  tags on your PC (refreshed weekly, through the Star Citizen Wiki API's copy), finds the best few
+  for each question there, and hands the brain the best one in full (with its facts: affiliation,
+  jump points, founding...) and two more in part; articles are kept a month. The
+  [Star Citizen Wiki](https://starcitizen.tools) (CC BY-SA) fills in what the Galactapedia doesn't
+  cover. It answers in character in a sentence or three. The conversation shows in the app.
 - **Your own game stays home.** Questions about your ship and session (fuel, arrival, who is
   shooting, where you are, status, best contract, trade run, this rock, servers) are caught before
   anything is sent and answered on your PC by the Windows voice. The brain gets your words and the

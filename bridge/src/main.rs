@@ -46,6 +46,7 @@ mod voiceaudio;
 mod vosk;
 mod companion;
 mod crew;
+mod lore;
 mod wifi;
 mod wing;
 mod update;
