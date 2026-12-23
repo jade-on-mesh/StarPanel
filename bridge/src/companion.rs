@@ -487,6 +487,65 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, mem: &mut crate
         mem.push(text, line.clone());
         return Ok(Some(line));
     }
+    // Market questions (prices, the best runs, profit per SCU and return, the marketplace): UEX.
+    if let Some(q) = crate::uexask::ask(&text) {
+        let sys = crate::navigator::VIEW.lock().expect("nav view").system.clone();
+        let job = std::thread::spawn(move || crate::uexask::answer(&q, &sys));
+        let t0 = Instant::now();
+        while !job.is_finished() && t0.elapsed() < Duration::from_millis(1300) {
+            std::thread::sleep(Duration::from_millis(40));
+        }
+        if !job.is_finished() {
+            let _ = cached(cfg, data_dir, crew::pick(data_dir, "filler", crew::FILLERS), stop);
+            set_state(3);
+        }
+        let line = match job.join().map_err(|_| anyhow!("the lookup was lost"))? {
+            Ok((say, card)) => {
+                if let Some((title, sub, rows, src)) = card {
+                    crate::itemfinder::show_card(title, sub, rows, src);
+                }
+                say
+            }
+            Err(e) => {
+                tracing::warn!("UEX: {e:#}");
+                "I can't reach the market data right now.".to_owned()
+            }
+        };
+        log_line("ai", &line);
+        speak(cfg, &line, stop)?;
+        mem.push(text, line.clone());
+        mem.save(data_dir);
+        return Ok(Some(line));
+    }
+    // "Where can I buy …?": Cornerstone's item finder (by Meepowski, with his permission). Its card
+    // goes to the panels; the answer is said here. Only the item's name is looked up.
+    if let Some(what) = crate::itemfinder::ask(&text) {
+        let sys = crate::navigator::VIEW.lock().expect("nav view").system.clone();
+        let job = {
+            let (dd, what) = (data_dir.to_path_buf(), what.clone());
+            std::thread::spawn(move || crate::itemfinder::look_up(&dd, &what, &sys))
+        };
+        let t0 = Instant::now();
+        while !job.is_finished() && t0.elapsed() < Duration::from_millis(1300) {
+            std::thread::sleep(Duration::from_millis(40));
+        }
+        if !job.is_finished() {
+            let _ = cached(cfg, data_dir, crew::pick(data_dir, "filler", crew::FILLERS), stop);
+            set_state(3);
+        }
+        let line = match job.join().map_err(|_| anyhow!("the lookup was lost"))? {
+            Ok(l) => l,
+            Err(e) => {
+                tracing::warn!("item finder: {e:#}");
+                "I can't reach the shop listings right now.".to_owned()
+            }
+        };
+        log_line("ai", &line);
+        speak(cfg, &line, stop)?;
+        mem.push(text, line.clone());
+        mem.save(data_dir);
+        return Ok(Some(line));
+    }
     // "Remember that…", "forget…": kept on this PC.
     if let Some(ask) = crew::memory_ask(&text) {
         mem.apply(&ask);

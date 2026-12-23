@@ -500,6 +500,16 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_SESSION_SEQ            0x19A3  /* i32: Changes when a play session ends (the panels show its summary) */
 #define VF_SESSION_SUMMARY        0x19A4  /* str: The session that ended: "seconds|aUEC earned|contracts|kills|deaths|crashes|ships" */
 #define VF_DIST_AU                0x19A5  /* u8: 1: panels show distances over 10,000 km in AU (the app's Navigation setting) */
+#define VF_ITEM_SEQ               0x1A00  /* i32: Changes for each item looked up (the panels show its card) */
+#define VF_ITEM_NAME              0x1A01  /* str: The item's name */
+#define VF_ITEM_KIND              0x1A02  /* str: Its kind and maker, e.g. "FPS ranged weapon, Klaus & Werner" */
+#define VF_ITEM_SHOP0             0x1A03  /* str: The cheapest shop: "Galleria at HUR-L1, Stanton|1,037 aUEC" */
+#define VF_ITEM_SHOP1             0x1A04  /* str: The next shop */
+#define VF_ITEM_SHOP2             0x1A05  /* str: The next shop */
+#define VF_ITEM_SHOP3             0x1A06  /* str: The next shop */
+#define VF_ITEM_MORE              0x1A07  /* i32: How many more shops sell it */
+#define VF_ITEM_PIC_REV           0x1A08  /* i32: The item's picture (picture kind 7) */
+#define VF_ITEM_SOURCE            0x1A09  /* str: Where the card's answer comes from ("Cornerstone Universal Item Finder", "UEX") */
 
-#define VMFD_FIELD_COUNT 494
+#define VMFD_FIELD_COUNT 504
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

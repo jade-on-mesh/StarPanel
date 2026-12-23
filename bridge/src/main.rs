@@ -46,6 +46,8 @@ mod voiceaudio;
 mod vosk;
 mod companion;
 mod crew;
+mod itemfinder;
+mod uexask;
 mod lore;
 mod radio;
 mod wifi;
@@ -1711,6 +1713,22 @@ async fn main() -> Result<()> {
             snap.put(fields_gen::id::VOICE_SEQ, wire::Value::I32(voice_seq));
         }
         snap.put(fields_gen::id::QT_THEME_COLORS, wire::Value::Bool(args.qt_theme_colors));
+        // The companion's last looked-up answer (an item, prices, runs): its card on the panels.
+        match itemfinder::CARD.lock().expect("card").as_ref() {
+            Some(c) => {
+                snap.put(fields_gen::id::ITEM_SEQ, wire::Value::I32(c.seq as i32));
+                snap.put(fields_gen::id::ITEM_NAME, wire::Value::Str(wire::truncate_utf8(&c.title, 63).to_owned()));
+                snap.put(fields_gen::id::ITEM_KIND, wire::Value::Str(wire::truncate_utf8(&c.sub, 63).to_owned()));
+                for k in 0..4u16 {
+                    snap.put(fields_gen::id::ITEM_SHOP0 + k, c.rows.get(k as usize).map_or(wire::Value::Absent, |r| wire::Value::Str(wire::truncate_utf8(r, 63).to_owned())));
+                }
+                snap.put(fields_gen::id::ITEM_MORE, wire::Value::I32(c.more as i32));
+                snap.put(fields_gen::id::ITEM_SOURCE, wire::Value::Str(c.source.clone()));
+            }
+            None => snap.put(fields_gen::id::ITEM_SEQ, wire::Value::I32(0)),
+        }
+        published.planet[7] = itemfinder::PICTURE.lock().expect("item picture").clone();
+        snap.put(fields_gen::id::ITEM_PIC_REV, published.planet[7].as_ref().map_or(wire::Value::Absent, |t| wire::Value::I32(t.rev)));
         // The radio: quiet under the companion's voice; what it's playing, for the panels.
         radio::DUCK.store(companion::STATUS.lock().expect("companion").state == 4, std::sync::atomic::Ordering::Relaxed);
         let radio_on = radio::PLAYING.load(std::sync::atomic::Ordering::Relaxed);

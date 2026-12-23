@@ -993,6 +993,26 @@ pub mod id {
     pub const SESSION_SUMMARY: u16 = 0x19A4;
     /// 1: panels show distances over 10,000 km in AU (the app's Navigation setting)
     pub const DIST_AU: u16 = 0x19A5;
+    /// Changes for each item looked up (the panels show its card)
+    pub const ITEM_SEQ: u16 = 0x1A00;
+    /// The item's name
+    pub const ITEM_NAME: u16 = 0x1A01;
+    /// Its kind and maker, e.g. "FPS ranged weapon, Klaus & Werner"
+    pub const ITEM_KIND: u16 = 0x1A02;
+    /// The cheapest shop: "Galleria at HUR-L1, Stanton|1,037 aUEC"
+    pub const ITEM_SHOP0: u16 = 0x1A03;
+    /// The next shop
+    pub const ITEM_SHOP1: u16 = 0x1A04;
+    /// The next shop
+    pub const ITEM_SHOP2: u16 = 0x1A05;
+    /// The next shop
+    pub const ITEM_SHOP3: u16 = 0x1A06;
+    /// How many more shops sell it
+    pub const ITEM_MORE: u16 = 0x1A07;
+    /// The item's picture (picture kind 7)
+    pub const ITEM_PIC_REV: u16 = 0x1A08;
+    /// Where the card's answer comes from ("Cornerstone Universal Item Finder", "UEX")
+    pub const ITEM_SOURCE: u16 = 0x1A09;
 }
 
 pub const FIELDS: &[(u16, &str, Ty)] = &[
@@ -1490,4 +1510,14 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x19A3, "session_seq", Ty::I32),
     (0x19A4, "session_summary", Ty::Str),
     (0x19A5, "dist_au", Ty::U8),
+    (0x1A00, "item_seq", Ty::I32),
+    (0x1A01, "item_name", Ty::Str),
+    (0x1A02, "item_kind", Ty::Str),
+    (0x1A03, "item_shop0", Ty::Str),
+    (0x1A04, "item_shop1", Ty::Str),
+    (0x1A05, "item_shop2", Ty::Str),
+    (0x1A06, "item_shop3", Ty::Str),
+    (0x1A07, "item_more", Ty::I32),
+    (0x1A08, "item_pic_rev", Ty::I32),
+    (0x1A09, "item_source", Ty::Str),
 ];

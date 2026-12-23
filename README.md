@@ -567,6 +567,16 @@ talk key, and **Save**. Windows only for listening and speaking.
   clock over that body's own day: noon when the star is highest) and when it next rises or sets. The
   Navigation screen shows the local time while you're on a planet or moon, and the arrival card shows
   it under the photo of a known place.
+- **Where to buy it:** *where can I buy an Arclight pistol?*, *who sells the Pembroke helmet?* and
+  the companion finds it in Cornerstone's [Universal Item Finder](https://finder.cstone.space) (by
+  Meepowski, used with his permission), says the cheapest shops (in your system first) and their
+  prices, and the panels show a card with its picture and shops.
+- **The market:** *what's the price of Laranite?*, *where can I sell Quantainium?*, *what's the best
+  route for Agricium?*, *what are the most profitable trade routes?*, *what's the ROI on medical
+  supplies?*, *is anyone selling a Sadaryx on the marketplace?* are answered from
+  [UEX](https://uexcorp.space)'s market data: best sell and buy prices, the most profit per SCU and
+  return on investment in your system, and players' marketplace listings, with a card on the
+  panels. The prices are fetched whole and the runs worked out on your PC: no position is sent.
 - **Memory:** the conversation carries over between sessions, and so does anything you ask it to
   remember (*remember that I fly for the Wildcats*); *forget that…* or *forget everything*. Kept in
   `companion_memory.json` on your PC.

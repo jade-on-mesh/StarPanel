@@ -3286,6 +3286,108 @@ static void session_card(void) {
     ui_label(s_ses, F.small, T->dim, "Tap to close");
 }
 
+// ---- An item's card: where to buy it (the companion looked it up in Cornerstone's item finder) ------
+static lv_obj_t *s_item, *s_item_pic;
+static int32_t s_item_seq = -1;
+static uint32_t s_item_until, s_item_pic_gen;
+
+static void item_close_cb(lv_event_t *e) {
+    (void)e;
+    if (s_item && lv_obj_is_valid(s_item)) lv_obj_delete(s_item);
+    s_item = NULL;
+    s_item_until = 0;
+}
+
+static void item_picture(void) {
+    if (!s_item_pic || !lv_obj_is_valid(s_item_pic)) return;
+    static lv_image_dsc_t pic;
+    vmfd_planet_t pp;
+    if (!vmfd_planet(7, &pp) || pp.w == 0 || pp.h == 0) { lv_obj_add_flag(s_item_pic, LV_OBJ_FLAG_HIDDEN); return; }
+    if (pp.gen == s_item_pic_gen && lv_image_get_src(s_item_pic) == &pic) return;
+    s_item_pic_gen = pp.gen;
+    memset(&pic, 0, sizeof pic);
+    pic.header.magic = LV_IMAGE_HEADER_MAGIC;
+    pic.header.cf = LV_COLOR_FORMAT_RGB565;
+    pic.header.w = (uint32_t)pp.w;
+    pic.header.h = (uint32_t)pp.h;
+    pic.header.stride = (uint32_t)pp.w * 2;
+    pic.data = (const uint8_t *)pp.px;
+    pic.data_size = (uint32_t)pp.w * pp.h * 2;
+    lv_image_cache_drop(&pic);
+    lv_image_set_src(s_item_pic, &pic);
+    int max_h = g_h / (g_compact ? 4 : 3), max_w = g_w / 2;
+    uint32_t sc = (uint32_t)(256L * max_h / pp.h);
+    if ((long)pp.w * sc / 256 > max_w) sc = (uint32_t)(256L * max_w / pp.w);
+    lv_image_set_scale(s_item_pic, sc);
+    lv_obj_set_size(s_item_pic, (int32_t)((long)pp.w * sc / 256), (int32_t)((long)pp.h * sc / 256));
+    lv_image_set_inner_align(s_item_pic, LV_IMAGE_ALIGN_CENTER);
+    lv_obj_remove_flag(s_item_pic, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void item_tick(void) {
+    int32_t seq = vmfd_i(VF_ITEM_SEQ, 0);
+    uint32_t now = vmfd_millis();
+    if (s_item_seq < 0) s_item_seq = seq;   // what was already there at start: no card
+    if (seq != s_item_seq && seq != 0 && g_layout == VMFD_LAYOUT_MFD) {
+        s_item_seq = seq;
+        item_close_cb(NULL);
+        const char *nm = vmfd_get_s(VF_ITEM_NAME);
+        if (!nm || !*nm) return;
+        s_item = ui_box(lv_layer_top());
+        int w = g_w * (g_compact ? 9 : 7) / 10;
+        lv_obj_set_size(s_item, w, LV_SIZE_CONTENT);
+        lv_obj_align(s_item, LV_ALIGN_CENTER, 0, 0);
+        lv_obj_set_style_bg_color(s_item, C(T->panel), 0);
+        lv_obj_set_style_bg_opa(s_item, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_color(s_item, C(T->accent), 0);
+        lv_obj_set_style_border_width(s_item, 2, 0);
+        lv_obj_set_style_radius(s_item, 6, 0);
+        lv_obj_set_style_pad_all(s_item, g_compact ? 6 : 12, 0);
+        lv_obj_set_flex_flow(s_item, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_flex_align(s_item, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_row(s_item, g_compact ? 2 : 6, 0);
+        lv_obj_add_flag(s_item, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(s_item, item_close_cb, LV_EVENT_CLICKED, NULL);
+        s_item_pic = lv_image_create(s_item);
+        lv_obj_remove_flag(s_item_pic, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_flag(s_item_pic, LV_OBJ_FLAG_HIDDEN);
+        s_item_pic_gen = 0;
+        lv_obj_t *t = ui_label(s_item, g_compact ? F.body : F.value, T->text, nm);
+        lv_label_set_long_mode(t, LV_LABEL_LONG_WRAP);
+        lv_obj_set_width(t, LV_PCT(100));
+        lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
+        const char *kd = vmfd_get_s(VF_ITEM_KIND);
+        if (kd && *kd) ui_label(s_item, F.small, T->dim, ui_up(kd));
+        int shown = 0;
+        for (int i = 0; i < (g_compact ? 3 : 4); i++) {
+            const char *sh = vmfd_get_s(VF_ITEM_SHOP0 + i);
+            if (!sh || !*sh) continue;
+            const char *bar = strchr(sh, '|');
+            char place[64];
+            snprintf(place, sizeof place, "%.*s", bar ? (int)(bar - sh) : (int)strlen(sh), sh);
+            lv_obj_t *row = ui_row(s_item, 6);
+            lv_obj_set_width(row, LV_PCT(100));
+            lv_obj_t *pl = ui_label(row, F.small, T->text, place);
+            lv_label_set_long_mode(pl, LV_LABEL_LONG_DOT);
+            lv_obj_set_flex_grow(pl, 1);
+            lv_obj_set_height(pl, lv_font_get_line_height(F.small));
+            ui_label(row, F.small, T->accent, bar ? bar + 1 : "");
+            shown++;
+        }
+        int more = vmfd_i(VF_ITEM_MORE, 0);
+        char b[48];
+        if (!shown) ui_label(s_item, F.small, T->caution, "Nothing on record");
+        else if (more > 0) { snprintf(b, sizeof b, "and %d more shops", more); ui_label(s_item, F.small, T->dim, b); }
+        const char *src = vmfd_get_s(VF_ITEM_SOURCE);
+        ui_label(s_item, &lv_font_montserrat_12, T->dim, src && *src ? src : "Cornerstone Universal Item Finder");
+        s_item_until = now + 30000;
+    }
+    if (!s_item) return;
+    if (!lv_obj_is_valid(s_item)) { s_item = NULL; return; }
+    item_picture();
+    if ((int32_t)(now - s_item_until) >= 0) item_close_cb(NULL);
+}
+
 // ---- "Started a refinery job?" (the bridge saw your aUEC fall at a refinery station) ------------
 static lv_obj_t *s_rask;
 static char s_rask_was[64];
@@ -6006,6 +6108,7 @@ static void update_origin(void) {
 static void build_overlays(void) {
     lv_obj_t *top = lv_layer_top();
     lv_obj_clean(top);
+    s_item = NULL;   // its card went with the layer (a new look shows it no more)
     int ox = 0, ow = g_w, oy = 40, oh = g_h - 90;
     if (g_layout == VMFD_LAYOUT_MFD && s_content) {
         lv_obj_update_layout(s_content);
@@ -6497,6 +6600,7 @@ void vmfd_ui_tick(void) {
     threat_tick();
     geiger_tick();
     more_tick();
+    item_tick();
     ui_updates_tick();
     auto_page();
     update_chrome();
