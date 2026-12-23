@@ -29,10 +29,10 @@ static struct {
     int o_built_op, o_built_ref;
     lv_obj_t *rk_disp, *rk_ans[4], *rf_rows[4], *rf_left[4];
     char rk_buf[8];
-    lv_obj_t *v_bars[4], *v_hr, *v_temp, *v_intox, *v_ext, *v_rad, *v_press, *v_grav, *v_breath, *v_arm;
+    lv_obj_t *v_bars[4], *v_hr, *v_temp, *v_intox, *v_ext, *v_rad, *v_press, *v_grav, *v_breath, *v_arm, *v_cs;
     lv_obj_t *n_sys, *n_body, *n_place, *n_juris, *n_arm, *n_cs, *n_uec, *c_title, *c_giver, *c_obj, *c_prog, *c_time, *c_none;
     lv_obj_t *g_tape, *g_arrow, *g_instr, *g_to, *g_dist, *g_eta, *g_hdg, *g_msg, *g_steer, *g_st_title, *g_planet, *g_surf, *g_lat, *g_lon, *g_alt, *g_ltime, *g_sun,
-        *g_route, *g_src, *g_pic, *g_credit, *g_card, *g_zone, *g_here, *g_layer, *g_pois;
+        *g_route, *g_src, *g_cs, *g_pic, *g_credit, *g_card, *g_zone, *g_here, *g_layer, *g_pois;
     lv_obj_t *pk, *pk_title, *pk_cats[8], *pk_rows[8], *pk_name[8], *pk_dist[8], *pk_fav, *pk_layer, *pk_pois;
     lv_obj_t *p_fps, *p_frame, *p_gpu, *p_main, *p_render, *p_ping, *p_loss, *p_srv, *p_vram, *p_shard, *p_off, *p_region, *p_up, *p_cig;
     lv_obj_t *v_body, *v_inj, *qt_spare;
@@ -2101,6 +2101,7 @@ static void build_self(void) {
     lv_obj_set_style_pad_row(e3, 4, 0);
     W.v_breath = ui_chip(e3, "AIR");
     W.v_arm = ui_chip(e3, "ARMISTICE");
+    W.v_cs = ui_chip(e3, "CRIMESTAT");
     // Injuries by body part, from the game's medical notices (Game.log): a figure, or on a small
     // screen a chip naming the worst.
     if (g_compact) {
@@ -2168,6 +2169,7 @@ static void update_self(void) {
     known = vmfd_get_b(VF_BREATHABLE, &br);
     ui_chip_set(W.v_breath, known ? (br ? "AIR OK" : "NO AIR") : "AIR", known ? (br ? SEV_GOOD : SEV_CAUTION) : SEV_NONE);
     ui_chip_set(W.v_arm, "ARMISTICE", vmfd_b(VF_ARMISTICE) ? SEV_GOOD : SEV_NONE);
+    ui_chip_crimestat(W.v_cs, vmfd_i(VF_CRIMESTAT, 0));
     if (W.v_inj) {
         static const char *parts[6] = {"HEAD", "TORSO", "L ARM", "R ARM", "L LEG", "R LEG"};
         int worst = 0, at = 0;
@@ -2617,6 +2619,9 @@ static void build_nav(void) {
     W.g_src = ui_label(lp, &lv_font_montserrat_12, T->dim, "");
     lv_label_set_long_mode(W.g_src, LV_LABEL_LONG_DOT);
     lv_obj_set_width(W.g_src, LV_PCT(100));
+    // Your CrimeStat, if any (pale yellow 1 to bright red 5).
+    W.g_cs = ui_chip(lp, "CRIMESTAT");
+    ui_chip_crimestat(W.g_cs, 0);
     // A picture of where you are, from the Star Citizen Wiki, fitted into the space left and set to
     // the left. Not on small screens. Who took it and its licence are in the StarScreen app's list
     // of photo credits, so the photo gets the room here.
@@ -2726,6 +2731,7 @@ static void update_nav(void) {
             else snprintf(b, sizeof b, "/showlocation %d h ago", (int)(age / 3600));
         } else b[0] = 0;
         ui_set_text(W.g_src, b);
+        ui_chip_crimestat(W.g_cs, vmfd_i(VF_CRIMESTAT, 0));
         show(W.g_src, b[0] != 0);
     }
     // What's around you.
