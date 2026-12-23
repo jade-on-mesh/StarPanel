@@ -1832,6 +1832,7 @@ static void build_radio(void) {
     lv_obj_set_height(M.rd_wave, 1);
     lv_obj_set_flex_grow(M.rd_wave, 2);
     lv_obj_add_event_cb(M.rd_wave, rd_wave_cb, LV_EVENT_DRAW_MAIN, NULL);
+    ui_action_btn(s_rail, "Play", "starscreen_radio_play", NULL, BTN_TAP);
     ui_action_btn(s_rail, "Stop", "starscreen_radio_stop", NULL, BTN_TAP);
     ui_action_btn(s_rail, "Vol +", "starscreen_radio_up", NULL, BTN_TAP);
     ui_action_btn(s_rail, "Vol -", "starscreen_radio_down", NULL, BTN_TAP);
@@ -1847,7 +1848,8 @@ static void update_radio(void) {
     snprintf(full, sizeof full, "%s%s", tt ? tt : "", t2 ? t2 : "");
     ui_set_text(M.rd_title, full);
     float lv;
-    ui_set_text(M.rd_status, fx_radio_level(0, &lv) ? "On the air" : "Tuning in...");
+    bool on = vmfd_b(VF_RADIO_ON);
+    ui_set_text(M.rd_status, !on ? "Off. Tap Play to listen." : fx_radio_level(0, &lv) ? "On the air" : "Tuning in...");
     // The cover, scaled to the box, when the bridge has one for this track.
     static lv_image_dsc_t pic;
     vmfd_planet_t pp;
