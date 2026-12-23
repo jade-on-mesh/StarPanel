@@ -151,6 +151,12 @@ mod imp {
             }
         }
 
+        /// How long until what was written last is heard (the buffers queued and not played yet).
+        pub fn queued(&self) -> Duration {
+            let samples: usize = self.q.iter().filter(|(h, _)| unsafe { std::ptr::addr_of!(h.dwFlags).read_volatile() } & WHDR_DONE == 0).map(|(_, d)| d.len()).sum::<usize>() + self.pending.len();
+            Duration::from_micros(samples as u64 * 1_000_000 / (self.rate as u64 * self.channels as u64))
+        }
+
         pub fn write(&mut self, samples: &[i16]) -> Result<()> {
             self.pending.extend_from_slice(samples);
             let chunk = (self.rate as usize / 10) * self.channels as usize;
@@ -306,6 +312,11 @@ mod imp {
                 }
             }
             anyhow::bail!("no sound player found (pacat or aplay)")
+        }
+
+        /// pacat's buffer, roughly.
+        pub fn queued(&self) -> Duration {
+            Duration::from_millis(300)
         }
 
         pub fn write(&mut self, samples: &[i16]) -> Result<()> {

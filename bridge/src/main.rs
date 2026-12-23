@@ -615,6 +615,23 @@ async fn main() -> Result<()> {
         let action_keys = !args.no_action_keys;
         tokio::spawn(async move {
             while let Some(req) = act_rx.recv().await {
+                // The radio page's buttons: StarScreen's own, not the game's.
+                if let Some(op) = req.action.strip_prefix("starscreen_radio_") {
+                    let dd = paths::data_dir();
+                    match op {
+                        "play" => radio::play(&dd),
+                        "stop" => radio::stop(),
+                        "up" => {
+                            radio::nudge(&dd, true);
+                        }
+                        "down" => {
+                            radio::nudge(&dd, false);
+                        }
+                        _ => {}
+                    }
+                    (req.reply)(1);
+                    continue;
+                }
                 let (channel, allow) = game_links.read().expect("links").clone();
                 let link = channel.borrow().clone();
                 let Some(link) = link else {
@@ -936,6 +953,7 @@ async fn main() -> Result<()> {
     // The companion as crew: moments worth a word, and the ship's state for a model on this PC.
     let mut crew_watch = crew::Watch::default();
     let mut brief_at = std::time::Instant::now();
+    let (mut radio_on_since, mut radio_page_shown): (Option<std::time::Instant>, bool) = (None, false);
     let mut director = (!args.no_situation).then(situation::Director::new);
     let (mut voice_state, mut voice_text, mut voice_seq) = (0u8, String::new(), 0i32);
     let mut demo_logged: f32 = -1.0;
@@ -1307,7 +1325,12 @@ async fn main() -> Result<()> {
                 let text = match o {
                     companion::Out::WindowsSay(t) => t,
                     companion::Out::Local(companion::Local::Ask(q)) => voice::answer(q, &live),
-                    companion::Out::Local(companion::Local::WhereAmI) => navigator::spoken(),
+                    // "Where am I?" in conversation: the companion tells you about the place.
+                    companion::Out::Local(companion::Local::WhereAmI) => {
+                        let (p, b, s) = here_names(&live);
+                        let _ = c.tx.send(companion::Req::AboutHere(p, b, s));
+                        continue;
+                    }
                     companion::Out::Local(companion::Local::Status) => voice::status_report(&live),
                 };
                 companion::note_ship(&text);
@@ -1418,7 +1441,14 @@ async fn main() -> Result<()> {
                             }
                             voice::Cmd::Status => v.say(&voice::status_report(&live)),
                             voice::Cmd::Locate => nav.command(navigator::Cmd::Locate),
-                            voice::Cmd::WhereAmI => v.say(&navigator::spoken()),
+                            // With the companion: the lore of the place, in its voice; without, the ship's directions.
+                            voice::Cmd::WhereAmI => match &companion {
+                                Some(c) => {
+                                    let (p, b, s) = here_names(&live);
+                                    let _ = c.tx.send(companion::Req::AboutHere(p, b, s));
+                                }
+                                None => v.say(&navigator::spoken()),
+                            },
                             voice::Cmd::Talk => match &companion {
                                 Some(c) => {
                                     let _ = c.tx.send(companion::Req::Listen { ptt: false });
@@ -1670,7 +1700,38 @@ async fn main() -> Result<()> {
         radio::DUCK.store(companion::STATUS.lock().expect("companion").state == 4, std::sync::atomic::Ordering::Relaxed);
         let radio_on = radio::PLAYING.load(std::sync::atomic::Ordering::Relaxed);
         snap.put(fields_gen::id::RADIO_ON, wire::Value::Bool(radio_on));
-        snap.put(fields_gen::id::RADIO_TITLE, if radio_on { wire::Value::Str(crate::wire::truncate_utf8(&radio::TITLE.lock().expect("radio"), 63).to_owned()) } else { wire::Value::Absent });
+        match radio::wave_now() {
+            Some((ms, w)) => {
+                snap.put(fields_gen::id::RADIO_WAVE, wire::Value::Str(w));
+                snap.put(fields_gen::id::RADIO_WAVE_MS, wire::Value::I32(ms));
+            }
+            None => {
+                snap.put(fields_gen::id::RADIO_WAVE, wire::Value::Absent);
+                snap.put(fields_gen::id::RADIO_WAVE_MS, wire::Value::I32(0));
+            }
+        }
+        snap.put(fields_gen::id::RADIO_STATION, if radio_on { wire::Value::Str(crate::wire::truncate_utf8(&radio::STATION.lock().expect("radio"), 63).to_owned()) } else { wire::Value::Absent });
+        published.planet[6] = if radio_on { radio::ART.lock().expect("radio art").clone() } else { None };
+        snap.put(fields_gen::id::RADIO_ART_REV, published.planet[6].as_ref().map_or(wire::Value::Absent, |t| wire::Value::I32(t.rev)));
+        {
+            // Titles run long ("The People's Radio News - The Deep Dive - ..."): two fields' worth.
+            let t = radio::TITLE.lock().expect("radio").clone();
+            let a = crate::wire::truncate_utf8(&t, 63).to_owned();
+            let b = crate::wire::truncate_utf8(&t[a.len()..], 63).to_owned();
+            snap.put(fields_gen::id::RADIO_TITLE, if radio_on { wire::Value::Str(a) } else { wire::Value::Absent });
+            snap.put(fields_gen::id::RADIO_TITLE2, if radio_on && !b.is_empty() { wire::Value::Str(b) } else { wire::Value::Absent });
+        }
+        // The radio's page comes up on a panel once it's playing (once each time it starts).
+        if radio_on && !radio_page_shown {
+            let since = *radio_on_since.get_or_insert(std::time::Instant::now());
+            if since.elapsed() >= Duration::from_secs(2) {
+                coord.lock().expect("coord").show_on_primary("RADIO");
+                radio_page_shown = true;
+            }
+        } else if !radio_on {
+            radio_on_since = None;
+            radio_page_shown = false;
+        }
         // The companion's waveform, kept in step with the sound card's play position.
         match voiceaudio::wave_now() {
             Some((seq, ms, wave)) => {
@@ -1904,4 +1965,14 @@ fn ride_from_seat(snap: &mut snapshot::Snapshot) {
     snap.put(id::VEH_NAME, wire::Value::Str(name.replace("\\n", " ").trim().to_owned()));
     snap.put(id::VEH_MAKER_CODE, wire::Value::Str(snapshot::maker_code(&class, "")));
     snap.put(id::VEH_CLASS, wire::Value::Str(class));
+}
+
+/// Where you are by name: the place, its body and its system (from the game log, /showlocation or
+/// VerseGuide, as the panels show it).
+fn here_names(s: &snapshot::Snapshot) -> (String, String, String) {
+    let g = |f| match s.get(f) {
+        wire::Value::Str(v) => v.clone(),
+        _ => String::new(),
+    };
+    (g(fields_gen::id::LOC_PLACE), g(fields_gen::id::LOC_BODY), g(fields_gen::id::LOC_SYSTEM))
 }

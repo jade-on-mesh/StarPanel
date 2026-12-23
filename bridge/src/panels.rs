@@ -58,14 +58,14 @@ pub struct Published {
     /// The player is dead: a panel that joins now shows KIA too.
     pub dead: bool,
     /// Pictures of the body the player is on, from their PlanetFab maps: the globe and the close-up.
-    pub planet: [Option<Arc<crate::planet::PlanetTex>>; 6],
+    pub planet: [Option<Arc<crate::planet::PlanetTex>>; 7],
     /// Where the ship's moving parts are now (rev of the outline they belong to, transforms).
     pub parts: Option<Arc<(i32, Vec<[i16; 7]>)>>,
 }
 
 impl Published {
     pub fn initial() -> Self {
-        Self { snap: Arc::new(Snapshot::empty()), link: LinkState::NoGame, event_seq: 0, events: Vec::new(), model: None, target: None, dead: false, planet: [None, None, None, None, None, None], parts: None }
+        Self { snap: Arc::new(Snapshot::empty()), link: LinkState::NoGame, event_seq: 0, events: Vec::new(), model: None, target: None, dead: false, planet: [None, None, None, None, None, None, None], parts: None }
     }
 }
 
@@ -275,8 +275,8 @@ fn run_session_inner(
     let mut target_sent: i32 = 0;
     let mut wants_models = true;
     // Planet pictures go out a few chunks per pass, so state messages keep flowing meanwhile.
-    let mut planet_sent: [i32; 6] = [0; 6];
-    let mut planet_queue: [std::collections::VecDeque<Vec<u8>>; 6] = Default::default();
+    let mut planet_sent: [i32; 7] = [0; 7];
+    let mut planet_queue: [std::collections::VecDeque<Vec<u8>>; 7] = Default::default();
     // Models and pictures, framed, waiting to go out at a pace the panel can take (see BULK_PER_TICK).
     let mut bulk: std::collections::VecDeque<Vec<u8>> = std::collections::VecDeque::new();
     let mut last_bulk = Instant::now();
@@ -345,7 +345,7 @@ fn run_session_inner(
                     maps_sent = 0;
                     parts_sent = None;
                     target_sent = 0;
-                    planet_sent = [0; 6];
+                    planet_sent = [0; 7];
                     planet_queue.iter_mut().for_each(|q| q.clear());
                     bulk.clear();
                     last_sent.iter_mut().for_each(|v| *v = None);
@@ -382,7 +382,7 @@ fn run_session_inner(
                     maps_sent = 0;
                     parts_sent = None;
                     target_sent = 0;
-                    planet_sent = [0; 6];
+                    planet_sent = [0; 7];
                     planet_queue.iter_mut().for_each(|q| q.clear());
                 }
                 Some(FromPanel::Cmd(wire::PanelCmd::Place(place))) => {
@@ -518,7 +518,7 @@ fn run_session_inner(
                 }
             }
             if wants_models {
-                for k in 0..6 {
+                for k in 0..7 {
                     if let Some(t) = &pubd.planet[k] {
                         if t.rev != planet_sent[k] {
                             planet_queue[k] = crate::planet::payloads(t).into();

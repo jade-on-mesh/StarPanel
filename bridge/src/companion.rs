@@ -131,7 +131,7 @@ pub fn local_question(text: &str) -> Option<Local> {
     if has(&["who is shooting", "who's shooting", "taking fire", "threat", "under attack"]) {
         return Some(Local::Ask(Q::Threats));
     }
-    if has(&["where am i", "where are we", "my location"]) {
+    if has(&["where am i", "where are we", "my location", "what is this place", "what's this place", "tell me about this place", "about this place", "where is this"]) {
         return Some(Local::WhereAmI);
     }
     if has(&["status report", "ship status", "damage report", "hull"]) && mine {
@@ -180,6 +180,8 @@ pub enum Req {
     React(crate::crew::Event),
     /// A fixed line (the radio's announcement), made once in the voice.
     Line(&'static str),
+    /// "What is this place?": the lore of where you are (place, body, system), asked for out loud.
+    AboutHere(String, String, String),
 }
 
 /// What the companion hands back to the bridge's voice loop.
@@ -268,6 +270,11 @@ fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Se
                 let _ = out.send(Out::WindowsSay(line.to_owned()));
                 Err(e)
             }),
+            Some(Req::AboutHere(place, body, system)) => {
+                last_activity = Instant::now();
+                set_state(3);
+                about_here(&cfg, &data_dir, &mem, &place, &body, &system, &stop)
+            }
             Some(Req::Fixed(text)) => fixed(&cfg, &data_dir, &text, &stop).or_else(|e| {
                 let _ = out.send(Out::WindowsSay(text));
                 Err(e)
@@ -298,6 +305,50 @@ fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Se
         set_state(1);
         // Drop listens and reactions that queued up meanwhile (a key held through a long reply).
         while let Ok(Req::Listen { .. } | Req::React(_)) = rx.try_recv() {}
+    }
+}
+
+/// The lore of where you are, on your asking: the place's name (never its coordinates) goes to the
+/// lore lookup and the brain.
+fn about_here(cfg: &Config, data_dir: &std::path::Path, mem: &crate::crew::Memory, place: &str, body: &str, system: &str, stop: &Arc<AtomicBool>) -> Result<()> {
+    let names: Vec<&str> = [place, body, system].into_iter().filter(|n| !n.trim().is_empty()).collect();
+    if names.is_empty() {
+        let line = "I can't tell where we are yet. Give me a location fix and ask again.";
+        log_line("ai", line);
+        return cached(cfg, data_dir, line, stop);
+    }
+    let mut lore = crate::lore::for_place(data_dir, &names);
+    if lore.matches("[Galactapedia:").count() < 2 {
+        lore += &wiki_for(names[0], 1).unwrap_or_default();
+    }
+    let here = names.join(", ");
+    let ask = format!(
+        "(The pilot asks what this place is. We're at {here}. Tell them about it in character from the archive records: \
+         what it is, who runs it or lives there, and a little of its history. Up to four short sentences.)"
+    );
+    // Filler while it's looked up, if the archive is slow.
+    let job = {
+        let (cfg, notes, hist, stop) = (cfg.clone(), mem.about_pilot(), mem.history.clone(), stop.clone());
+        std::thread::spawn(move || -> Result<(String, Option<(Vec<i16>, u32)>)> {
+            match &cfg.brain {
+                Brain::Agent { agent_id } => agent_turn(&cfg, agent_id, &ask, &lore, &notes, &hist, &stop).map(|(t, p, r)| (t, Some((p, r)))),
+                _ => chat(&cfg, &ask, &lore, &notes, &hist).map(|t| (in_world(&t), None)),
+            }
+        })
+    };
+    let t0 = Instant::now();
+    while !job.is_finished() && t0.elapsed() < Duration::from_millis(1300) {
+        std::thread::sleep(Duration::from_millis(40));
+    }
+    if !job.is_finished() {
+        let _ = cached(cfg, data_dir, crate::crew::pick(data_dir, "filler", crate::crew::FILLERS), stop);
+        set_state(3);
+    }
+    let (reply, audio) = job.join().map_err(|_| anyhow!("the reply was lost"))??;
+    log_line("ai", &reply);
+    match audio {
+        Some((pcm, rate)) => play_voice(cfg, &pcm, rate, stop),
+        None => speak(cfg, &reply, stop),
     }
 }
 
@@ -402,6 +453,10 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, mem: &mut crate
         return cached(cfg, data_dir, line, stop);
     }
     // Your own ship, with a cloud brain: answered on this PC (a model on this PC is told the ship's state).
+    if let Some(Local::WhereAmI) = local_question(&text) {
+        let _ = out.send(Out::Local(Local::WhereAmI));
+        return Ok(());
+    }
     if !cfg.brain_is_local() {
         if let Some(l) = local_question(&text) {
             let _ = out.send(Out::Local(l));

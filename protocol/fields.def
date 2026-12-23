@@ -329,6 +329,11 @@
 0x1305  comp_wave_seq        i32     Changes for each reply
 0x1306  radio_title          str     What the radio station says it's playing
 0x1307  radio_on             bool    The radio is playing
+0x1308  radio_art_rev        i32     The cover art (picture kind 6) to show for the track playing
+0x1309  radio_wave           str     The radio's sound as it plays: "<first bar>,<levels>", 25 ms bars ('0' to 'o'), from the bar playing now
+0x130A  radio_wave_ms        i32     Where the speakers are in the radio's bars, in ms (bar = ms / 25)
+0x130B  radio_station        str     The station's name
+0x130C  radio_title2         str     The rest of a track title too long for radio_title
 
 # --- updates: new releases on GitHub for the bridge and panel firmware -------------------------
 0x1400  upd_state            u8      0 not checked, 1 checking, 2 up to date, 3 update available, 4 downloading, 5 installing, 6 failed

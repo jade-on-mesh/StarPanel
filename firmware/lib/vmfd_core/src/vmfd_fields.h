@@ -290,6 +290,11 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_COMP_WAVE_SEQ          0x1305  /* i32: Changes for each reply */
 #define VF_RADIO_TITLE            0x1306  /* str: What the radio station says it's playing */
 #define VF_RADIO_ON               0x1307  /* bool: The radio is playing */
+#define VF_RADIO_ART_REV          0x1308  /* i32: The cover art (picture kind 6) to show for the track playing */
+#define VF_RADIO_WAVE             0x1309  /* str: The radio's sound as it plays: "<first bar>,<levels>", 25 ms bars ('0' to 'o'), from the bar playing now */
+#define VF_RADIO_WAVE_MS          0x130A  /* i32: Where the speakers are in the radio's bars, in ms (bar = ms / 25) */
+#define VF_RADIO_STATION          0x130B  /* str: The station's name */
+#define VF_RADIO_TITLE2           0x130C  /* str: The rest of a track title too long for radio_title */
 #define VF_UPD_STATE              0x1400  /* u8: 0 not checked, 1 checking, 2 up to date, 3 update available, 4 downloading, 5 installing, 6 failed */
 #define VF_UPD_LATEST             0x1401  /* str: Newest release, e.g. 0.2.1 */
 #define VF_UPD_BRIDGE             0x1402  /* str: This bridge's version */
@@ -493,5 +498,5 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_SESSION_SUMMARY        0x19A4  /* str: The session that ended: "seconds|aUEC earned|contracts|kills|deaths|crashes|ships" */
 #define VF_DIST_AU                0x19A5  /* u8: 1: panels show distances over 10,000 km in AU (the app's Navigation setting) */
 
-#define VMFD_FIELD_COUNT 486
+#define VMFD_FIELD_COUNT 491
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

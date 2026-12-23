@@ -573,6 +573,16 @@ pub mod id {
     pub const RADIO_TITLE: u16 = 0x1306;
     /// The radio is playing
     pub const RADIO_ON: u16 = 0x1307;
+    /// The cover art (picture kind 6) to show for the track playing
+    pub const RADIO_ART_REV: u16 = 0x1308;
+    /// The radio's sound as it plays: "<first bar>,<levels>", 25 ms bars ('0' to 'o'), from the bar playing now
+    pub const RADIO_WAVE: u16 = 0x1309;
+    /// Where the speakers are in the radio's bars, in ms (bar = ms / 25)
+    pub const RADIO_WAVE_MS: u16 = 0x130A;
+    /// The station's name
+    pub const RADIO_STATION: u16 = 0x130B;
+    /// The rest of a track title too long for radio_title
+    pub const RADIO_TITLE2: u16 = 0x130C;
     /// 0 not checked, 1 checking, 2 up to date, 3 update available, 4 downloading, 5 installing, 6 failed
     pub const UPD_STATE: u16 = 0x1400;
     /// Newest release, e.g. 0.2.1
@@ -1264,6 +1274,11 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1305, "comp_wave_seq", Ty::I32),
     (0x1306, "radio_title", Ty::Str),
     (0x1307, "radio_on", Ty::Bool),
+    (0x1308, "radio_art_rev", Ty::I32),
+    (0x1309, "radio_wave", Ty::Str),
+    (0x130A, "radio_wave_ms", Ty::I32),
+    (0x130B, "radio_station", Ty::Str),
+    (0x130C, "radio_title2", Ty::Str),
     (0x1400, "upd_state", Ty::U8),
     (0x1401, "upd_latest", Ty::Str),
     (0x1402, "upd_bridge", Ty::Str),

@@ -101,6 +101,8 @@ pub fn phrases() -> Vec<(&'static str, Cmd)> {
     let mut v: Vec<(&'static str, Cmd)> = vec![
         ("locate", Locate),
         ("where am i", WhereAmI),
+        ("what is this place", WhereAmI),
+        ("tell me about this place", WhereAmI),
         ("let's talk", Talk),
         ("i have a question", Talk),
         ("directions", WhereAmI),

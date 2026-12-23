@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 
 pub const DEFAULT_URL: &str = "https://us1.streamingpulse.com/ssl/7058";
 pub const DEFAULT_NAME: &str = "The People's Radio of Levski";
+pub const DEFAULT_LOGO: &str = "https://thepeoplesradio.space/touch-ipad-ret.png";
 /// Samples a second of the panel stream, and per AUDIO message (25 ms).
 pub const PANEL_RATE: u32 = 16000;
 const PANEL_FRAME: usize = 400;
@@ -26,6 +27,8 @@ const PANEL_FRAME: usize = 400;
 pub struct Settings {
     pub url: String,
     pub name: String,
+    /// A picture to show when a track has no cover art of its own (the station's logo).
+    pub logo: String,
     /// "windows" (this PC's sound output) or "panel" (the speaker of a panel that has one).
     pub output: String,
     pub volume: u8,
@@ -33,7 +36,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { url: DEFAULT_URL.into(), name: DEFAULT_NAME.into(), output: "windows".into(), volume: 60 }
+        Settings { url: DEFAULT_URL.into(), name: DEFAULT_NAME.into(), logo: DEFAULT_LOGO.into(), output: "windows".into(), volume: 60 }
     }
 }
 
@@ -64,6 +67,117 @@ pub static ERROR: Mutex<String> = Mutex::new(String::new());
 pub static TO_PANEL: AtomicBool = AtomicBool::new(false);
 /// The panel stream: (sequence number of the first frame, frames), the last second or so.
 pub static PANEL_AUDIO: Mutex<(u64, VecDeque<Vec<u8>>)> = Mutex::new((0, VecDeque::new()));
+
+/// The station's name as it gives it (icy-name), else the settings'.
+pub static STATION: Mutex<String> = Mutex::new(String::new());
+
+/// The radio's sound in 25 ms bars, each with when it reaches the speakers: (bar, level 0-63, at).
+static LEVELS: Mutex<VecDeque<(u64, u8, Instant)>> = Mutex::new(VecDeque::new());
+const BAR_SAMPLES_MS: u64 = 25;
+
+/// Notes the bars of `pcm` (interleaved) that will be heard `delay` from now.
+fn note_levels(pcm: &[i16], channels: usize, rate: u32, delay: Duration, bars: &mut u64, acc: &mut (f64, usize)) {
+    let per_bar = (rate as u64 * BAR_SAMPLES_MS / 1000) as usize;
+    let frames = pcm.len() / channels.max(1);
+    let now = Instant::now();
+    let mut q = LEVELS.lock().expect("radio levels");
+    for f in 0..frames {
+        let v = pcm[f * channels] as f64;
+        acc.0 += v * v;
+        acc.1 += 1;
+        if acc.1 >= per_bar {
+            let rms = (acc.0 / acc.1 as f64).sqrt() / 32768.0;
+            // Music sits loud: a gentle curve so the quiet parts still move.
+            let lvl = ((rms * 2.2).sqrt().min(1.0) * 63.0) as u8;
+            let at = now + delay.saturating_sub(Duration::from_micros(((frames - f) as u64) * 1_000_000 / rate as u64));
+            q.push_back((*bars, lvl, at));
+            *bars += 1;
+            *acc = (0.0, 0);
+        }
+    }
+    while q.len() > 400 {
+        q.pop_front();
+    }
+}
+
+/// For the panels: (ms into the radio's bars at the speakers now, "<bar>,<levels from it>").
+pub fn wave_now() -> Option<(i32, String)> {
+    if !PLAYING.load(Ordering::Relaxed) {
+        return None;
+    }
+    let now = Instant::now();
+    let q = LEVELS.lock().ok()?;
+    let at = q.iter().rposition(|(_, _, t)| *t <= now)?;
+    let (bar, _, t) = q[at];
+    let ms = bar * BAR_SAMPLES_MS + now.duration_since(t).as_millis().min(BAR_SAMPLES_MS as u128) as u64;
+    let levels: String = q.iter().skip(at).take(48).map(|(_, l, _)| (b'0' + l.min(&63)) as char).collect();
+    Some((ms as i32, format!("{bar},{levels}")))
+}
+
+/// The cover art for the track playing (picture kind 6), when found.
+pub static ART: Mutex<Option<std::sync::Arc<crate::planet::PlanetTex>>> = Mutex::new(None);
+static ART_REV: AtomicU64 = AtomicU64::new(0);
+const ART_SIZE: usize = 160;
+
+fn words(s: &str) -> Vec<String> {
+    s.to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { ' ' }).collect::<String>().split_whitespace().map(str::to_owned).collect()
+}
+
+/// Half the words of `want` in `got`, at least.
+fn fits(want: &str, got: &str) -> bool {
+    let w = words(want);
+    let g = words(got);
+    !w.is_empty() && w.iter().filter(|x| g.contains(x)).count() * 2 >= w.len()
+}
+
+/// "Artist - Title": its album cover from Apple's public search, only when artist and title both match.
+fn itunes_art(agent: &ureq::Agent, title: &str) -> Option<String> {
+    let (artist, track) = title.split_once(" - ")?;
+    let r: serde_json::Value = agent
+        .get("https://itunes.apple.com/search")
+        .query("term", &format!("{artist} {track}"))
+        .query("entity", "song")
+        .query("limit", "5")
+        .call()
+        .ok()?
+        .into_json()
+        .ok()?;
+    r["results"].as_array()?.iter().find_map(|x| {
+        let (a, t) = (x["artistName"].as_str()?, x["trackName"].as_str()?);
+        (fits(artist, a) && fits(track, t)).then(|| x["artworkUrl100"].as_str().map(|u| u.replace("100x100bb", "300x300bb")))?
+    })
+}
+
+fn picture(agent: &ureq::Agent, url: &str) -> Option<crate::planet::PlanetTex> {
+    let mut bytes = Vec::new();
+    agent.get(url).call().ok()?.into_reader().take(4_000_000).read_to_end(&mut bytes).ok()?;
+    let (w, h, px) = crate::placepics::to_rgb565(&bytes).ok()?;
+    // Square, the middle of it, ART_SIZE across.
+    let (w, h) = (w as usize, h as usize);
+    let side = w.min(h);
+    let (x0, y0) = ((w - side) / 2, (h - side) / 2);
+    let mut out = vec![0u16; ART_SIZE * ART_SIZE];
+    for y in 0..ART_SIZE {
+        for x in 0..ART_SIZE {
+            out[y * ART_SIZE + x] = px[(y0 + y * side / ART_SIZE) * w + x0 + x * side / ART_SIZE];
+        }
+    }
+    let rev = ART_REV.fetch_add(1, Ordering::Relaxed) as i32 + 1;
+    Some(crate::planet::PlanetTex { kind: 6, rev, w: ART_SIZE as u16, h: ART_SIZE as u16, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: std::sync::Arc::new(out) })
+}
+
+/// Finds the art for each new title (in the background), else the station's logo.
+fn art_for(title: String, logo: String) {
+    std::thread::spawn(move || {
+        let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(8)).timeout_read(Duration::from_secs(15)).build();
+        let url = itunes_art(&agent, &title).or_else(|| (!logo.is_empty()).then(|| logo.clone()));
+        let pic = url.and_then(|u| picture(&agent, &u));
+        // Still the same track?
+        if *TITLE.lock().expect("radio") == title {
+            *ART.lock().expect("radio art") = pic.map(std::sync::Arc::new);
+        }
+    });
+}
 
 /// The boards whose panel has a speaker the radio can play through.
 pub fn has_speaker(board: &str) -> bool {
@@ -97,6 +211,7 @@ pub fn stop() {
     RUN.fetch_add(1, Ordering::Relaxed);
     PLAYING.store(false, Ordering::Relaxed);
     TITLE.lock().expect("radio").clear();
+    *ART.lock().expect("radio art") = None;
 }
 
 /// Up or down a step (15 of 100), kept for next time.
@@ -231,6 +346,14 @@ fn stream(s: &Settings, run: u64) -> Result<()> {
         }
     }
     tracing::info!("radio: playing {}", s.url);
+    *STATION.lock().expect("radio") = resp.header("icy-name").map(|n| n.trim().to_owned()).filter(|n| !n.is_empty()).unwrap_or_else(|| s.name.clone());
+    if s.logo.is_empty() {
+        *ART.lock().expect("radio art") = None;
+    } else if ART.lock().expect("radio art").is_none() {
+        art_for(String::new(), s.logo.clone());
+    }
+    LEVELS.lock().expect("radio levels").clear();
+    let (mut bars, mut acc) = (0u64, (0.0f64, 0usize));
     ERROR.lock().expect("radio").clear();
     let mut body = resp.into_reader();
     let mut icy = Icy::new(metaint);
@@ -253,7 +376,10 @@ fn stream(s: &Settings, run: u64) -> Result<()> {
             if !t.is_empty() {
                 tracing::info!("radio: {t}");
             }
-            *TITLE.lock().expect("radio") = t;
+            if *TITLE.lock().expect("radio") != t {
+                *TITLE.lock().expect("radio") = t.clone();
+                art_for(t, s.logo.clone());
+            }
         }
         // Decode while there's enough for the decoder to see whole frames.
         let mut at = 0;
@@ -264,11 +390,16 @@ fn stream(s: &Settings, run: u64) -> Result<()> {
             let ch = info.channels.num() as usize;
             let samples = &mut pcm[..info.samples_produced * ch];
             let g = gain();
+            // The waveform shows the music, whatever the volume: levels from before the gain.
+            let shown: Vec<i16> = samples.to_vec();
             for v in samples.iter_mut() {
                 *v = (*v as f32 * g) as i16;
             }
             if TO_PANEL.load(Ordering::Relaxed) {
                 out = None;
+                // Heard on the panel once its quarter-second buffer and what's on the way have played.
+                let ahead = Duration::from_micros(sent * 1_000_000 / PANEL_RATE as u64).saturating_sub(t0.elapsed());
+                note_levels(&shown, ch, info.sample_rate, ahead + Duration::from_millis(280), &mut bars, &mut acc);
                 down.run(samples, ch, info.sample_rate, &mut mono);
                 while mono.len() >= PANEL_FRAME {
                     let frame: Vec<u8> = mono.drain(..PANEL_FRAME).map(mulaw).collect();
@@ -291,6 +422,7 @@ fn stream(s: &Settings, run: u64) -> Result<()> {
                     out = Some(crate::voiceaudio::Stream::open(info.sample_rate, ch as u16)?);
                 }
                 if let Some(o) = &mut out {
+                    note_levels(&shown, ch, info.sample_rate, o.queued() + Duration::from_millis(samples.len() as u64 * 1000 / (info.sample_rate as u64 * ch as u64)), &mut bars, &mut acc);
                     o.write(samples)?;
                 }
             }
@@ -343,6 +475,13 @@ mod tests {
         }
         assert_eq!(title.as_deref(), Some("Levski Nights"));
         assert_eq!(audio, [[1u8; 8], [2u8; 8]].concat().into_iter().chain([3u8; 4]).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn cover_art_only_for_a_real_match() {
+        assert!(fits("Daft Punk", "Daft Punk"));
+        assert!(fits("Around the World", "Around the World (Radio Edit)"));
+        assert!(!fits("The People's Radio News", "Radio Ga Ga"));
     }
 
     #[test]

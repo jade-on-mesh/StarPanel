@@ -516,7 +516,10 @@ parts follow the game's own animations at the game's speed.
 your PC's sound output or the speaker of a panel that has one (CrowPanel 3.5", CYD 2.8" and 4"). Say
 *computer, play the radio*, *stop the radio*, *turn it up* / *turn the radio up* or *turn it down* /
 *turn the radio down*. The companion announces it ("Now playing The People's Radio."), the radio
-dips while the companion talks, and the panels show each new track. StarScreen decodes the stream
+dips while the companion talks, and the panels show each new track. While it plays, a **RADIO**
+page joins the panels' pages and comes up on one of them: the station, the track, its cover (found
+by artist and title on Apple's public search, else the station's logo) and the music's waveform in
+step with the speakers, with Stop and volume buttons. StarScreen decodes the stream
 (Shoutcast or Icecast MP3) on your PC; a panel gets it as 16 kHz audio over its link. Any other
 MP3 station's address can go in the **Station** box.
 
@@ -550,6 +553,10 @@ talk key, and **Save**. Windows only for listening and speaking.
 - **No dead air:** when a reply takes more than a second it says a short line first ("Let me
   check the archive."), and on a calm flight it now and then says something unprompted, at most
   twice until you talk. Those remarks get no game data either.
+- **About this place:** *computer, what is this place?*, *tell me about this place* or *where am I?*
+  (or the same asked in conversation) and it tells you the lore of where you are: the place, then
+  its planet or moon, from the Galactapedia. Only the place's name goes to the lookup and your
+  brain, and only when you ask. Without the companion, *where am I* still gets the ship's directions.
 - **Memory:** the conversation carries over between sessions, and so does anything you ask it to
   remember (*remember that I fly for the Wildcats*); *forget that…* or *forget everything*. Kept in
   `companion_memory.json` on your PC.

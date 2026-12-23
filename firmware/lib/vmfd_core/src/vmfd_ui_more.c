@@ -297,6 +297,9 @@ static struct {
     lv_obj_t *r_state, *r_name, *r_time, *r_bar, *r_play, *r_flights[6], *r_dbf[8][2], *r_rec;
     int r_selected;
     uint32_t r_last_seek;
+    // radio
+    lv_obj_t *rd_box, *rd_art, *rd_disc, *rd_station, *rd_title, *rd_status, *rd_wave;
+    int32_t rd_art_gen;
 } M;
 
 // ---- Combat ---------------------------------------------------------------------------------------------
@@ -1701,6 +1704,164 @@ static void update_log(void) {
     }
 }
 
+// ---- Radio -------------------------------------------------------------------------------------------------
+// The station, the track and its cover (or a record when it has none), and the music's waveform,
+// in step with the speakers.
+
+static void rd_disc_cb(lv_event_t *e) {
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_coords(lv_event_get_target_obj(e), &a);
+    int w = lv_area_get_width(&a), h = lv_area_get_height(&a), r = (w < h ? w : h) / 2 - 2;
+    int cx = (a.x1 + a.x2) / 2, cy = (a.y1 + a.y2) / 2;
+    lv_draw_arc_dsc_t d;
+    lv_draw_arc_dsc_init(&d);
+    d.center.x = cx;
+    d.center.y = cy;
+    d.start_angle = 0;
+    d.end_angle = 360;
+    // A record: grooves, a label, and a bright arc that turns while it plays.
+    for (int k = r; k > r / 3; k -= (r / 9 > 2 ? r / 9 : 2)) {
+        d.radius = (uint16_t)k;
+        d.width = 1;
+        d.color = C(T->dim);
+        d.opa = LV_OPA_50;
+        lv_draw_arc(layer, &d);
+    }
+    d.radius = (uint16_t)(r / 3);
+    d.width = (uint16_t)(r / 3);
+    d.color = C(T->accent);
+    d.opa = LV_OPA_COVER;
+    lv_draw_arc(layer, &d);
+    uint32_t spin = (vmfd_millis() / 8) % 360;
+    d.radius = (uint16_t)(r - 2);
+    d.width = 3;
+    d.start_angle = (lv_value_precise_t)spin;
+    d.end_angle = (lv_value_precise_t)((spin + 40) % 360);
+    d.color = C(T->accent2);
+    lv_draw_arc(layer, &d);
+}
+
+static void rd_wave_cb(lv_event_t *e) {
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_coords(lv_event_get_target_obj(e), &a);
+    int w = lv_area_get_width(&a), h = lv_area_get_height(&a);
+    lv_draw_rect_dsc_t d;
+    lv_draw_rect_dsc_init(&d);
+    d.bg_color = C(T->line);
+    d.bg_opa = LV_OPA_40;
+    lv_area_t axis = {a.x1, (a.y1 + a.y2) / 2, a.x2, (a.y1 + a.y2) / 2};
+    lv_draw_rect(layer, &d, &axis);
+    int bw = w / 90 < 2 ? 2 : w / 90, gap = bw > 3 ? bw / 2 : 1;
+    int n = w / (bw + gap);
+    int mid = (a.y1 + a.y2) / 2, half = h / 2 - 2;
+    // Newest on the right, the last few seconds scrolling left; brighter as it comes in.
+    for (int i = 0; i < n; i++) {
+        float ago = (float)(n - 1 - i) * 0.5f, lv;
+        if (!fx_radio_level(ago, &lv)) return;
+        int bh = (int)(lv * half);
+        if (bh < 1) bh = 1;
+        float fresh = (float)i / (float)n;
+        d.bg_color = C(fresh > 0.85f ? T->accent2 : T->accent);
+        d.bg_opa = (lv_opa_t)(LV_OPA_COVER * (0.3f + 0.7f * fresh));
+        d.radius = bw / 2;
+        int x = a.x1 + i * (bw + gap);
+        lv_area_t r = {x, mid - bh, x + bw - 1, mid + bh};
+        lv_draw_rect(layer, &d, &r);
+    }
+}
+
+static void build_radio(void) {
+    lv_obj_t *col = ui_box(s_content);
+    lv_obj_set_size(col, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_flex_flow(col, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(col, UI_PAD, 0);
+    lv_obj_t *top = ui_box(col);
+    lv_obj_set_width(top, LV_PCT(100));
+    lv_obj_set_height(top, 1);
+    lv_obj_set_flex_grow(top, 3);
+    lv_obj_set_flex_flow(top, ui_portrait() ? LV_FLEX_FLOW_COLUMN : LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(top, UI_PAD * 2, 0);
+    lv_obj_set_style_pad_row(top, UI_PAD, 0);
+    lv_obj_set_flex_align(top, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_update_layout(s_content);
+    int ch = lv_obj_get_content_height(s_content), cw = lv_obj_get_content_width(s_content);
+    int side = ui_portrait() ? cw * 2 / 3 : ch * 3 / 5;
+    if (!ui_portrait() && side > cw * 2 / 5) side = cw * 2 / 5;
+    if (ui_portrait() && side > ch * 2 / 5) side = ch * 2 / 5;
+    if (side < 40) side = 40;
+    M.rd_box = ui_box(top);
+    lv_obj_set_size(M.rd_box, side, side);
+    M.rd_disc = lv_obj_create(M.rd_box);
+    lv_obj_remove_style_all(M.rd_disc);
+    lv_obj_set_size(M.rd_disc, LV_PCT(100), LV_PCT(100));
+    lv_obj_add_event_cb(M.rd_disc, rd_disc_cb, LV_EVENT_DRAW_MAIN, NULL);
+    M.rd_art = lv_image_create(M.rd_box);
+    lv_obj_center(M.rd_art);
+    lv_obj_add_flag(M.rd_art, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_t *txt = ui_box(top);
+    lv_obj_set_height(txt, LV_SIZE_CONTENT);
+    if (ui_portrait()) lv_obj_set_width(txt, LV_PCT(100));
+    else { lv_obj_set_width(txt, 1); lv_obj_set_flex_grow(txt, 1); }
+    lv_obj_set_flex_flow(txt, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(txt, g_compact ? 2 : 6, 0);
+    M.rd_station = wrap_label(txt, F.label, T->accent, "");
+    M.rd_title = wrap_label(txt, g_compact ? F.body : F.value, T->text, "");
+    M.rd_status = line_label(txt, F.small, T->dim, "");
+    M.rd_wave = lv_obj_create(col);
+    lv_obj_remove_style_all(M.rd_wave);
+    lv_obj_set_width(M.rd_wave, LV_PCT(100));
+    lv_obj_set_height(M.rd_wave, 1);
+    lv_obj_set_flex_grow(M.rd_wave, 2);
+    lv_obj_add_event_cb(M.rd_wave, rd_wave_cb, LV_EVENT_DRAW_MAIN, NULL);
+    ui_action_btn(s_rail, "Stop", "starscreen_radio_stop", NULL, BTN_TAP);
+    ui_action_btn(s_rail, "Vol +", "starscreen_radio_up", NULL, BTN_TAP);
+    ui_action_btn(s_rail, "Vol -", "starscreen_radio_down", NULL, BTN_TAP);
+    M.rd_art_gen = -1;
+}
+
+static void update_radio(void) {
+    if (!M.rd_wave) return;
+    const char *st = vmfd_get_s(VF_RADIO_STATION), *tt = vmfd_get_s(VF_RADIO_TITLE);
+    ui_set_text(M.rd_station, ui_up(st && *st ? st : "Radio"));
+    const char *t2 = vmfd_get_s(VF_RADIO_TITLE2);
+    char full[132];
+    snprintf(full, sizeof full, "%s%s", tt ? tt : "", t2 ? t2 : "");
+    ui_set_text(M.rd_title, full);
+    float lv;
+    ui_set_text(M.rd_status, fx_radio_level(0, &lv) ? "On the air" : "Tuning in...");
+    // The cover, scaled to the box, when the bridge has one for this track.
+    static lv_image_dsc_t pic;
+    vmfd_planet_t pp;
+    bool has = vmfd_planet(6, &pp) && pp.w > 0 && pp.h > 0;
+    if (has && (int32_t)pp.gen != M.rd_art_gen) {
+        M.rd_art_gen = (int32_t)pp.gen;
+        memset(&pic, 0, sizeof pic);
+        pic.header.magic = LV_IMAGE_HEADER_MAGIC;
+        pic.header.cf = LV_COLOR_FORMAT_RGB565;
+        pic.header.w = (uint32_t)pp.w;
+        pic.header.h = (uint32_t)pp.h;
+        pic.header.stride = (uint32_t)pp.w * 2;
+        pic.data = (const uint8_t *)pp.px;
+        pic.data_size = (uint32_t)pp.w * pp.h * 2;
+        lv_image_cache_drop(&pic);
+        lv_image_set_src(M.rd_art, &pic);
+        int side = lv_obj_get_width(M.rd_box);
+        uint32_t sc = (uint32_t)(256L * side / (pp.w > pp.h ? pp.w : pp.h));
+        lv_image_set_scale(M.rd_art, sc);
+        lv_obj_set_size(M.rd_art, (int32_t)((long)pp.w * sc / 256), (int32_t)((long)pp.h * sc / 256));
+        lv_image_set_inner_align(M.rd_art, LV_IMAGE_ALIGN_CENTER);
+        lv_obj_center(M.rd_art);
+    }
+    if (has == lv_obj_has_flag(M.rd_art, LV_OBJ_FLAG_HIDDEN)) {
+        if (has) { lv_obj_remove_flag(M.rd_art, LV_OBJ_FLAG_HIDDEN); lv_obj_add_flag(M.rd_disc, LV_OBJ_FLAG_HIDDEN); }
+        else { lv_obj_add_flag(M.rd_art, LV_OBJ_FLAG_HIDDEN); lv_obj_remove_flag(M.rd_disc, LV_OBJ_FLAG_HIDDEN); }
+    }
+    if (!has) lv_obj_invalidate(M.rd_disc);
+    lv_obj_invalidate(M.rd_wave);
+}
+
 // ---- Entry points -------------------------------------------------------------------------------------------
 
 void more_build(int page, lv_obj_t *content, lv_obj_t *rail) {
@@ -1715,6 +1876,7 @@ void more_build(int page, lv_obj_t *content, lv_obj_t *rail) {
         case PG_TRADE: build_trade(); break;
         case PG_WING: build_wing(); break;
         case PG_LOG: build_log(); break;
+        case PG_RADIO: build_radio(); break;
         default: break;
     }
 }
@@ -1727,6 +1889,7 @@ void more_update(int page) {
         case PG_TRADE: update_trade(); break;
         case PG_WING: update_wing(); break;
         case PG_LOG: update_log(); break;
+        case PG_RADIO: update_radio(); break;
         default: break;
     }
 }

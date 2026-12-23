@@ -912,16 +912,62 @@ static void full_draw_cb(lv_event_t *e) {
 // panel keeps its own clock against that position (the earliest it implies: links only delay),
 // so the bars move with the voice however the link jitters.
 #define WRING 64
+typedef struct {
+    uint8_t ring[WRING];
+    int32_t seq, top;
+    uint32_t anchor, last;
+    bool anchored;
+    char prev[72];
+} wavebuf_t;
 static lv_obj_t *s_wave;
-static uint8_t s_wring[WRING];
-static int32_t s_wseq = -1, s_wtop = -1;
-static uint32_t s_wanchor, s_wlast;
-static bool s_wanchored;
-static char s_wprev[72];
+static wavebuf_t s_cw = {.seq = -1, .top = -1}, s_rw = {.seq = -1, .top = -1};
 
-static float wave_level(int bar) {
-    if (bar < 0 || bar > s_wtop || s_wtop - bar >= WRING) return 0;
-    return s_wring[bar & (WRING - 1)] / 63.0f;
+static float wb_level(const wavebuf_t *w, int bar) {
+    if (bar < 0 || bar > w->top || w->top - bar >= WRING) return 0;
+    return w->ring[bar & (WRING - 1)] / 63.0f;
+}
+
+// New levels and the speakers' position from the bridge. `seq` changes for each new sound.
+static bool wb_feed(wavebuf_t *w, const char *str, int32_t ms, int32_t seq, uint32_t now) {
+    if (!str || !*str) return false;
+    if (seq != w->seq) {
+        w->seq = seq;
+        w->top = -1;
+        w->anchored = false;
+        w->prev[0] = 0;
+        memset(w->ring, 0, sizeof w->ring);
+    }
+    if (ms > 0) {
+        uint32_t cand = now - (uint32_t)ms;
+        if (!w->anchored || (int32_t)(cand - w->anchor) < 0) w->anchor = cand;
+        w->anchored = true;
+    }
+    if (strcmp(str, w->prev)) {
+        snprintf(w->prev, sizeof w->prev, "%s", str);
+        int bar = atoi(str);
+        const char *c = strchr(str, ',');
+        for (int i = 0; c && c[1 + i]; i++) {
+            int b = bar + i;
+            w->ring[b & (WRING - 1)] = (uint8_t)(c[1 + i] - '0') & 63;
+            if (b > w->top) w->top = b;
+        }
+    }
+    w->last = now;
+    return true;
+}
+
+// The level `ago` bars before the one at the speakers now (fractions blend).
+static float wb_at(const wavebuf_t *w, float ago) {
+    float t = (float)(uint32_t)(vmfd_millis() - w->anchor) / 25.0f - ago;
+    int b = (int)floorf(t);
+    float f = t - b;
+    return wb_level(w, b) * (1 - f) + wb_level(w, b + 1) * f;
+}
+
+bool fx_radio_level(float ago, float *out) {
+    if (!s_rw.anchored || !vmfd_b(VF_RADIO_ON)) return false;
+    *out = wb_at(&s_rw, ago);
+    return true;
 }
 
 static void wave_draw_cb(lv_event_t *e) {
@@ -941,9 +987,8 @@ static void wave_draw_cb(lv_event_t *e) {
     uint32_t now = vmfd_millis();
     float fade = 1.0f;
     const char *live = vmfd_get_s(VF_COMP_WAVE);
-    if (!live || !*live) fade = 1.0f - (float)(now - s_wlast) / 400.0f;
-    if (fade <= 0 || !s_wanchored) return;
-    float t = (float)(uint32_t)(now - s_wanchor) / 25.0f;  // bars into the reply, fractional
+    if (!live || !*live) fade = 1.0f - (float)(now - s_cw.last) / 400.0f;
+    if (fade <= 0 || !s_cw.anchored) return;
     int bw = w / 70 < 2 ? 2 : w / 70, gap = bw > 3 ? bw / 2 : 1;
     int n = (w - h) / (bw + gap);
     if (n < 3) return;
@@ -952,9 +997,7 @@ static void wave_draw_cb(lv_event_t *e) {
     for (int i = 0; i < n; i++) {
         int dist = i - n / 2;
         if (dist < 0) dist = -dist;
-        float bt = t - dist;
-        int b = (int)floorf(bt);
-        float f = bt - b, lv = wave_level(b) * (1 - f) + wave_level(b + 1) * f;
+        float lv = wb_at(&s_cw, (float)dist);
         int bh = (int)(lv * half);
         if (bh < 1) bh = 1;
         float edge = 1.0f - (float)dist / (n / 2 + 1);
@@ -969,36 +1012,18 @@ static void wave_draw_cb(lv_event_t *e) {
 }
 
 static void wave_tick(uint32_t now) {
-    if (!s_wave) return;
-    const char *w = vmfd_get_s(VF_COMP_WAVE);
-    bool speaking = w && *w;
-    if (speaking) {
-        int32_t seq = vmfd_i(VF_COMP_WAVE_SEQ, 0), ms = vmfd_i(VF_COMP_WAVE_MS, 0);
-        if (seq != s_wseq) {
-            s_wseq = seq;
-            s_wtop = -1;
-            s_wanchored = false;
-            s_wprev[0] = 0;
-            memset(s_wring, 0, sizeof s_wring);
-        }
-        if (ms > 0) {
-            uint32_t cand = now - (uint32_t)ms;
-            if (!s_wanchored || (int32_t)(cand - s_wanchor) < 0) s_wanchor = cand;
-            s_wanchored = true;
-        }
-        if (strcmp(w, s_wprev)) {
-            snprintf(s_wprev, sizeof s_wprev, "%s", w);
-            int bar = atoi(w);
-            const char *c = strchr(w, ',');
-            for (int i = 0; c && c[1 + i]; i++) {
-                int b = bar + i;
-                s_wring[b & (WRING - 1)] = (uint8_t)(c[1 + i] - '0') & 63;
-                if (b > s_wtop) s_wtop = b;
-            }
-        }
-        s_wlast = now;
+    // The radio's clock runs whatever page is shown (its page reads it).
+    {
+        int32_t ms = vmfd_i(VF_RADIO_WAVE_MS, 0);
+        static int32_t s_rms_prev;
+        if (ms < s_rms_prev - 2000) s_rw.seq++;   // a new stream: its bars start again
+        s_rms_prev = ms;
+        wb_feed(&s_rw, vmfd_get_s(VF_RADIO_WAVE), ms, s_rw.seq < 0 ? 0 : s_rw.seq, now);
+        if (s_rw.seq < 0) s_rw.seq = 0;
     }
-    bool show = s_wseq >= 0 && (speaking || now - s_wlast < 400);
+    if (!s_wave) return;
+    bool speaking = wb_feed(&s_cw, vmfd_get_s(VF_COMP_WAVE), vmfd_i(VF_COMP_WAVE_MS, 0), vmfd_i(VF_COMP_WAVE_SEQ, 0), now);
+    bool show = s_cw.seq >= 0 && (speaking || now - s_cw.last < 400);
     if (show == lv_obj_has_flag(s_wave, LV_OBJ_FLAG_HIDDEN)) {
         if (show) lv_obj_remove_flag(s_wave, LV_OBJ_FLAG_HIDDEN);
         else lv_obj_add_flag(s_wave, LV_OBJ_FLAG_HIDDEN);
@@ -1036,7 +1061,7 @@ void fx_build(lv_obj_t *content) {
         lv_obj_set_size(s_wave, ww, wh);
         lv_obj_set_pos(s_wave, (g_w - ww) / 2, g_h - wh - g_h / 20);
         lv_obj_add_event_cb(s_wave, wave_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
-        s_wseq = -1;
+        s_cw.seq = -1;
     }
     // Always shown (it draws nothing when idle), so effects never redraw the whole screen to appear.
     lv_obj_remove_flag(s_full, LV_OBJ_FLAG_HIDDEN);
@@ -1275,8 +1300,9 @@ static void alerts(void) {
     static char s_radio_prev[64];
     const char *rt = vmfd_b(VF_RADIO_ON) ? vmfd_get_s(VF_RADIO_TITLE) : NULL;
     if (rt && *rt && strcmp(rt, s_radio_prev)) {
-        char m[90];
-        snprintf(m, sizeof m, "Now playing: %s", rt);
+        const char *r2 = vmfd_get_s(VF_RADIO_TITLE2);
+        char m[150];
+        snprintf(m, sizeof m, "Now playing: %s%s", rt, r2 ? r2 : "");
         ui_toast(m, SEV_NONE);
     }
     snprintf(s_radio_prev, sizeof s_radio_prev, "%s", rt ? rt : "");

@@ -146,7 +146,7 @@ int st_esp(void);
 int st_gsafe(void);
 
 // MFD pages (vmfd_ui_pages.c).
-enum { PG_FLT, PG_SHIP, PG_CMBT, PG_SYS, PG_QT, PG_WPN, PG_IFCS, PG_OPS, PG_SELF, PG_NAV, PG_MAP, PG_MSN, PG_RES, PG_TRADE, PG_WING, PG_LOG, PG_PERF, PG_SET, PG_COUNT };
+enum { PG_FLT, PG_SHIP, PG_CMBT, PG_SYS, PG_QT, PG_WPN, PG_IFCS, PG_OPS, PG_SELF, PG_NAV, PG_MAP, PG_MSN, PG_RES, PG_TRADE, PG_WING, PG_LOG, PG_PERF, PG_RADIO, PG_SET, PG_COUNT };
 extern const char *const PAGE_NAMES[PG_COUNT];
 extern const char *const PAGE_TITLES[PG_COUNT];
 void pages_build(int page, lv_obj_t *content, lv_obj_t *rail);
@@ -166,6 +166,8 @@ void ui_weapon_short(char *out, size_t n, const char *name);  // "CF-337 Panther
 // Combat, mission, trade, wing and flight recorder pages (vmfd_ui_more.c).
 void more_build(int page, lv_obj_t *content, lv_obj_t *rail);
 void more_update(int page);
+// The radio's waveform clock (vmfd_ui_fx.c): its level (0-1) `ago` bars before the one playing now.
+bool fx_radio_level(float ago, float *out);
 void ui_updates_tick(void);  // a toast once per boot when a newer release is out
 void more_tick(void);   // keeps histories (threat timeline) whatever page is shown
 

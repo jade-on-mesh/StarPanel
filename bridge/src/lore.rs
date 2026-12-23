@@ -152,6 +152,14 @@ pub fn find(index: &[Entry], question: &str, max: usize) -> Vec<Entry> {
             if hit_title == 0 && score < 4 {
                 return None;
             }
+            // A name in the title's brackets said whole ("Grim HEX") counts like the name itself.
+            if let Some(inner) = e.title.split_once('(').map(|(_, r)| r.trim_end_matches(')')) {
+                let iw = words(inner);
+                if !iw.is_empty() && qtext.contains(&format!(" {} ", iw.join(" "))) && iw.iter().any(|w| !w.chars().all(|c| c.is_ascii_digit())) {
+                    score += 14 + 2 * iw.len() as i32;
+                    hit_title = hit_title.max(1);
+                }
+            }
             // The whole name said in the question is the strongest sign.
             let name = format!(" {} ", tw.join(" "));
             if tw.len() > 1 && qtext.contains(&name) {
@@ -281,6 +289,36 @@ pub fn for_question(data_dir: &Path, question: &str) -> String {
     out
 }
 
+/// The Galactapedia on where you are: the best article for each name (the place, then its body
+/// and system), two at most, the first in full.
+pub fn for_place(data_dir: &Path, names: &[&str]) -> String {
+    let picks: Vec<Entry> = {
+        let idx = INDEX.lock().expect("lore index");
+        let mut v: Vec<Entry> = Vec::new();
+        for (k, n) in names.iter().enumerate().filter(|(_, n)| !n.trim().is_empty()) {
+            // After the place itself come the body and system: there the world beats a company of its name.
+            let hits = find(&idx, n, 3);
+            let world = |e: &Entry| e.category.contains("Planet") || e.category.contains("Moon") || e.category.contains("System") || e.title.ends_with(" System");
+            let pick = if k > 0 { hits.iter().find(|e| world(e)).or(hits.first()).cloned() } else { hits.first().cloned() };
+            if let Some(e) = pick {
+                if !v.iter().any(|x| x.id == e.id) {
+                    v.push(e);
+                }
+            }
+            if v.len() >= 2 {
+                break;
+            }
+        }
+        v
+    };
+    let mut out = String::new();
+    for (i, e) in picks.iter().enumerate() {
+        let Ok(t) = article(data_dir, e) else { continue };
+        out += &format!("[Galactapedia: {}] {}\n", e.title, crate::wire::truncate_utf8(&t, if i == 0 { 3000 } else { 1500 }));
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -349,6 +387,8 @@ mod real_index {
             "What do you know about microTech?",
             "What is the Advocacy?",
             "Tell me about Nine Tails",
+            "Lorville", "Hurston", "Stanton", "New Babbage", "microTech", "Area18", "ArcCorp", "Levski", "Delamar", "Nyx",
+            "Port Tressler", "Everus Harbor", "Orison", "Crusader", "Grim HEX", "Yela", "Daymar", "Ruin Station", "Checkmate",
         ] {
             let hits: Vec<String> = find(&idx.items, q, 3).into_iter().map(|e| e.title).collect();
             println!("{q:45} -> {hits:?}");

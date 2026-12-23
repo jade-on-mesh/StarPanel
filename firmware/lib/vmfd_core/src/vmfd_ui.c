@@ -542,7 +542,7 @@ static bool foot_now(void) {
 }
 
 // The pages that make sense on foot, in the order the rail lists them there.
-static const int FOOT_PAGES[] = {PG_SELF, PG_MSN, PG_RES, PG_TRADE, PG_MAP, PG_NAV, PG_WING, PG_PERF, PG_SET};
+static const int FOOT_PAGES[] = {PG_SELF, PG_MSN, PG_RES, PG_TRADE, PG_MAP, PG_NAV, PG_WING, PG_PERF, PG_RADIO, PG_SET};
 #define FOOT_N ((int)(sizeof FOOT_PAGES / sizeof FOOT_PAGES[0]))
 
 static bool s_on_foot;
@@ -574,18 +574,22 @@ static bool ground_page(int page) { return page != PG_QT && page != PG_IFCS; }  
 
 // The pages the rail, the picker and the chevrons offer: every one in a vehicle, only the on-foot
 // ones on foot (no flight, quantum or ship pages with no ship).
+// The radio's page is there only while it plays.
+static bool s_radio_shown;
 static int page_list(int *out) {
+    int n = 0;
     if (!s_on_foot) {
-        int n = 0;
         for (int i = 0; i < PG_COUNT; i++)
-            if (!s_ground || ground_page(i)) out[n++] = i;
+            if ((!s_ground || ground_page(i)) && (i != PG_RADIO || s_radio_shown)) out[n++] = i;
         return n;
     }
-    for (int i = 0; i < FOOT_N; i++) out[i] = FOOT_PAGES[i];
-    return FOOT_N;
+    for (int i = 0; i < FOOT_N; i++)
+        if (FOOT_PAGES[i] != PG_RADIO || s_radio_shown) out[n++] = FOOT_PAGES[i];
+    return n;
 }
 
 static bool page_fits(int page) {
+    if (page == PG_RADIO && !s_radio_shown) return false;
     if (!s_on_foot) return !s_ground || ground_page(page);
     for (int i = 0; i < FOOT_N; i++)
         if (FOOT_PAGES[i] == page) return true;
@@ -6452,6 +6456,13 @@ void vmfd_ui_tick(void) {
         if (!s_ground_since) s_ground_since = vmfd_millis() | 1;
         else if (vmfd_millis() - s_ground_since > 1500) refoot = true;
     } else s_ground_since = 0;
+    // The radio coming on or going off: its page joins or leaves the list (and the screen).
+    bool radio = vmfd_b(VF_RADIO_ON);
+    if (radio != s_radio_shown) {
+        s_radio_shown = radio;
+        if (!radio && s_page == PG_RADIO) s_page = s_on_foot ? FOOT_PAGES[0] : PG_FLT;
+        refoot = true;
+    }
     if (want != s_theme || refoot) {
         s_theme = want;
         s_foot_since = 0;
