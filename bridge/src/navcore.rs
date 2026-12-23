@@ -187,6 +187,34 @@ pub fn sun(b: &Body, star: V3, lat: f64, lon: f64, t: f64) -> Option<Sun> {
     Some(Sun { day, rise_in_s: rise, set_in_s: set })
 }
 
+/// The local solar time at a point on a body, on a 24-hour clock stretched over the body's own day:
+/// 12:00 when the star is highest, 00:00 when it's lowest (so 06:00 is about sunrise on the equator).
+pub fn local_clock(b: &Body, star: V3, lat: f64, lon: f64, t: f64) -> Option<(u32, u32)> {
+    if b.rot_hours <= 0.0 || !b.is_surface() {
+        return None;
+    }
+    let up_local = local_km(lat, lon, 1.0);
+    let to_star = sub(star, b.pos);
+    let elev = |tt: f64| dot(rot_z(up_local, turned_deg(b, tt)), to_star);
+    let period = b.rot_hours * 3600.0;
+    // When the star is next highest: the brightest of 1440 steps over one turn.
+    let n = 1440;
+    let (mut best, mut at) = (f64::MIN, 0.0);
+    for i in 0..n {
+        let s = period * i as f64 / n as f64;
+        let e = elev(t + s);
+        if e > best {
+            best = e;
+            at = s;
+        }
+    }
+    // Noon is `at` seconds away: we're that far before it.
+    let since_noon = (period - at).rem_euclid(period);
+    let hours = (12.0 + 24.0 * since_noon / period).rem_euclid(24.0);
+    let mins = (hours * 60.0).round() as u32 % (24 * 60);
+    Some((mins / 60, mins % 60))
+}
+
 static AU_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub const AU_M: f64 = 149_597_870_700.0;
 
@@ -346,6 +374,13 @@ mod tests {
         // On the equator day and night take half a turn each.
         let (r, st) = (s.rise_in_s.unwrap(), s.set_in_s.unwrap());
         assert!(((r - st).abs() - b.rot_hours * 1800.0).abs() < 60.0, "{r} {st}");
+        // Halfway between sunrise and sunset is local noon, near enough, and a turn later the clock is back.
+        let star = [0.0, 0.0, 0.0];
+        let (h1, m1) = local_clock(&b, star, 0.0, 0.0, 1.7e9).unwrap();
+        let (h2, m2) = local_clock(&b, star, 0.0, 0.0, 1.7e9 + b.rot_hours * 3600.0).unwrap();
+        assert!((h1 * 60 + m1).abs_diff(h2 * 60 + m2) <= 2, "{h1}:{m1} {h2}:{m2}");
+        let (h3, _) = local_clock(&b, star, 0.0, 0.0, 1.7e9 + b.rot_hours * 900.0).unwrap();
+        assert_eq!((h3 + 24 - h1) % 24, 6, "a quarter turn is six local hours");
     }
 
     #[test]

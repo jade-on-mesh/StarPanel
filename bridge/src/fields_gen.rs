@@ -727,6 +727,10 @@ pub mod id {
     pub const NAV_STEP: u16 = 0x1621;
     /// Where you are isn't a planet or moon (a station, rest stop or belt): no globe to draw
     pub const NAV_NO_BODY: u16 = 0x1622;
+    /// The local time by the sun where you stand, "14:20" (only on a planet or moon)
+    pub const NAV_LOCAL_TIME: u16 = 0x1623;
+    /// The local time at the destination, "09:12" (a place on a planet or moon)
+    pub const NAV_DEST_LOCAL: u16 = 0x1624;
     /// Refinery orders listed (0..4)
     pub const REF_N: u16 = 0x1700;
     /// Refinery order: "station|ores|seconds left" (seconds -1: ready)
@@ -1353,6 +1357,8 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1620, "nav_speed", Ty::F32),
     (0x1621, "nav_step", Ty::Str),
     (0x1622, "nav_no_body", Ty::Bool),
+    (0x1623, "nav_local_time", Ty::Str),
+    (0x1624, "nav_dest_local", Ty::Str),
     (0x1700, "ref_n", Ty::U8),
     (0x1701, "ref0", Ty::Str),
     (0x1702, "ref1", Ty::Str),

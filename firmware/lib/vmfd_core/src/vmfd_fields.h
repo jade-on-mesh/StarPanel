@@ -367,6 +367,8 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_NAV_SPEED              0x1620  /* f32: Speed over the ground between the last two positions, m/s */
 #define VF_NAV_STEP               0x1621  /* str: What to do next in space, e.g. "Quantum to Daymar OM-3, then fly 127° for 1.8 km" */
 #define VF_NAV_NO_BODY            0x1622  /* bool: Where you are isn't a planet or moon (a station, rest stop or belt): no globe to draw */
+#define VF_NAV_LOCAL_TIME         0x1623  /* str: The local time by the sun where you stand, "14:20" (only on a planet or moon) */
+#define VF_NAV_DEST_LOCAL         0x1624  /* str: The local time at the destination, "09:12" (a place on a planet or moon) */
 #define VF_REF_N                  0x1700  /* u8: Refinery orders listed (0..4) */
 #define VF_REF0                   0x1701  /* str: Refinery order: "station|ores|seconds left" (seconds -1: ready) */
 #define VF_REF1                   0x1702  /* str: Refinery order */
@@ -499,5 +501,5 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_SESSION_SUMMARY        0x19A4  /* str: The session that ended: "seconds|aUEC earned|contracts|kills|deaths|crashes|ships" */
 #define VF_DIST_AU                0x19A5  /* u8: 1: panels show distances over 10,000 km in AU (the app's Navigation setting) */
 
-#define VMFD_FIELD_COUNT 492
+#define VMFD_FIELD_COUNT 494
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

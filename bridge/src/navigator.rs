@@ -106,6 +106,9 @@ pub struct View {
     /// The body you're on or near, for the mining helper.
     #[serde(skip)]
     pub body: String,
+    /// The local time where you stand on a planet or moon, spoken: "14:20 local time on Daymar, sunset in 40 minutes".
+    #[serde(skip)]
+    pub local_time: String,
 }
 
 pub static VIEW: LazyLock<Mutex<View>> = LazyLock::new(|| Mutex::new(View::default()));
@@ -690,6 +693,9 @@ impl Navigator {
             if let Some(s) = nc::sun(&c.body, star.body.pos, p.lat, p.lon, now) {
                 self.values.insert("dest_sun", Value::Str(sun_line(&s)));
             }
+            if let Some((h, m)) = nc::local_clock(&c.body, star.body.pos, p.lat, p.lon, now) {
+                self.values.insert("dest_local", Value::Str(format!("{h:02}:{m:02}")));
+            }
         }
     }
 
@@ -895,6 +901,23 @@ impl Navigator {
             Some(h) => format!("{} (in space)", h.body.clone().unwrap_or_else(|| h.system.clone())),
             None => String::new(),
         };
+        v.local_time = self
+            .here
+            .as_ref()
+            .filter(|h| h.radius_m > 0.0)
+            .and_then(|h| {
+                let c = data.container(h.body.as_deref()?)?;
+                let star = data.star_of(&c.body.system)?;
+                let (hh, mm) = nc::local_clock(&c.body, star.body.pos, h.lat, h.lon, now)?;
+                let sun = nc::sun(&c.body, star.body.pos, h.lat, h.lon, now);
+                let next = match sun {
+                    Some(nc::Sun { day: true, set_in_s: Some(t), .. }) => format!(", and the sun sets in {}", spoken_span(t)),
+                    Some(nc::Sun { day: false, rise_in_s: Some(t), .. }) => format!(", and the sun rises in {}", spoken_span(t)),
+                    _ => String::new(),
+                };
+                Some(format!("{hh:02}:{mm:02} local time on {}{next}", c.body.name))
+            })
+            .unwrap_or_default();
         v.dest_key = self.dest.map(|t| t.key()).unwrap_or_default();
         v.dest = self.dest.map(|t| Self::name_of(t, data)).unwrap_or_default();
         v.distance = self.vg.values.get("route.distance_text").and_then(J::as_str).unwrap_or("").to_owned();
@@ -935,12 +958,16 @@ impl Navigator {
             (id::NAV_DEST_INFO2, "info2"),
             (id::NAV_DEST_ENV, "dest_env"),
             (id::NAV_DEST_SUN, "dest_sun"),
+            (id::NAV_DEST_LOCAL, "dest_local"),
             (id::NAV_COUNT, "count"),
             (id::NAV_BODY_ENV, "body_env"),
             (id::NAV_STEP, "step"),
         ] {
             snap.put(fid, sv(k));
         }
+        // The local time where you stand: only on a planet or moon (the spoken line starts "HH:MM").
+        let lt = VIEW.lock().expect("nav view").local_time.clone();
+        snap.put(id::NAV_LOCAL_TIME, if lt.len() >= 5 { Value::Str(lt[..5].to_owned()) } else { Value::Absent });
         snap.put(id::NAV_QT_LOW, match self.values.get("qt_low") { Some(Value::Bool(b)) => Value::Bool(*b), _ => Value::Absent });
         snap.put(id::NAV_LOCATE, Value::U8(showloc::LOCATE.load(std::sync::atomic::Ordering::Relaxed)));
         snap.put(id::NAV_LIST_CAT, Value::U8(self.cat));
@@ -1396,4 +1423,23 @@ mod tests {
         let step = space_step(&data.poi(107).cloned(), Target::Poi(107), &data, &far);
         assert_eq!(step, "Quantum to Shubin Mining Facility SCD-1, then fly 127° for 1.8 km");
     }
+}
+
+/// "an hour and 10 minutes", "25 minutes", "under a minute".
+fn spoken_span(s: f64) -> String {
+    let m = (s / 60.0).round() as i64;
+    match (m / 60, m % 60) {
+        (0, 0) => "under a minute".into(),
+        (0, 1) => "a minute".into(),
+        (0, m) => format!("{m} minutes"),
+        (1, 0) => "an hour".into(),
+        (1, m) => format!("an hour and {m} minutes"),
+        (h, 0) => format!("{h} hours"),
+        (h, m) => format!("{h} hours and {m} minutes"),
+    }
+}
+
+/// The local time where you stand, if you're on a planet or moon with a known position.
+pub fn local_time() -> String {
+    VIEW.lock().expect("nav view").local_time.clone()
 }

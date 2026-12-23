@@ -65,6 +65,8 @@ pub enum Question {
     /// The clock, in Standard Earth Time (UTC), and with the 'verse's date.
     Time,
     Date,
+    /// By the sun where you stand on a planet or moon.
+    LocalTime,
 }
 
 /// The audio inputs voice commands can listen to (Windows; empty elsewhere).
@@ -135,6 +137,8 @@ pub fn phrases() -> Vec<(&'static str, Cmd)> {
         ("status report", Status),
         ("what time is it", Ask(Question::Time)),
         ("what's the date", Ask(Question::Date)),
+        ("what's the local time", Ask(Question::LocalTime)),
+        ("what is the local time", Ask(Question::LocalTime)),
         ("how is my fuel", Ask(Question::Fuel)),
         ("fuel report", Ask(Question::Fuel)),
         ("how many jumps", Ask(Question::Fuel)),
@@ -426,6 +430,7 @@ pub fn answer(q: Question, s: &Snapshot) -> String {
     match q {
         Question::Time => crate::crew::set_time(chrono::Utc::now(), false),
         Question::Date => crate::crew::set_time(chrono::Utc::now(), true),
+        Question::LocalTime => crate::crew::time_answer("local time", false, &crate::navigator::local_time()),
         Question::Fuel => {
             let mut out = Vec::new();
             if let Some(h) = fv(s, id::H2_FUEL) {

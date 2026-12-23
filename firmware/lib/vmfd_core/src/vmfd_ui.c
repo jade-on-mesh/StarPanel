@@ -3109,7 +3109,7 @@ static void death_recap(void) {
 }
 
 // The arrival title shows for about 4 s when the bridge says you've arrived somewhere new.
-static lv_obj_t *s_arrive_disc, *s_arrive_facts, *s_arrive_pic;
+static lv_obj_t *s_arrive_disc, *s_arrive_facts, *s_arrive_pic, *s_arrive_time;
 static int s_arrive_ds;
 static void show_obj(lv_obj_t *o, bool on) { if (on) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN); }
 static char s_arrive_body[40], s_arrive_f[160];
@@ -3377,6 +3377,19 @@ static void arrive_photo(void) {
     }
     bool was = !lv_obj_has_flag(s_arrive_pic, LV_OBJ_FLAG_HIDDEN);
     show_obj(s_arrive_pic, has);
+    // Under the photo of a known place on a planet or moon: its local time (where you stand once
+    // landed, else the destination's).
+    if (s_arrive_time) {
+        const char *lt = vmfd_get_s(VF_NAV_LOCAL_TIME);
+        if (!lt || !*lt) lt = vmfd_get_s(VF_NAV_DEST_LOCAL);
+        bool t = has && lt && *lt && !vmfd_b(VF_NAV_NO_BODY);
+        if (t) {
+            char b[40];
+            snprintf(b, sizeof b, "%s %s", ui_up("Local time"), lt);
+            ui_set_text(s_arrive_time, b);
+        }
+        show_obj(s_arrive_time, t);
+    }
     if (has && s_arrive_disc) show_obj(s_arrive_disc, false);
     else if (s_arrive_disc) show_obj(s_arrive_disc, s_arrive_body[0] != 0);
     if (was != has) arrive_place();
@@ -6130,6 +6143,13 @@ static void build_overlays(void) {
     lv_obj_remove_flag(s_arrive_pic, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_move_to_index(s_arrive_pic, 0);
     lv_obj_add_flag(s_arrive_pic, LV_OBJ_FLAG_HIDDEN);
+    // The local time there, under the place's photo.
+    s_arrive_time = ui_label(s_arrive, F.label, T->accent, "");
+    lv_obj_set_width(s_arrive_time, LV_PCT(100));
+    lv_obj_set_style_text_align(s_arrive_time, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_remove_flag(s_arrive_time, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_move_to_index(s_arrive_time, 1);
+    lv_obj_add_flag(s_arrive_time, LV_OBJ_FLAG_HIDDEN);
     // A rebuild (a page or theme change) while a title is up shows it again.
     if (s_arrive_until && (int32_t)(s_arrive_until - vmfd_millis()) > 300) {
         ui_set_text(s_arrive_title, s_arrive_t);

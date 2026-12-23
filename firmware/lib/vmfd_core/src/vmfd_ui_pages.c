@@ -31,7 +31,7 @@ static struct {
     char rk_buf[8];
     lv_obj_t *v_bars[4], *v_hr, *v_temp, *v_intox, *v_ext, *v_rad, *v_press, *v_grav, *v_breath, *v_arm;
     lv_obj_t *n_sys, *n_body, *n_place, *n_juris, *n_arm, *n_cs, *n_uec, *c_title, *c_giver, *c_obj, *c_prog, *c_time, *c_none;
-    lv_obj_t *g_tape, *g_arrow, *g_instr, *g_to, *g_dist, *g_eta, *g_hdg, *g_msg, *g_steer, *g_st_title, *g_planet, *g_surf, *g_lat, *g_lon, *g_alt, *g_sun,
+    lv_obj_t *g_tape, *g_arrow, *g_instr, *g_to, *g_dist, *g_eta, *g_hdg, *g_msg, *g_steer, *g_st_title, *g_planet, *g_surf, *g_lat, *g_lon, *g_alt, *g_ltime, *g_sun,
         *g_route, *g_src, *g_pic, *g_credit, *g_card, *g_zone, *g_here, *g_layer, *g_pois;
     lv_obj_t *pk, *pk_title, *pk_cats[8], *pk_rows[8], *pk_name[8], *pk_dist[8], *pk_fav, *pk_layer, *pk_pois;
     lv_obj_t *p_fps, *p_frame, *p_gpu, *p_main, *p_render, *p_ping, *p_loss, *p_srv, *p_vram, *p_shard, *p_off, *p_region, *p_up, *p_cig;
@@ -2376,12 +2376,15 @@ static void build_nav(void) {
         W.g_lat = nav_pair(rd, "lat", F.body);
         W.g_lon = nav_pair(rd, "lon", F.body);
         W.g_alt = nav_pair(rd, "alt", F.body);
+        W.g_ltime = nav_pair(rd, "local", F.body);
     } else {
         // Label and value on one line each, so the sun, the nearest place and the buttons fit too.
         W.g_lat = nav_pair(rd, "lat", F.value);
         W.g_lon = nav_pair(rd, "lon", F.value);
         W.g_alt = nav_pair(rd, "alt", F.value);
+        W.g_ltime = nav_pair(rd, "local time", F.value);
     }
+    lv_obj_add_flag(W.g_ltime, LV_OBJ_FLAG_HIDDEN);
     W.g_sun = ui_label(rd, F.small, T->caution, "");
     lv_label_set_long_mode(W.g_sun, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(W.g_sun, LV_PCT(100));
@@ -2491,6 +2494,13 @@ static void update_nav(void) {
     ui_readout_set(W.g_lon, b, isnan(lon) ? SEV_NONE : SEV_OK);
     if (!isnan(alt)) { ui_fmt_distance(b, sizeof b, alt); ui_readout_set(W.g_alt, b, SEV_OK); }
     else ui_readout_set(W.g_alt, "--", SEV_NONE);
+    // The local time, by the sun where you stand: only on a planet or moon.
+    {
+        const char *lt = vmfd_get_s(VF_NAV_LOCAL_TIME);
+        bool has = lt && *lt && !vmfd_b(VF_NAV_NO_BODY);
+        show(W.g_ltime, has);
+        if (has) ui_readout_set(W.g_ltime, lt, SEV_OK);
+    }
     const char *sun = vmfd_get_s(VF_VG_SUN_LINE);
     ui_set_text(W.g_sun, on && sun ? ui_up(sun) : "");
 

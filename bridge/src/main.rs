@@ -1463,7 +1463,7 @@ async fn main() -> Result<()> {
                                 None => v.say("The voice companion isn't set up. Add your ElevenLabs key in the app."),
                             },
                             // The time in the companion's voice when there is one.
-                            voice::Cmd::Ask(q @ (voice::Question::Time | voice::Question::Date)) => match &companion {
+                            voice::Cmd::Ask(q @ (voice::Question::Time | voice::Question::Date | voice::Question::LocalTime)) => match &companion {
                                 Some(c) => {
                                     let _ = c.tx.send(companion::Req::Say(voice::answer(q, &live)));
                                 }

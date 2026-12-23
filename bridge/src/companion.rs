@@ -480,7 +480,8 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, mem: &mut crate
     log_line("you", &text);
     // The time, from the clock: Standard Earth Time is UTC (no game data, no cloud brain needed).
     if let Some(with_date) = crew::time_ask(&text) {
-        let line = crew::set_time(chrono::Utc::now(), with_date);
+        // "Local time": by the sun where you stand (worked out on this PC; nothing goes out but the words).
+        let line = crew::time_answer(&text, with_date, &crate::navigator::local_time());
         log_line("ai", &line);
         speak(cfg, &line, stop)?;
         mem.push(text, line.clone());

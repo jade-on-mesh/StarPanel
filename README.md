@@ -563,6 +563,10 @@ talk key, and **Save**. Windows only for listening and speaking.
   brain, and only when you ask. Without the companion, *where am I* still gets the ship's directions.
 - **The time:** *what time is it?* or *what's the date?* is answered from your PC's clock in
   Standard Earth Time (UTC), with the year as the 'verse counts it (2026 is 2956), in its voice.
+  *What's the local time?* on a planet or moon gives the time by the sun where you stand (a 24-hour
+  clock over that body's own day: noon when the star is highest) and when it next rises or sets. The
+  Navigation screen shows the local time while you're on a planet or moon, and the arrival card shows
+  it under the photo of a known place.
 - **Memory:** the conversation carries over between sessions, and so does anything you ask it to
   remember (*remember that I fly for the Wildcats*); *forget that…* or *forget everything*. Kept in
   `companion_memory.json` on your PC.

@@ -503,11 +503,28 @@ pub fn set_now() -> String {
     format!("It is now {} Standard Earth Time (SET) on {} {}, {}.", n.format("%H:%M"), n.format("%B"), ordinal(n.day()), n.year() + YEAR_OFFSET)
 }
 
+/// "Local time" asked for: the time by the sun where you stand, on a planet or moon.
+pub fn wants_local(text: &str) -> bool {
+    let t = text.to_lowercase();
+    t.contains("local time") || t.contains("time here") || t.contains("time is it here") || t.contains("local")  && t.contains("time")
+}
+
+/// The answer to a time question: local time on the body when asked for it and known, else SET.
+pub fn time_answer(text: &str, with_date: bool, local: &str) -> String {
+    if wants_local(text) {
+        if local.is_empty() {
+            return format!("I can't read the local time without a position on a planet or moon. {}", set_time(chrono::Utc::now(), with_date));
+        }
+        return format!("It's {local}.");
+    }
+    set_time(chrono::Utc::now(), with_date)
+}
+
 /// A question about the time ("what time is it?") or the date ("what's the date?").
 pub fn time_ask(text: &str) -> Option<bool> {
     let t = text.to_lowercase();
     let date = ["what's the date", "what is the date", "what day is it", "today's date", "what's today", "what year is it", "what year"].iter().any(|p| t.contains(p));
-    let time = ["what time is it", "what's the time", "what is the time", "time is it", "current time", "got the time", "tell me the time"].iter().any(|p| t.contains(p));
+    let time = ["what time is it", "what's the time", "what is the time", "time is it", "current time", "got the time", "tell me the time", "local time"].iter().any(|p| t.contains(p));
     if date {
         Some(true)
     } else if time {
@@ -543,6 +560,9 @@ mod tests {
         assert_eq!(time_ask("Hey, what time is it?"), Some(false));
         assert_eq!(time_ask("what's the date today"), Some(true));
         assert_eq!(time_ask("tell me about Pyro"), None);
+        assert_eq!(time_ask("what's the local time?"), Some(false));
+        assert_eq!(time_answer("what's the local time", false, "14:20 local time on Daymar"), "It's 14:20 local time on Daymar.");
+        assert!(time_answer("what's the local time", false, "").starts_with("I can't read the local time"));
     }
 
     #[test]
