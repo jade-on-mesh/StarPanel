@@ -78,6 +78,12 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_PWR_SENSORS            0x0406  /* bool: Sensors */
 #define VF_PWR_SHIELD_GEN         0x0407  /* bool: Shield generators */
 #define VF_PWR_SHIELD_EMIT        0x0408  /* bool: Shield emitters */
+#define VF_PWR_OUTPUT             0x0409  /* u8: Power segments the ship's plants make (its default loadout, from the game files) */
+#define VF_PWR_SEG_WPN            0x040A  /* u8: Segments the weapons column takes (each gun's draw rounded up) */
+#define VF_PWR_SEG_ENG            0x040B  /* u8: Segments the engines column takes */
+#define VF_PWR_SEG_SHD            0x040C  /* u8: Segments the shields column takes */
+#define VF_PWR_SEG_COOL           0x040D  /* u8: Segments the coolers column takes */
+#define VF_PWR_SEG_OTHER          0x040E  /* u8: Segments the other systems take (quantum drive, radar, life support …) */
 #define VF_ANN_PWR                0x0500  /* u8: Power */
 #define VF_ANN_WPN                0x0501  /* u8: Weapons */
 #define VF_ANN_THR                0x0502  /* u8: Thrusters */
@@ -474,5 +480,5 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_SESSION_SUMMARY        0x19A4  /* str: The session that ended: "seconds|aUEC earned|contracts|kills|deaths|crashes|ships" */
 #define VF_DIST_AU                0x19A5  /* u8: 1: panels show distances over 10,000 km in AU (the app's Navigation setting) */
 
-#define VMFD_FIELD_COUNT 467
+#define VMFD_FIELD_COUNT 473
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

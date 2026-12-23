@@ -164,11 +164,20 @@ pub fn default_key(action: &str) -> Option<String> {
 /// Presses an action's key in the game, for actions the game won't take over telemetry: your
 /// binding, else the game's default. Brings the game's window to the front for it and puts the
 /// one you had back, as Locate does. Err when it has no keyboard key or the game isn't open.
-pub fn press_action(action: &str) -> anyhow::Result<String> {
+pub fn press_action(action: &str, hold_ms: u32) -> anyhow::Result<String> {
     let def = default_key(action).unwrap_or_default();
     let input = keyboard(action, &def);
     let vks = vk_codes(&input).ok_or_else(|| anyhow::anyhow!("{action} has no keyboard key"))?;
-    send::combo(&vks)?;
+    // The power split's max and min share the increase and decrease keys, held (F5 held: weapons
+    // to max).
+    let hold = if hold_ms > 0 {
+        hold_ms
+    } else if action.starts_with("v_engineering_assignment_") && (action.ends_with("_max") || action.ends_with("_min")) {
+        900
+    } else {
+        0
+    };
+    send::combo(&vks, hold)?;
     Ok(input)
 }
 
@@ -193,7 +202,7 @@ mod send {
         std::thread::sleep(Duration::from_millis(30));
     }
 
-    pub fn combo(vks: &[i32]) -> anyhow::Result<()> {
+    pub fn combo(vks: &[i32], hold_ms: u32) -> anyhow::Result<()> {
         let title: Vec<u16> = "Star Citizen".encode_utf16().chain(std::iter::once(0)).collect();
         unsafe {
             let game = FindWindowW(std::ptr::null(), title.as_ptr());
@@ -208,7 +217,7 @@ mod send {
             for &v in vks {
                 key(v, false);
             }
-            std::thread::sleep(Duration::from_millis(40));
+            std::thread::sleep(Duration::from_millis(40.max(u64::from(hold_ms))));
             for &v in vks.iter().rev() {
                 key(v, true);
             }
@@ -223,7 +232,7 @@ mod send {
 
 #[cfg(not(windows))]
 mod send {
-    pub fn combo(_vks: &[i32]) -> anyhow::Result<()> {
+    pub fn combo(_vks: &[i32], _hold_ms: u32) -> anyhow::Result<()> {
         anyhow::bail!("pressing the game's keys works on Windows only")
     }
 }

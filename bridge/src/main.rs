@@ -616,7 +616,8 @@ async fn main() -> Result<()> {
                         // Not one the game takes over telemetry: press its key instead (your
                         // binding, else the game's default).
                         let action = req.action.clone();
-                        let pressed = tokio::task::spawn_blocking(move || keybinds::press_action(&action)).await;
+                        let hold_ms = u32::from(req.hold_ms.min(10_000));
+                        let pressed = tokio::task::spawn_blocking(move || keybinds::press_action(&action, hold_ms)).await;
                         match pressed {
                             Ok(Ok(input)) => {
                                 tracing::info!(panel = req.panel, action = req.action, input, "pressed the action's key (not in the game's allowlist)");
@@ -752,6 +753,7 @@ async fn main() -> Result<()> {
         None
     };
     let mut rig_asked: std::collections::HashSet<String> = Default::default();
+    let mut power_for: (String, Option<gamedata::PowerSum>) = Default::default();
     let mut asked: std::collections::HashSet<String> = Default::default();
     let mut model_for = |class: &str| -> Option<shipmodel::ShipModel> {
         let key = shipmodel::class_key(class);
@@ -1658,6 +1660,27 @@ async fn main() -> Result<()> {
         }
         sessions.publish(&mut snap);
         snap.put(fields_gen::id::DIST_AU, wire::Value::U8(navcore::au() as u8));
+        // The ship's power layout from the game files (its default loadout).
+        {
+            let class = match snap.get(fields_gen::id::VEH_CLASS) {
+                wire::Value::Str(c) => c.clone(),
+                _ => String::new(),
+            };
+            if class != power_for.0 {
+                let found = gamedata::current().and_then(|g| rig::lookup(&g.vehicles, &class).and_then(|(_, v)| v.power));
+                if found.is_some() || class.is_empty() {
+                    power_for = (class, found);
+                }
+            }
+            let pw = power_for.1;
+            let put = |snap: &mut snapshot::Snapshot, i: u16, v: Option<u8>| snap.put(i, v.map_or(wire::Value::Absent, wire::Value::U8));
+            put(&mut snap, fields_gen::id::PWR_OUTPUT, pw.map(|p| p.output));
+            put(&mut snap, fields_gen::id::PWR_SEG_WPN, pw.map(|p| p.weapons));
+            put(&mut snap, fields_gen::id::PWR_SEG_ENG, pw.map(|p| p.engines));
+            put(&mut snap, fields_gen::id::PWR_SEG_SHD, pw.map(|p| p.shields));
+            put(&mut snap, fields_gen::id::PWR_SEG_COOL, pw.map(|p| p.coolers));
+            put(&mut snap, fields_gen::id::PWR_SEG_OTHER, pw.map(|p| p.other));
+        }
         published.snap = Arc::new(snap);
 
         published.link = match status {

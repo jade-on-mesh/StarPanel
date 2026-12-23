@@ -21,7 +21,7 @@ use serde_json::Value;
 
 use crate::datacore::{ref_id, DataCore};
 
-const VERSION: u32 = 13;
+const VERSION: u32 = 14;
 const CONTRACT_TYPES: [&str; 3] = ["CareerContract", "Contract", "ContractLegacy"];
 
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -662,6 +662,9 @@ pub struct VehicleFiles {
     pub adb: String,
     /// Landing gear fitted as separate parts: (the port on the ship, its model, its animation list).
     pub gear: Vec<(String, String, String)>,
+    /// Power segments: the plants' output and each column's share (from the default loadout).
+    #[serde(default)]
+    pub power: Option<PowerSum>,
 }
 
 /// The model (.cga) and animation list of an entity record, from its components.
@@ -991,7 +994,9 @@ pub fn extract(dcb: Vec<u8>, ini: &str, key: &str) -> Result<GameData> {
     }
     gd.names = std::mem::take(&mut rd.names);
 
-    // Vehicles: their model, animations and separate landing gear, for the moving hologram.
+    // Vehicles: their model, animations and separate landing gear, for the moving hologram, and
+    // their power as the ship's screen shows it.
+    let classes = class_index(&rd.dc);
     for i in rd.dc.records_of("EntityClassDefinition") {
         let file = rd.dc.record_file(i);
         if file.contains("landinggear") || file.contains("landing_gear") || rd.dc.record_name(i).to_lowercase().contains("landing") {
@@ -1034,7 +1039,9 @@ pub fn extract(dcb: Vec<u8>, ini: &str, key: &str) -> Result<GameData> {
             }
         }
         let class = rd.dc.record_name(i).trim_start_matches("EntityClassDefinition.").to_lowercase();
-        gd.vehicles.insert(class, VehicleFiles { cga, adb, gear });
+        let items = power_items(&mut rd.dc, &rec, &classes);
+        let power = (!items.is_empty()).then(|| power_sum(&items));
+        gd.vehicles.insert(class, VehicleFiles { cga, adb, gear, power });
     }
 
     // What a character wears: each piece's female and male models (tagged in its SubGeometry).
@@ -1386,5 +1393,151 @@ mod harvest_tests {
         assert_eq!(harvest_line(&w, 'P'), "!Wreckage, derelict ships");
         let many: Vec<Harvest> = (0..20).map(|i| Harvest { kind: 'P', name: format!("Plant number {i}"), rarity: 0, share: 5.0 }).collect();
         assert!(harvest_line(&many, 'P').len() <= 63);
+    }
+}
+
+/// One fitted item's power: what it is, its port, and the most power segments it makes or draws
+/// (its states' largest figures).
+#[derive(Default, Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct PowerItem {
+    pub port: String,
+    pub class: String,
+    /// AttachDef.Type: PowerPlant, WeaponGun, Shield, Cooler, MainThruster, QuantumDrive …
+    pub kind: String,
+    pub makes: f64,
+    pub draws: f64,
+}
+
+/// The power of every item in a ship's default loadout, nested ports included.
+pub fn power_items(dc: &mut DataCore, ship: &Value, by_name: &HashMap<String, usize>) -> Vec<PowerItem> {
+    let mut out = Vec::new();
+    let mut stack: Vec<Value> = Vec::new();
+    for c in ship["Components"].as_array().into_iter().flatten() {
+        if c["_type"] == "SEntityComponentDefaultLoadoutParams" {
+            stack.extend(c["loadout"]["entries"].as_array().into_iter().flatten().cloned());
+        }
+    }
+    let mut seen = 0;
+    while let Some(e) = stack.pop() {
+        seen += 1;
+        if seen > 400 {
+            break;
+        }
+        stack.extend(e["loadout"]["entries"].as_array().into_iter().flatten().cloned());
+        let name = e["entityClassName"].as_str().unwrap_or("").to_lowercase();
+        let item = match dc.find(&e["entityClassReference"], 9) {
+            Some(v) => v,
+            None => match by_name.get(&name) {
+                Some(&i) => dc.record(i, 9),
+                None => continue,
+            },
+        };
+        let mut p = PowerItem {
+            port: e["itemPortName"].as_str().unwrap_or("").to_owned(),
+            class: if name.is_empty() { item["_name"].as_str().unwrap_or("").to_owned() } else { name.clone() },
+            ..Default::default()
+        };
+        for c in item["Components"].as_array().into_iter().flatten() {
+            match c["_type"].as_str() {
+                Some("SAttachableComponentParams") => {
+                    p.kind = c["AttachDef"]["Type"].as_str().unwrap_or("").to_owned();
+                }
+                Some("ItemResourceComponentParams") => {
+                    for st in c["states"].as_array().into_iter().flatten() {
+                        for d in st["deltas"].as_array().into_iter().flatten() {
+                            let (key, amount) = match d["_type"].as_str() {
+                                Some("ItemResourceDeltaGeneration") => ("g", &d["generation"]),
+                                Some("ItemResourceDeltaConsumption") | Some("ItemResourceDeltaConversion") => ("c", &d["consumption"]),
+                                _ => continue,
+                            };
+                            if amount["resource"] != "Power" {
+                                continue;
+                            }
+                            let u = &amount["resourceAmountPerSecond"];
+                            let n = u["units"].as_f64().or_else(|| u["standardResourceUnits"].as_f64()).unwrap_or(0.0);
+                            if key == "g" {
+                                p.makes = p.makes.max(n);
+                            } else {
+                                p.draws = p.draws.max(n);
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        if p.makes > 0.0 || p.draws > 0.0 {
+            out.push(p);
+        }
+    }
+    out
+}
+
+/// The entity records by lowercase class name, for loadout entries that name their item without
+/// a reference.
+pub fn class_index(dc: &DataCore) -> HashMap<String, usize> {
+    dc.records_of("EntityClassDefinition")
+        .into_iter()
+        .map(|i| (dc.record_name(i).trim_start_matches("EntityClassDefinition.").to_lowercase(), i))
+        .collect()
+}
+
+/// A ship's power as its screen shows it: the plants' output in segments, and how many segments
+/// each column takes (a gun counts its draw rounded up, at least 1; the others their total).
+#[derive(Default, Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
+pub struct PowerSum {
+    pub output: u8,
+    pub weapons: u8,
+    pub engines: u8,
+    pub shields: u8,
+    pub coolers: u8,
+    pub other: u8,
+}
+
+pub fn power_sum(items: &[PowerItem]) -> PowerSum {
+    let up = |v: f64| v.ceil().clamp(0.0, 99.0) as u8;
+    let sum = |k: &[&str]| items.iter().filter(|p| k.contains(&p.kind.as_str())).map(|p| p.draws).sum::<f64>();
+    let guns: f64 = items.iter().filter(|p| p.kind == "WeaponGun").map(|p| p.draws.ceil().max(1.0)).sum();
+    let mut engines = sum(&["FlightController"]);
+    if engines <= 0.0 {
+        engines = sum(&["MainThruster", "ManneuverThruster"]);
+    }
+    let named = ["WeaponGun", "FlightController", "MainThruster", "ManneuverThruster", "Shield", "Cooler", "PowerPlant"];
+    let other: f64 = items.iter().filter(|p| !named.contains(&p.kind.as_str())).map(|p| p.draws).sum();
+    PowerSum {
+        output: up(items.iter().map(|p| p.makes).sum()),
+        weapons: up(guns),
+        engines: up(engines),
+        shields: up(sum(&["Shield"])),
+        coolers: up(sum(&["Cooler"])),
+        other: up(other),
+    }
+}
+
+#[cfg(test)]
+mod power_tests {
+    use super::*;
+    fn it(kind: &str, makes: f64, draws: f64) -> PowerItem {
+        PowerItem { kind: kind.into(), makes, draws, ..Default::default() }
+    }
+    #[test]
+    fn the_85x_as_its_screen_shows_it() {
+        // Origin 85X's default loadout, as read from the game's files.
+        let items = vec![
+            it("LifeSupportGenerator", 0.0, 1.0),
+            it("WeaponGun", 0.0, 0.6),
+            it("WeaponGun", 0.0, 0.6),
+            it("WeaponGun", 0.0, 0.45),
+            it("WeaponGun", 0.0, 0.45),
+            it("FlightController", 0.0, 4.0),
+            it("Shield", 0.0, 2.0),
+            it("QuantumDrive", 0.0, 3.0),
+            it("Cooler", 0.0, 2.0),
+            it("Cooler", 0.0, 2.0),
+            it("PowerPlant", 14.0, 0.0),
+            it("Radar", 0.0, 2.0),
+        ];
+        let p = power_sum(&items);
+        assert_eq!((p.output, p.weapons, p.engines, p.shields, p.coolers, p.other), (14, 4, 4, 2, 4, 6));
     }
 }

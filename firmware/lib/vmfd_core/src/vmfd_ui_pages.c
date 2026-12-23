@@ -38,7 +38,7 @@ static struct {
     lv_obj_t *v_body, *v_inj, *qt_spare;
     lv_obj_t *h_mode1, *h_mode2, *h_spd_bar, *h_spd, *h_g, *h_ab, *h_h, *h_ab_bar, *h_decoy, *h_noise, *h_dsq, *h_nsq;
     lv_obj_t *f_h2_arc, *f_qt_arc, *f_h2_val, *f_qt_val, *t_scale, *t_val, *t_unit;
-    lv_obj_t *o_cols[5], *o_stat[4], *o_out, *o_pwr_dot[9], *v_heart;
+    lv_obj_t *o_cols[5], *o_stat[4], *o_out, *o_pwr_dot[9], *v_heart, *p_col[4], *p_out, *p_sys;
 } W;
 
 static lv_obj_t *s_content, *s_rail;
@@ -624,58 +624,28 @@ static void power_cb(lv_event_t *e) {
 }
 
 static void build_sys_origin(void);
+static lv_obj_t *power_cols(lv_obj_t *parent, int w, int h);
+static void power_cols_update(void);
 static void build_sys(void) {
     if (VT_GAME_STYLE && g_layout == VMFD_LAYOUT_MFD) { build_sys_origin(); return; }
     int ch = content_h(), gap = UI_PAD;
     lv_obj_t *cols = columns(s_content, gap);
-    lv_obj_t *sh = grow_panel(cols, "shields", 5);
+    // The power split, as the ship's own power screen: output, then a column per group.
+    lv_obj_t *sh = grow_panel(cols, "power split", 5);
     lv_obj_set_flex_flow(sh, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(sh, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_flex_align(sh, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     W.hull = NULL;
-    lv_obj_update_layout(lv_screen_active());
-    int d = lv_obj_get_content_height(sh) - (g_compact ? 34 : 44);
-    int maxw = content_w() * 5 / 11 - gap - UI_PAD * 2 - 6;
-    if (d > maxw) d = maxw;
-    if (d < 60) d = 60;
+    W.shield_pct = NULL;
+    W.face_count = 0;
     (void)ch;
-    lv_obj_t *dia = ui_box(sh);
-    lv_obj_set_size(dia, d, d);
-    float faces[4];
-    int n = vmfd_get_f4(VF_SHIELD_FACES, faces);
-    W.face_count = n > 0 ? n : 4;
-    static const int16_t a4[4][2] = {{230, 310}, {50, 130}, {140, 220}, {320, 40}};  // front, back, left, right
-    static const int16_t a2[2][2] = {{195, 345}, {15, 165}};
-    for (int i = 0; i < W.face_count; i++) {
-        lv_obj_t *arc = lv_arc_create(dia);
-        lv_obj_set_size(arc, d, d);
-        lv_obj_center(arc);
-        if (W.face_count == 1) lv_arc_set_bg_angles(arc, 0, 360);
-        else if (W.face_count == 2) lv_arc_set_bg_angles(arc, a2[i][0], a2[i][1]);
-        else lv_arc_set_bg_angles(arc, a4[i][0], a4[i][1]);
-        lv_arc_set_range(arc, 0, 1000);
-        lv_obj_remove_style(arc, NULL, LV_PART_KNOB);
-        lv_obj_remove_flag(arc, LV_OBJ_FLAG_CLICKABLE);
-        int w = g_compact ? 10 : 16;
-        lv_obj_set_style_arc_width(arc, w, 0);
-        lv_obj_set_style_arc_width(arc, w, LV_PART_INDICATOR);
-        lv_obj_set_style_arc_color(arc, C(T->line), 0);
-        lv_obj_set_style_arc_opa(arc, LV_OPA_60, 0);
-        lv_obj_set_style_arc_rounded(arc, false, 0);
-        lv_obj_set_style_arc_rounded(arc, false, LV_PART_INDICATOR);
-        W.faces[i] = arc;
-    }
-    lv_obj_t *hullbox = ui_box(dia);
-    lv_obj_set_size(hullbox, d / 4, d / 2);
-    lv_obj_center(hullbox);
-    lv_obj_set_style_radius(hullbox, d / 8, 0);
-    lv_obj_set_style_border_width(hullbox, 2, 0);
-    lv_obj_set_style_border_color(hullbox, C(T->line), 0);
-    lv_obj_t *col = ui_col(dia, 0);
-    lv_obj_set_flex_align(col, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_center(col);
-    W.shield_pct = ui_label(col, F.value, T->text, "--");
-    ui_label(col, F.small, T->dim, ui_up("shld"));
-    W.hull = ui_barrow(sh, "hull");
+    lv_obj_t *orow = ui_row(sh, g_compact ? 4 : 8);
+    lv_obj_set_width(orow, LV_PCT(100));
+    lv_obj_set_flex_align(orow, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
+    ui_label(orow, F.small, T->dim, ui_up("Output"));
+    W.p_out = ui_label(orow, F.value, T->text, "--");
+    lv_obj_update_layout(lv_screen_active());
+    lv_obj_t *pr = power_cols(sh, 10, lv_obj_get_content_height(sh) - lv_obj_get_height(orow) - (g_compact ? 4 : 8));
+    lv_obj_set_width(pr, LV_PCT(100));
 
     lv_obj_t *pw = grow_panel(cols, "power", 6);
     lv_obj_set_flex_flow(pw, LV_FLEX_FLOW_ROW_WRAP);
@@ -706,7 +676,7 @@ static void build_sys(void) {
     ui_action_btn(s_rail, "Weapons", "v_power_toggle_weapons", st_pwr_weapons, BTN_TAP);
     ui_action_btn(s_rail, "Doors", "v_toggle_all_doors", st_doors, BTN_TAP);
     ui_action_btn(s_rail, "Locks", "v_toggle_all_doorlocks", st_locks, BTN_TAP);
-    ui_action_btn(s_rail, "Lights", "v_lights", st_lights, BTN_TAP);
+    ui_action_btn(s_rail, "Reset split", "v_engineering_assignment_reset", NULL, BTN_TAP);
 }
 
 // ---- SYS, Origin glass style: stat stack | level columns | power list ------------------------------
@@ -801,6 +771,123 @@ static lv_obj_t *statcell(lv_obj_t *parent, const char *name, int w, int h) {
     return ui_label(col, F.body, T->text, "--");
 }
 
+// ---- SYS: power columns, as the ship's own power screen ------------------------------------------
+// Each column is as many segments as the ship's default loadout gives it (from the game files).
+// The game doesn't send how the segments are set, so a column shows whether its group is on, and
+// its buttons press the game's keys: tap + or − for a segment, hold for max or min.
+
+static const struct { const char *name; const char *shortname; uint16_t segs; uint16_t power; const char *inc, *dec, *max, *min; } PCOL[4] = {
+    {"Weapons", "Wpn", VF_PWR_SEG_WPN, VF_PWR_WEAPONS, "v_engineering_assignment_weapons_increase", "v_engineering_assignment_weapons_decrease", "v_engineering_assignment_weapons_max", "v_engineering_assignment_weapons_min"},
+    {"Engines", "Eng", VF_PWR_SEG_ENG, VF_PWR_ENGINES, "v_engineering_assignment_engine_increase", "v_engineering_assignment_engine_decrease", "v_engineering_assignment_engine_max", "v_engineering_assignment_engine_min"},
+    {"Shields", "Shld", VF_PWR_SEG_SHD, VF_PWR_SHIELD_GEN, "v_engineering_assignment_shields_increase", "v_engineering_assignment_shields_decrease", "v_engineering_assignment_shields_max", "v_engineering_assignment_shields_min"},
+    {"Coolers", "Cool", VF_PWR_SEG_COOL, VF_PWR_COOLERS, NULL, NULL, NULL, NULL},
+};
+
+static int s_pcol_avail;   // the most height a column's segments can take
+
+// user data: segments | (state << 8): state 0 unknown, 1 off, 2 on.
+static void pcol_draw_cb(lv_event_t *e) {
+    lv_obj_t *o = lv_event_get_target(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    intptr_t u = (intptr_t)lv_obj_get_user_data(o);
+    int segs = (int)(u & 0xFF), state = (int)(u >> 8);
+    lv_area_t a;
+    lv_obj_get_coords(o, &a);
+    if (segs <= 0) segs = 1;
+    int h = lv_area_get_height(&a), gap = g_compact ? 2 : 3;
+    int sh = h / segs;
+    for (int i = 0; i < segs; i++) {
+        lv_area_t r = {a.x1, a.y2 - (i + 1) * sh + gap, a.x2, a.y2 - i * sh};
+        lv_draw_rect_dsc_t d;
+        lv_draw_rect_dsc_init(&d);
+        d.radius = sh / 4;
+        d.border_width = 1;
+        d.border_color = C(state == 2 ? T->accent : T->line);
+        d.border_opa = state == 2 ? LV_OPA_COVER : LV_OPA_50;
+        d.bg_color = C(T->accent);
+        d.bg_opa = state == 2 ? LV_OPA_30 : LV_OPA_TRANSP;
+        lv_draw_rect(layer, &d, &r);
+    }
+}
+
+static void pcol_btn_cb(lv_event_t *e) {
+    const char *a = lv_event_get_user_data(e);
+    if (a) vmfd_send_action(a, 0);
+}
+
+static lv_obj_t *pcol_btn(lv_obj_t *parent, const char *sym, const char *tap, const char *hold, int w) {
+    lv_obj_t *b = lv_button_create(parent);
+    (void)w;
+    lv_obj_set_size(b, LV_PCT(100), g_compact ? 20 : 30);
+    lv_obj_set_style_shadow_width(b, 0, 0);
+    lv_obj_set_style_radius(b, T->radius / 2, 0);
+    lv_obj_set_style_bg_color(b, C(T->panel2), 0);
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(b, 1, 0);
+    lv_obj_set_style_border_color(b, C(T->accent2), 0);
+    lv_obj_t *l = ui_label(b, F.body, T->text, sym);
+    lv_obj_center(l);
+    lv_obj_add_event_cb(b, pcol_btn_cb, LV_EVENT_SHORT_CLICKED, (void *)tap);
+    lv_obj_add_event_cb(b, pcol_btn_cb, LV_EVENT_LONG_PRESSED, (void *)hold);
+    return b;
+}
+
+// Four columns in `parent`, each w wide and h high. Returns the row.
+static lv_obj_t *power_cols(lv_obj_t *parent, int w, int h) {
+    lv_obj_t *row = ui_row(parent, g_compact ? 3 : 6);
+    // A share of whatever width the row gets (a fixed width overflowed StarTrip's narrow panel).
+    lv_obj_set_size(row, w, h);
+    lv_obj_set_style_max_width(row, LV_PCT(100), 0);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
+    int cw = g_compact ? 50 : 80;
+    for (int i = 0; i < 4; i++) {
+        lv_obj_t *c = ui_col(row, g_compact ? 2 : 4);
+        lv_obj_set_size(c, LV_PCT(22), h);
+        lv_obj_set_style_max_width(c, cw, 0);
+        lv_obj_set_flex_align(c, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        if (PCOL[i].inc) pcol_btn(c, LV_SYMBOL_PLUS, PCOL[i].inc, PCOL[i].max, cw);
+        lv_obj_t *bar = ui_box(c);
+        lv_obj_set_width(bar, LV_PCT(88));
+        lv_obj_set_height(bar, 10);
+        lv_obj_set_user_data(bar, (void *)(intptr_t)0);
+        lv_obj_add_event_cb(bar, pcol_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
+        W.p_col[i] = bar;
+        if (PCOL[i].dec) pcol_btn(c, LV_SYMBOL_MINUS, PCOL[i].dec, PCOL[i].min, cw);
+        ui_label(c, F.small, T->text, ui_up(g_compact ? PCOL[i].shortname : PCOL[i].name));
+    }
+    // What's left for the segments once the buttons and the name are in.
+    int btn = g_compact ? 20 : 30, gapc = g_compact ? 2 : 4;
+    s_pcol_avail = h - 2 * btn - lv_font_get_line_height(F.small) - 4 * gapc;
+    if (s_pcol_avail < 40) s_pcol_avail = 40;
+    return row;
+}
+
+static void power_cols_update(void) {
+    int32_t out = 0;
+    char b[24];
+    for (int i = 0; i < 4; i++) {
+        if (!W.p_col[i]) continue;
+        int32_t n = 0;
+        bool on = false;
+        vmfd_get_i(PCOL[i].segs, &n);
+        int st = vmfd_get_b(PCOL[i].power, &on) ? (on ? 2 : 1) : 0;
+        intptr_t u = (n > 0 ? (n > 40 ? 40 : n) : 4) | (st << 8);
+        if ((intptr_t)lv_obj_get_user_data(W.p_col[i]) != u) {
+            lv_obj_set_user_data(W.p_col[i], (void *)u);
+            // Short boxes like the game's, stacked from the bottom; a big column fills the height.
+            int segs = (int)(u & 0xFF), per = g_compact ? 22 : 34;
+            int hh = segs * per;
+            if (hh > s_pcol_avail) hh = s_pcol_avail;
+            lv_obj_set_height(W.p_col[i], hh);
+            lv_obj_invalidate(W.p_col[i]);
+        }
+    }
+    if (W.p_out) {
+        if (vmfd_get_i(VF_PWR_OUTPUT, &out) && out > 0) { snprintf(b, sizeof b, "%ld", (long)out); ui_set_text(W.p_out, b); }
+        else ui_set_text(W.p_out, "--");
+    }
+}
+
 static void build_sys_origin(void) {
     int cw = content_w(), ch = content_h(), gap = UI_PAD;
     lv_obj_t *row = ui_row(s_content, gap * 2);
@@ -825,8 +912,9 @@ static void build_sys_origin(void) {
     lv_obj_t *oc = ui_col(out, 0);
     lv_obj_center(oc);
     lv_obj_set_flex_align(oc, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    ui_label(oc, F.small, T->dim, ui_up("Systems on"));
-    W.o_out = ui_label(oc, F.value, T->text, "--/09");
+    ui_label(oc, F.small, T->dim, ui_up("Output"));
+    W.p_out = ui_label(oc, F.value, T->text, "--");
+    W.o_out = ui_label(oc, F.small, T->dim, "--/09");
 
     float faces[4];
     int n = vmfd_get_f4(VF_SHIELD_FACES, faces);
@@ -838,13 +926,10 @@ static void build_sys_origin(void) {
     int ncol = W.face_count + 1;
     int colw = (cw - sw - pl - gap * 6) / ncol - gap * 2;
     if (colw > (g_compact ? 44 : 70)) colw = g_compact ? 44 : 70;
-    lv_obj_t *cols = ui_row(row, gap * 2);
-    lv_obj_set_size(cols, LV_SIZE_CONTENT, ch);
-    lv_obj_set_flex_grow(cols, 1);
-    lv_obj_set_flex_align(cols, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
-    for (int i = 0; i < W.face_count; i++)
-        W.o_cols[i] = levelcol(cols, W.face_count == 4 ? fn4[i] : W.face_count == 2 ? fn2[i] : "Shield", colw, ch);
-    W.o_cols[W.face_count] = levelcol(cols, "Hull", colw, ch);
+    (void)fn4; (void)fn2; (void)colw;
+    for (int i = 0; i < 5; i++) W.o_cols[i] = NULL;
+    // The power split, as the ship's own power screen.
+    power_cols(row, cw - sw - pl - gap * 4, ch);
 
     lv_obj_t *list = ui_col(row, 0);
     lv_obj_set_size(list, pl, ch);
@@ -876,7 +961,7 @@ static void build_sys_origin(void) {
     ui_action_btn(s_rail, "Weapons", "v_power_toggle_weapons", st_pwr_weapons, BTN_TAP);
     ui_action_btn(s_rail, "Doors", "v_toggle_all_doors", st_doors, BTN_TAP);
     ui_action_btn(s_rail, "Locks", "v_toggle_all_doorlocks", st_locks, BTN_TAP);
-    ui_action_btn(s_rail, "Lights", "v_lights", st_lights, BTN_TAP);
+    ui_action_btn(s_rail, "Reset split", "v_engineering_assignment_reset", NULL, BTN_TAP);
 }
 
 static void levelcol_set(lv_obj_t *bar, bool known, float v) {
@@ -894,9 +979,10 @@ static void update_sys_origin(void) {
     float faces[4], v;
     int n = vmfd_get_f4(VF_SHIELD_FACES, faces);
     if (n && n != W.face_count) { pages_build(PG_SYS, s_content, s_rail); return; }
-    for (int i = 0; i < W.face_count; i++) levelcol_set(W.o_cols[i], i < n, i < n ? faces[i] : 0);
+    for (int i = 0; i < W.face_count; i++) if (W.o_cols[i]) levelcol_set(W.o_cols[i], i < n, i < n ? faces[i] : 0);
     bool hk = vmfd_get_f(VF_HULL, &v);
-    levelcol_set(W.o_cols[W.face_count], hk, v);
+    if (W.o_cols[W.face_count]) levelcol_set(W.o_cols[W.face_count], hk, v);
+    power_cols_update();
     static const uint16_t sf[4] = {VF_SHIELD_LEVEL, VF_HULL, VF_H2_FUEL, VF_QT_FUEL};
     for (int i = 0; i < 4; i++) {
         if (vmfd_get_f(sf[i], &v)) {
@@ -914,8 +1000,8 @@ static void update_sys_origin(void) {
         lv_obj_set_style_bg_color(W.o_pwr_dot[i], C(T->accent), 0);
         lv_obj_set_style_bg_opa(W.o_pwr_dot[i], known && on ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
     }
-    if (known_n) { snprintf(b, sizeof b, "%02d/%02d", on_n, 9); ui_set_text(W.o_out, b); }
-    else ui_set_text(W.o_out, "--/09");
+    if (known_n) { snprintf(b, sizeof b, "%d/9 on", on_n); ui_set_text(W.o_out, b); }
+    else ui_set_text(W.o_out, "--/9 on");
 }
 
 static void update_sys(void) {
@@ -923,7 +1009,8 @@ static void update_sys(void) {
     char b[24];
     float faces[4];
     int n = vmfd_get_f4(VF_SHIELD_FACES, faces);
-    if (n && n != W.face_count) { pages_build(PG_SYS, s_content, s_rail); return; }
+    power_cols_update();
+    if (W.face_count && n && n != W.face_count) { pages_build(PG_SYS, s_content, s_rail); return; }
     for (int i = 0; i < W.face_count; i++) {
         float r = i < n ? faces[i] : 0;
         lv_arc_set_value(W.faces[i], (int32_t)(r * 1000));
@@ -931,10 +1018,14 @@ static void update_sys(void) {
         lv_obj_set_style_arc_color(W.faces[i], C(sev == SEV_OK ? T->accent : ui_sev_color(sev)), LV_PART_INDICATOR);
     }
     float v;
-    if (vmfd_get_f(VF_SHIELD_LEVEL, &v)) { fmt_pct(b, sizeof b, v); ui_set_text(W.shield_pct, b); ui_set_color(W.shield_pct, v < 0.25f ? T->warning : T->text); }
-    else ui_set_text(W.shield_pct, vmfd_b(VF_VEH_PRESENT) ? "OFF" : "--");
-    if (vmfd_get_f(VF_HULL, &v)) { fmt_pct(b, sizeof b, v); ui_barrow_set(W.hull, v, b, sev_low(v, 0.5f, 0.25f)); }
-    else ui_barrow_set(W.hull, 0, "--", SEV_NONE);
+    if (W.shield_pct) {
+        if (vmfd_get_f(VF_SHIELD_LEVEL, &v)) { fmt_pct(b, sizeof b, v); ui_set_text(W.shield_pct, b); ui_set_color(W.shield_pct, v < 0.25f ? T->warning : T->text); }
+        else ui_set_text(W.shield_pct, vmfd_b(VF_VEH_PRESENT) ? "OFF" : "--");
+    }
+    if (W.hull) {
+        if (vmfd_get_f(VF_HULL, &v)) { fmt_pct(b, sizeof b, v); ui_barrow_set(W.hull, v, b, sev_low(v, 0.5f, 0.25f)); }
+        else ui_barrow_set(W.hull, 0, "--", SEV_NONE);
+    }
     for (int i = 0; i < 9; i++) {
         bool on;
         bool known = vmfd_get_b(POWER[i].field, &on);

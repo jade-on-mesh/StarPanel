@@ -149,6 +149,18 @@ pub mod id {
     pub const PWR_SHIELD_GEN: u16 = 0x0407;
     /// Shield emitters
     pub const PWR_SHIELD_EMIT: u16 = 0x0408;
+    /// Power segments the ship's plants make (its default loadout, from the game files)
+    pub const PWR_OUTPUT: u16 = 0x0409;
+    /// Segments the weapons column takes (each gun's draw rounded up)
+    pub const PWR_SEG_WPN: u16 = 0x040A;
+    /// Segments the engines column takes
+    pub const PWR_SEG_ENG: u16 = 0x040B;
+    /// Segments the shields column takes
+    pub const PWR_SEG_SHD: u16 = 0x040C;
+    /// Segments the coolers column takes
+    pub const PWR_SEG_COOL: u16 = 0x040D;
+    /// Segments the other systems take (quantum drive, radar, life support …)
+    pub const PWR_SEG_OTHER: u16 = 0x040E;
     /// Power
     pub const ANN_PWR: u16 = 0x0500;
     /// Weapons
@@ -1014,6 +1026,12 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x0406, "pwr_sensors", Ty::Bool),
     (0x0407, "pwr_shield_gen", Ty::Bool),
     (0x0408, "pwr_shield_emit", Ty::Bool),
+    (0x0409, "pwr_output", Ty::U8),
+    (0x040A, "pwr_seg_wpn", Ty::U8),
+    (0x040B, "pwr_seg_eng", Ty::U8),
+    (0x040C, "pwr_seg_shd", Ty::U8),
+    (0x040D, "pwr_seg_cool", Ty::U8),
+    (0x040E, "pwr_seg_other", Ty::U8),
     (0x0500, "ann_pwr", Ty::U8),
     (0x0501, "ann_wpn", Ty::U8),
     (0x0502, "ann_thr", Ty::U8),

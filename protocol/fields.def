@@ -89,6 +89,12 @@
 0x0406  pwr_sensors          bool    Sensors
 0x0407  pwr_shield_gen       bool    Shield generators
 0x0408  pwr_shield_emit      bool    Shield emitters
+0x0409  pwr_output           u8      Power segments the ship's plants make (its default loadout, from the game files)
+0x040A  pwr_seg_wpn          u8      Segments the weapons column takes (each gun's draw rounded up)
+0x040B  pwr_seg_eng          u8      Segments the engines column takes
+0x040C  pwr_seg_shd          u8      Segments the shields column takes
+0x040D  pwr_seg_cool         u8      Segments the coolers column takes
+0x040E  pwr_seg_other        u8      Segments the other systems take (quantum drive, radar, life support …)
 
 # --- annunciators: 1 nominal, 2 off, 3 minor flash, 4 minor on, 5 major flash, 6 major on --------
 0x0500  ann_pwr              u8      Power
