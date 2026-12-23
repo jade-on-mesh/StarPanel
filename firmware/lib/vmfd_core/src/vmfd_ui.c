@@ -2052,8 +2052,11 @@ void ui_holo_update(lv_obj_t *o) {
         static const uint16_t zf[5][2] = {{VF_ANN_RADR, VF_ANN_RADR}, {VF_ANN_PWR, VF_ANN_COOL}, {VF_ANN_WPN, VF_ANN_WPN},
                                           {VF_ANN_THR, VF_ANN_THR}, {VF_ANN_THR, VF_ANN_QDRV}};
         bool warn = false;
+        // Areas are tinted only once the hull has taken damage: a lit annunciator alone (weapons
+        // unpowered, say) is not damage, and an undamaged ship stays the hologram's own colour.
+        bool hurt = vmfd_f(VF_HULL, 1.0f) < 0.995f;
         for (int z = 0; z < 5; z++) {
-            int a = vmfd_i(zf[z][0], 1), b = vmfd_i(zf[z][1], 1);
+            int a = hurt ? vmfd_i(zf[z][0], 1) : 0, b = hurt ? vmfd_i(zf[z][1], 1) : 0;
             if (a < 3) a = 0;
             if (b < 3) b = 0;
             int worst = a > b ? a : b;

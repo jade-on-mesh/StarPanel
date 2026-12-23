@@ -2286,9 +2286,10 @@ static void build_nav(void) {
         W.g_lon = nav_pair(rd, "lon", F.body);
         W.g_alt = nav_pair(rd, "alt", F.body);
     } else {
-        W.g_lat = ui_readout(rd, "latitude", F.value);
-        W.g_lon = ui_readout(rd, "longitude", F.value);
-        W.g_alt = ui_readout(rd, "altitude", F.value);
+        // Label and value on one line each, so the sun, the nearest place and the buttons fit too.
+        W.g_lat = nav_pair(rd, "lat", F.value);
+        W.g_lon = nav_pair(rd, "lon", F.value);
+        W.g_alt = nav_pair(rd, "alt", F.value);
     }
     W.g_sun = ui_label(rd, F.small, T->caution, "");
     lv_label_set_long_mode(W.g_sun, LV_LABEL_LONG_WRAP);
@@ -2339,6 +2340,7 @@ static void build_nav(void) {
     ui_action_btn(s_rail, "QT mode", "v_set_quantum_mode", NULL, BTN_TAP);
     ui_action_btn(s_rail, "NAV/SCM", "v_master_mode_cycle", st_scm, BTN_TAP);
     ui_action_btn(s_rail, "Star map", "v_starmap", NULL, BTN_TAP);
+    ui_action_btn(s_rail, "ATC", "v_atc_request", NULL, BTN_TAP);   // ask for landing / hangar
     build_picker();
 }
 

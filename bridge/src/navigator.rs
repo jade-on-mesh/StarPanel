@@ -489,7 +489,7 @@ impl Navigator {
     fn work(&mut self, live: &Snapshot, now: f64, data: &Data) {
         self.vg.state = 3;
         let Some(h) = self.here.clone() else {
-            self.vg.msg = "Press Locate, or type /showlocation in the game's chat, to place yourself.".into();
+            self.vg.msg = "Press Locate, or type /showlocation in chat, to place yourself.".into();
             self.put("link.connected", json!(true));
             return;
         };
@@ -553,7 +553,7 @@ impl Navigator {
         }
         // Where you're going.
         let Some(t) = self.dest else {
-            self.vg.msg = "Pick a destination: Destination on this page, or the app's Navigation.".into();
+            self.vg.msg = "Pick a destination: press Destination, or use the app.".into();
             return;
         };
         let name = Self::name_of(t, data);
