@@ -45,6 +45,26 @@ pub enum Cmd {
     Radio(u8),
 }
 
+/// The acknowledgement sound when a command or the wake word is heard (22,050 Hz mono WAV).
+pub const ACK_WAV: &[u8] = include_bytes!("../assets/ack.wav");
+
+/// The acknowledgement sound's samples, from its WAV.
+pub fn ack_samples() -> (Vec<i16>, u32) {
+    let b = ACK_WAV;
+    let rate = u32::from_le_bytes([b[24], b[25], b[26], b[27]]);
+    // The "data" chunk, wherever it starts.
+    let mut at = 12;
+    while at + 8 <= b.len() {
+        let len = u32::from_le_bytes([b[at + 4], b[at + 5], b[at + 6], b[at + 7]]) as usize;
+        if &b[at..at + 4] == b"data" {
+            let d = &b[at + 8..(at + 8 + len).min(b.len())];
+            return (d.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect(), rate);
+        }
+        at += 8 + len + (len & 1);
+    }
+    (Vec::new(), rate)
+}
+
 /// "Stop listening" is in force: only `Resume` is acted on, and nothing chimes.
 pub static PAUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub const RESUME_PHRASE: &str = "voice control on";
@@ -665,6 +685,11 @@ impl Voice {
                     }
                 }
             }
+            // The acknowledgement sound, for the helper to play.
+            let ack = std::env::temp_dir().join("starscreen-ack.wav");
+            if std::fs::write(&ack, ACK_WAV).is_ok() {
+                writeln!(stdin, "CHIME {}", ack.display())?;
+            }
             let all: Vec<&str> = list.iter().map(|(p, _)| *p).collect();
             let quiet: Vec<&str> = list.iter().filter(|(_, c)| *c == Cmd::Talk || *c == Cmd::StopListening).map(|(p, _)| *p).collect();
             writeln!(stdin, "QUIET {}", quiet.join("|"))?;
@@ -753,6 +778,13 @@ impl Drop for Voice {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_acknowledgement_sound() {
+        let (v, rate) = ack_samples();
+        assert_eq!(rate, 22050);
+        assert!(v.len() > 10000 && v.iter().any(|x| x.unsigned_abs() > 3000));
+    }
 
     #[test]
     fn copilot_answers() {

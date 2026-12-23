@@ -1,6 +1,7 @@
 # StarScreen voice helper: Windows' built-in speech recognition and text-to-speech (System.Speech).
 # Started by the bridge with --voice or --speech. Reads lines from the bridge on stdin:
 #   MIC <device name>                           (listen to this input instead of the default; send before PHRASES)
+#   CHIME <wav file>                           (the acknowledgement sound; send before PHRASES)
 #   AWAKE 1|0                                  (commands alone are heard, without the wake word, until AWAKE 0)
 #   PAUSE [<phrase>|<phrase>...]               (stay silent except for these; PAUSE alone resumes)
 #   QUIET <phrase 1>|<phrase 2>|...            (no chime for these: they answer in words; send before PHRASES)
@@ -139,8 +140,14 @@ public static class SpMic {
 // The acknowledgement chime: a short, soft two-note blip, made once and played from memory.
 public static class SpChime {
     static System.Media.SoundPlayer player;
+    // The acknowledgement sound StarScreen gives (a WAV file); the built-in blip without one.
+    public static string Path = "";
     public static void Play() {
         try {
+            if (player == null && Path.Length > 0 && File.Exists(Path)) {
+                player = new System.Media.SoundPlayer(Path);
+                player.Load();
+            }
             if (player == null) {
                 const int rate = 22050;
                 int n1 = rate * 45 / 1000, n2 = rate * 60 / 1000, n = n1 + n2;
@@ -401,6 +408,7 @@ while ($true) {
     if ($null -eq $line) { break }
     if ($line.StartsWith('MIC ')) { $mic = $line.Substring(4).Trim() }
     elseif ($line.StartsWith('AUDIO ')) { $p = 0; if ([int]::TryParse($line.Substring(6).Trim(), [ref]$p)) { $audioPort = $p } }
+    elseif ($line.StartsWith('CHIME ')) { [SpChime]::Path = $line.Substring(6).Trim() }
     elseif ($line.StartsWith('AWAKE ')) { [SpRec]::SetAwake($line.Substring(6).Trim() -eq '1') }
     elseif ($line.StartsWith('PAUSE')) { [SpRec]::PausedFor = $line.Substring(5).Trim().ToLowerInvariant() }
     elseif ($line.StartsWith('QUIET ')) { [SpRec]::Quiet = $line.Substring(6).ToLowerInvariant().Split('|') }

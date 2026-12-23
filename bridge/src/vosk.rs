@@ -341,16 +341,7 @@ const WAKE_WINDOW: Duration = Duration::from_secs(6);
 /// Two short rising notes, as the Windows helper plays, to say the wake word was heard.
 fn chime() {
     std::thread::spawn(|| {
-        let rate = 22050u32;
-        let mut v = Vec::new();
-        for (f, ms) in [(880.0f32, 70u32), (1320.0, 90)] {
-            let n = rate * ms / 1000;
-            for i in 0..n {
-                let t = i as f32 / rate as f32;
-                let env = (i.min(n - i) as f32 / (rate as f32 * 0.008)).min(1.0);
-                v.push(((t * f * std::f32::consts::TAU).sin() * env * 9000.0) as i16);
-            }
-        }
+        let (v, rate) = crate::voice::ack_samples();
         let _ = crate::voiceaudio::play(&v, rate, &AtomicBool::new(false));
     });
 }
