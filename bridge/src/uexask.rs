@@ -65,6 +65,8 @@ pub enum Ask {
     Price(String),
     /// The best runs: for one commodity, or any.
     Routes(Option<String>),
+    /// The routes UEX scores highest (its route score: what traders favour), for one commodity or any.
+    Popular(Option<String>),
     /// Players' listings for something on the UEX marketplace.
     Market(String),
 }
@@ -137,6 +139,9 @@ pub fn ask_with(names: &[(i64, String, String)], text: &str) -> Option<Ask> {
         let what = what.trim_start_matches("a ").trim_start_matches("an ").trim_start_matches("the ").trim().to_owned();
         return (!what.is_empty()).then_some(Ask::Market(what));
     }
+    if has(&["popular", "favourite route", "favorite route", "most traded", "what are people hauling", "what's everyone hauling"]) {
+        return Some(Ask::Popular(comm));
+    }
     if has(&["route", "trade run", "best run", "profit per scu", "per scu profit", "roi", "return on", "most profitable", "what should i haul", "what to haul", "best to haul", "popular run", "cargo run"]) {
         return Some(Ask::Routes(comm));
     }
@@ -151,7 +156,7 @@ pub fn ask_with(names: &[(i64, String, String)], text: &str) -> Option<Ask> {
 pub fn ask(text: &str) -> Option<Ask> {
     let t = text.to_lowercase();
     // Cheap first look, so ordinary talk doesn't fetch anything.
-    let maybe = ["price", "sell", "buy", "route", "run", "haul", "roi", "profit", "marketplace", "worth", "how much", "return on", "going for", "cargo"].iter().any(|w| t.contains(w));
+    let maybe = ["price", "sell", "buy", "route", "run", "haul", "roi", "profit", "marketplace", "worth", "how much", "return on", "going for", "cargo", "popular", "traded"].iter().any(|w| t.contains(w));
     if !maybe {
         return None;
     }
@@ -252,6 +257,18 @@ pub fn answer(q: &Ask, here_system: &str) -> Result<(String, Option<Card>)> {
             match q {
                 Ask::Price(c) => Ok(price(d, c, sys)),
                 Ask::Routes(c) => Ok(routes(d, c.as_deref(), sys)),
+                Ask::Popular(c) => {
+                    // The commodities to ask UEX about: the one named, else the eight most profitable here.
+                    let ids: Vec<(i64, String)> = match c {
+                        Some(c) => d.commodities.iter().filter(|(_, n, _)| n.eq_ignore_ascii_case(c)).map(|(i, n, _)| (*i, n.clone())).collect(),
+                        None => {
+                            let top: Vec<String> = runs(&d.prices, &d.terminals, sys, None).into_iter().take(8).map(|r| r.commodity).collect();
+                            d.commodities.iter().filter(|(_, n, _)| top.contains(n)).map(|(i, n, _)| (*i, n.clone())).collect()
+                        }
+                    };
+                    drop(g);
+                    popular(&ids, sys, c.as_deref())
+                }
                 Ask::Market(_) => unreachable!(),
             }
         }
@@ -321,6 +338,57 @@ fn routes(d: &Data, c: Option<&str>, sys: &str) -> (String, Option<Card>) {
     (say, Some((title, format!("Profit per SCU and return, {}", rs[0].system), card_rows, "UEX".into())))
 }
 
+static ROUTES: Mutex<Option<HashMap<i64, (Instant, Vec<J>)>>> = Mutex::new(None);
+
+/// UEX's routes for a commodity (its route score among them), kept half an hour. Only the
+/// commodity is asked for, never where you are.
+fn routes_for(id: i64) -> Result<Vec<J>> {
+    if let Some((t, v)) = ROUTES.lock().expect("routes").as_ref().and_then(|m| m.get(&id)) {
+        if t.elapsed() < Duration::from_secs(1800) {
+            return Ok(v.clone());
+        }
+    }
+    let v = get(&format!("commodities_routes?id_commodity={id}"))?;
+    ROUTES.lock().expect("routes").get_or_insert_with(HashMap::new).insert(id, (Instant::now(), v.clone()));
+    Ok(v)
+}
+
+/// The best-scored routes from UEX's route list, in `sys` when it has some there.
+pub fn rank_popular(all: &[J], sys: &str) -> Vec<J> {
+    let in_sys: Vec<J> = all.iter().filter(|r| text(r, "origin_star_system_name").eq_ignore_ascii_case(sys) && text(r, "destination_star_system_name").eq_ignore_ascii_case(sys)).cloned().collect();
+    let mut v = if in_sys.is_empty() { all.to_vec() } else { in_sys };
+    v.sort_by(|a, b| num(b, "score").total_cmp(&num(a, "score")));
+    v
+}
+
+fn popular(ids: &[(i64, String)], sys: &str, named: Option<&str>) -> Result<(String, Option<Card>)> {
+    let mut all = Vec::new();
+    for (id, _) in ids.iter().take(8) {
+        if let Ok(v) = routes_for(*id) {
+            all.extend(v);
+        }
+    }
+    let ranked = rank_popular(&all, sys);
+    if ranked.is_empty() {
+        return Ok(("UEX has no scored routes for that right now.".into(), None));
+    }
+    // "TDD - Trade and Development Division - Cloudview Center - Orison" -> "Orison".
+    let term = |r: &J, k: &str| text(r, k).rsplit(" - ").next().unwrap_or("").trim().to_owned();
+    let per_scu = |r: &J| num(r, "price_destination") - num(r, "price_origin");
+    let line = |r: &J| format!("{}, {} to {}, {} a unit", text(r, "commodity_name"), term(r, "origin_terminal_name"), term(r, "destination_terminal_name"), money(per_scu(r)));
+    let say = match named {
+        Some(c) => format!("The {c} route traders rate highest on UEX: {}, a {:.0} percent return.", line(&ranked[0]), num(&ranked[0], "price_roi")),
+        None => format!("The routes UEX rates highest right now: {}.", ranked.iter().take(3).map(line).collect::<Vec<_>>().join("; ")),
+    };
+    let rows = ranked
+        .iter()
+        .take(4)
+        .map(|r| format!("{}: {} > {}|+{} {:.0}%", text(r, "commodity_name"), term(r, "origin_terminal_name"), term(r, "destination_terminal_name"), money(per_scu(r)), num(r, "price_roi")))
+        .collect();
+    let title = named.map(|c| format!("Popular {c} routes")).unwrap_or_else(|| "Popular routes".into());
+    Ok((say, Some((title, "UEX route score".into(), rows, "UEX".into()))))
+}
+
 fn market(what: &str) -> Result<(String, Option<Card>)> {
     let fresh = MARKET.lock().expect("market").as_ref().is_some_and(|(t, _)| t.elapsed() < Duration::from_secs(600));
     if !fresh {
@@ -375,6 +443,20 @@ mod tests {
         assert_eq!(ask_with(&n, "what's the ROI on refined gold"), Some(Ask::Routes(Some("Refined Gold".into()))));
         assert_eq!(ask_with(&n, "Is anyone selling a Sadaryx on the marketplace?"), Some(Ask::Market("sadaryx".into())));
         assert_eq!(ask_with(&n, "tell me about Pyro"), None);
+        assert_eq!(ask_with(&n, "What are the most popular trade routes?"), Some(Ask::Popular(None)));
+        assert_eq!(ask_with(&n, "what's a popular gold route"), Some(Ask::Popular(Some("Gold".into()))));
+    }
+
+    #[test]
+    fn popular_by_score() {
+        let all = vec![
+            json!({"commodity_name": "Agricium", "origin_star_system_name": "Stanton", "destination_star_system_name": "Stanton", "score": 2289740, "price_origin": 8892, "price_destination": 12000, "origin_terminal_name": "ArcCorp Mining Area 141", "destination_terminal_name": "Admin - ARC-L4", "price_roi": 34.9}),
+            json!({"commodity_name": "Gold", "origin_star_system_name": "Pyro", "destination_star_system_name": "Pyro", "score": 9999999, "price_origin": 1, "price_destination": 2}),
+            json!({"commodity_name": "Agricium", "origin_star_system_name": "Stanton", "destination_star_system_name": "Stanton", "score": 813810, "price_origin": 8892, "price_destination": 9000}),
+        ];
+        let r = rank_popular(&all, "Stanton");
+        assert_eq!(r.len(), 2);
+        assert_eq!(num(&r[0], "score") as i64, 2289740);
     }
 
     #[test]
