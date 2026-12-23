@@ -21,7 +21,7 @@ use serde_json::Value;
 
 use crate::datacore::{ref_id, DataCore};
 
-const VERSION: u32 = 14;
+const VERSION: u32 = 15;
 const CONTRACT_TYPES: [&str; 3] = ["CareerContract", "Contract", "ContractLegacy"];
 
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -642,6 +642,73 @@ pub struct ContractInfo {
     pub minutes: f32,
     /// Reputation gained on completing it (0 if none or not known).
     pub rep: i32,
+    /// The contract's description as the game writes it, places as [Location] and the like.
+    #[serde(default)]
+    pub brief: String,
+    /// Who you'll meet: "Juggernaut (Target)|1", "Target ship, criminal, rating 5|1", "Defenders,
+    /// criminal, rating 4|1-2".
+    #[serde(default)]
+    pub enemies: Vec<String>,
+}
+
+/// "~mission(Location|Address)" and "~mission(Location)" -> "[Location]".
+pub fn brief_text(s: &str) -> String {
+    let mut out = String::new();
+    let mut rest = s;
+    while let Some(i) = rest.find("~mission(") {
+        out.push_str(&rest[..i]);
+        let after = &rest[i + 9..];
+        let Some(j) = after.find(')') else {
+            rest = after;
+            break;
+        };
+        let name = after[..j].split('|').next().unwrap_or("").trim();
+        out.push('[');
+        out.push_str(if name.is_empty() { "place" } else { name });
+        out.push(']');
+        rest = &after[j + 1..];
+    }
+    out.push_str(rest);
+    // The game's markup (<EM4>…</EM4>), line breaks, and the bounty notices' rows of dashes.
+    let mut plain = String::new();
+    let mut in_tag = false;
+    for ch in out.replace("\\n", " ").replace("\n", " ").chars() {
+        match ch {
+            '<' => in_tag = true,
+            '>' if in_tag => in_tag = false,
+            _ if !in_tag => plain.push(ch),
+            _ => {}
+        }
+    }
+    plain.split_whitespace().filter(|w| !(w.len() >= 3 && w.chars().all(|c| c == '-'))).collect::<Vec<_>>().join(" ")
+}
+/// A spawn group's tags, read the way a player would say them: role, faction, combat rating.
+fn ship_label(names: &[String]) -> String {
+    const ROLES: [&str; 8] = ["Target", "Defenders", "Reinforcement", "Reinforcements", "Escort", "Ambush", "Attackers", "Wave"];
+    const FACTIONS: [&str; 6] = ["Criminal", "Pirate", "Vanduul", "Lawful", "Security", "Outlaw"];
+    let mut parts: Vec<String> = Vec::new();
+    if let Some(r) = names.iter().find(|n| ROLES.iter().any(|r| r.eq_ignore_ascii_case(n))) {
+        parts.push(if r == "Target" { "Target ship".to_owned() } else { r.clone() });
+    }
+    if let Some(f) = names.iter().find(|n| FACTIONS.iter().any(|f| f.eq_ignore_ascii_case(n))) {
+        parts.push(f.to_lowercase());
+    }
+    // The game spells it "CombatRaiting".
+    if let Some(n) = names.iter().find_map(|n| n.strip_prefix("CombatRaiting").or_else(|| n.strip_prefix("CombatRating")).and_then(|d| d.parse::<u8>().ok())) {
+        parts.push(format!("rating {n}"));
+    }
+    if parts.is_empty() {
+        // Nothing that says who they are (a salvage contract's wrecks): not enemies.
+        return String::new();
+    }
+    if !names.iter().any(|n| ROLES.iter().any(|r| r.eq_ignore_ascii_case(n))) {
+        parts.insert(0, "Ships".to_owned());
+    }
+    parts.join(", ")
+}
+
+fn count_text(lo: i64, hi: i64) -> String {
+    if hi > lo { format!("{lo}-{hi}") } else { format!("{lo}") }
 }
 
 /// "Routine_light_work_3" -> 3.
@@ -786,6 +853,94 @@ impl Reader<'_> {
         out
     }
 
+    fn tag_name(&mut self, r: &Value, cache: &mut HashMap<String, String>) -> String {
+        let Some(id) = ref_id(r).map(str::to_owned) else { return String::new() };
+        if let Some(n) = cache.get(&id) {
+            return n.clone();
+        }
+        let n = self.dc.find(r, 1).and_then(|t| t["tagName"].as_str().map(str::to_owned)).unwrap_or_default();
+        cache.insert(id, n.clone());
+        n
+    }
+
+    /// The enemies a contract spawns: its NPC groups by their names, its ship groups by their tags.
+    fn enemies_in(&mut self, c: &Value, cache: &mut HashMap<String, String>) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        let mut stack = vec![c];
+        while let Some(v) = stack.pop() {
+            match v {
+                Value::Object(m) => {
+                    match m.get("_type").and_then(Value::as_str) {
+                        Some("SpawnDescription_NPC_Group") => {
+                            let name = m.get("Name").and_then(Value::as_str).unwrap_or("").trim();
+                            // "Juggernaut (Target) x 1": the count from the name, else the group size.
+                            let (label, count) = match name.rsplit_once(" x ") {
+                                Some((l, n)) if n.trim().parse::<u32>().is_ok() => (l.trim().to_owned(), n.trim().to_owned()),
+                                _ => {
+                                    let a = &m.get("options").and_then(|o| o.get(0)).map(|o| &o["autoSpawnSettings"]).cloned().unwrap_or(Value::Null);
+                                    let lo = a["minGroupSize"].as_i64().unwrap_or(1).max(1) * a["maxSpawns"].as_i64().unwrap_or(1).max(1);
+                                    let hi = a["maxGroupSize"].as_i64().unwrap_or(1).max(1) * a["maxSpawns"].as_i64().unwrap_or(1).max(1);
+                                    (name.to_owned(), count_text(lo, hi))
+                                }
+                            };
+                            if !label.is_empty() {
+                                out.push(format!("{label}|{count}"));
+                            }
+                            continue;
+                        }
+                        Some("SpawnDescription_ShipOptions") => {
+                            let opts = m.get("options").and_then(Value::as_array).cloned().unwrap_or_default();
+                            let (mut lo, mut hi) = (i64::MAX, 0i64);
+                            let mut names: Vec<String> = Vec::new();
+                            for o in &opts {
+                                let n = o["concurrentAmount"].as_i64().unwrap_or(1).max(1);
+                                lo = lo.min(n);
+                                hi = hi.max(n);
+                                if names.is_empty() {
+                                    for t in o["tags"]["tags"].as_array().into_iter().flatten() {
+                                        let tn = self.tag_name(t, cache);
+                                        if !tn.is_empty() {
+                                            names.push(tn);
+                                        }
+                                    }
+                                }
+                            }
+                            let label = ship_label(&names);
+                            if !opts.is_empty() && !label.is_empty() {
+                                out.push(format!("{label}|{}", count_text(lo, hi)));
+                            }
+                            continue;
+                        }
+                        _ => {}
+                    }
+                    stack.extend(m.values());
+                }
+                Value::Array(a) => stack.extend(a.iter()),
+                _ => {}
+            }
+        }
+        // One line per kind of enemy, its counts across waves as a range ("Target ship, criminal|1-3").
+        let mut merged: Vec<(String, i64, i64)> = Vec::new();
+        for l in out {
+            let (label, count) = l.rsplit_once('|').unwrap_or((l.as_str(), "1"));
+            let (a, b) = count.split_once('-').unwrap_or((count, count));
+            let (a, b) = (a.parse::<i64>().unwrap_or(1), b.parse::<i64>().unwrap_or(1));
+            match merged.iter_mut().find(|m| m.0 == label) {
+                Some(m) => {
+                    m.1 = m.1.min(a);
+                    m.2 = m.2.max(b);
+                }
+                None => merged.push((label.to_owned(), a, b)),
+            }
+        }
+        merged.truncate(6);
+        merged.into_iter().map(|(l, a, b)| format!("{l}|{}", count_text(a, b))).collect()
+    }
+
+    fn param_in<'a>(params: &'a Value, name: &str) -> Option<&'a str> {
+        params["stringParamOverrides"].as_array()?.iter().find(|p| p["param"].as_str().is_some_and(|x| x.eq_ignore_ascii_case(name))).and_then(|p| p["value"].as_str())
+    }
+
     fn title_in(params: &Value) -> Option<&str> {
         params["stringParamOverrides"].as_array()?.iter().find(|p| p["param"].as_str().is_some_and(|x| x.eq_ignore_ascii_case("title"))).and_then(|p| p["value"].as_str())
     }
@@ -837,6 +992,7 @@ pub fn extract(dcb: Vec<u8>, ini: &str, key: &str) -> Result<GameData> {
 
     // Contracts and the blueprints they pay.
     let mut seen = HashSet::new();
+    let mut tags: HashMap<String, String> = HashMap::new();
     for g in rd.dc.records_of("ContractGenerator") {
         let rec = rd.dc.record(g, 14);
         for h in rec["generators"].as_array().into_iter().flatten() {
@@ -869,8 +1025,12 @@ pub fn extract(dcb: Vec<u8>, ini: &str, key: &str) -> Result<GameData> {
                             }
                         }
                     }
-                    let info = ContractInfo { stars, buy_in: res["contractBuyInAmount"].as_i64().unwrap_or(0), minutes: res["timeToComplete"].as_f64().unwrap_or(0.0) as f32, rep };
-                    if info.stars > 0 || info.buy_in > 0 || info.rep != 0 {
+                    // Its brief: the contract's own description, else the one its generator gives.
+                    let desc = Reader::param_in(&c["paramOverrides"], "Description").or_else(|| Reader::param_in(&h["contractParams"], "Description")).map(str::to_owned);
+                    let brief = desc.map(|d| brief_text(&rd.text(&Value::String(d)))).unwrap_or_default();
+                    let enemies = rd.enemies_in(c, &mut tags);
+                    let info = ContractInfo { stars, buy_in: res["contractBuyInAmount"].as_i64().unwrap_or(0), minutes: res["timeToComplete"].as_f64().unwrap_or(0.0) as f32, rep, brief, enemies };
+                    if info.stars > 0 || info.buy_in > 0 || info.rep != 0 || !info.brief.is_empty() || !info.enemies.is_empty() {
                         gd.contract_info.insert(contract_key(&id), info);
                     }
                 }
@@ -1539,5 +1699,29 @@ mod power_tests {
         ];
         let p = power_sum(&items);
         assert_eq!((p.output, p.weapons, p.engines, p.shields, p.coolers, p.other), (14, 4, 4, 2, 4, 6));
+    }
+}
+
+#[cfg(test)]
+mod brief_tests {
+    use super::*;
+    #[test]
+    fn brief_and_ship_labels() {
+        assert_eq!(brief_text("A group at ~mission(Location|Address) took ~mission(Item).\\nGo."), "A group at [Location] took [Item]. Go.");
+        let n = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(ship_label(&n(&["Target", "Criminal", "CombatRaiting5", "ArriveViaQT"])), "Target ship, criminal, rating 5");
+        assert_eq!(ship_label(&n(&["Defenders", "Criminal", "CombatRaiting4"])), "Defenders, criminal, rating 4");
+        assert_eq!(count_text(1, 2), "1-2");
+    }
+}
+
+#[cfg(test)]
+mod brief_tidy_tests {
+    use super::*;
+    #[test]
+    fn markup_dashes_and_wrecks() {
+        assert_eq!(brief_text("---------- BOUNTY ---------- at <EM4>~mission(Location)</EM4> now"), "BOUNTY at [Location] now");
+        assert_eq!(ship_label(&["Criminal".to_string(), "CombatRaiting2".to_string()]), "Ships, criminal, rating 2");
+        assert_eq!(ship_label(&["Salvage".to_string()]), "");
     }
 }

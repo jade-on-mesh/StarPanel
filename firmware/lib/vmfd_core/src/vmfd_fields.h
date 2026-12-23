@@ -188,6 +188,13 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_RES_ROC2               0x0B15  /* str: The rest of res_roc, the same way */
 #define VF_RES_HAND2              0x0B16  /* str: The rest of res_hand, the same way */
 #define VF_RES_PLANT2             0x0B17  /* str: The rest of res_plant, the same way */
+#define VF_CONTRACT_BRIEF0        0x0B18  /* str: The tracked contract's brief from the game's data (places as [Location]), first part */
+#define VF_CONTRACT_BRIEF1        0x0B19  /* str: Brief, second part (each part cut at a space) */
+#define VF_CONTRACT_BRIEF2        0x0B1A  /* str: Brief, third part */
+#define VF_CONTRACT_BRIEF3        0x0B1B  /* str: Brief, last part (ends in ... when there's more) */
+#define VF_CONTRACT_ENEMY0        0x0B1C  /* str: Who you'll meet, from the contract's spawns: "Defenders, criminal, rating 4|1-2" */
+#define VF_CONTRACT_ENEMY1        0x0B1D  /* str: Second kind of enemy */
+#define VF_CONTRACT_ENEMY2        0x0B1E  /* str: Third kind of enemy */
 #define VF_STICK_SHAKER           0x0C00  /* f32: Stall warning 0..1 */
 #define VF_GUNFIRE                0x0C01  /* f32: Recoil 0..1 */
 #define VF_TURRET_PRESENT         0x0D00  /* bool: Operating a manned turret */
@@ -480,5 +487,5 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_SESSION_SUMMARY        0x19A4  /* str: The session that ended: "seconds|aUEC earned|contracts|kills|deaths|crashes|ships" */
 #define VF_DIST_AU                0x19A5  /* u8: 1: panels show distances over 10,000 km in AU (the app's Navigation setting) */
 
-#define VMFD_FIELD_COUNT 473
+#define VMFD_FIELD_COUNT 480
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

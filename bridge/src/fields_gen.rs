@@ -369,6 +369,20 @@ pub mod id {
     pub const RES_HAND2: u16 = 0x0B16;
     /// The rest of res_plant, the same way
     pub const RES_PLANT2: u16 = 0x0B17;
+    /// The tracked contract's brief from the game's data (places as [Location]), first part
+    pub const CONTRACT_BRIEF0: u16 = 0x0B18;
+    /// Brief, second part (each part cut at a space)
+    pub const CONTRACT_BRIEF1: u16 = 0x0B19;
+    /// Brief, third part
+    pub const CONTRACT_BRIEF2: u16 = 0x0B1A;
+    /// Brief, last part (ends in ... when there's more)
+    pub const CONTRACT_BRIEF3: u16 = 0x0B1B;
+    /// Who you'll meet, from the contract's spawns: "Defenders, criminal, rating 4|1-2"
+    pub const CONTRACT_ENEMY0: u16 = 0x0B1C;
+    /// Second kind of enemy
+    pub const CONTRACT_ENEMY1: u16 = 0x0B1D;
+    /// Third kind of enemy
+    pub const CONTRACT_ENEMY2: u16 = 0x0B1E;
     /// Stall warning 0..1
     pub const STICK_SHAKER: u16 = 0x0C00;
     /// Recoil 0..1
@@ -1136,6 +1150,13 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x0B15, "res_roc2", Ty::Str),
     (0x0B16, "res_hand2", Ty::Str),
     (0x0B17, "res_plant2", Ty::Str),
+    (0x0B18, "contract_brief0", Ty::Str),
+    (0x0B19, "contract_brief1", Ty::Str),
+    (0x0B1A, "contract_brief2", Ty::Str),
+    (0x0B1B, "contract_brief3", Ty::Str),
+    (0x0B1C, "contract_enemy0", Ty::Str),
+    (0x0B1D, "contract_enemy1", Ty::Str),
+    (0x0B1E, "contract_enemy2", Ty::Str),
     (0x0C00, "stick_shaker", Ty::F32),
     (0x0C01, "gunfire", Ty::F32),
     (0x0D00, "turret_present", Ty::Bool),

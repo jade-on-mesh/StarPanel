@@ -1172,8 +1172,34 @@ async fn main() -> Result<()> {
                     let info = (!cid.is_empty()).then(|| gamedata::current().and_then(|g| g.contract_info.get(&cid).cloned())).flatten();
                     snap.put(
                         fields_gen::id::CONTRACT_INFO,
-                        info.map_or(wire::Value::Absent, |i| wire::Value::Str(format!("{}|{}|{:.0}|{}", i.stars, i.buy_in, i.minutes, i.rep))),
+                        info.as_ref().map_or(wire::Value::Absent, |i| wire::Value::Str(format!("{}|{}|{:.0}|{}", i.stars, i.buy_in, i.minutes, i.rep))),
                     );
+                    // Its brief in four parts cut at spaces, and up to three kinds of enemy.
+                    let brief = info.as_ref().map(|i| i.brief.clone()).unwrap_or_default();
+                    let mut rest = brief.as_str();
+                    let bf = [fields_gen::id::CONTRACT_BRIEF0, fields_gen::id::CONTRACT_BRIEF1, fields_gen::id::CONTRACT_BRIEF2, fields_gen::id::CONTRACT_BRIEF3];
+                    for (n, f) in bf.iter().enumerate() {
+                        if rest.is_empty() {
+                            snap.put(*f, wire::Value::Absent);
+                            continue;
+                        }
+                        let last = n == bf.len() - 1;
+                        let part = if last && rest.len() > 63 {
+                            format!("{}...", wire::truncate_utf8(rest, 60).trim_end())
+                        } else {
+                            let (head, _) = split_field(rest);
+                            head
+                        };
+                        rest = &rest[(part.trim_end_matches("...").len()).min(rest.len())..];
+                        snap.put(*f, wire::Value::Str(part.trim().to_owned()));
+                        if last {
+                            rest = "";
+                        }
+                    }
+                    let enemies = info.as_ref().map(|i| i.enemies.clone()).unwrap_or_default();
+                    for (n, f) in [fields_gen::id::CONTRACT_ENEMY0, fields_gen::id::CONTRACT_ENEMY1, fields_gen::id::CONTRACT_ENEMY2].iter().enumerate() {
+                        snap.put(*f, enemies.get(n).map_or(wire::Value::Absent, |e| wire::Value::Str(wire::truncate_utf8(e, 62).to_owned())));
+                    }
                     let left_s = match snap.get(fields_gen::id::CONTRACT_ENDS_MS) {
                         wire::Value::I64(end) if *end > 0 => Some((*end - chrono::Utc::now().timestamp_millis()) / 1000),
                         _ => None,

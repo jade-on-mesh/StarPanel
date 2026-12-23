@@ -284,7 +284,7 @@ static struct {
     lv_obj_t *m_none, *m_body, *m_title, *m_giver, *m_prog, *m_due, *m_age, *m_obj, *m_place, *m_place_row, *m_prev[4];
     lv_obj_t *pl_head, *pl_t[4], *pl_s[4];
     lv_obj_t *l_sys, *l_place, *l_juris, *l_arm, *l_cs, *l_uec, *l_mon, *l_priv, *l_restr, *m_haul, *m_bp, *w_crew;
-    lv_obj_t *l_res_h, *l_res[4], *m_needs;
+    lv_obj_t *l_res_h, *l_res[4], *m_needs, *m_brief_h, *m_brief, *m_en_h, *m_en[3];
     lv_obj_t *op, *wp, *cpw, *r_box, *r_where, *r_head[4], *r_list[4], *r_none;   // the resources, big
     // trade
     lv_obj_t *tr_msg, *tr_where, *tr_age, *tr_cargo, *tr_rows[8][5], *tr_routes[6][3], *tr_body, *tr_rh, *tr_chain;
@@ -831,6 +831,25 @@ static void build_msn(void) {
         M.m_prev[i] = line_label(op, F.small, T->dim, "");
         lv_obj_set_style_text_decor(M.m_prev[i], LV_TEXT_DECOR_STRIKETHROUGH, 0);
     }
+    // From the game's data: who you'll meet, and the contract's brief (it can be long: scroll).
+    M.m_en_h = line_label(op, F.small, T->accent, ui_up("Enemies"));
+    for (int i = 0; i < 3; i++) {
+        M.m_en[i] = ui_box(op);
+        lv_obj_set_size(M.m_en[i], LV_PCT(100), LV_SIZE_CONTENT);
+        lv_obj_set_flex_flow(M.m_en[i], LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(M.m_en[i], LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_t *l = ui_label(M.m_en[i], F.small, T->text, "");
+        lv_obj_set_flex_grow(l, 1);
+        lv_obj_set_width(l, 1);
+        one_line(l);
+        ui_label(M.m_en[i], F.small, T->text, "");
+    }
+    M.m_brief_h = line_label(op, F.small, T->accent, ui_up("Brief"));
+    M.m_brief = wrap_label(op, F.small, T->dim, "");
+    lv_obj_set_flex_align(op, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_add_flag(op, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_scroll_dir(op, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(op, LV_SCROLLBAR_MODE_ACTIVE);
     // Where you are: the place, its jurisdiction, armistice, CrimeStat and your UEC (VerseGuide's
     // directions are on NAV).
     lv_obj_t *wp = panel(cols, "where you are", 1, false);
@@ -938,6 +957,35 @@ static void update_msn(void) {
     }
 
     bool has = vmfd_b(VF_HAS_CONTRACT);
+    {
+        // The tracked contract's enemies ("label|count") and brief, from the game's data.
+        bool anyen = false;
+        for (int i = 0; i < 3 && M.m_en[i]; i++) {
+            const char *e = has ? vmfd_get_s((uint16_t)(VF_CONTRACT_ENEMY0 + i)) : NULL;
+            show(M.m_en[i], e && *e);
+            if (!e || !*e) continue;
+            anyen = true;
+            char lab[72];
+            snprintf(lab, sizeof lab, "%s", e);
+            char *bar = strrchr(lab, '|');
+            const char *cnt = "";
+            if (bar) { *bar = 0; cnt = bar + 1; }
+            ui_set_text(lv_obj_get_child(M.m_en[i], 0), lab);
+            ui_set_text(lv_obj_get_child(M.m_en[i], 1), cnt);
+        }
+        show(M.m_en_h, anyen);
+        char brief[264] = "";
+        size_t bn = 0;
+        for (int i = 0; i < 4 && has; i++) {
+            const char *p = vmfd_get_s((uint16_t)(VF_CONTRACT_BRIEF0 + i));
+            if (p && *p && bn < sizeof brief) bn += snprintf(brief + bn, sizeof brief - bn, "%s%s", bn ? " " : "", p);
+        }
+        if (M.m_brief) {
+            ui_set_text(M.m_brief, brief);
+            show(M.m_brief, bn > 0);
+            show(M.m_brief_h, bn > 0);
+        }
+    }
     // No contract and no planner: the resources take the contract's and objective's room.
     bool idle = !has && !s_pl_any;
     show(M.r_box, idle);
@@ -1000,6 +1048,7 @@ static void update_msn(void) {
     for (int i = 0; i < 4; i++) {
         const char *p = vmfd_get_s((uint16_t)(VF_OBJ_PREV0 + i));
         ui_set_text(M.m_prev[i], has && p ? p : "");
+        show(M.m_prev[i], has && p && *p);   // empty lines would push the enemies and brief down
     }
     // Hauling: "pickups done|pickups|drop-offs done|drop-offs".
     const char *h = vmfd_get_s(VF_HAUL);

@@ -213,6 +213,13 @@
 0x0B15  res_roc2             str     The rest of res_roc, the same way
 0x0B16  res_hand2            str     The rest of res_hand, the same way
 0x0B17  res_plant2           str     The rest of res_plant, the same way
+0x0B18  contract_brief0      str     The tracked contract's brief from the game's data (places as [Location]), first part
+0x0B19  contract_brief1      str     Brief, second part (each part cut at a space)
+0x0B1A  contract_brief2      str     Brief, third part
+0x0B1B  contract_brief3      str     Brief, last part (ends in ... when there's more)
+0x0B1C  contract_enemy0      str     Who you'll meet, from the contract's spawns: "Defenders, criminal, rating 4|1-2"
+0x0B1D  contract_enemy1      str     Second kind of enemy
+0x0B1E  contract_enemy2      str     Third kind of enemy
 
 # --- force feedback and turret -----------------------------------------------------------------
 0x0C00  stick_shaker         f32     Stall warning 0..1
