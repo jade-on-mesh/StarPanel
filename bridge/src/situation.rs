@@ -214,7 +214,9 @@ const FIGHT_LINGER: Duration = Duration::from_secs(30);
 const HURT: f32 = 0.05;
 const HURT_WINDOW: Duration = Duration::from_secs(2);
 const COMBAT_LINGER: Duration = Duration::from_secs(20);
-const MISSION_SHOW: Duration = Duration::from_secs(30);
+// The Mission page stays on one panel after accepting a contract until you move on (in a ship,
+// quantum travel), or for 15 minutes at most.
+const MISSION_SHOW: Duration = Duration::from_secs(15 * 60);
 
 #[derive(Default)]
 pub struct Director {
@@ -290,7 +292,7 @@ impl Director {
         };
         let ctx = context(situ, f);
         coord.set_context(&ctx);
-        // The contract card stays until 30 s pass or the player moves on to something else.
+        // The contract card stays until the player moves on to something else (or MISSION_SHOW passes).
         if self.mission_until.is_some() && self.mission_situ.is_none() {
             self.mission_situ = Some(situ);
         }
