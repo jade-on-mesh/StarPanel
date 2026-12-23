@@ -596,6 +596,18 @@ impl Voice {
             crate::vosk::run(data_dir.to_path_buf(), wake.to_owned(), all, mic.map(str::to_owned), vosk_tx, stop.clone());
             vosk_stop = Some(stop);
         } else if listen {
+            // Windows speech hears the sound StarScreen captures itself (as Vosk does), sent over
+            // 127.0.0.1: the helper's own capture gave some headsets' microphones only silence.
+            if cfg!(windows) {
+                if let Ok(l) = std::net::TcpListener::bind(("127.0.0.1", 0)) {
+                    if let Ok(port) = l.local_addr().map(|a| a.port()) {
+                        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+                        feed_recogniser(l, mic.map(str::to_owned), stop.clone());
+                        vosk_stop = Some(stop);
+                        writeln!(stdin, "AUDIO {port}")?;
+                    }
+                }
+            }
             let all: Vec<&str> = list.iter().map(|(p, _)| *p).collect();
             writeln!(stdin, "PHRASES {}|{}", wake, all.join("|"))?;
         }
@@ -615,6 +627,41 @@ impl Voice {
         let rest = s.strip_prefix(&self.wake.to_lowercase()).unwrap_or(&s).trim().to_owned();
         self.list.iter().find(|(p, _)| *p == rest).cloned()
     }
+}
+
+/// Captures the microphone and sends it, 16 kHz 16-bit mono, to the speech helper once it connects.
+/// A microphone that goes away is opened again every few seconds.
+fn feed_recogniser(l: std::net::TcpListener, mic: Option<String>, stop: std::sync::Arc<std::sync::atomic::AtomicBool>) {
+    use std::sync::atomic::Ordering;
+    std::thread::spawn(move || {
+        let Ok((mut sock, _)) = l.accept() else { return };
+        let _ = sock.set_nodelay(true);
+        let mut bytes: Vec<u8> = Vec::new();
+        while !stop.load(Ordering::Relaxed) {
+            let mut gone = false;
+            let r = crate::voiceaudio::stream(16000, mic.as_deref(), &mut |samples| {
+                if stop.load(Ordering::Relaxed) {
+                    return false;
+                }
+                bytes.clear();
+                for v in samples {
+                    bytes.extend_from_slice(&v.to_le_bytes());
+                }
+                if sock.write_all(&bytes).is_err() {
+                    gone = true;
+                    return false;
+                }
+                true
+            });
+            if gone {
+                return; // the helper ended
+            }
+            if let Err(e) = r {
+                tracing::warn!("voice: couldn't capture the microphone for Windows speech: {e:#}");
+            }
+            std::thread::sleep(std::time::Duration::from_secs(3));
+        }
+    });
 }
 
 impl Drop for Voice {

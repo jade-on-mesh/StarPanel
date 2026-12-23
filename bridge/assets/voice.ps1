@@ -60,6 +60,31 @@ public static class SpMic {
     public static long Bytes;
     public static int Peak;
 
+    // 16 kHz, 16-bit, mono sound that StarScreen captures itself (the way Vosk hears it) and sends
+    // over 127.0.0.1: some headsets give this helper's own capture nothing but silence.
+    public static Stream FromStarScreen(int port) {
+        var stream = new MicStream();
+        var client = new System.Net.Sockets.TcpClient();
+        client.Connect(System.Net.IPAddress.Loopback, port);
+        var ns = client.GetStream();
+        var t = new Thread(() => {
+            var buf = new byte[3200];
+            try {
+                while (true) {
+                    int n = ns.Read(buf, 0, buf.Length);
+                    if (n <= 0) break;
+                    if ((n & 1) == 1) { int m = ns.Read(buf, n, 1); if (m > 0) n += m; }
+                    stream.Push(buf, n);
+                    Bytes += n;
+                    for (int k = 0; k + 1 < n; k += 2) { int v = Math.Abs((int)BitConverter.ToInt16(buf, k)); if (v > Peak) Peak = v; }
+                }
+            } catch { }
+        });
+        t.IsBackground = true;
+        t.Start();
+        return stream;
+    }
+
     // 16 kHz, 16-bit, mono from device `id` into the returned stream (Windows converts the rate).
     public static Stream Capture(int id) {
         var stream = new MicStream();
@@ -172,7 +197,7 @@ public static class SpRec {
         return null;
     }
 
-    public static string Start(string wake, string[] phrases, string mic) {
+    public static string Start(string wake, string[] phrases, string mic, int audioPort) {
         var all = System.Speech.Recognition.SpeechRecognitionEngine.InstalledRecognizers();
         var names = new List<string>();
         foreach (var r in all) names.Add(r.Description + " [" + r.Culture.Name + "]");
@@ -207,7 +232,20 @@ public static class SpRec {
             rec.LoadGrammar(cmdOnly);
         }
         int id = mic.Length > 0 ? SpMic.Find(mic) : -1;
-        if (id >= 0) {
+        string micName = id >= 0 ? SpMic.Names()[id] : (mic.Length > 0 ? mic : "the default microphone");
+        bool fed = false;
+        if (audioPort > 0) {
+            try {
+                var fmt0 = new System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, System.Speech.AudioFormat.AudioBitsPerSample.Sixteen, System.Speech.AudioFormat.AudioChannel.Mono);
+                rec.SetInputToAudioStream(SpMic.FromStarScreen(audioPort), fmt0);
+                Say("INFO listening to " + micName + " (captured by StarScreen)");
+                fed = true;
+            } catch (Exception ex) {
+                Say("INFO StarScreen's capture didn't connect (" + ex.Message + "): capturing here");
+            }
+        }
+        if (fed) {
+        } else if (id >= 0) {
             var fmt = new System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, System.Speech.AudioFormat.AudioBitsPerSample.Sixteen, System.Speech.AudioFormat.AudioChannel.Mono);
             rec.SetInputToAudioStream(SpMic.Capture(id), fmt);
             Say("INFO listening to " + SpMic.Names()[id]);
@@ -247,7 +285,7 @@ public static class SpRec {
                 Say("PROBLEM " + e.AudioSignalProblem);
         };
         rec.AudioLevelUpdated += (s, e) => { if (e.AudioLevel > levelPeak) levelPeak = e.AudioLevel; };
-        bool named = id >= 0;
+        bool named = id >= 0 || fed;
         var t = new Thread(() => {
             long lastBytes = 0;
             while (true) {
@@ -257,8 +295,8 @@ public static class SpRec {
                     // The microphone's own sound, as captured, whatever the recogniser makes of it.
                     int raw = (int)Math.Min(100, Math.Sqrt(SpMic.Peak / 32767.0) * 100);
                     long b = SpMic.Bytes;
-                    if (b == lastBytes) Say("INFO no sound data from " + SpMic.Names()[id] + " (Windows gives StarScreen nothing from it)");
-                    else if (SpMic.Peak == 0) Say("INFO " + SpMic.Names()[id] + " sends silence: check Windows' microphone privacy settings and that it isn't muted");
+                    if (b == lastBytes) Say("INFO no sound data from " + micName + " (Windows gives StarScreen nothing from it)");
+                    else if (SpMic.Peak == 0) Say("INFO " + micName + " sends silence: check Windows' microphone privacy settings and that it isn't muted");
                     lastBytes = b;
                     SpMic.Peak = 0;
                     if (raw > lvl) lvl = raw;
@@ -317,13 +355,14 @@ $synth = New-Object System.Speech.Synthesis.SpeechSynthesizer
 $synth.Rate = 1
 $rec = $null
 $mic = ''
+$audioPort = 0
 
 function Start-Recognizer($line) {
     $parts = $line.Substring(8).Split('|')
     $wake = $parts[0]
     $phrases = [string[]]@($parts[1..($parts.Length - 1)] | Where-Object { $_ -ne '' })
     try {
-        $err = [SpRec]::Start($wake, $phrases, $mic)
+        $err = [SpRec]::Start($wake, $phrases, $mic, $audioPort)
         if ($err) { [SpRec]::Say("NOREC $err"); return $null }
         [SpRec]::Say('READY')
         return $true
@@ -338,6 +377,7 @@ while ($true) {
     $line = $stdin.ReadLine()
     if ($null -eq $line) { break }
     if ($line.StartsWith('MIC ')) { $mic = $line.Substring(4).Trim() }
+    elseif ($line.StartsWith('AUDIO ')) { $p = 0; if ([int]::TryParse($line.Substring(6).Trim(), [ref]$p)) { $audioPort = $p } }
     elseif ($line.StartsWith('PHRASES ')) { $rec = Start-Recognizer $line }
     elseif ($line.StartsWith('SAY ')) { $synth.SpeakAsyncCancelAll(); [void]$synth.SpeakAsync($line.Substring(4)) }
     elseif ($line.StartsWith('VOLUME ')) { $vol = 0; if ([int]::TryParse($line.Substring(7).Trim(), [ref]$vol)) { $synth.Volume = [Math]::Max(0, [Math]::Min(100, $vol)) } }
