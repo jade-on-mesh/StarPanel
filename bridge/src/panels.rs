@@ -334,6 +334,9 @@ fn run_session_inner(
                     if kind == 1 && name != "recorder" && coord_id.is_none() {
                         *coord_id = Some(shared.coord.lock().expect("coord").join(&port));
                     }
+                    if let Some(id) = *coord_id {
+                        shared.coord.lock().expect("coord").set_board(id, &board);
+                    }
                     panel_name = name;
                     subs = Some(indices);
                     shape_sent = 0;

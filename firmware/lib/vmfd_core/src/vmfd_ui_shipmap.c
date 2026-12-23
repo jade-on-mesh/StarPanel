@@ -280,12 +280,40 @@ static void draw_waypoint(lv_layer_t *layer, int x, int y, int r, const char *la
 // The mission waypoint on a chart. pos(i) gives a body's position on the view shown,
 // or false when it isn't on it.
 typedef bool (*body_pos_fn)(int idx, int32_t *x, int32_t *y, void *ctx);
+// A contract accepted in the last minute: its place pulses on the map (and the map redraws for it).
+static bool msn_fresh(void) {
+    int64_t now = 0, since = 0;
+    if (!vmfd_b(VF_HAS_CONTRACT) || !vmfd_get_l(VF_GAME_TIME_MS, &now) || !vmfd_get_l(VF_CONTRACT_SINCE_MS, &since) || since <= 0) return false;
+    return now - since >= 0 && now - since < 60000;
+}
+
 static void draw_markers(lv_layer_t *layer, const chart_t *c, body_pos_fn pos, void *ctx, const lv_font_t *f) {
     if (!c) return;
     const char *mp = vmfd_get_s(VF_MSN_PLACE);
     int mi = body_index(c, mp);
     int32_t x, y;
-    if (mi >= 0 && vmfd_b(VF_HAS_CONTRACT) && pos(mi, &x, &y, ctx)) draw_waypoint(layer, x - 16, y - 10, g_compact ? 4 : 6, "MSN", f);
+    if (mi >= 0 && vmfd_b(VF_HAS_CONTRACT) && pos(mi, &x, &y, ctx)) {
+        if (msn_fresh()) {
+            // Just accepted: rings spreading out from the place, and its name on the marker.
+            uint32_t t = lv_tick_get();
+            int base = g_compact ? 8 : 12, grow = g_compact ? 14 : 22;
+            for (int k = 0; k < 2; k++) {
+                uint32_t ph = (t + k * 600) % 1200;
+                lv_draw_arc_dsc_t a;
+                lv_draw_arc_dsc_init(&a);
+                a.center.x = x; a.center.y = y;
+                a.radius = (uint16_t)(base + grow * ph / 1200);
+                a.start_angle = 0; a.end_angle = 360;
+                a.width = 2;
+                a.color = C(T->caution);
+                a.opa = (lv_opa_t)(LV_OPA_COVER - (LV_OPA_COVER * ph / 1200));
+                lv_draw_arc(layer, &a);
+            }
+            draw_waypoint(layer, x - 16, y - 10, g_compact ? 5 : 8, mp, f);
+        } else {
+            draw_waypoint(layer, x - 16, y - 10, g_compact ? 4 : 6, "MSN", f);
+        }
+    }
     // Starglance wingmates at the body they're at (or heading to, hollow), with their initial.
     if (vmfd_i(VF_WING_SRC, 0) != 2) return;
     int stack[64] = {0};
@@ -919,6 +947,7 @@ void shipmap_update_map(void) {
     if (on) ui_planet_update(s_globe);
     uint32_t key = map_key();
     uintptr_t old = (uintptr_t)lv_obj_get_user_data(s_map);
+    if (msn_fresh()) lv_obj_invalidate(s_map);   // the rings spread
     if (old != key) {
         lv_obj_set_user_data(s_map, (void *)(uintptr_t)key);
         lv_obj_invalidate(s_map);

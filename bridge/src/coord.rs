@@ -39,6 +39,27 @@ struct Panel {
     user_at: Option<Instant>,
     /// The context the player picked this panel's page in: it stays until the context changes.
     pin: Option<String>,
+    /// Its screen's diagonal in tenths of an inch (from its board), for "the largest panel".
+    size: u16,
+}
+
+/// A board's screen diagonal in tenths of an inch (0 when not known).
+pub fn screen_size(board: &str) -> u16 {
+    match board {
+        "crow70" | "waveshare7" | "sunton70" | "ws7b" | "guitionp4" => 70,
+        "tab5" => 50,
+        "tdisplayp4" => 41,
+        "crow50" | "sunton50" | "guition50" => 50,
+        "waveshare43" | "guition43" => 43,
+        "cyd40" => 40,
+        "crow35" => 35,
+        "cyd28" | "t4s3" => 28,
+        "wsamoled241" => 24,
+        "round21" => 21,
+        "desktop" => 150,
+        "android" => 100,
+        _ => 0,
+    }
 }
 
 #[derive(Default)]
@@ -82,8 +103,16 @@ impl Coord {
             touched: Instant::now(),
             user_at: None,
             pin: None,
+            size: 0,
         });
         id
+    }
+
+    /// Its board, once it says: the screen's size decides which panel is "the largest".
+    pub fn set_board(&mut self, id: u64, board: &str) {
+        if let Some(p) = self.panels.iter_mut().find(|p| p.id == id) {
+            p.size = screen_size(board);
+        }
     }
 
     /// A panel told us where it sits in a panel wall (1 left, 2 centre, 3 right, 4 overhead,
@@ -193,6 +222,12 @@ impl Coord {
     ///
     /// `allowed`: the only pages that make sense now (on foot), spare panels included; None: any.
     pub fn apply_situation(&mut self, pages: &[&str], why: &str, allowed: Option<&[&str]>) {
+        self.apply_situation_as(pages, why, allowed, false);
+    }
+
+    /// With `largest_first`, the first page goes to the biggest screen (a contract accepted: the
+    /// Mission page on the largest panel), else panels go in the order they connected.
+    pub fn apply_situation_as(&mut self, pages: &[&str], why: &str, allowed: Option<&[&str]>, largest_first: bool) {
         let ctx = self.context.clone();
         // A page the player picked in this context stays; one picked in another context (seconds
         // ago, climbing out of the seat) doesn't fit what they're doing now.
@@ -212,7 +247,11 @@ impl Coord {
         }
         let mut taken: Vec<String> = self.panels.iter().filter(|p| busy(p)).map(|p| p.page.clone()).collect();
         let mut order: Vec<usize> = (0..self.panels.len()).filter(|&i| !busy(&self.panels[i])).collect();
-        order.sort_by_key(|&i| self.panels[i].id);
+        if largest_first {
+            order.sort_by_key(|&i| (std::cmp::Reverse(self.panels[i].size), self.panels[i].id));
+        } else {
+            order.sort_by_key(|&i| self.panels[i].id);
+        }
         let mut group_page: Vec<(Vec<String>, String)> = Vec::new();
         let mut assigned: Vec<(usize, String)> = Vec::new();
         let mut spare: Vec<usize> = Vec::new();
@@ -421,5 +460,23 @@ mod tests {
             c.battle_stations();
             assert!(c.duplicates().is_empty(), "{n} panels after battle stations: {:?}", c.duplicates());
         }
+    }
+}
+
+#[cfg(test)]
+mod largest_tests {
+    use super::*;
+    #[test]
+    fn the_contract_card_goes_to_the_biggest_screen() {
+        let mut c = Coord::new(HashMap::new(), vec![], false);
+        let small = c.join("COM5");
+        let big = c.join("COM23");
+        c.set_board(small, "crow35");
+        c.set_board(big, "crow70");
+        let _ = (c.take_pending_auto(small), c.take_pending_auto(big));
+        c.set_context("foot");
+        c.apply_situation_as(&["MSN", "VIT"], "Contract accepted", None, true);
+        assert_eq!(c.take_pending_auto(big).map(|p| p.0), Some("MSN".into()));
+        assert_eq!(c.take_pending_auto(small).map(|p| p.0), Some("VIT".into()));
     }
 }

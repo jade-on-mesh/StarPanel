@@ -67,6 +67,8 @@ pub struct Facts {
     pub target_dist: f32,
     pub contract: bool,
     pub contract_id: String,
+    /// The contract's objective names a place the map knows.
+    pub msn_place: bool,
     pub trade_here: bool,
     pub cargo: i32,
 }
@@ -112,6 +114,7 @@ impl Facts {
                 Value::Str(x) => x.clone(),
                 _ => String::new(),
             },
+            msn_place: matches!(s.get(id::MSN_PLACE), Value::Str(p) if !p.is_empty()),
             trade_here: u8_of(s.get(id::TRADE_STATE)) == 2,
             cargo: match s.get(id::CARGO_SCU) {
                 Value::I32(c) => *c,
@@ -220,7 +223,7 @@ const MISSION_SHOW: Duration = Duration::from_secs(15 * 60);
 
 #[derive(Default)]
 pub struct Director {
-    applied: Option<(Situ, bool, String)>,      // the situation (and whether the mission card was on top) last put on the panels
+    applied: Option<(Situ, bool, String, bool)>,      // the situation (and whether the mission card was on top) last put on the panels
     candidate: Option<(Situ, Instant)>, // a new situation waiting to settle
     combat_until: Option<Instant>,
     contract_seen: Option<String>,      // None until the first look (a contract already tracked at start isn't news)
@@ -304,7 +307,9 @@ impl Director {
 
         // Settle, except for what can't wait.
         let urgent = matches!(situ, Situ::Combat | Situ::Quantum | Situ::FootFight);
-        let want = (situ, mission && !matches!(situ, Situ::Combat | Situ::FootFight), ctx);
+        let card_on = mission && !matches!(situ, Situ::Combat | Situ::FootFight);
+        // The objective's place can come a moment after the contract: the map joins in then.
+        let want = (situ, card_on, ctx, card_on && f.msn_place);
         if self.applied.as_ref() == Some(&want) {
             self.candidate = None;
             return;
@@ -331,13 +336,19 @@ impl Director {
         }
         let (mut list, mut why) = pages(situ, f);
         if card {
+            // The Mission page on the largest panel, and the map with the contract's place on the
+            // next one, when the objective names a place it knows.
             list.retain(|p| *p != "MSN");
             list.insert(0, "MSN");
+            if f.msn_place {
+                list.retain(|p| *p != "MAP");
+                list.insert(1, "MAP");
+            }
             why = "Contract accepted";
         }
         tracing::info!("situation: {why} -> {}", list.join(", "));
         let allowed = matches!(situ, Situ::OnFoot | Situ::Eva | Situ::FootFight).then_some(FOOT_PAGES);
-        coord.apply_situation(&list, why, allowed);
+        coord.apply_situation_as(&list, why, allowed, card);
     }
 }
 
