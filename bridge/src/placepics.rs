@@ -1,8 +1,8 @@
 //! A picture of where you are, from the Star Citizen Wiki (starcitizen.tools).
 //!
 //! When the game says you're somewhere new, a worker looks the place up on the wiki (and, if the
-//! place has no picture, the planet or moon), takes the first picture under a Creative Commons
-//! licence (never CIG's own images, icons or placeholders), downloads a 480-pixel copy once and
+//! place has no picture, the planet or moon), takes the first picture it uses (one under a Creative
+//! Commons licence first; never icons, logos, maps or placeholders), downloads a 480-pixel copy once and
 //! keeps it in StarScreen's data folder with who took it and its licence. The panels show it with
 //! that credit. Nothing is uploaded; the wiki only sees which page is asked for.
 
@@ -48,7 +48,13 @@ struct Entry {
     h: u32,
     /// Seconds since 1970 when it was looked up.
     at: u64,
+    /// The rule it was looked up under: a "nothing found" from an older, stricter rule is tried again.
+    #[serde(default)]
+    rule: u8,
 }
+
+/// Any picture the wiki uses now, not only Creative Commons ones (Jade's call, 2026-12-24).
+const RULE: u8 = 2;
 
 fn dir() -> PathBuf {
     crate::paths::data_dir().join("places")
@@ -193,6 +199,8 @@ fn choose(a: &ureq::Agent, files: &[String]) -> Result<Option<(String, String, S
         ],
     )?;
     let pages = j["query"]["pages"].as_array().cloned().unwrap_or_default();
+    // A Creative Commons picture first, else any the wiki uses (credited all the same).
+    for cc in [true, false] {
     for f in files {
         let Some(p) = pages.iter().find(|p| p["title"].as_str().map(|t| t.replace('_', " ")) == Some(f.replace('_', " "))) else { continue };
         let Some(ii) = p["imageinfo"].as_array().and_then(|i| i.first()) else { continue };
@@ -201,12 +209,13 @@ fn choose(a: &ureq::Agent, files: &[String]) -> Result<Option<(String, String, S
             continue;
         }
         let lic = ii["extmetadata"]["LicenseShortName"]["value"].as_str().unwrap_or("");
-        if !usable_license(lic) {
+        if cc && !usable_license(lic) {
             continue;
         }
         let Some(url) = ii["thumburl"].as_str() else { continue };
         let artist = plain(ii["extmetadata"]["Artist"]["value"].as_str().unwrap_or(""));
         return Ok(Some((f.clone(), url.to_owned(), artist, lic.to_owned(), w, h)));
+    }
     }
     Ok(None)
 }
@@ -286,7 +295,7 @@ fn picture_of(a: &ureq::Agent, name: &str) -> Result<Option<(Entry, Vec<u8>)>> {
     if let Ok(s) = std::fs::read_to_string(&meta) {
         if let Ok(e) = serde_json::from_str::<Entry>(&s) {
             if e.file.is_empty() {
-                if now().saturating_sub(e.at) < RETRY_NONE.as_secs() {
+                if e.rule >= RULE && now().saturating_sub(e.at) < RETRY_NONE.as_secs() {
                     return Ok(None);
                 }
             } else if let Ok(b) = std::fs::read(&img) {
@@ -300,16 +309,16 @@ fn picture_of(a: &ureq::Agent, name: &str) -> Result<Option<(Entry, Vec<u8>)>> {
         None => None,
     };
     let Some((file, url, artist, license, w, h)) = found else {
-        let e = Entry { at: now(), ..Default::default() };
+        let e = Entry { at: now(), rule: RULE, ..Default::default() };
         let _ = std::fs::write(&meta, serde_json::to_string(&e)?);
-        tracing::info!("no picture of {name} on the Star Citizen Wiki under a Creative Commons licence");
+        tracing::info!("no picture of {name} on the Star Citizen Wiki");
         return Ok(None);
     };
     let mut bytes = Vec::new();
     use std::io::Read;
     a.get(&url).call().with_context(|| format!("couldn't download {file}"))?.into_reader().take(8 << 20).read_to_end(&mut bytes)?;
     std::fs::write(&img, &bytes)?;
-    let e = Entry { file, artist, license, w, h, at: now() };
+    let e = Entry { file, artist, license, w, h, at: now(), rule: RULE };
     std::fs::write(&meta, serde_json::to_string(&e)?)?;
     tracing::info!("picture of {name} from the Star Citizen Wiki: {} ({}, {})", e.file, if e.artist.is_empty() { "?" } else { &e.artist }, e.license);
     Ok(Some((e, bytes)))
@@ -369,7 +378,7 @@ fn starmap_picture(a: &ureq::Agent, planet: &str, item: i64) -> Result<Option<(S
     resp.into_reader().take(16 << 20).read_to_end(&mut bytes)?;
     let who = starmap_uploader(&bytes).unwrap_or_default();
     std::fs::write(&img, &bytes)?;
-    let e = Entry { file: format!("{item}.png"), artist: who.clone(), license: "StarMap".into(), w: 0, h: 0, at: now() };
+    let e = Entry { file: format!("{item}.png"), artist: who.clone(), license: "StarMap".into(), w: 0, h: 0, at: now(), rule: RULE };
     std::fs::write(&meta, serde_json::to_string(&e)?)?;
     tracing::info!("screenshot of StarMap place {item}{}", if who.is_empty() { String::new() } else { format!(" by {who}") });
     Ok(Some((who, bytes)))
