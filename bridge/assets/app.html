@@ -30,6 +30,8 @@ nav button:focus-visible { outline: 2px solid var(--side-dim); }
 nav .foot { margin-top: auto; font-size: 12px; color: var(--side-dim); padding: 0 6px; }
 nav .foot button.linkish { all: unset; cursor: pointer; text-decoration: underline; color: var(--side-text); font-weight: 400; padding: 0; }
 nav .foot button.linkish:focus-visible { outline: 2px solid var(--side-dim); }
+nav .lang { margin: 0 6px 10px; }
+nav .lang select { width: 100%; padding: 6px 8px; font-size: 13px; background: var(--side-sel); color: var(--side-text); border: 1px solid #26324C; }
 a { color: var(--accent); }
 main { flex: 1; padding: 26px 32px; overflow: auto; min-width: 0; }
 h1 { font-size: 22px; margin: 0 0 4px; }
@@ -108,6 +110,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
 .step.on { border-color: var(--accent); color: var(--text); }
 .step b { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; }
 @media (max-width: 760px) { body { flex-direction: column; } nav { width: auto; flex-direction: row; flex-wrap: wrap; } nav .logo, nav .tag, nav .foot { display: none; } .steps { grid-template-columns: 1fr; } }
+@media (max-width: 760px) { nav .lang { margin: 0; } }
 .os-linux .win-only, .os-windows .linux-only { display: none; }
 
 .thgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
@@ -124,472 +127,477 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
 </style>
 </head>
 <body>
-<nav aria-label="Sections">
+<nav aria-label="Sections" data-i18n-aria-label="nav.aria">
   <div class="logo">{{LOGO}}</div>
-  <div class="tag">Physical cockpit displays</div>
-  <button data-tab="home" aria-current="page">Status</button>
-  <button data-tab="navigate">Navigation</button>
-  <button data-tab="refinery">Resources</button>
-  <button data-tab="wall">Wall layout</button>
-  <button data-tab="themes">Themes</button>
-  <button data-tab="mypage">Page designer</button>
-  <button data-tab="logbook">Logbook</button>
-  <button data-tab="flash">Flash a panel</button>
-  <button data-tab="options">Options</button>
-  <button data-tab="updates">Updates</button>
-  <button data-tab="log">Log</button>
-  <div class="foot"><img src="{{MBTC}}" alt="Made by the Community" width="64" height="64" style="display:block;margin:0 0 8px"><b>StarScreen {{VERSION}}</b><br>An unofficial Star Citizen fan project, not affiliated with the Cloud Imperium group of companies. <button class="linkish" data-tab="about">Notices</button></div>
+  <div class="tag" data-i18n="nav.tag">Physical cockpit displays</div>
+  <div class="lang"><select id="lang-nav" class="lang-select" aria-label="Language" data-i18n-aria-label="nav.language"></select></div>
+  <button data-tab="home" aria-current="page" data-i18n="nav.status">Status</button>
+  <button data-tab="navigate" data-i18n="nav.navigate">Navigation</button>
+  <button data-tab="refinery" data-i18n="nav.refinery">Resources</button>
+  <button data-tab="wall" data-i18n="nav.wall">Wall layout</button>
+  <button data-tab="themes" data-i18n="nav.themes">Themes</button>
+  <button data-tab="mypage" data-i18n="nav.mypage">Page designer</button>
+  <button data-tab="logbook" data-i18n="nav.logbook">Logbook</button>
+  <button data-tab="flash" data-i18n="nav.flash">Flash a panel</button>
+  <button data-tab="options" data-i18n="nav.options">Options</button>
+  <button data-tab="updates" data-i18n="nav.updates">Updates</button>
+  <button data-tab="log" data-i18n="nav.log">Log</button>
+  <div class="foot"><img src="{{MBTC}}" alt="Made by the Community" data-i18n-alt="nav.made_by" width="64" height="64" style="display:block;margin:0 0 8px"><b>StarScreen {{VERSION}}</b><br>An unofficial Star Citizen fan project, not affiliated with the Cloud Imperium group of companies. <button class="linkish" data-tab="about" data-i18n="nav.notices">Notices</button></div>
 </nav>
 <main>
   <section id="home">
-    <h1>Status</h1>
-    <p class="lead">StarScreen feeds your panels from Star Citizen. Leave this running while you play.</p>
+    <h1 data-i18n="nav.status">Status</h1>
+    <p class="lead" data-i18n="home.lead">StarScreen feeds your panels from Star Citizen. Leave this running while you play.</p>
     <div class="card hide" id="intro">
-      <h2>Before you start</h2>
-      <p>StarScreen shows Star Citizen's telemetry on ESP32 touchscreens plugged into this PC by USB, and sends the game actions you touch on them. It reads the game's telemetry on this PC only (turn on <b>Game Telemetry</b> in Star Citizen's options), and the game's Game.log only if you turn that option on. Your telemetry never leaves this PC and the panels connected to it. Optional features download trade prices, ship models and updates without sending any game data.</p>
-      <p class="dim">Limits: it shows only what the game reports; hits and EMP are worked out from shield, hull and power changes; the game's telemetry has no targets. Flight recordings and the log stay in your data folder until you delete them.</p>
-      <p class="dim">Support and privacy questions: <a href="https://github.com/jade-on-mesh/StarScreen/issues" target="_blank" rel="noopener">github.com/jade-on-mesh/StarScreen/issues</a>. StarScreen is free; it has no ads and takes no donations.</p>
-      <button class="btn" id="b-intro">Got it</button>
+      <h2 data-i18n="intro.title">Before you start</h2>
+      <p data-i18n-html="intro.p1_html">StarScreen shows Star Citizen's telemetry on ESP32 touchscreens plugged into this PC by USB, and sends the game actions you touch on them. It reads the game's telemetry on this PC only (turn on <b>Game Telemetry</b> in Star Citizen's options), and the game's Game.log only if you turn that option on. Your telemetry never leaves this PC and the panels connected to it. Optional features download trade prices, ship models and updates without sending any game data.</p>
+      <p class="dim" data-i18n="intro.p2">Limits: it shows only what the game reports; hits and EMP are worked out from shield, hull and power changes; the game's telemetry has no targets. Flight recordings and the log stay in your data folder until you delete them.</p>
+      <p class="dim" data-i18n-html="intro.p3_html">Support and privacy questions: <a href="https://github.com/jade-on-mesh/StarScreen/issues" target="_blank" rel="noopener">github.com/jade-on-mesh/StarScreen/issues</a>. StarScreen is free; it has no ads and takes no donations.</p>
+      <button class="btn" id="b-intro" data-i18n="intro.ok">Got it</button>
     </div>
-    <div class="card"><div class="row"><div class="grow"><h2>Game</h2><div id="g-link" class="dim">…</div><div id="g-ship"></div></div>
-      <button class="btn ghost" id="b-restart">Restart bridge</button></div></div>
-    <div class="card hide" id="tcfg-card"><h2>Game telemetry</h2>
-      <p class="dim">StarScreen needs the game's telemetry switched on in its USER.cfg. This adds the three lines below (your old file is kept as USER.cfg.starscreen.bak); then restart the game.</p>
+    <div class="card"><div class="row"><div class="grow"><h2 data-i18n="home.game">Game</h2><div id="g-link" class="dim">…</div><div id="g-ship"></div></div>
+      <button class="btn ghost" id="b-restart" data-i18n="home.restart">Restart bridge</button></div></div>
+    <div class="card hide" id="tcfg-card"><h2 data-i18n="tcfg.title">Game telemetry</h2>
+      <p class="dim" data-i18n="tcfg.note">StarScreen needs the game's telemetry switched on in its USER.cfg. This adds the three lines below (your old file is kept as USER.cfg.starscreen.bak); then restart the game.</p>
       <div id="tcfg-rows"></div>
       <p id="tcfg-msg" class="dim"></p>
     </div>
-    <div class="card"><h2>Panels</h2>
-      <table><thead><tr><th>Panel</th><th>Port</th><th>Firmware</th><th></th></tr></thead><tbody id="panels"></tbody></table>
-      <p id="no-panels" class="dim">No panels connected. Plug one in, or flash a new one.</p>
-      <div class="hide pjob" id="pjob-home" style="margin-top:12px"><div class="row" style="gap:10px"><b class="pj-title grow">Updating</b><span class="pj-pct dim"></span></div><div class="bar" style="margin-top:6px"><div class="pj-bar"></div></div><p class="pj-msg dim" style="margin:6px 0 0"></p></div>
+    <div class="card"><h2 data-i18n="home.panels">Panels</h2>
+      <table><thead><tr><th data-i18n="panel.col.panel">Panel</th><th data-i18n="panel.col.port">Port</th><th data-i18n="panel.col.firmware">Firmware</th><th></th></tr></thead><tbody id="panels"></tbody></table>
+      <p id="no-panels" class="dim" data-i18n="home.no_panels">No panels connected. Plug one in, or flash a new one.</p>
+      <div class="hide pjob" id="pjob-home" style="margin-top:12px"><div class="row" style="gap:10px"><b class="pj-title grow" data-i18n="pj.updating">Updating</b><span class="pj-pct dim"></span></div><div class="bar" style="margin-top:6px"><div class="pj-bar"></div></div><p class="pj-msg dim" style="margin:6px 0 0"></p></div>
     </div>
-    <div class="card hide" id="patch-card"><h2>This game patch</h2><p id="patch-line" class="dim"></p>
-      <p class="dim" style="font-size:13px">StarScreen checks that the telemetry, Game.log and the game files still give it what it reads, each time the game is patched.</p></div>
-    <div class="card hide" id="upd-card"><div class="row"><div class="grow"><h2>Update available</h2><div id="upd-line" class="dim"></div></div>
-      <button class="btn" data-go="updates">See updates</button></div></div>
+    <div class="card hide" id="patch-card"><h2 data-i18n="patch.title">This game patch</h2><p id="patch-line" class="dim"></p>
+      <p class="dim" style="font-size:13px" data-i18n="patch.note">StarScreen checks that the telemetry, Game.log and the game files still give it what it reads, each time the game is patched.</p></div>
+    <div class="card hide" id="upd-card"><div class="row"><div class="grow"><h2 data-i18n="home.upd.title">Update available</h2><div id="upd-line" class="dim"></div></div>
+      <button class="btn" data-go="updates" data-i18n="home.upd.go">See updates</button></div></div>
   </section>
 
   <section id="navigate" class="hide">
-    <h1>Navigation</h1>
-    <p class="lead">Where you are and where you're going, on the panels' NAV page and star map. Type <b>/showlocation</b> in the game's chat (or press <b>Locate</b> here or on a panel) to place yourself; StarScreen picks it up from the clipboard.</p>
-    <div class="card"><div class="row"><div class="grow"><h2>Now</h2>
+    <h1 data-i18n="nav.navigate">Navigation</h1>
+    <p class="lead" data-i18n-html="nav.lead_html">Where you are and where you're going, on the panels' NAV page and star map. Type <b>/showlocation</b> in the game's chat (or press <b>Locate</b> here or on a panel) to place yourself; StarScreen picks it up from the clipboard.</p>
+    <div class="card"><div class="row"><div class="grow"><h2 data-i18n="nav.now">Now</h2>
       <div id="n-here" class="dim">Not placed yet.</div>
       <div id="n-dest"></div><div id="n-step" class="dim"></div><div id="n-data" class="dim" style="font-size:13px"></div></div>
-      <button class="btn" id="n-locate">Locate</button> <button class="btn ghost" id="n-clear">Clear destination</button></div></div>
-    <div class="card"><h2>Find a destination</h2>
-      <p class="dim">Search StarMap's places by name, kind, planet, or what's there: <i>hadanite</i>, <i>med bay</i>, <i>cave daymar</i>, <i>shubin</i>. Nearest first. Leave it empty to see what's around you.</p>
-      <input type="text" id="n-q" placeholder="Search places" autocomplete="off">
+      <button class="btn" id="n-locate" data-i18n="nav.locate">Locate</button> <button class="btn ghost" id="n-clear" data-i18n="nav.clear_dest">Clear destination</button></div></div>
+    <div class="card"><h2 data-i18n="nav.find_title">Find a destination</h2>
+      <p class="dim" data-i18n-html="nav.find_note_html">Search StarMap's places by name, kind, planet, or what's there: <i>hadanite</i>, <i>med bay</i>, <i>cave daymar</i>, <i>shubin</i>. Nearest first. Leave it empty to see what's around you.</p>
+      <input type="text" id="n-q" placeholder="Search places" data-i18n-placeholder="nav.search_ph" autocomplete="off">
       <div id="n-res" style="margin-top:10px"></div>
     </div>
-    <div class="card"><h2>About the data</h2><p class="dim">Places, bodies and screenshots come from <a href="https://starmap.space" target="_blank" rel="noopener">StarMap</a> (by Graupunkt and its contributors), downloaded at most once a day and kept on this PC. Screenshots are fetched only for your destination and credited to whoever uploaded them. Spotted a missing or wrong place? Add it on StarMap.</p></div>
+    <div class="card"><h2 data-i18n="nav.about_title">About the data</h2><p class="dim" data-i18n-html="nav.about_html">Places, bodies and screenshots come from <a href="https://starmap.space" target="_blank" rel="noopener">StarMap</a> (by Graupunkt and its contributors), downloaded at most once a day and kept on this PC. Screenshots are fetched only for your destination and credited to whoever uploaded them. Spotted a missing or wrong place? Add it on StarMap.</p></div>
   </section>
 
   <section id="refinery" class="hide">
-    <h1>Resources</h1>
-    <p class="lead">Where to find minerals, plants and salvage, refinery orders counting down on your panels' OPS page, what a scan signature could be, and Wikelo's trades.</p>
-    <div class="card"><h2>Refinery orders</h2>
-      <p class="dim">The game's log doesn't say when you place an order, so add it here with the time the refinery terminal shows. StarScreen counts down, says when it's ready, and lists it on the OPS page. If Game.log says an order finished (with <b>Combat log from Game.log</b> on), that counts too.</p>
+    <h1 data-i18n="nav.refinery">Resources</h1>
+    <p class="lead" data-i18n="ref.lead">Where to find minerals, plants and salvage, refinery orders counting down on your panels' OPS page, what a scan signature could be, and Wikelo's trades.</p>
+    <div class="card"><h2 data-i18n="ref.orders_title">Refinery orders</h2>
+      <p class="dim" data-i18n-html="ref.orders_note_html">The game's log doesn't say when you place an order, so add it here with the time the refinery terminal shows. StarScreen counts down, says when it's ready, and lists it on the OPS page. If Game.log says an order finished (with <b>Combat log from Game.log</b> on), that counts too.</p>
       <div id="r-list"></div>
       <div class="fields">
-        <label>Station <input type="text" id="r-station" placeholder="CRU-L1"></label>
-        <label>Ores <input type="text" id="r-ores" placeholder="Quantanium, Gold"></label>
-        <label>Time left <span class="row" style="gap:6px"><input type="text" id="r-h" placeholder="hours" style="width:90px"> <input type="text" id="r-m" placeholder="minutes" style="width:90px"></span></label>
-        <label>Note <input type="text" id="r-note" placeholder="optional"></label>
+        <label><span data-i18n="ref.station">Station</span> <input type="text" id="r-station" placeholder="CRU-L1"></label>
+        <label><span data-i18n="ref.ores">Ores</span> <input type="text" id="r-ores" placeholder="Quantanium, Gold"></label>
+        <label><span data-i18n="ref.time_left">Time left</span> <span class="row" style="gap:6px"><input type="text" id="r-h" placeholder="hours" data-i18n-placeholder="ref.ph.hours" style="width:90px"> <input type="text" id="r-m" placeholder="minutes" data-i18n-placeholder="ref.ph.minutes" style="width:90px"></span></label>
+        <label><span data-i18n="ref.note">Note</span> <input type="text" id="r-note" placeholder="optional" data-i18n-placeholder="ref.ph.optional"></label>
       </div>
-      <button class="btn" id="r-add">Add order</button> <button class="btn ghost" id="r-clear">Take away the ready ones</button>
+      <button class="btn" id="r-add" data-i18n="ref.add_order">Add order</button> <button class="btn ghost" id="r-clear" data-i18n="ref.clear_ready">Take away the ready ones</button>
     </div>
-    <div class="card"><h2>What's this rock?</h2>
-      <p class="dim">Type the number your scan shows. Each mineral has its own signature, and the number is one of them times how many rocks there are (two Gold rocks: 2 × 3585 = 7170). Built in: every ship-mining mineral, hand-mining (3000) and ROC (4000) deposits, salvage. Add your own in <code id="rs-file"></code> as <code>[{"name": "My rock", "rs": 1234}]</code><span id="rs-bases"></span>. On a panel, the OPS page in mining mode has the same keypad.</p>
-      <div class="row"><input type="text" id="rs-in" placeholder="Scan signature, e.g. 7170" style="max-width:240px"> <span id="rs-out" class="grow"></span></div>
+    <div class="card"><h2 data-i18n="ref.rock_title">What's this rock?</h2>
+      <p class="dim"><span data-i18n-html="ref.rock_note1_html">Type the number your scan shows. Each mineral has its own signature, and the number is one of them times how many rocks there are (two Gold rocks: 2 × 3585 = 7170). Built in: every ship-mining mineral, hand-mining (3000) and ROC (4000) deposits, salvage. Add your own in</span> <code id="rs-file"></code> <span data-i18n-html="ref.rock_note2_html">as <code>[{"name": "My rock", "rs": 1234}]</code>.</span><span id="rs-bases"></span><span data-i18n="ref.rock_note3">On a panel, the OPS page in mining mode has the same keypad.</span></p>
+      <div class="row"><input type="text" id="rs-in" placeholder="Scan signature, e.g. 7170" data-i18n-placeholder="ref.rs.ph" style="max-width:240px"> <span id="rs-out" class="grow"></span></div>
     </div>
-    <div class="card"><h2>Where to find it</h2>
-      <p class="dim">Type a mineral, plant or anything else you can mine, salvage or pick, and see where it turns up, from the game's own data on this PC. The % is its share of what you find of that kind there (ship mining, ROC, by hand, salvage or plants); * means rare or better. Your panels show what's on the body you're at under Where you are on the Mission page.</p>
-      <div class="row"><input type="text" id="hv-q" placeholder="e.g. Quantainium, Hadanite, Pitambu" style="max-width:320px"></div>
+    <div class="card"><h2 data-i18n="ref.find_title">Where to find it</h2>
+      <p class="dim" data-i18n="ref.find_note">Type a mineral, plant or anything else you can mine, salvage or pick, and see where it turns up, from the game's own data on this PC. The % is its share of what you find of that kind there (ship mining, ROC, by hand, salvage or plants); * means rare or better. Your panels show what's on the body you're at under Where you are on the Mission page.</p>
+      <div class="row"><input type="text" id="hv-q" placeholder="e.g. Quantainium, Hadanite, Pitambu" data-i18n-placeholder="ref.hv.ph" style="max-width:320px"></div>
       <div id="hv-res"></div>
     </div>
-    <div class="card"><h2>Rock calculator</h2>
-      <p class="dim">Type what the scan shows. StarScreen works out whether your lasers break it (the community model: power ≥ mass ÷ (5 × (1 − resistance)); CIG never published theirs), the charge window, and what it's worth. Your gear is remembered.</p>
+    <div class="card"><h2 data-i18n="ref.calc_title">Rock calculator</h2>
+      <p class="dim" data-i18n="ref.calc_note">Type what the scan shows. StarScreen works out whether your lasers break it (the community model: power ≥ mass ÷ (5 × (1 − resistance)); CIG never published theirs), the charge window, and what it's worth. Your gear is remembered.</p>
       <div class="fields">
-        <label>Laser head <select id="mc-laser"></select></label>
-        <label>Modules <span class="row" style="gap:6px"><select id="mc-m1"></select><select id="mc-m2"></select><select id="mc-m3"></select></span></label>
-        <label>Gadget on the rock <select id="mc-gadget"></select></label>
-        <label>Lasers on the rock <input type="text" id="mc-n" value="1" style="width:70px"></label>
-        <label>Sell and refine in <select id="mc-sys"></select></label>
+        <label><span data-i18n="ref.calc.laser">Laser head</span> <select id="mc-laser"></select></label>
+        <label><span data-i18n="ref.calc.modules">Modules</span> <span class="row" style="gap:6px"><select id="mc-m1"></select><select id="mc-m2"></select><select id="mc-m3"></select></span></label>
+        <label><span data-i18n="ref.calc.gadget">Gadget on the rock</span> <select id="mc-gadget"></select></label>
+        <label><span data-i18n="ref.calc.lasers">Lasers on the rock</span> <input type="text" id="mc-n" value="1" style="width:70px"></label>
+        <label><span data-i18n="ref.calc.sys">Sell and refine in</span> <select id="mc-sys"></select></label>
       </div>
       <div class="fields">
-        <label>Mass <input type="text" id="mc-mass" placeholder="e.g. 8420"></label>
-        <label>Resistance % <input type="text" id="mc-res" placeholder="e.g. 42"></label>
-        <label>Instability <input type="text" id="mc-inst" placeholder="e.g. 310"></label>
-        <label>Quality <input type="text" id="mc-q" placeholder="optional, 0–1000"></label>
-        <label>Volume SCU <span class="row" style="gap:6px"><input type="text" id="mc-scu" placeholder="if you know it" style="width:110px"> <label class="row" style="gap:4px;font-weight:normal"><input type="checkbox" id="mc-learn"> it's the real number: learn from it</label></span></label>
+        <label><span data-i18n="ref.calc.mass">Mass</span> <input type="text" id="mc-mass" placeholder="e.g. 8420" data-i18n-placeholder="ref.ph.mass"></label>
+        <label><span data-i18n="ref.calc.res">Resistance %</span> <input type="text" id="mc-res" placeholder="e.g. 42" data-i18n-placeholder="ref.ph.res"></label>
+        <label><span data-i18n="ref.calc.inst">Instability</span> <input type="text" id="mc-inst" placeholder="e.g. 310" data-i18n-placeholder="ref.ph.inst"></label>
+        <label><span data-i18n="ref.calc.quality">Quality</span> <input type="text" id="mc-q" placeholder="optional, 0–1000" data-i18n-placeholder="ref.ph.quality"></label>
+        <label><span data-i18n="ref.calc.scu">Volume SCU</span> <span class="row" style="gap:6px"><input type="text" id="mc-scu" placeholder="if you know it" data-i18n-placeholder="ref.ph.scu" style="width:110px"> <label class="row" style="gap:4px;font-weight:normal"><input type="checkbox" id="mc-learn"> <span data-i18n="ref.calc.learn">it's the real number: learn from it</span></label></span></label>
       </div>
       <div id="mc-parts"></div>
-      <button class="btn ghost" id="mc-addpart">Add a material</button> <button class="btn" id="mc-go">Work it out</button>
+      <button class="btn ghost" id="mc-addpart" data-i18n="ref.calc.add_part">Add a material</button> <button class="btn" id="mc-go" data-i18n="ref.calc.go">Work it out</button>
       <div id="mc-out" style="margin-top:12px"></div>
     </div>
-    <div class="card"><h2>Materials</h2>
+    <div class="card"><h2 data-i18n="ref.materials_title">Materials</h2>
       <div class="row"><select id="mm-name" style="max-width:280px"></select> <span id="mm-here" class="dim grow"></span></div>
       <div id="mm-out" style="margin-top:10px"></div>
       <p class="dim" id="mm-status" style="margin-top:10px"></p>
-      <p class="dim">Game data from the <a href="https://api.star-citizen.wiki" target="_blank">Star Citizen Wiki API</a>; prices and refinery yields from <a href="https://uexcorp.space" target="_blank">UEX</a>, reported by players; mineral signatures and charge windows from Mallachi's <a href="https://github.com/Diftic/SC_Signature_Scanner" target="_blank">SC Signature Scanner</a> (MIT). All downloaded on this PC.</p>
+      <p class="dim" data-i18n-html="ref.materials_note_html">Game data from the <a href="https://api.star-citizen.wiki" target="_blank">Star Citizen Wiki API</a>; prices and refinery yields from <a href="https://uexcorp.space" target="_blank">UEX</a>, reported by players; mineral signatures and charge windows from Mallachi's <a href="https://github.com/Diftic/SC_Signature_Scanner" target="_blank">SC Signature Scanner</a> (MIT). All downloaded on this PC.</p>
     </div>
-    <div class="card"><h2>Storage</h2>
-      <p class="dim">The materials you have and their quality (0 to 1000, from your scanner). The game doesn't tell StarScreen what's in your inventory, so it knows only what you add here; it's kept on this PC. Resources in SCU, gems and items in pieces.</p>
-      <div class="row"><input type="text" id="st-mat" placeholder="Material, e.g. Taranite" list="st-mats" style="max-width:220px"> <input type="number" id="st-q" min="0" max="1000" placeholder="Quality" style="width:100px"> <input type="number" id="st-amt" step="0.01" min="0" placeholder="Amount" style="width:110px"> <button class="btn" id="st-add">Add</button></div>
+    <div class="card"><h2 data-i18n="ref.storage_title">Storage</h2>
+      <p class="dim" data-i18n="ref.storage_note">The materials you have and their quality (0 to 1000, from your scanner). The game doesn't tell StarScreen what's in your inventory, so it knows only what you add here; it's kept on this PC. Resources in SCU, gems and items in pieces.</p>
+      <div class="row"><input type="text" id="st-mat" placeholder="Material, e.g. Taranite" data-i18n-placeholder="ref.ph.material" list="st-mats" style="max-width:220px"> <input type="number" id="st-q" min="0" max="1000" placeholder="Quality" data-i18n-placeholder="ref.ph.quality_short" style="width:100px"> <input type="number" id="st-amt" step="0.01" min="0" placeholder="Amount" data-i18n-placeholder="ref.ph.amount" style="width:110px"> <button class="btn" id="st-add" data-i18n="ref.add">Add</button></div>
       <datalist id="st-mats"></datalist>
       <div id="st-list"></div>
     </div>
-    <div class="card"><h2>Crafting</h2>
-      <p class="dim">Look up a blueprint: what each slot takes, and what your materials' quality does to the result, from the game's data on this PC. Blueprints you have come first. A quality counts as its band's value first (Iron 758 counts as 710), and slots that change the same stat add their effects, as the game does.</p>
-      <div class="row"><input type="text" id="cr-q" placeholder="What to make, e.g. A03, ADP Core" style="max-width:320px"></div>
+    <div class="card"><h2 data-i18n="ref.crafting_title">Crafting</h2>
+      <p class="dim" data-i18n="ref.crafting_note">Look up a blueprint: what each slot takes, and what your materials' quality does to the result, from the game's data on this PC. Blueprints you have come first. A quality counts as its band's value first (Iron 758 counts as 710), and slots that change the same stat add their effects, as the game does.</p>
+      <div class="row"><input type="text" id="cr-q" placeholder="What to make, e.g. A03, ADP Core" data-i18n-placeholder="ref.cr.ph" style="max-width:320px"></div>
       <div id="cr-res"></div>
       <div id="cr-one"></div>
     </div>
-  <div class="card"><h2>Wikelo's trades</h2>
-      <p class="dim">What Wikelo wants for each of his trades, from the game's data on this PC. Count what you've gathered here and it's kept on this PC. Track the trade's contract in your mobiGlas and your panels' Mission page shows what's still to bring.</p>
-      <div class="row"><input type="text" id="wk-q" placeholder="Filter, e.g. Polaris, armor, Carinite" style="max-width:320px"> <label class="dim"><input type="checkbox" id="wk-mine"> Only ones I've started</label></div>
+  <div class="card"><h2 data-i18n="ref.wikelo_title">Wikelo's trades</h2>
+      <p class="dim" data-i18n="ref.wikelo_note">What Wikelo wants for each of his trades, from the game's data on this PC. Count what you've gathered here and it's kept on this PC. Track the trade's contract in your mobiGlas and your panels' Mission page shows what's still to bring.</p>
+      <div class="row"><input type="text" id="wk-q" placeholder="Filter, e.g. Polaris, armor, Carinite" data-i18n-placeholder="ref.wk.ph" style="max-width:320px"> <label class="dim"><input type="checkbox" id="wk-mine"> <span data-i18n="ref.wk.mine">Only ones I've started</span></label></div>
       <div id="wk-list"></div>
     </div>
   </section>
 
   <section id="wall" class="hide">
-    <h1>Wall layout</h1>
-    <p class="lead">Put each panel where it sits around your monitor. Hits then flash across the panels from the side they came from, and a panel with no set pages starts on one that suits its place.</p>
+    <h1 data-i18n="nav.wall">Wall layout</h1>
+    <p class="lead" data-i18n="wall.lead">Put each panel where it sits around your monitor. Hits then flash across the panels from the side they came from, and a panel with no set pages starts on one that suits its place.</p>
     <div class="card">
-      <div class="wall" id="wall-area" aria-label="Your panel wall">
-        <div class="wz" data-place="4" style="grid-area:over"><span class="wl">Overhead</span></div>
-        <div class="wz" data-place="1" style="grid-area:left"><span class="wl">Left</span></div>
-        <div class="wz mon" style="grid-area:mon"><span class="wl">Your monitor</span></div>
-        <div class="wz" data-place="3" style="grid-area:right"><span class="wl">Right</span></div>
-        <div class="wz" data-place="2" style="grid-area:cent"><span class="wl">Centre</span></div>
-        <div class="wz" data-place="5" style="grid-area:low"><span class="wl">Low</span></div>
+      <div class="wall" id="wall-area" aria-label="Your panel wall" data-i18n-aria-label="wall.aria">
+        <div class="wz" data-place="4" style="grid-area:over"><span class="wl" data-i18n="wall.overhead">Overhead</span></div>
+        <div class="wz" data-place="1" style="grid-area:left"><span class="wl" data-i18n="wall.left">Left</span></div>
+        <div class="wz mon" style="grid-area:mon"><span class="wl" data-i18n="wall.monitor">Your monitor</span></div>
+        <div class="wz" data-place="3" style="grid-area:right"><span class="wl" data-i18n="wall.right">Right</span></div>
+        <div class="wz" data-place="2" style="grid-area:cent"><span class="wl" data-i18n="wall.centre">Centre</span></div>
+        <div class="wz" data-place="5" style="grid-area:low"><span class="wl" data-i18n="wall.low">Low</span></div>
       </div>
-      <div class="wz tray" data-place="0" id="wall-tray"><span class="wl">Not in the wall</span></div>
-      <p class="dim" id="wall-none">Connect a panel to place it.</p>
+      <div class="wz tray" data-place="0" id="wall-tray"><span class="wl" data-i18n="wall.tray">Not in the wall</span></div>
+      <p class="dim" id="wall-none" data-i18n="wall.none">Connect a panel to place it.</p>
       <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap">
-        <button class="btn ghost" data-sweep="2">Test a hit from the left</button>
-        <button class="btn ghost" data-sweep="3">Test a hit from the right</button>
-        <button class="btn ghost" data-sweep="0">Test a hit from the front</button>
+        <button class="btn ghost" data-sweep="2" data-i18n="wall.sweep.left">Test a hit from the left</button>
+        <button class="btn ghost" data-sweep="3" data-i18n="wall.sweep.right">Test a hit from the right</button>
+        <button class="btn ghost" data-sweep="0" data-i18n="wall.sweep.front">Test a hit from the front</button>
       </div>
-      <p class="dim" style="margin-top:8px">Drag a panel to a place, or pick its place from the list on the panel. Panels can also set this themselves in their Settings page. The sweep needs Screen effects on.</p>
+      <p class="dim" style="margin-top:8px" data-i18n="wall.drag_note">Drag a panel to a place, or pick its place from the list on the panel. Panels can also set this themselves in their Settings page. The sweep needs Screen effects on.</p>
     </div>
-    <div class="card"><h2>Panels on your screens</h2>
-      <p class="dim">No board needed: StarScreen Panel shows a panel in a window, on any monitor or a small USB screen. Each name keeps its own theme and page. It connects to StarScreen on this PC by itself.</p>
+    <div class="card"><h2 data-i18n="wall.screens_title">Panels on your screens</h2>
+      <p class="dim" data-i18n="wall.screens_note">No board needed: StarScreen Panel shows a panel in a window, on any monitor or a small USB screen. Each name keeps its own theme and page. It connects to StarScreen on this PC by itself.</p>
       <div class="fields">
-        <label>Name <input type="text" id="dp-name" value="Desktop MFD" maxlength="40"></label>
-        <label>Size <select id="dp-size"><option>800x480</option><option>1024x600</option><option>1280x720</option><option>1920x1080</option><option>480x320</option><option>320x240</option></select></label>
-        <label>Kind <select id="dp-layout"><option value="mfd">Full MFD</option><option value="panel">Button panel</option><option value="gauge">Round gauge</option></select></label>
-        <label>Monitor <input type="number" id="dp-mon" min="1" max="9" placeholder="Main"></label>
+        <label><span data-i18n="wall.dp.name">Name</span> <input type="text" id="dp-name" value="Desktop MFD" maxlength="40"></label>
+        <label><span data-i18n="wall.dp.size">Size</span> <select id="dp-size"><option>800x480</option><option>1024x600</option><option>1280x720</option><option>1920x1080</option><option>480x320</option><option>320x240</option></select></label>
+        <label><span data-i18n="wall.dp.kind">Kind</span> <select id="dp-layout"><option value="mfd" data-i18n="wall.dp.kind.mfd">Full MFD</option><option value="panel" data-i18n="wall.dp.kind.panel">Button panel</option><option value="gauge" data-i18n="wall.dp.kind.gauge">Round gauge</option></select></label>
+        <label><span data-i18n="wall.dp.monitor">Monitor</span> <input type="number" id="dp-mon" min="1" max="9" placeholder="Main" data-i18n-placeholder="wall.dp.main"></label>
       </div>
-      <label class="sw"><input type="checkbox" id="dp-full"><span><b>Fill that monitor</b><span class="dim">For a small screen used only for StarScreen. Press Esc in it to close.</span></span></label>
-      <div class="row" style="gap:8px"><button class="btn" id="b-dp">Open a panel window</button><span id="dp-msg" class="dim"></span></div>
+      <label class="sw"><input type="checkbox" id="dp-full"><span><b data-i18n="wall.dp.full">Fill that monitor</b><span class="dim" data-i18n="wall.dp.full_note">For a small screen used only for StarScreen. Press Esc in it to close.</span></span></label>
+      <div class="row" style="gap:8px"><button class="btn" id="b-dp" data-i18n="wall.dp.open">Open a panel window</button><span id="dp-msg" class="dim"></span></div>
     </div>
-    <div class="card"><h2>Crew note</h2>
-      <p class="dim">With a crew seat set in Options (Wing), everyone on your crew sees this note on their WING page. Type a plan or a checklist.</p>
-      <div class="row" style="gap:8px"><input type="text" id="crew-note" maxlength="63" class="grow" placeholder="Haul to Lorville, then refuel at ARC-L1"><button class="btn" id="b-crew-note">Send</button></div>
+    <div class="card"><h2 data-i18n="wall.crew_title">Crew note</h2>
+      <p class="dim" data-i18n="wall.crew_note">With a crew seat set in Options (Wing), everyone on your crew sees this note on their WING page. Type a plan or a checklist.</p>
+      <div class="row" style="gap:8px"><input type="text" id="crew-note" maxlength="63" class="grow" placeholder="Haul to Lorville, then refuel at ARC-L1" data-i18n-placeholder="wall.crew.ph"><button class="btn" id="b-crew-note" data-i18n="wall.crew.send">Send</button></div>
     </div>
   </section>
 
   <section id="themes" class="hide">
-    <h1>Themes</h1>
-    <p class="lead">How your panels look. Pick one theme for every panel, then give any panel its own if you like. Each picture is the same flight screen in that theme. A panel's choice is saved on the panel, so it keeps it without StarScreen.</p>
-    <div class="card"><h2>Every panel</h2>
+    <h1 data-i18n="nav.themes">Themes</h1>
+    <p class="lead" data-i18n="th.lead">How your panels look. Pick one theme for every panel, then give any panel its own if you like. Each picture is the same flight screen in that theme. A panel's choice is saved on the panel, so it keeps it without StarScreen.</p>
+    <div class="card"><h2 data-i18n="th.every">Every panel</h2>
       <p class="dim" id="th-gnote"></p>
-      <div class="thgrid" id="th-global" role="radiogroup" aria-label="Theme for every panel"></div>
+      <div class="thgrid" id="th-global" role="radiogroup" aria-label="Theme for every panel" data-i18n-aria-label="th.global_aria"></div>
     </div>
-    <div class="card"><h2>Each panel</h2>
-      <p class="dim">A panel set to <b>As every panel</b> follows the choice above.</p>
+    <div class="card"><h2 data-i18n="th.each">Each panel</h2>
+      <p class="dim" data-i18n-html="th.each_note_html">A panel set to <b>As every panel</b> follows the choice above.</p>
       <div id="th-panels"></div>
     </div>
   </section>
   <section id="mypage" class="hide">
-    <h1>Page designer</h1>
-    <p class="lead">Make a page of your own from any of the game's readings. It joins every panel's pages as CUSTOM, drawn in each panel's theme. Pick an empty square to put something there; pick a widget to change it.</p>
-    <div class="card"><h2>Your page</h2>
+    <h1 data-i18n="nav.mypage">Page designer</h1>
+    <p class="lead" data-i18n="mp.lead">Make a page of your own from any of the game's readings. It joins every panel's pages as CUSTOM, drawn in each panel's theme. Pick an empty square to put something there; pick a widget to change it.</p>
+    <div class="card"><h2 data-i18n="mp.your_page">Your page</h2>
       <div class="fields" style="grid-template-columns:minmax(0,3fr) minmax(0,1fr) minmax(0,1fr)">
-        <label>Name <input type="text" id="mp-name" maxlength="40" placeholder="Flight deck"></label>
-        <label >Columns <select id="mp-cols"></select></label>
-        <label >Rows <select id="mp-rows"></select></label>
+        <label><span data-i18n="mp.name">Name</span> <input type="text" id="mp-name" maxlength="40" placeholder="Flight deck" data-i18n-placeholder="mp.name.ph"></label>
+        <label><span data-i18n="mp.columns">Columns</span> <select id="mp-cols"></select></label>
+        <label><span data-i18n="mp.rows">Rows</span> <select id="mp-rows"></select></label>
       </div>
-      <div class="row" style="margin-top:12px"><button class="btn" id="mp-save">Send to the panels</button><button class="btn ghost" id="mp-clear">Remove the page</button><span id="mp-msg" class="dim"></span></div>
+      <div class="row" style="margin-top:12px"><button class="btn" id="mp-save" data-i18n="mp.send">Send to the panels</button><button class="btn ghost" id="mp-clear" data-i18n="mp.remove">Remove the page</button><span id="mp-msg" class="dim"></span></div>
     </div>
-    <div class="card"><h2>Layout</h2><div class="mp-grid" id="mp-grid" role="grid" aria-label="Your page's layout"></div></div>
-    <div class="card hide" id="mp-edit"><div class="row"><h2 class="grow">Widget</h2><button class="btn ghost" id="mp-del">Delete it</button></div>
+    <div class="card"><h2 data-i18n="mp.layout">Layout</h2><div class="mp-grid" id="mp-grid" role="grid" aria-label="Your page's layout" data-i18n-aria-label="mp.layout_aria"></div></div>
+    <div class="card hide" id="mp-edit"><div class="row"><h2 class="grow" data-i18n="mp.widget">Widget</h2><button class="btn ghost" id="mp-del" data-i18n="mp.delete">Delete it</button></div>
       <div class="fields">
-        <label>Kind <select id="mp-kind"><option value="readout">Readout: the value as text</option><option value="dial">Dial: a number on a ring</option><option value="bar">Bar: a number as a bar</option><option value="chip">Chip: lit while it's on</option><option value="button">Button: presses a game action</option></select></label>
-        <label>Reading <input type="text" id="mp-field" list="mp-fields" placeholder="Type to search, e.g. qt_fuel"><datalist id="mp-fields"></datalist><span class="dim" id="mp-fdoc"></span></label>
+        <label><span data-i18n="mp.kind">Kind</span> <select id="mp-kind"><option value="readout" data-i18n="mp.kind.readout">Readout: the value as text</option><option value="dial" data-i18n="mp.kind.dial">Dial: a number on a ring</option><option value="bar" data-i18n="mp.kind.bar">Bar: a number as a bar</option><option value="chip" data-i18n="mp.kind.chip">Chip: lit while it's on</option><option value="button" data-i18n="mp.kind.button">Button: presses a game action</option></select></label>
+        <label><span data-i18n="mp.reading">Reading</span> <input type="text" id="mp-field" list="mp-fields" placeholder="Type to search, e.g. qt_fuel" data-i18n-placeholder="mp.reading.ph"><datalist id="mp-fields"></datalist><span class="dim" id="mp-fdoc"></span></label>
       </div>
       <div class="fields" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr)">
-        <label>Label <input type="text" id="mp-label" maxlength="20"></label>
-        <label>Width <select id="mp-w"></select></label>
-        <label>Height <select id="mp-h"></select></label>
+        <label><span data-i18n="mp.label">Label</span> <input type="text" id="mp-label" maxlength="20"></label>
+        <label><span data-i18n="mp.width">Width</span> <select id="mp-w"></select></label>
+        <label><span data-i18n="mp.height">Height</span> <select id="mp-h"></select></label>
       </div>
       <div class="fields" style="grid-template-columns:repeat(4,minmax(0,1fr))" id="mp-range">
-        <label>From <input type="number" id="mp-lo" step="any" value="0"></label>
-        <label>To <input type="number" id="mp-hi" step="any" value="1"></label>
-        <label>Warn at or above <input type="number" id="mp-warn" step="any" placeholder="none"></label>
-        <label style="flex-direction:row;align-items:center;gap:8px;align-self:end;padding-bottom:10px"><input type="checkbox" id="mp-pct"> Show 0 to 1 as a percentage</label>
+        <label><span data-i18n="mp.from">From</span> <input type="number" id="mp-lo" step="any" value="0"></label>
+        <label><span data-i18n="mp.to">To</span> <input type="number" id="mp-hi" step="any" value="1"></label>
+        <label><span data-i18n="mp.warn">Warn at or above</span> <input type="number" id="mp-warn" step="any" placeholder="none" data-i18n-placeholder="mp.warn.ph"></label>
+        <label style="flex-direction:row;align-items:center;gap:8px;align-self:end;padding-bottom:10px"><input type="checkbox" id="mp-pct"><span data-i18n="mp.pct">Show 0 to 1 as a percentage</span></label>
       </div>
       <div class="fields hide" style="grid-template-columns:1fr" id="mp-actrow">
-        <label>Game action <input type="text" id="mp-action" placeholder="v_toggle_landing_system"><span class="dim">The action's name from the game's key bindings. Its key is pressed when the game won't take it over telemetry.</span></label>
+        <label><span data-i18n="mp.action">Game action</span> <input type="text" id="mp-action" placeholder="v_toggle_landing_system"><span class="dim" data-i18n="mp.action.note">The action's name from the game's key bindings. Its key is pressed when the game won't take it over telemetry.</span></label>
       </div>
     </div>
   </section>
   <section id="logbook" class="hide">
-    <h1>Logbook</h1>
-    <p class="lead">Your sessions, from Game.log and your panels' data on this PC. Nothing here leaves this PC.</p>
+    <h1 data-i18n="nav.logbook">Logbook</h1>
+    <p class="lead" data-i18n="lb.lead">Your sessions, from Game.log and your panels' data on this PC. Nothing here leaves this PC.</p>
     <div class="stats" id="lb-stats"></div>
-    <div class="card"><h2>Earnings per session</h2><div class="chart" id="lb-chart" role="img" aria-label="Earnings per session"></div></div>
+    <div class="card"><h2 data-i18n="lb.earnings">Earnings per session</h2><div class="chart" id="lb-chart" role="img" aria-label="Earnings per session" data-i18n-aria-label="lb.earnings"></div></div>
     <div class="grid2">
-      <div class="card"><h2>Personal bests</h2><table><tbody id="lb-bests"></tbody></table></div>
-      <div class="card" style="flex:2 1 560px"><h2>Recent sessions</h2><div style="overflow-x:auto"><table class="nowrap-cells"><thead><tr><th>When</th><th>Ship, what you did</th><th>Earned</th><th>Time</th><th>Server</th></tr></thead><tbody id="lb-rows"></tbody></table></div></div>
+      <div class="card"><h2 data-i18n="lb.bests">Personal bests</h2><table><tbody id="lb-bests"></tbody></table></div>
+      <div class="card" style="flex:2 1 560px"><h2 data-i18n="lb.recent">Recent sessions</h2><div style="overflow-x:auto"><table class="nowrap-cells"><thead><tr><th data-i18n="lb.when">When</th><th data-i18n="lb.what">Ship, what you did</th><th data-i18n="lb.earned">Earned</th><th data-i18n="lb.time">Time</th><th data-i18n="lb.server">Server</th></tr></thead><tbody id="lb-rows"></tbody></table></div></div>
     </div>
-    <p class="dim" id="lb-none">No sessions yet: play with StarScreen running and they appear here.</p>
+    <p class="dim" id="lb-none" data-i18n="lb.none">No sessions yet: play with StarScreen running and they appear here.</p>
   </section>
 
   <section id="flash" class="hide">
-    <h1>Flash a panel</h1>
-    <p class="lead">Install StarScreen on a new board over USB. Nothing else to install: no Python, no esptool.</p>
-    <div class="steps"><div class="step on" id="s1"><b>1 · Port</b>Pick the board's USB port</div><div class="step" id="s2"><b>2 · Board</b>Check which board it is</div><div class="step" id="s3"><b>3 · Flash</b>Write StarScreen to it</div></div>
+    <h1 data-i18n="nav.flash">Flash a panel</h1>
+    <p class="lead" data-i18n="flash.lead">Install StarScreen on a new board over USB. Nothing else to install: no Python, no esptool.</p>
+    <div class="steps"><div class="step on" id="s1"><b data-i18n="flash.step1.t">1 · Port</b><span data-i18n="flash.step1.d">Pick the board's USB port</span></div><div class="step" id="s2"><b data-i18n="flash.step2.t">2 · Board</b><span data-i18n="flash.step2.d">Check which board it is</span></div><div class="step" id="s3"><b data-i18n="flash.step3.t">3 · Flash</b><span data-i18n="flash.step3.d">Write StarScreen to it</span></div></div>
     <div class="card">
-      <div class="row"><h2 class="grow">USB ports</h2><button class="btn ghost" id="b-scan">Refresh</button></div>
-      <table><thead><tr><th>Port</th><th>What's on it</th><th></th></tr></thead><tbody id="ports"></tbody></table>
-      <p id="no-ports" class="dim hide">No serial ports. Plug the board in with a USB cable that carries data (some only charge).<span class="linux-only"> On Linux, a port you can't open needs the udev rule: run <code>sudo ./install.sh --udev</code> from StarScreen's folder, then plug the board in again.</span></p>
+      <div class="row"><h2 class="grow" data-i18n="flash.ports_title">USB ports</h2><button class="btn ghost" id="b-scan" data-i18n="common.refresh">Refresh</button></div>
+      <table><thead><tr><th data-i18n="flash.col.port">Port</th><th data-i18n="flash.col.what">What's on it</th><th></th></tr></thead><tbody id="ports"></tbody></table>
+      <p id="no-ports" class="dim hide"><span data-i18n="flash.no_ports">No serial ports. Plug the board in with a USB cable that carries data (some only charge).</span><span class="linux-only" data-i18n-html="flash.no_ports_linux_html"> On Linux, a port you can't open needs the udev rule: run <code>sudo ./install.sh --udev</code> from StarScreen's folder, then plug the board in again.</span></p>
     </div>
     <div class="card">
-      <h2>Board</h2>
-      <div class="row"><div class="grow"><label for="board" class="dim">Which board is on <b id="pick-port">the port you pick</b>?</label>
-        <select id="board"></select></div><button class="btn ghost" id="b-detect" disabled>Detect chip</button></div>
+      <h2 data-i18n="flash.board_title">Board</h2>
+      <div class="row"><div class="grow"><label for="board" class="dim"><span data-i18n="flash.which_prefix">Which board is on</span> <b id="pick-port"><span data-i18n="flash.which.port">the port you pick</span></b>?</label>
+        <select id="board"></select></div><button class="btn ghost" id="b-detect" disabled data-i18n="flash.detect">Detect chip</button></div>
       <p id="chip-line" class="dim"></p>
-      <p id="ws7-tip" class="warn hide">Waveshare 7": put the board's UART switch on <b>UART 1</b> before you flash it (many arrive on UART 2), or the PC can't reach its bootloader. Leave it on UART 1: StarScreen then works on either port, the one marked USB or the one marked UART.</p>
-      <div class="row"><button class="btn" id="b-flash" disabled>Flash StarScreen</button><span class="dim">Replaces the firmware on the board. A StarScreen board keeps its settings.</span></div>
-      <label class="sw"><input type="checkbox" id="f-reset"><span><b>Also reset its settings</b><span class="dim">Wi-Fi, theme and pages back to new. Try this if a panel keeps restarting after a flash.</span></span></label>
+      <p id="ws7-tip" class="warn hide" data-i18n-html="flash.ws7_html">Waveshare 7": put the board's UART switch on <b>UART 1</b> before you flash it (many arrive on UART 2), or the PC can't reach its bootloader. Leave it on UART 1: StarScreen then works on either port, the one marked USB or the one marked UART.</p>
+      <div class="row"><button class="btn" id="b-flash" disabled data-i18n="flash.flash">Flash StarScreen</button><span class="dim" data-i18n="flash.replace_note">Replaces the firmware on the board. A StarScreen board keeps its settings.</span></div>
+      <label class="sw"><input type="checkbox" id="f-reset"><span><b data-i18n="flash.reset_title">Also reset its settings</b><span class="dim" data-i18n="flash.reset_note">Wi-Fi, theme and pages back to new. Try this if a panel keeps restarting after a flash.</span></span></label>
     </div>
     <div class="card hide" id="job-card"><h2 id="job-title">Flashing</h2><div class="bar"><div id="job-bar"></div></div><p id="job-msg" class="dim"></p></div>
   </section>
 
   <section id="options" class="hide">
-    <h1>Options</h1>
-    <p class="lead">Everything the bridge can do. Saving restarts it with these options.</p>
+    <h1 data-i18n="nav.options">Options</h1>
+    <p class="lead" data-i18n="opt.lead">Everything the bridge can do. Saving restarts it with these options.</p>
 
-    <div class="card"><h2>Game</h2>
-      <label class="sw"><input type="checkbox" data-k="demo"><span><b>Demo flight</b><span class="dim">A scripted flight instead of the game, to try the panels.</span></span></label>
+    <div class="card"><h2 data-i18n="home.game">Game</h2>
+      <label class="sw"><input type="checkbox" data-k="demo"><span><b data-i18n="opt.demo_title">Demo flight</b><span class="dim" data-i18n="opt.demo_note">A scripted flight instead of the game, to try the panels.</span></span></label>
       <div class="fields">
-        <label>Demo ship <select data-t="demo_ship"><option value="">Every maker, in turn</option><option value="DRAK">Drake</option><option value="ORIG">Origin</option><option value="AEGS">Aegis</option><option value="ANVL">Anvil</option><option value="MISC">MISC</option><option value="RSI">RSI</option><option value="ARGO">Argo</option></select></label>
-        <label>Telemetry passphrase <input type="password" data-t="passphrase" autocomplete="off" placeholder="Read from the game automatically"><span class="dim">Only if the bridge can't find it. Saved on this PC.</span></label>
-        <label>Star Citizen folder <input type="text" data-t="game_dir" placeholder="C:\Program Files\Roberts Space Industries"></label>
-        <label>Telemetry address <input type="text" data-t="addr" placeholder="127.0.0.1:2942"><span class="dim">Another PC's address if the game runs there (set Local Services Access to External in the game).</span></label>
+        <label><span data-i18n="opt.demo_ship">Demo ship</span> <select data-t="demo_ship"><option value="" data-i18n="opt.demo_ship.any">Every maker, in turn</option><option value="DRAK">Drake</option><option value="ORIG">Origin</option><option value="AEGS">Aegis</option><option value="ANVL">Anvil</option><option value="MISC">MISC</option><option value="RSI">RSI</option><option value="ARGO">Argo</option></select></label>
+        <label><span data-i18n="opt.passphrase">Telemetry passphrase</span> <input type="password" data-t="passphrase" autocomplete="off" placeholder="Read from the game automatically" data-i18n-placeholder="opt.passphrase.ph"><span class="dim" data-i18n="opt.passphrase.note">Only if the bridge can't find it. Saved on this PC.</span></label>
+        <label><span data-i18n="opt.game_dir">Star Citizen folder</span> <input type="text" data-t="game_dir" placeholder="C:\Program Files\Roberts Space Industries"></label>
+        <label><span data-i18n="opt.addr">Telemetry address</span> <input type="text" data-t="addr" placeholder="127.0.0.1:2942"><span class="dim" data-i18n="opt.addr.note">Another PC's address if the game runs there (set Local Services Access to External in the game).</span></label>
       </div>
     </div>
 
-    <div class="card"><h2>Panels</h2>
-      <label class="sw"><input type="checkbox" data-k="situation"><span><b>Pages follow the situation</b><span class="dim">On foot: VIT, MSN, TRADE, MAP, NAV. Quantum: QT. Combat: CMBT. Mining: OPS. Spread across your panels, never the same page twice. A page you pick stays until what you're doing changes entirely (on foot, a firefight, another ship); each panel can opt out in its Settings.</span></span></label>
-      <label class="sw"><input type="checkbox" data-k="swap"><span><b>Swap pages between panels</b><span class="dim">On: picking a page another panel shows gives that panel your old page. Off: the other panel keeps its page.</span></span></label>
-      <label class="sw"><input type="checkbox" data-k="scan_all"><span><b>Look on every serial port</b><span class="dim">Not only the USB chips StarScreen boards use.</span></span></label>
+    <div class="card"><h2 data-i18n="home.panels">Panels</h2>
+      <label class="sw"><input type="checkbox" data-k="situation"><span><b data-i18n="opt.situation">Pages follow the situation</b><span class="dim" data-i18n="opt.situation.note">On foot: VIT, MSN, TRADE, MAP, NAV. Quantum: QT. Combat: CMBT. Mining: OPS. Spread across your panels, never the same page twice. A page you pick stays until what you're doing changes entirely (on foot, a firefight, another ship); each panel can opt out in its Settings.</span></span></label>
+      <label class="sw"><input type="checkbox" data-k="swap"><span><b data-i18n="opt.swap">Swap pages between panels</b><span class="dim" data-i18n="opt.swap.note">On: picking a page another panel shows gives that panel your old page. Off: the other panel keeps its page.</span></span></label>
+      <label class="sw"><input type="checkbox" data-k="scan_all"><span><b data-i18n="opt.scan_all">Look on every serial port</b><span class="dim" data-i18n="opt.scan_all.note">Not only the USB chips StarScreen boards use.</span></span></label>
       <div class="fields">
-        <label>Only these ports <input type="text" data-t="ports" placeholder="All panels found (or e.g. COM5, COM7)"></label>
-        <label>Pages for each panel <textarea data-t="roles" rows="3" placeholder="COM5=FLT,NAV&#10;COM7=SYS,WPN"></textarea><span class="dim">One panel a line: its port, then the pages it shows, the first at start.</span></label>
-        <label>Panels that follow each other <textarea data-t="mirrors" rows="2" placeholder="COM5,COM7"></textarea><span class="dim">One group a line.</span></label>
-        <label>Serial speed <input type="text" data-t="baud" placeholder="921600"><span class="dim">For boards behind a USB-serial chip.</span></label>
+        <label><span data-i18n="opt.ports">Only these ports</span> <input type="text" data-t="ports" placeholder="All panels found (or e.g. COM5, COM7)" data-i18n-placeholder="opt.ports.ph"></label>
+        <label><span data-i18n="opt.roles">Pages for each panel</span> <textarea data-t="roles" rows="3" placeholder="COM5=FLT,NAV&#10;COM7=SYS,WPN"></textarea><span class="dim" data-i18n="opt.roles.note">One panel a line: its port, then the pages it shows, the first at start.</span></label>
+        <label><span data-i18n="opt.mirrors">Panels that follow each other</span> <textarea data-t="mirrors" rows="2" placeholder="COM5,COM7"></textarea><span class="dim" data-i18n="opt.mirrors.note">One group a line.</span></label>
+        <label><span data-i18n="opt.baud">Serial speed</span> <input type="text" data-t="baud" placeholder="921600"><span class="dim" data-i18n="opt.baud.note">For boards behind a USB-serial chip.</span></label>
       </div>
     </div>
 
-    <div class="card"><h2>Features</h2>
-      <label class="sw"><input type="checkbox" data-k="game_models"><span><b>Ships from your game files</b><span class="dim">With Game.log on: the hologram uses your ship's own model from the game you have installed, and its landing gear, VTOL, wings and other moving parts move as they do in the game. Read on this PC; nothing is sent anywhere. First time per ship and patch: a few seconds.</span></span></label>
-      <label class="sw"><input type="checkbox" data-k="qt_theme_colors"><span><b>Quantum tunnel in the theme's colours</b><span class="dim">The quantum travel animation takes each panel's own theme colours instead of the blue tunnel. Jump points keep their wormhole.</span></span></label>
-      <label class="sw"><input type="checkbox" data-k="ship_models"><span><b>Ship models</b><span class="dim">3D models for the hologram and target view. Download them once from FleetYards.net; while you play, only the saved copies are used.</span></span></label>
-      <div class="row" style="padding:4px 0 12px 32px"><button class="btn ghost" id="b-models">Download ship models</button><span id="m-msg" class="dim grow"></span></div>
+    <div class="card"><h2 data-i18n="opt.features_title">Features</h2>
+      <label class="sw"><input type="checkbox" data-k="game_models"><span><b data-i18n="opt.game_models">Ships from your game files</b><span class="dim" data-i18n="opt.game_models.note">With Game.log on: the hologram uses your ship's own model from the game you have installed, and its landing gear, VTOL, wings and other moving parts move as they do in the game. Read on this PC; nothing is sent anywhere. First time per ship and patch: a few seconds.</span></span></label>
+      <label class="sw"><input type="checkbox" data-k="qt_theme_colors"><span><b data-i18n="opt.qt_theme_colors">Quantum tunnel in the theme's colours</b><span class="dim" data-i18n="opt.qt_theme_colors.note">The quantum travel animation takes each panel's own theme colours instead of the blue tunnel. Jump points keep their wormhole.</span></span></label>
+      <label class="sw"><input type="checkbox" data-k="ship_models"><span><b data-i18n="opt.ship_models">Ship models</b><span class="dim" data-i18n="opt.ship_models.note">3D models for the hologram and target view. Download them once from FleetYards.net; while you play, only the saved copies are used.</span></span></label>
+      <div class="row" style="padding:4px 0 12px 32px"><button class="btn ghost" id="b-models" data-i18n="opt.dl_models">Download ship models</button><span id="m-msg" class="dim grow"></span></div>
       <div class="bar hide" id="m-bar-wrap" style="margin:0 0 12px 32px"><div id="m-bar"></div></div>
-      <label class="sw"><input type="checkbox" data-k="trade"><span><b>Trade prices</b><span class="dim">The TRADE page: prices where you are and the best routes, from UEX. Prices are downloaded and matched on this PC.</span></span></label>
-      <label class="sw"><input type="checkbox" data-k="game_log"><span><b>Combat log from Game.log</b><span class="dim">Kills and deaths on the CMBT page, read from the game's log file on this PC.</span></span></label>
-      <label class="sw"><input type="checkbox" data-k="record"><span><b>Flight recorder</b><span class="dim">Records each flight for the LOG page's debrief and replay.</span></span></label>
+      <label class="sw"><input type="checkbox" data-k="trade"><span><b data-i18n="opt.trade">Trade prices</b><span class="dim" data-i18n="opt.trade.note">The TRADE page: prices where you are and the best routes, from UEX. Prices are downloaded and matched on this PC.</span></span></label>
+      <label class="sw"><input type="checkbox" data-k="game_log"><span><b data-i18n="opt.game_log">Combat log from Game.log</b><span class="dim" data-i18n="opt.game_log.note">Kills and deaths on the CMBT page, read from the game's log file on this PC.</span></span></label>
+      <label class="sw"><input type="checkbox" data-k="record"><span><b data-i18n="opt.record">Flight recorder</b><span class="dim" data-i18n="opt.record.note">Records each flight for the LOG page's debrief and replay.</span></span></label>
       <div class="fields">
-        <label>Ship models folder <input type="text" data-t="model_cache" placeholder="Data folder\models"></label>
-        <label>Flights folder <input type="text" data-t="flights" placeholder="Data folder\flights"></label>
+        <label><span data-i18n="opt.model_cache">Ship models folder</span> <input type="text" data-t="model_cache" placeholder="Data folder\models"></label>
+        <label><span data-i18n="opt.flights">Flights folder</span> <input type="text" data-t="flights" placeholder="Data folder\flights"></label>
       </div>
     </div>
 
-    <div class="card"><h2>Your character</h2>
+    <div class="card"><h2 data-i18n="opt.character_title">Your character</h2>
       <div class="fields">
-        <label>Body on the Vitals page <select data-t="body">
-          <option value="">As your character (from the game's files)</option>
-          <option value="female">Female</option>
-          <option value="male">Male</option>
-        </select><span class="dim">Wearing what the game log says you put on. The models stay on this PC; panels get only the points.</span></label>
+        <label><span data-i18n="opt.body">Body on the Vitals page</span> <select data-t="body">
+          <option value="" data-i18n="opt.body.auto">As your character (from the game's files)</option>
+          <option value="female" data-i18n="opt.body.female">Female</option>
+          <option value="male" data-i18n="opt.body.male">Male</option>
+        </select><span class="dim" data-i18n="opt.body.note">Wearing what the game log says you put on. The models stay on this PC; panels get only the points.</span></label>
       </div>
     </div>
 
-    <div class="card"><h2>Voice</h2>
-      <label class="sw"><input type="checkbox" data-k="voice"><span><b>Voice commands</b><span class="dim">"Computer, show map". Also speaks warnings<span class="linux-only"> (through speech-dispatcher or espeak-ng)</span>.</span></span></label>
+    <div class="card"><h2 data-i18n="opt.voice_title">Voice</h2>
+      <label class="sw"><input type="checkbox" data-k="voice"><span><b data-i18n="opt.voice">Voice commands</b><span class="dim"><span data-i18n="opt.voice.note">"Computer, show map". Also speaks warnings</span><span class="linux-only" data-i18n="opt.voice.note_linux"> (through speech-dispatcher or espeak-ng)</span>.</span></span></label>
       <div class="fields">
-        <label>Speech engine <select data-t="voice_engine" id="v-engine">
-          <option value="" class="win-only">Windows speech (built in)</option>
-          <option value="vosk">Vosk (offline, Windows and Linux)</option>
-        </select><span class="dim" id="v-engine-note">Windows speech uses the language set in Windows (Settings › Time &amp; language › Speech).</span></label>
+        <label><span data-i18n="opt.voice_engine">Speech engine</span> <select data-t="voice_engine" id="v-engine">
+          <option value="" class="win-only" data-i18n="opt.voice_engine.win">Windows speech (built in)</option>
+          <option value="vosk" data-i18n="opt.voice_engine.vosk">Vosk (offline, Windows and Linux)</option>
+        </select><span class="dim" id="v-engine-note" data-i18n="opt.voice_engine.note">Windows speech uses the language set in Windows (Settings › Time &amp; language › Speech).</span></label>
       </div>
       <div id="vosk-box" class="vdiag hide">
-        <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap"><span id="vosk-state" class="grow">Vosk isn't downloaded yet.</span><button class="btn ghost" id="vosk-get" type="button">Download Vosk (about 70 MB)</button></div>
-        <div class="dim" style="margin-top:4px">The Vosk library from its GitHub releases and the small English model from alphacephei.com, onto this PC only. What you say never leaves it.</div>
+        <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap"><span id="vosk-state" class="grow"><span data-i18n="vosk.state">Vosk isn't downloaded yet.</span></span><button class="btn ghost" id="vosk-get" type="button" data-i18n="opt.vosk.get">Download Vosk (about 70 MB)</button></div>
+        <div class="dim" style="margin-top:4px" data-i18n="opt.vosk.note">The Vosk library from its GitHub releases and the small English model from alphacephei.com, onto this PC only. What you say never leaves it.</div>
         <div class="row" style="gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap">
-          <label for="vosk-cmd" class="dim">Teach a command</label>
+          <label for="vosk-cmd" class="dim" data-i18n="opt.vosk.teach_cmd">Teach a command</label>
           <select id="vosk-cmd" style="flex:1;min-width:160px"></select>
-          <button class="btn" id="vosk-teach" type="button">Teach</button>
+          <button class="btn" id="vosk-teach" type="button" data-i18n="opt.vosk.teach">Teach</button>
         </div>
         <div id="vosk-teaching" class="dim" aria-live="polite" style="margin-top:6px"></div>
         <div id="vosk-taught" class="dim" style="margin-top:6px"></div>
       </div>
-      <label class="sw"><input type="checkbox" data-k="speech"><span><b>Spoken warnings only</b><span class="dim">Warnings out loud, no microphone.</span></span></label>
+      <label class="sw"><input type="checkbox" data-k="speech"><span><b data-i18n="opt.speech_title">Spoken warnings only</b><span class="dim" data-i18n="opt.speech_note">Warnings out loud, no microphone.</span></span></label>
       <div class="fields">
-        <label>Wake word <input type="text" data-t="wake" placeholder="computer"></label>
-        <label>Microphone <select data-t="mic" id="mic-select"><option value="">Default input</option></select><span class="dim">A headset mic works best: it hears you, not the game.</span></label>
-        <label><span class="win-only">Windows voice</span><span class="linux-only">Voice</span> <input type="text" data-t="tts_voice" placeholder="Default (or part of a name, e.g. Zira)"></label>
-        <label for="mic-gain">Microphone sensitivity <span class="row" style="gap:8px;align-items:center"><input type="range" id="mic-gain" min="25" max="400" step="5" style="flex:1"><span id="mic-gain-t" class="dim" style="min-width:3.5em"></span></span><span class="dim">Turn it up if the meter barely moves when you talk, down if it hears the room. Applies at once, to voice commands and the companion.</span></label>
-        <label>Voice volume <input type="number" data-t="tts_volume" min="0" max="100" step="5" placeholder="100"><span class="dim">0 to 100. The ElevenLabs voice has its own, under Voice companion.</span></label>
+        <label><span data-i18n="opt.wake">Wake word</span> <input type="text" data-t="wake" placeholder="computer"></label>
+        <label><span data-i18n="opt.mic">Microphone</span> <select data-t="mic" id="mic-select"><option value="" data-i18n="opt.mic.default">Default input</option></select><span class="dim" data-i18n="opt.mic.note">A headset mic works best: it hears you, not the game.</span></label>
+        <label><span class="win-only" data-i18n="opt.tts_voice_win">Windows voice</span><span class="linux-only" data-i18n="opt.tts_voice_linux">Voice</span> <input type="text" data-t="tts_voice" placeholder="Default (or part of a name, e.g. Zira)" data-i18n-placeholder="opt.tts_voice.ph"></label>
+        <label for="mic-gain"><span data-i18n="opt.mic_gain">Microphone sensitivity</span> <span class="row" style="gap:8px;align-items:center"><input type="range" id="mic-gain" min="25" max="400" step="5" style="flex:1"><span id="mic-gain-t" class="dim" style="min-width:3.5em"></span></span><span class="dim" data-i18n="opt.mic_gain.note">Turn it up if the meter barely moves when you talk, down if it hears the room. Applies at once, to voice commands and the companion.</span></label>
+        <label><span data-i18n="opt.tts_volume">Voice volume</span> <input type="number" data-t="tts_volume" min="0" max="100" step="5" placeholder="100"><span class="dim" data-i18n="opt.tts_volume.note">0 to 100. The ElevenLabs voice has its own, under Voice companion.</span></label>
       </div>
-      <div class="row" style="gap:10px;align-items:center;margin-top:8px"><button class="btn ghost" id="mic-test" type="button">Test microphone</button><span id="mic-test-r" class="dim" aria-live="polite">Records 3 seconds from the microphone above: speak while it does.</span></div>
+      <div class="row" style="gap:10px;align-items:center;margin-top:8px"><button class="btn ghost" id="mic-test" type="button" data-i18n="opt.mic_test">Test microphone</button><span id="mic-test-r" class="dim" aria-live="polite"><span data-i18n="opt.mic_test.note">Records 3 seconds from the microphone above: speak while it does.</span></span></div>
       <p id="v-off" class="warn hide" aria-live="polite"></p>
       <div id="v-diag" class="vdiag hide" aria-live="polite">
-        <div class="row" style="gap:10px;align-items:center"><span>Microphone</span><div class="vbar"><div id="v-lvl"></div></div><span id="v-lvl-t" class="dim"></span></div>
+        <div class="row" style="gap:10px;align-items:center"><span data-i18n="opt.mic">Microphone</span><div class="vbar"><div id="v-lvl"></div></div><span id="v-lvl-t" class="dim"></span></div>
         <div class="row" style="gap:8px;align-items:center;margin:8px 0 4px;flex-wrap:wrap" aria-live="polite">
-          <span id="v-wake" class="vchip">Wake word</span>
-          <span id="v-cmd" class="vchip">No command yet</span>
+          <span id="v-wake" class="vchip" data-i18n="opt.wake">Wake word</span>
+          <span id="v-cmd" class="vchip"><span data-i18n="voice.no_command">No command yet</span></span>
         </div>
         <div id="v-lines" class="dim"></div>
       </div>
     </div>
 
-    <div class="card" id="cp-card"><h2>Voice companion</h2>
-      <p class="dim">Talk with an AI crewmate about the Star Citizen universe in one of your ElevenLabs voices. Hold the talk key (or say the wake word, then "let's talk") and ask about places, factions, ships, history or in-universe news. <span class="linux-only"><b>Listening and speaking need Windows.</b></span></p>
-      <p class="dim">Your words go to ElevenLabs and to the brain you pick, with your own keys; lore comes from RSI's <a href="https://robertsspaceindustries.com/galactapedia" target="_blank" rel="noopener">Galactapedia</a> first, searched on this PC, and the <a href="https://starcitizen.tools" target="_blank" rel="noopener">Star Citizen Wiki</a> (CC BY-SA) for what it doesn't cover. Nothing from your game goes out: questions about your own ship (fuel, arrival, threats, where you are) are answered on this PC by the Windows voice. Use voices you have the rights to: ElevenLabs needs the speaker's consent for a cloned voice.</p>
+    <div class="card" id="cp-card"><h2 data-i18n="cp.title">Voice companion</h2>
+      <p class="dim" data-i18n-html="cp.p1_html">Talk with an AI crewmate about the Star Citizen universe in one of your ElevenLabs voices. Hold the talk key (or say the wake word, then "let's talk") and ask about places, factions, ships, history or in-universe news. <span class="linux-only"><b>Listening and speaking need Windows.</b></span></p>
+      <p class="dim" data-i18n-html="cp.p2_html">Your words go to ElevenLabs and to the brain you pick, with your own keys; lore comes from RSI's <a href="https://robertsspaceindustries.com/galactapedia" target="_blank" rel="noopener">Galactapedia</a> first, searched on this PC, and the <a href="https://starcitizen.tools" target="_blank" rel="noopener">Star Citizen Wiki</a> (CC BY-SA) for what it doesn't cover. Nothing from your game goes out: questions about your own ship (fuel, arrival, threats, where you are) are answered on this PC by the Windows voice. Use voices you have the rights to: ElevenLabs needs the speaker's consent for a cloned voice.</p>
       <div class="fields">
-        <label>ElevenLabs API key <input type="password" id="cp-ekey" autocomplete="off" placeholder="sk_…"><span class="dim" id="cp-ekey-note"></span></label>
-        <label>Voice <span class="row" style="gap:6px"><select id="cp-voice" style="flex:1"><option value="">Pick a voice</option></select><button class="btn ghost" id="cp-voices" type="button">Load my voices</button></span></label>
-        <label>Brain <select id="cp-brain">
-          <option value="claude">Claude (Anthropic API key)</option>
-          <option value="agent">ElevenLabs Agent (made on ElevenLabs)</option>
-          <option value="local">Model on this PC (Ollama, LM Studio)</option>
-          <option value="openai">OpenAI-compatible service</option>
+        <label><span data-i18n="cp.ekey">ElevenLabs API key</span> <input type="password" id="cp-ekey" autocomplete="off" placeholder="sk_…"><span class="dim" id="cp-ekey-note"></span></label>
+        <label><span data-i18n="cp.voice">Voice</span> <span class="row" style="gap:6px"><select id="cp-voice" style="flex:1"><option value="" data-i18n="cp.pick_voice">Pick a voice</option></select><button class="btn ghost" id="cp-voices" type="button" data-i18n="cp.load_voices">Load my voices</button></span></label>
+        <label><span data-i18n="cp.brain">Brain</span> <select id="cp-brain">
+          <option value="claude" data-i18n="cp.brain.claude">Claude (Anthropic API key)</option>
+          <option value="agent" data-i18n="cp.brain.agent">ElevenLabs Agent (made on ElevenLabs)</option>
+          <option value="local" data-i18n="cp.brain.local">Model on this PC (Ollama, LM Studio)</option>
+          <option value="openai" data-i18n="cp.brain.openai">OpenAI-compatible service</option>
         </select></label>
-        <label class="cp-b cp-agent">Agent ID <input type="text" id="cp-agent" placeholder="From the agent's page on ElevenLabs"></label>
-        <label class="cp-b cp-claude">Anthropic API key <input type="password" id="cp-ckey" autocomplete="off" placeholder="sk-ant-…"><span class="dim" id="cp-ckey-note"></span></label>
-        <label class="cp-b cp-claude">Claude model <input type="text" id="cp-cmodel" placeholder="claude-haiku-5-5"></label>
-        <label class="cp-b cp-local cp-openai">Address <input type="text" id="cp-base" placeholder="http://localhost:11434/v1"></label>
-        <label class="cp-b cp-openai">API key <input type="password" id="cp-okey" autocomplete="off"><span class="dim" id="cp-okey-note"></span></label>
-        <label class="cp-b cp-local cp-openai">Model <input type="text" id="cp-omodel" placeholder="llama3.1"></label>
-        <label>Talk key <input type="text" id="cp-ptt" placeholder="e.g. F8, Mouse4, CapsLock"><span class="dim">Hold it while you speak; works while the game has focus.</span></label>
-        <label>Companion's name <input type="text" id="cp-name" placeholder="Nova"></label>
+        <label class="cp-b cp-agent"><span data-i18n="cp.agent_id">Agent ID</span> <input type="text" id="cp-agent" placeholder="From the agent's page on ElevenLabs" data-i18n-placeholder="cp.agent.ph"></label>
+        <label class="cp-b cp-claude"><span data-i18n="cp.ckey">Anthropic API key</span> <input type="password" id="cp-ckey" autocomplete="off" placeholder="sk-ant-…"><span class="dim" id="cp-ckey-note"></span></label>
+        <label class="cp-b cp-claude"><span data-i18n="cp.cmodel">Claude model</span> <input type="text" id="cp-cmodel" placeholder="claude-haiku-5-5"></label>
+        <label class="cp-b cp-local cp-openai"><span data-i18n="cp.base">Address</span> <input type="text" id="cp-base" placeholder="http://localhost:11434/v1"></label>
+        <label class="cp-b cp-openai"><span data-i18n="cp.okey">API key</span> <input type="password" id="cp-okey" autocomplete="off"><span class="dim" id="cp-okey-note"></span></label>
+        <label class="cp-b cp-local cp-openai"><span data-i18n="cp.model">Model</span> <input type="text" id="cp-omodel" placeholder="llama3.1"></label>
+        <label><span data-i18n="cp.ptt">Talk key</span> <input type="text" id="cp-ptt" placeholder="e.g. F8, Mouse4, CapsLock"><span class="dim" data-i18n="cp.ptt.note">Hold it while you speak; works while the game has focus.</span></label>
+        <label><span data-i18n="cp.name">Companion's name</span> <input type="text" id="cp-name" placeholder="Nova"></label>
       </div>
-      <div class="fields"><label for="cp-vol">Volume <span class="row" style="gap:8px;align-items:center"><input type="range" id="cp-vol" min="0" max="100" step="5" style="flex:1"><span id="cp-vol-t" class="dim" style="min-width:3em">100%</span></span></label></div>
-      <label class="sw"><input type="checkbox" id="cp-warn"><span><b>Warnings in this voice</b><span class="dim">The fixed cockpit warnings ("Shields down.", "Incoming missile.") are made once in your ElevenLabs voice and kept on this PC. No game numbers are sent; anything else is said by Windows.</span></span></label>
-      <label class="sw"><input type="checkbox" id="cp-react"><span><b>Reacts to what happens</b><span class="dim">A word in character when you power up, jump, arrive, land, take off, score a kill, take a new contract or go down. The lines are fixed text, made once in your voice and kept on this PC: nothing from the game is sent.</span></span></label>
-      <label class="sw"><input type="checkbox" id="cp-chat"><span><b>Talks when it's quiet</b><span class="dim">Now and then on a calm flight it says something about a record from the ship's archive (an event from the timeline or a Galactapedia article), or asks a question. At most twice until you talk. The brain gets no game data for these.</span></span></label>
-      <label class="sw"><input type="checkbox" id="cp-quietradio"><span><b>Quiet while the radio plays</b><span class="dim">No remarks when it's quiet while the radio is on (answers to you, warnings and callouts still come). Turn off "Talks when it's quiet" to stop them altogether.</span></span></label>
-      <label class="sw"><input type="checkbox" id="cp-strict"><span><b>Strict records</b><span class="dim">Every fact it gives about the 'verse has to come from the archive records, and each answer is checked against them on this PC before it's spoken; anything they don't back up is left out. Off: the records guide it as before, and it can fill in from what the model knows. Works with Claude, OpenAI and models on this PC, not an ElevenLabs Agent.</span></span></label>
-      <div class="fields"><label>Voice sound <select id="cp-fx"><option value="">As it is</option><option value="radio">Comms radio</option><option value="helmet">Inside the helmet</option></select><span class="dim">Played on this PC through a filter; the waveform on the panels follows it.</span></label></div>
-      <p class="dim">When it asks you something, just answer: it listens for a few seconds without the wake word or the talk key, and the conversation goes on for as long as you both keep it going. Say nothing and it lets it drop. It remembers your conversations, and anything you ask it to ("remember that I fly for the Wildcats"), in StarScreen's folder on this PC. Say "forget that…" or "forget everything". With a model on this PC as its brain, it also knows how the ship is doing; a cloud brain never does.</p>
-      <div class="row" style="gap:8px;margin-top:10px"><button class="btn" id="cp-save" type="button">Save</button><button class="btn ghost" id="cp-test" type="button">Say hello</button><button class="btn ghost" id="cp-clear" type="button">Remove keys</button><span id="cp-msg" class="dim grow"></span></div>
+      <div class="fields"><label for="cp-vol"><span data-i18n="cp.volume">Volume</span> <span class="row" style="gap:8px;align-items:center"><input type="range" id="cp-vol" min="0" max="100" step="5" style="flex:1"><span id="cp-vol-t" class="dim" style="min-width:3em">100%</span></span></label></div>
+      <label class="sw"><input type="checkbox" id="cp-warn"><span><b data-i18n="cp.warnings">Warnings in this voice</b><span class="dim" data-i18n="cp.warnings.note">The fixed cockpit warnings ("Shields down.", "Incoming missile.") are made once in your ElevenLabs voice and kept on this PC. No game numbers are sent; anything else is said by Windows.</span></span></label>
+      <label class="sw"><input type="checkbox" id="cp-react"><span><b data-i18n="cp.reacts">Reacts to what happens</b><span class="dim" data-i18n="cp.reacts.note">A word in character when you power up, jump, arrive, land, take off, score a kill, take a new contract or go down. The lines are fixed text, made once in your voice and kept on this PC: nothing from the game is sent.</span></span></label>
+      <label class="sw"><input type="checkbox" id="cp-chat"><span><b data-i18n="cp.chat">Talks when it's quiet</b><span class="dim" data-i18n="cp.chat.note">Now and then on a calm flight it says something about a record from the ship's archive (an event from the timeline or a Galactapedia article), or asks a question. At most twice until you talk. The brain gets no game data for these.</span></span></label>
+      <label class="sw"><input type="checkbox" id="cp-quietradio"><span><b data-i18n="cp.quiet">Quiet while the radio plays</b><span class="dim" data-i18n="cp.quiet.note">No remarks when it's quiet while the radio is on (answers to you, warnings and callouts still come). Turn off "Talks when it's quiet" to stop them altogether.</span></span></label>
+      <label class="sw"><input type="checkbox" id="cp-strict"><span><b data-i18n="cp.strict">Strict records</b><span class="dim" data-i18n="cp.strict.note">Every fact it gives about the 'verse has to come from the archive records, and each answer is checked against them on this PC before it's spoken; anything they don't back up is left out. Off: the records guide it as before, and it can fill in from what the model knows. Works with Claude, OpenAI and models on this PC, not an ElevenLabs Agent.</span></span></label>
+      <div class="fields"><label><span data-i18n="cp.sound">Voice sound</span> <select id="cp-fx"><option value="" data-i18n="cp.sound.as_is">As it is</option><option value="radio" data-i18n="cp.sound.radio">Comms radio</option><option value="helmet" data-i18n="cp.sound.helmet">Inside the helmet</option></select><span class="dim" data-i18n="cp.sound.note">Played on this PC through a filter; the waveform on the panels follows it.</span></label></div>
+      <p class="dim" data-i18n="cp.how">When it asks you something, just answer: it listens for a few seconds without the wake word or the talk key, and the conversation goes on for as long as you both keep it going. Say nothing and it lets it drop. It remembers your conversations, and anything you ask it to ("remember that I fly for the Wildcats"), in StarScreen's folder on this PC. Say "forget that…" or "forget everything". With a model on this PC as its brain, it also knows how the ship is doing; a cloud brain never does.</p>
+      <div class="row" style="gap:8px;margin-top:10px"><button class="btn" id="cp-save" type="button" data-i18n="cp.save">Save</button><button class="btn ghost" id="cp-test" type="button" data-i18n="cp.test">Say hello</button><button class="btn ghost" id="cp-clear" type="button" data-i18n="cp.clear">Remove keys</button><span id="cp-msg" class="dim grow"></span></div>
       <div id="cp-log" class="cp-log" aria-live="polite"></div>
     </div>
 
-    <div class="card" id="rd-card"><h2>Radio</h2>
-      <p class="dim">An internet radio station on your PC's speakers or a panel's own speaker. Say <i>computer, play the radio</i>, <i>stop the radio</i>, <i>turn it up</i> or <i>turn it down</i> (also <i>turn the radio up</i>, <i>turn the radio down</i>). It turns itself down while the companion talks, and the panels show what's playing.</p>
+    <div class="card" id="rd-card"><h2 data-i18n="rd.title">Radio</h2>
+      <p class="dim" data-i18n-html="rd.lead_html">An internet radio station on your PC's speakers or a panel's own speaker. Say <i>computer, play the radio</i>, <i>stop the radio</i>, <i>turn it up</i> or <i>turn it down</i> (also <i>turn the radio up</i>, <i>turn the radio down</i>). It turns itself down while the companion talks, and the panels show what's playing.</p>
       <div class="fields">
-        <label>Play through <select id="rd-out"><option value="windows">This PC's sound output</option><option value="panel">A panel's speaker (CrowPanel 3.5", CYD 2.8" and 4")</option></select></label>
-        <label>Station <input type="text" id="rd-url" placeholder="https://us1.streamingpulse.com/ssl/7058"><span class="dim">Any Shoutcast or Icecast MP3 stream. Empty: The People's Radio of Levski.</span></label>
+        <label><span data-i18n="rd.output">Play through</span> <select id="rd-out"><option value="windows" data-i18n="rd.output.windows">This PC's sound output</option><option value="panel" data-i18n="rd.output.panel">A panel's speaker (CrowPanel 3.5", CYD 2.8" and 4")</option></select></label>
+        <label><span data-i18n="rd.station">Station</span> <input type="text" id="rd-url" placeholder="https://us1.streamingpulse.com/ssl/7058"><span class="dim" data-i18n="rd.station.note">Any Shoutcast or Icecast MP3 stream. Empty: The People's Radio of Levski.</span></label>
       </div>
-      <div class="fields"><label>Radio picture on the panels <select id="rd-wave"><option value="bars">Bars: big, the last second or so</option><option value="fine">Fine: like a DJ deck, the last 4 seconds in lows, mids and highs</option><option value="eq">Equaliser: 32 bands, 40 Hz to 16 kHz</option></select></label></div>
-      <div class="fields"><label for="rd-vol">Volume <span class="row" style="gap:8px;align-items:center"><input type="range" id="rd-vol" min="0" max="100" step="5" style="flex:1"><span id="rd-vol-t" class="dim" style="min-width:3em"></span></span></label></div>
-      <div class="row" style="gap:8px;margin-top:10px"><button class="btn" id="rd-play" type="button">Play</button><button class="btn ghost" id="rd-stop" type="button">Stop</button><span id="rd-msg" class="dim grow"></span></div>
+      <div class="fields"><label><span data-i18n="rd.picture">Radio picture on the panels</span> <select id="rd-wave"><option value="bars" data-i18n="rd.wave.bars">Bars: big, the last second or so</option><option value="fine" data-i18n="rd.wave.fine">Fine: like a DJ deck, the last 4 seconds in lows, mids and highs</option><option value="eq" data-i18n="rd.wave.eq">Equaliser: 32 bands, 40 Hz to 16 kHz</option></select></label></div>
+      <div class="fields"><label for="rd-vol"><span data-i18n="rd.volume">Volume</span> <span class="row" style="gap:8px;align-items:center"><input type="range" id="rd-vol" min="0" max="100" step="5" style="flex:1"><span id="rd-vol-t" class="dim" style="min-width:3em"></span></span></label></div>
+      <div class="row" style="gap:8px;margin-top:10px"><button class="btn" id="rd-play" type="button" data-i18n="rd.play">Play</button><button class="btn ghost" id="rd-stop" type="button" data-i18n="rd.stop">Stop</button><span id="rd-msg" class="dim grow"></span></div>
     </div>
 
-    <div class="card"><h2>Navigation</h2>
-      <label class="sw"><input type="checkbox" data-k="nav_showlocation"><span><b>Positions from /showlocation</b><span class="dim">StarScreen's own navigation: when you type /showlocation in the game's chat, the game copies your position to the clipboard and StarScreen reads it (only that text; nothing else on the clipboard is read or kept). Places and directions come from StarMap.</span></span></label>
-      <label class="sw"><input type="checkbox" data-k="distance_au"><span><b>Long distances in AU</b><span class="dim">From 10 million km in astronomical units at the lore's scale, below that in km (9,500,000 km), on the panels and here: no Mm or Gm. The game builds its systems at a tenth of the lore's size, so these AU are the lore's: microTech is 2.9 AU from Stanton, as on the ARK star map.</span></span></label>
-      <label class="sw"><input type="checkbox" data-k="nav_locate_keys"><span><b>Locate button types /showlocation</b><span class="dim">The Locate button (here and on the panels) presses Enter, types /showlocation, presses Enter and Esc in the game for you. Only when you press it.</span></span></label>
+    <div class="card"><h2 data-i18n="nav.navigate">Navigation</h2>
+      <label class="sw"><input type="checkbox" data-k="nav_showlocation"><span><b data-i18n="opt.nav_showlocation">Positions from /showlocation</b><span class="dim" data-i18n="opt.nav_showlocation.note">StarScreen's own navigation: when you type /showlocation in the game's chat, the game copies your position to the clipboard and StarScreen reads it (only that text; nothing else on the clipboard is read or kept). Places and directions come from StarMap.</span></span></label>
+      <label class="sw"><input type="checkbox" data-k="distance_au"><span><b data-i18n="opt.distance_au">Long distances in AU</b><span class="dim" data-i18n="opt.distance_au.note">From 10 million km in astronomical units at the lore's scale, below that in km (9,500,000 km), on the panels and here: no Mm or Gm. The game builds its systems at a tenth of the lore's size, so these AU are the lore's: microTech is 2.9 AU from Stanton, as on the ARK star map.</span></span></label>
+      <label class="sw"><input type="checkbox" data-k="nav_locate_keys"><span><b data-i18n="opt.nav_locate_keys">Locate button types /showlocation</b><span class="dim" data-i18n="opt.nav_locate_keys.note">The Locate button (here and on the panels) presses Enter, types /showlocation, presses Enter and Esc in the game for you. Only when you press it.</span></span></label>
       <div class="fields">
-        <label>PlanetFab maps <input type="text" data-t="planetfab_dir" placeholder="Documents\PlanetFab"><span class="dim">Where the maps from <b>Planet maps</b> below (or your own PlanetFab equirectangular exports) are kept. They're read from this PC and never shared. Without them, StarScreen draws each body its own way.</span></label>
+        <label><span data-i18n="opt.planetfab_dir">PlanetFab maps</span> <input type="text" data-t="planetfab_dir" placeholder="Documents\PlanetFab"><span class="dim" data-i18n-html="opt.planetfab_dir.note_html">Where the maps from <b>Planet maps</b> below (or your own PlanetFab equirectangular exports) are kept. They're read from this PC and never shared. Without them, StarScreen draws each body its own way.</span></label>
       </div>
-      <label class="sw"><input type="checkbox" data-k="versemfd"><span><b>Use VerseGuide instead (through VerseMFD)</b><span class="dim">When VerseGuide gives a position, its location card, directions and heading guide replace StarScreen's own. Needs VerseMFD with VerseGuide Desktop, and StarScreen's module added in VerseMFD (waiting for VerseGuide's review).</span></span></label>
+      <label class="sw"><input type="checkbox" data-k="versemfd"><span><b data-i18n="opt.versemfd">Use VerseGuide instead (through VerseMFD)</b><span class="dim" data-i18n="opt.versemfd.note">When VerseGuide gives a position, its location card, directions and heading guide replace StarScreen's own. Needs VerseMFD with VerseGuide Desktop, and StarScreen's module added in VerseMFD (waiting for VerseGuide's review).</span></span></label>
       <div class="fields">
-        <label>Module port <input type="text" data-t="versemfd_port" placeholder="2955"></label>
-      </div>
-    </div>
-
-    <div class="card"><h2>Wing</h2>
-      <label class="sw"><input type="checkbox" data-k="starglance"><span><b>Starglance wing</b><span class="dim">Your Starglance wingmates' ship, place, hull and shields on the WING page and map. Starglance must be running on this PC.</span></span></label>
-      <div class="fields">
-        <label>Show <select data-t="starglance_show"><option value="wing">My wing</option><option value="fleet">Everyone online in the fleet</option></select></label>
-        <label>Starglance fleet <input type="text" data-t="starglance_hub" placeholder="The first fleet this PC sends to (or its hub address)"></label>
-        <label>Starglance port <input type="text" data-t="starglance_port" placeholder="8740"></label>
-      </div>
-      <label class="sw"><input type="checkbox" data-k="wing"><span><b>Wing pings through a relay</b><span class="dim">See who's online and ping them. Only your handle and pings are sent, never game data, encrypted with your shared phrase.</span></span></label>
-      <div class="fields">
-        <label>Relay address <input type="text" data-t="wing_host" placeholder="host:7741"></label>
-        <label>Shared phrase <input type="password" data-t="wing_key" autocomplete="off"></label>
-        <label>Your handle <input type="text" data-t="wing_handle"></label>
-        <label>Wing name <input type="text" data-t="wing_name" placeholder="Wing"></label>
-        <label>Crew seat <input type="text" data-t="crew_seat" placeholder="Off (or Pilot, Gunner, Engineer...)"></label>
-        <label>Run a relay on this PC <input type="text" data-t="wing_relay" placeholder="Off (or e.g. 0.0.0.0:7741)"></label>
+        <label><span data-i18n="opt.versemfd_port">Module port</span> <input type="text" data-t="versemfd_port" placeholder="2955"></label>
       </div>
     </div>
 
-    <div class="card"><h2>Other tools</h2>
-      <p class="dim">Send every value the panels get to tools on this PC or your home network: SimHub dashboards, Home Assistant, Node-RED, LED strips. Only local addresses are allowed: game telemetry stays on your own devices.</p>
+    <div class="card"><h2 data-i18n="opt.wing_title">Wing</h2>
+      <label class="sw"><input type="checkbox" data-k="starglance"><span><b data-i18n="opt.starglance">Starglance wing</b><span class="dim" data-i18n="opt.starglance.note">Your Starglance wingmates' ship, place, hull and shields on the WING page and map. Starglance must be running on this PC.</span></span></label>
       <div class="fields">
-        <label>MQTT broker <input type="text" data-t="mqtt" placeholder="Off (or e.g. 192.168.1.20 or homeassistant.local:1883)"></label>
-        <label>JSON over UDP to <input type="text" data-t="udp_json" placeholder="Off (or e.g. 127.0.0.1:20777)"></label>
+        <label><span data-i18n="opt.starglance_show">Show</span> <select data-t="starglance_show"><option value="wing" data-i18n="opt.starglance_show.wing">My wing</option><option value="fleet" data-i18n="opt.starglance_show.fleet">Everyone online in the fleet</option></select></label>
+        <label><span data-i18n="opt.starglance_hub">Starglance fleet</span> <input type="text" data-t="starglance_hub" placeholder="The first fleet this PC sends to (or its hub address)" data-i18n-placeholder="opt.starglance_hub.ph"></label>
+        <label><span data-i18n="opt.starglance_port">Starglance port</span> <input type="text" data-t="starglance_port" placeholder="8740"></label>
       </div>
-      <p class="dim" style="font-size:13px">MQTT topics are starscreen/&lt;field&gt; (starscreen/speed, starscreen/hull, starscreen/qt_eta...), kept on the broker. The UDP feed is one JSON object ten times a second. Field names are listed in StarScreen's protocol/fields.def.</p>
+      <label class="sw"><input type="checkbox" data-k="wing"><span><b data-i18n="opt.wing">Wing pings through a relay</b><span class="dim" data-i18n="opt.wing.note">See who's online and ping them. Only your handle and pings are sent, never game data, encrypted with your shared phrase.</span></span></label>
+      <div class="fields">
+        <label><span data-i18n="opt.wing_host">Relay address</span> <input type="text" data-t="wing_host" placeholder="host:7741"></label>
+        <label><span data-i18n="opt.wing_key">Shared phrase</span> <input type="password" data-t="wing_key" autocomplete="off"></label>
+        <label><span data-i18n="opt.wing_handle">Your handle</span> <input type="text" data-t="wing_handle"></label>
+        <label><span data-i18n="opt.wing_name">Wing name</span> <input type="text" data-t="wing_name" placeholder="Wing" data-i18n-placeholder="opt.wing_name.ph"></label>
+        <label><span data-i18n="opt.crew_seat">Crew seat</span> <input type="text" data-t="crew_seat" placeholder="Off (or Pilot, Gunner, Engineer...)" data-i18n-placeholder="opt.crew_seat.ph"></label>
+        <label><span data-i18n="opt.wing_relay">Run a relay on this PC</span> <input type="text" data-t="wing_relay" placeholder="Off (or e.g. 0.0.0.0:7741)" data-i18n-placeholder="opt.wing_relay.ph"></label>
+      </div>
     </div>
 
-    <div class="card win-only" id="pf-card"><h2>Planet maps</h2>
-      <p class="dim">The real surface of each planet and moon on NAV and the star map, made by <a href="https://gitlab.com/LordSkippy/PlanetFab" target="_blank" rel="noopener">PlanetFab</a> (by LordSkippy) from your own copy of the game. StarScreen downloads PlanetFab from LordSkippy's GitLab when you click Set up, and runs it with the settings the panels need. The maps are CIG's data: they stay on this PC and must not be shared. Needs a DirectX 12 graphics card.</p>
+    <div class="card"><h2 data-i18n="opt.other_tools_title">Other tools</h2>
+      <p class="dim" data-i18n="opt.other_tools.note">Send every value the panels get to tools on this PC or your home network: SimHub dashboards, Home Assistant, Node-RED, LED strips. Only local addresses are allowed: game telemetry stays on your own devices.</p>
+      <div class="fields">
+        <label><span data-i18n="opt.mqtt">MQTT broker</span> <input type="text" data-t="mqtt" placeholder="Off (or e.g. 192.168.1.20 or homeassistant.local:1883)" data-i18n-placeholder="opt.mqtt.ph"></label>
+        <label><span data-i18n="opt.udp">JSON over UDP to</span> <input type="text" data-t="udp_json" placeholder="Off (or e.g. 127.0.0.1:20777)" data-i18n-placeholder="opt.udp.ph"></label>
+      </div>
+      <p class="dim" style="font-size:13px" data-i18n="opt.mqtt.note">MQTT topics are starscreen/&lt;field&gt; (starscreen/speed, starscreen/hull, starscreen/qt_eta...), kept on the broker. The UDP feed is one JSON object ten times a second. Field names are listed in StarScreen's protocol/fields.def.</p>
+    </div>
+
+    <div class="card win-only" id="pf-card"><h2 data-i18n="opt.pf_title">Planet maps</h2>
+      <p class="dim" data-i18n-html="opt.pf.note_html">The real surface of each planet and moon on NAV and the star map, made by <a href="https://gitlab.com/LordSkippy/PlanetFab" target="_blank" rel="noopener">PlanetFab</a> (by LordSkippy) from your own copy of the game. StarScreen downloads PlanetFab from LordSkippy's GitLab when you click Set up, and runs it with the settings the panels need. The maps are CIG's data: they stay on this PC and must not be shared. Needs a DirectX 12 graphics card.</p>
       <p id="pf-state"></p>
       <div class="row" style="flex-wrap:wrap;gap:8px">
         <button class="btn" type="button" id="pf-setup">Set up PlanetFab</button>
-        <button class="btn" type="button" id="pf-export">Export maps</button>
-        <label style="margin:0">Detail <select id="pf-width"><option value="8192">Sharp (8192 wide, about 1–2 GB)</option><option value="4096">Smaller files (4096 wide, about 300 MB)</option></select></label>
-        <button class="btn ghost" type="button" id="pf-stop">Stop</button>
-        <button class="btn ghost" type="button" id="pf-python">Install Python 3.11</button>
-        <button class="btn ghost" type="button" id="pf-open">Open maps folder</button>
+        <button class="btn" type="button" id="pf-export" data-i18n="opt.pf.export">Export maps</button>
+        <label style="margin:0"><span data-i18n="opt.pf.detail">Detail</span> <select id="pf-width"><option value="8192" data-i18n="opt.pf.sharp">Sharp (8192 wide, about 1–2 GB)</option><option value="4096" data-i18n="opt.pf.smaller">Smaller files (4096 wide, about 300 MB)</option></select></label>
+        <button class="btn ghost" type="button" id="pf-stop" data-i18n="opt.pf.stop">Stop</button>
+        <button class="btn ghost" type="button" id="pf-python" data-i18n="opt.pf.python">Install Python 3.11</button>
+        <button class="btn ghost" type="button" id="pf-open" data-i18n="opt.pf.open">Open maps folder</button>
       </div>
       <div class="bar hide" id="pf-bar-wrap" style="margin-top:12px"><div id="pf-bar"></div></div>
       <p id="pf-msg" class="dim"></p>
-      <details><summary class="dim">PlanetFab's output</summary><pre id="pf-log" style="max-height:220px;overflow:auto;white-space:pre-wrap"></pre></details>
+      <details><summary class="dim" data-i18n="opt.pf.output">PlanetFab's output</summary><pre id="pf-log" style="max-height:220px;overflow:auto;white-space:pre-wrap"></pre></details>
     </div>
 
-    <div class="card"><h2>Wi-Fi panels</h2>
-      <label class="sw"><input type="checkbox" data-k="wifi"><span><b>Phones and tablets as panels</b><span class="dim">Run the StarScreen Android app on a device on this network. Only devices on your local network can connect, and each one pairs once with the code below.</span></span></label>
+    <div class="card"><h2 data-i18n="opt.wifi_title">Wi-Fi panels</h2>
+      <label class="sw"><input type="checkbox" data-k="wifi"><span><b data-i18n="opt.wifi">Phones and tablets as panels</b><span class="dim" data-i18n="opt.wifi.note">Run the StarScreen Android app on a device on this network. Only devices on your local network can connect, and each one pairs once with the code below.</span></span></label>
       <div id="wifi-box">
-        <p>Pairing code <b id="wifi-code" style="font-size:1.4em;letter-spacing:.12em">------</b> <button id="b-wifi-code" class="btn ghost" type="button">New code</button></p>
+        <p><span data-i18n="opt.wifi.pairing">Pairing code</span> <b id="wifi-code" style="font-size:1.4em;letter-spacing:.12em">------</b> <button id="b-wifi-code" class="btn ghost" type="button" data-i18n="opt.wifi.new_code">New code</button></p>
         <p class="dim" id="wifi-addr"></p>
-        <p class="dim"><span class="win-only">The first time, Windows may ask whether StarScreen can use the network: allow it on private networks.</span><span class="linux-only">If this computer has a firewall (ufw, firewalld), allow TCP port 2962 and UDP port 2963 on your local network.</span></p>
+        <p class="dim"><span class="win-only" data-i18n="opt.wifi.win">The first time, Windows may ask whether StarScreen can use the network: allow it on private networks.</span><span class="linux-only" data-i18n="opt.wifi.linux">If this computer has a firewall (ufw, firewalld), allow TCP port 2962 and UDP port 2963 on your local network.</span></p>
         <table><tbody id="wifi-devices"></tbody></table>
-        <div class="fields"><label>Port <input type="text" data-t="wifi_port" inputmode="numeric" placeholder="2962"></label></div>
+        <div class="fields"><label><span data-i18n="opt.wifi.port">Port</span> <input type="text" data-t="wifi_port" inputmode="numeric" placeholder="2962"></label></div>
       </div>
     </div>
 
-    <div class="card"><h2>App</h2>
-      <label class="sw"><input type="checkbox" data-k="action_keys"><span><b>Press keys for buttons the game refuses</b><span class="dim">Some panel buttons (cycle target, light amplification…) aren't accepted over the game's telemetry. StarScreen then presses that action's keyboard key in the game: your own binding, or the game's default. It brings the game's window to the front for it and puts yours back.</span></span></label>
-      <label class="sw"><input type="checkbox" data-k="update_check"><span><b>Check for updates</b><span class="dim">Ask GitHub for a new release at start and every six hours.</span></span></label>
-      <label class="sw"><input type="checkbox" data-k="start_with_windows"><span><b><span class="win-only">Start with Windows</span><span class="linux-only">Start when I sign in</span></b><span class="dim">Run in the background when you sign in. Open this window from the StarScreen shortcut.</span></span></label>
-      <div class="fields"><label>More options <input type="text" data-t="extra" placeholder="As on the command line"></label></div>
+    <div class="card"><h2 data-i18n="opt.app_title">App</h2>
+      <label class="sw"><input type="checkbox" data-k="action_keys"><span><b data-i18n="opt.action_keys">Press keys for buttons the game refuses</b><span class="dim" data-i18n="opt.action_keys.note">Some panel buttons (cycle target, light amplification…) aren't accepted over the game's telemetry. StarScreen then presses that action's keyboard key in the game: your own binding, or the game's default. It brings the game's window to the front for it and puts yours back.</span></span></label>
+      <label class="sw"><input type="checkbox" data-k="update_check"><span><b data-i18n="opt.update_check">Check for updates</b><span class="dim" data-i18n="opt.update_check.note">Ask GitHub for a new release at start and every six hours.</span></span></label>
+      <label class="sw"><input type="checkbox" data-k="start_with_windows"><span><b><span class="win-only" data-i18n="opt.start_win">Start with Windows</span><span class="linux-only" data-i18n="opt.start_linux">Start when I sign in</span></b><span class="dim" data-i18n="opt.start_note">Run in the background when you sign in. Open this window from the StarScreen shortcut.</span></span></label>
+      <div class="fields"><label><span data-i18n="opt.extra">More options</span> <input type="text" data-t="extra" placeholder="As on the command line" data-i18n-placeholder="opt.extra.ph"></label></div>
     </div>
-    <div class="card"><h2>Photo credits</h2>
-      <p class="dim">The photos your panels show of where you are, with who took each one and its licence. Panels show the photo alone, to give it the room; the credit is here.</p>
+    <div class="card"><h2 data-i18n="opt.credits_title">Photo credits</h2>
+      <p class="dim" data-i18n="opt.credits.note">The photos your panels show of where you are, with who took each one and its licence. Panels show the photo alone, to give it the room; the credit is here.</p>
       <div id="pc-list"></div>
     </div>
-    <div class="row"><button class="btn" id="b-save">Save and restart</button><button class="btn ghost" id="b-folder">Open data folder</button><button class="btn ghost" id="b-quit">Quit StarScreen</button></div>
+    <div class="card"><h2 data-i18n="opt.lang_title">Language</h2>
+      <p class="dim" data-i18n="opt.lang.note">Language of this panel. English is the fallback for untranslated strings.</p>
+      <div class="fields"><label><span data-i18n="opt.lang.label">Interface language</span> <select id="opt-lang" class="lang-select" aria-label="Interface language" data-i18n-aria-label="opt.lang.label"></select></label></div>
+    </div>
+    <div class="row"><button class="btn" id="b-save" data-i18n="opt.save_restart">Save and restart</button><button class="btn ghost" id="b-folder" data-i18n="opt.open_data">Open data folder</button><button class="btn ghost" id="b-quit" data-i18n="opt.quit">Quit StarScreen</button></div>
   </section>
 
   <section id="updates" class="hide">
-    <h1>Updates</h1>
-    <p class="lead">StarScreen updates the bridge and your panels from its GitHub releases.</p>
-    <div class="card"><div class="row"><div class="grow"><h2>This bridge</h2><div id="u-ver" class="dim"></div><div id="u-msg"></div></div>
-      <button class="btn ghost" id="b-check">Check now</button><button class="btn hide" id="b-upd">Update bridge</button></div>
+    <h1 data-i18n="nav.updates">Updates</h1>
+    <p class="lead" data-i18n="upd.lead">StarScreen updates the bridge and your panels from its GitHub releases.</p>
+    <div class="card"><div class="row"><div class="grow"><h2 data-i18n="upd.bridge_title">This bridge</h2><div id="u-ver" class="dim"></div><div id="u-msg"></div></div>
+      <button class="btn ghost" id="b-check" data-i18n="upd.check">Check now</button><button class="btn hide" id="b-upd">Update bridge</button></div>
       <div class="bar hide" id="u-bar-wrap" style="margin-top:12px"><div id="u-bar"></div></div></div>
-    <div class="card"><h2>Panels</h2><p class="dim">Update a connected panel from its Settings › Updates, or here:</p>
-      <table><tbody id="u-panels"></tbody></table><div class="hide pjob" id="pjob-upd" style="margin-top:12px"><div class="row" style="gap:10px"><b class="pj-title grow">Updating</b><span class="pj-pct dim"></span></div><div class="bar" style="margin-top:6px"><div class="pj-bar"></div></div><p class="pj-msg dim" style="margin:6px 0 0"></p></div></div>
+    <div class="card"><h2 data-i18n="home.panels">Panels</h2><p class="dim" data-i18n="upd.panels_note">Update a connected panel from its Settings › Updates, or here:</p>
+      <table><tbody id="u-panels"></tbody></table><div class="hide pjob" id="pjob-upd" style="margin-top:12px"><div class="row" style="gap:10px"><b class="pj-title grow" data-i18n="pj.updating">Updating</b><span class="pj-pct dim"></span></div><div class="bar" style="margin-top:6px"><div class="pj-bar"></div></div><p class="pj-msg dim" style="margin:6px 0 0"></p></div></div>
   </section>
 
   <section id="about" class="hide">
@@ -605,11 +613,102 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
   </section>
 
   <section id="log" class="hide">
-    <h1>Log</h1>
-    <p class="lead">What the bridge has been doing. Also saved to bridge.log in the data folder.</p>
+    <h1 data-i18n="nav.log">Log</h1>
+    <p class="lead" data-i18n="log.lead">What the bridge has been doing. Also saved to bridge.log in the data folder.</p>
     <pre id="logtext"></pre>
   </section>
 </main>
+<script id="i18n-data" type="application/json">{{I18N}}</script>
+<script>
+// ---- Interface language (i18n) ----------------------------------------------------------------
+// One UTF-8 JSON file per language in bridge/assets/i18n/ (flat key -> text), embedded above by
+// the bridge as { "<code>": { ... } }. Keys may carry {placeholders}; tn() picks "<key>.one" or
+// "<key>.other" for plural forms. This mirrors the game's Data\Localization\<lang>\global.ini
+// idea: one file per language, the same keys in every language, UTF-8. JSON is used here because
+// the panel is one self-contained HTML page. English is always the fallback.
+const I18N_FALLBACK = "en";
+const I18N_DATA = JSON.parse(document.getElementById("i18n-data").textContent);
+// To add a language: create bridge/assets/i18n/<code>.json, include it in bridge/src/app.rs
+// (const I18N) and add [code, native name] here.
+const LANGS = [["en", "English"], ["ru", "Русский"]];
+const LANG_STORAGE = "starscreen.lang";
+let LANG = I18N_FALLBACK;
+let langSynced = false;
+
+function t(key, vars) {
+  const table = I18N_DATA[LANG] || {};
+  let s = table[key];
+  if (s === undefined || s === null) s = (I18N_DATA[I18N_FALLBACK] || {})[key];
+  if (s === undefined || s === null) return key;
+  if (vars) s = s.replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined && vars[k] !== null ? String(vars[k]) : m));
+  return s;
+}
+// Plural form for the count: "<key>.one" for exactly one, "<key>.other" otherwise.
+function tn(key, n, vars) { return t(key + (n === 1 ? ".one" : ".other"), vars); }
+function locale() { return { en: "en-US", ru: "ru-RU" }[LANG] || "en-US"; }
+function knownLang(code) { return !!code && LANGS.some((l) => l[0] === code); }
+function storedLang() { try { return localStorage.getItem(LANG_STORAGE); } catch (e) { return null; } }
+function applyLinuxPlaceholders() {
+  [["ports", "opt.ports.ph_linux"], ["roles", "opt.roles.ph_linux"], ["mirrors", "opt.mirrors.ph_linux"], ["tts_voice", "opt.tts_voice.ph_linux"]].forEach(([field, key]) => {
+    const el = document.querySelector(`[data-t="${field}"]`);
+    if (el) el.placeholder = t(key);
+  });
+}
+// Fills every tagged node from the dictionaries: text, rich text, placeholder, title, aria-label, alt.
+function applyI18nAttributes() {
+  document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll("[data-i18n-html]").forEach((el) => { el.innerHTML = t(el.dataset.i18nHtml); });
+  document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => { el.placeholder = t(el.dataset.i18nPlaceholder); });
+  document.querySelectorAll("[data-i18n-title]").forEach((el) => { el.title = t(el.dataset.i18nTitle); });
+  document.querySelectorAll("[data-i18n-aria-label]").forEach((el) => { el.setAttribute("aria-label", t(el.dataset.i18nAriaLabel)); });
+  document.querySelectorAll("[data-i18n-alt]").forEach((el) => { el.setAttribute("alt", t(el.dataset.i18nAlt)); });
+  if (document.body.dataset.os === "linux") applyLinuxPlaceholders();
+  document.querySelectorAll(".lang-select").forEach((el) => { el.value = LANG; });
+  document.documentElement.lang = LANG;
+  document.title = t("app.title");
+}
+// Re-applies the dictionaries and re-renders the dynamic parts that are not on their own timer.
+function onLanguageChange() {
+  applyI18nAttributes();
+  if (!S) return; // first paint, before the first status reply
+  refresh();
+  navRefresh();
+  creditsRefresh();
+  if (!$("logbook").classList.contains("hide")) loadLogbook();
+  if (!$("refinery").classList.contains("hide")) {
+    refRefresh(); stLoad(); wkLoad(); hvSearch(); mineLoad();
+    if (crPick) crShow();
+  }
+  if (!$("navigate").classList.contains("hide")) navSearch();
+  if (!$("options").classList.contains("hide")) cpLoad(true);
+  if (crPick) crShow();
+  wallSig = "";
+  renderWall();
+  voskRefresh();
+}
+function persistLang(lang) { try { api("/api/lang", { lang }).catch(() => {}); } catch (e) {} }
+// opts.remember (default true) writes localStorage; opts.save also stores it as the PC's default.
+function setLang(code, opts = {}) {
+  LANG = knownLang(code) ? code : I18N_FALLBACK;
+  if (opts.remember !== false) { try { localStorage.setItem(LANG_STORAGE, LANG); } catch (e) {} }
+  onLanguageChange();
+  if (opts.save) persistLang(LANG);
+}
+function initLanguageSwitcher() {
+  document.querySelectorAll(".lang-select").forEach((sel) => {
+    sel.innerHTML = LANGS.map(([code, name]) => `<option value="${code}">${name}</option>`).join("");
+    sel.value = LANG;
+    sel.addEventListener("change", () => setLang(sel.value, { save: true }));
+  });
+}
+// First guess before the bridge answers: the browser's saved choice, else its language, else English.
+LANG = (() => {
+  const saved = storedLang();
+  if (knownLang(saved)) return saved;
+  const browser = String((typeof navigator !== "undefined" && navigator.language) || "en").slice(0, 2).toLowerCase();
+  return knownLang(browser) ? browser : I18N_FALLBACK;
+})();
+</script>
 <script>
 const KEY = "{{KEY}}";
 const $ = (id) => document.getElementById(id);
@@ -651,10 +750,10 @@ function mpDraw() {
   const c = +$("mp-cols").value, r = +$("mp-rows").value, g = $("mp-grid");
   g.style.gridTemplateColumns = `repeat(${c}, minmax(0, 1fr))`; g.style.gridTemplateRows = `repeat(${r}, minmax(0, 1fr))`;
   let h = "";
-  for (let y = 0; y < r; y++) for (let x = 0; x < c; x++) if (mpAt(x, y) < 0) h += `<button class="mp-cell" style="grid-column:${x + 1};grid-row:${y + 1}" data-x="${x}" data-y="${y}" aria-label="Empty square, column ${x + 1}, row ${y + 1}: add a widget">+</button>`;
+  for (let y = 0; y < r; y++) for (let x = 0; x < c; x++) if (mpAt(x, y) < 0) h += `<button class="mp-cell" style="grid-column:${x + 1};grid-row:${y + 1}" data-x="${x}" data-y="${y}" aria-label="${esc(t("mp.empty_aria", { col: x + 1, row: y + 1 }))}">+</button>`;
   MP.widgets.forEach((w, i) => {
     if (w.x >= c || w.y >= r) return;
-    const what = { readout: "Readout", dial: "Dial", bar: "Bar", chip: "Chip", button: "Button" }[w.kind] || w.kind;
+    const what = { readout: t("mp.short.readout"), dial: t("mp.short.dial"), bar: t("mp.short.bar"), chip: t("mp.short.chip"), button: t("mp.short.button") }[w.kind] || w.kind;
     h += `<button class="mp-w${i === mpSel ? " sel" : ""}" style="grid-column:${w.x + 1} / span ${Math.min(w.w, c - w.x)};grid-row:${w.y + 1} / span ${Math.min(w.h, r - w.y)}" data-i="${i}"><b>${esc(w.label || w.field || w.action || "…")}</b><small>${esc(what)}${w.field ? " · " + esc(w.field) : ""}</small></button>`;
   });
   g.innerHTML = h;
@@ -680,7 +779,7 @@ function mpForm() {
   $("mp-w").value = Math.min(w.w, c - w.x); $("mp-h").value = Math.min(w.h, r - w.y);
   $("mp-lo").value = w.lo ?? 0; $("mp-hi").value = w.hi ?? 1; $("mp-warn").value = w.warn ?? ""; $("mp-pct").checked = !!w.pct; $("mp-action").value = w.action || "";
   const f = MPF.find((x) => x.name === w.field);
-  $("mp-fdoc").textContent = f ? `${f.type}: ${f.doc}` : (w.field ? "Not a reading StarScreen knows." : "");
+  $("mp-fdoc").textContent = f ? `${f.type}: ${f.doc}` : (w.field ? t("mp.unknown_reading") : "");
   $("mp-range").classList.toggle("hide", !["dial", "bar", "readout"].includes(w.kind));
   $("mp-actrow").classList.toggle("hide", w.kind !== "button");
 }
@@ -707,40 +806,41 @@ $("mp-save").onclick = async () => {
   MP.name = $("mp-name").value.trim() || "Custom page"; MP.cols = +$("mp-cols").value; MP.rows = +$("mp-rows").value;
   const bad = MP.widgets.filter((w) => w.kind === "button" ? !w.action : !mpType(w.field));
   const r = await api("/api/mypage", { page: MP });
-  if (!r.ok) { $("mp-msg").textContent = r.error || "Couldn't save the page."; return; }
+  if (!r.ok) { $("mp-msg").textContent = r.error || t("mp.save_failed"); return; }
   MP = r.page; mpSel = -1; mpDraw();
-  $("mp-msg").textContent = bad.length ? `Sent. ${bad.length} widget${bad.length > 1 ? "s were" : " was"} left out: pick a reading (or a game action for a button).` : "Sent: it's on the panels as CUSTOM.";
+  $("mp-msg").textContent = bad.length ? tn("mp.sent_partial", bad.length, { n: bad.length }) : t("mp.sent");
 };
 $("mp-clear").onclick = async () => {
-  if (!confirm("Remove your page from the panels? Its layout is cleared too.")) return;
+  if (!confirm(t("mp.confirm_remove"))) return;
   const r = await api("/api/mypage", { page: { name: "", cols: 3, rows: 3, widgets: [], rev: MP.rev } });
-  MP = r.page; mpSel = -1; $("mp-name").value = ""; mpDraw(); $("mp-msg").textContent = "Removed.";
+  MP = r.page; mpSel = -1; $("mp-name").value = ""; mpDraw(); $("mp-msg").textContent = t("mp.removed");
 };
 
 // ---- Themes ------------------------------------------------------------------------------------
 let TH = null;
-const thName = (c) => c === "AUTO" ? "By the ship's maker" : ((TH.themes.find((t) => t.code === c) || {}).name || c);
-const thPic = (c, note) => c && c !== "AUTO" ? `<img src="/theme/${encodeURIComponent(c)}.jpg" alt="${esc(thName(c))} theme: the flight screen">` : `<div class="thnone">${esc(note)}</div>`;
+const thName = (c) => c === "AUTO" ? t("th.auto") : ((TH.themes.find((theme) => theme.code === c) || {}).name || c);
+const thPic = (c, note) => c && c !== "AUTO" ? `<img src="/theme/${encodeURIComponent(c)}.jpg" alt="${esc(t("th.pic_alt", { name: thName(c) }))}">` : `<div class="thnone">${esc(note)}</div>`;
 async function loadThemes() {
   TH = await api("/api/themes");
   const g = TH.global || "";
-  const opts = [["", "Each panel's own", "Panels keep the theme picked on them"], ["AUTO", "By the ship's maker", "Drake ships in Drake's look, and so on"]]
-    .concat(TH.themes.map((t) => [t.code, t.name, ""]));
-  $("th-global").innerHTML = opts.map(([c, n, d]) => `<button class="thc" role="radio" aria-checked="${c === g}" data-c="${esc(c)}">${c === "AUTO" ? thPic("DRAK") : thPic(c, "Each panel as set on it")}<b>${esc(n)}</b>${d ? `<span>${esc(d)}</span>` : ""}</button>`).join("");
+  const opts = [["", t("th.global.own"), t("th.global.own_note")], ["AUTO", t("th.auto"), t("th.auto_note")]]
+    .concat(TH.themes.map((theme) => [theme.code, theme.name, ""]));
+  $("th-global").innerHTML = opts.map(([c, n, d]) => `<button class="thc" role="radio" aria-checked="${c === g}" data-c="${esc(c)}">${c === "AUTO" ? thPic("DRAK") : thPic(c, t("th.own_note"))}<b>${esc(n)}</b>${d ? `<span>${esc(d)}</span>` : ""}</button>`).join("");
   $("th-global").querySelectorAll(".thc").forEach((b) => b.onclick = async () => { await api("/api/themes", { global: b.dataset.c }); loadThemes(); });
-  $("th-gnote").textContent = g ? `Now: ${thName(g)}.` : "Now: each panel keeps its own theme.";
+  $("th-gnote").textContent = g ? t("th.now.name", { name: thName(g) }) : t("th.now.own");
   const ps = TH.panels || [];
   $("th-panels").innerHTML = ps.length ? ps.map((p) => {
     const own = (TH.per || {})[p.name] || "";
     const shown = own || g || p.theme;
-    const sel = [["", "As every panel"], ["AUTO", "By the ship's maker"]].concat(TH.themes.map((t) => [t.code, t.name]))
+    const sel = [["", t("th.as_every_panel")], ["AUTO", t("th.auto")]].concat(TH.themes.map((theme) => [theme.code, theme.name]))
       .map(([c, n]) => `<option value="${esc(c)}"${c === own ? " selected" : ""}>${esc(n)}</option>`).join("");
-    return `<div class="throw">${thPic(shown, shown === "AUTO" ? "By the ship's maker" : "Not told yet")}<div class="grow"><b>${esc(p.name)}</b> <span class="dim">${esc(p.board)} · ${esc(p.port)}</span><br><span class="dim">On the panel now: ${esc(p.theme ? thName(p.theme) : "…")}</span><br><label>Theme <select data-n="${esc(p.name)}" aria-label="Theme for ${esc(p.name)}">${sel}</select></label></div></div>`;
-  }).join("") : `<p class="dim">No panels connected. Plug one in, or start StarScreen Panel.</p>`;
+    return `<div class="throw">${thPic(shown, shown === "AUTO" ? t("th.auto") : t("th.unknown"))}<div class="grow"><b>${esc(p.name)}</b> <span class="dim">${esc(p.board)} · ${esc(p.port)}</span><br><span class="dim">${esc(t("th.on_panel", { theme: p.theme ? thName(p.theme) : "…" }))}</span><br><label>${esc(t("th.label"))} <select data-n="${esc(p.name)}" aria-label="${esc(t("th.panel_aria", { name: p.name }))}">${sel}</select></label></div></div>`;
+  }).join("") : `<p class="dim">${esc(t("th.no_panels"))}</p>`;
   $("th-panels").querySelectorAll("select").forEach((x) => x.onchange = async () => { await api("/api/themes", { panel: x.dataset.n, theme: x.value }); setTimeout(loadThemes, 600); });
 }
 // ---- Wall layout -------------------------------------------------------------------------------
-const PLACES = ["Not in the wall", "Left", "Centre", "Right", "Overhead", "Low"];
+// Keys into the dictionaries; the order matches the panel's place numbers (0..5).
+const PLACES = ["wall.tray", "wall.left", "wall.centre", "wall.right", "wall.overhead", "wall.low"];
 let wallSig = "";
 function renderWall() {
   const ps = S.panels || [];
@@ -754,7 +854,7 @@ function renderWall() {
     c.className = "chip-p";
     c.draggable = true;
     c.dataset.port = p.port;
-    c.innerHTML = `<b>${esc(p.name)}</b><span class="dim">${esc(p.port)}</span><select aria-label="Place of ${esc(p.name)}">${PLACES.map((n, i) => `<option value="${i}"${i === (p.place || 0) ? " selected" : ""}>${n}</option>`).join("")}</select>`;
+    c.innerHTML = `<b>${esc(p.name)}</b><span class="dim">${esc(p.port)}</span><select aria-label="${esc(t("wall.place_of", { name: p.name }))}">${PLACES.map((n, i) => `<option value="${i}"${i === (p.place || 0) ? " selected" : ""}>${esc(t(n))}</option>`).join("")}</select>`;
     c.querySelector("select").onchange = (e) => setPlace(p.port, +e.target.value);
     c.ondragstart = (e) => e.dataTransfer.setData("text/plain", p.port);
     const zone = document.querySelector(`.wz[data-place="${p.place || 0}"]`) || $("wall-tray");
@@ -776,30 +876,30 @@ document.querySelectorAll(".wz[data-place]").forEach((z) => {
 document.querySelectorAll("[data-sweep]").forEach((b) => b.onclick = () => api("/api/wall_test", { side: +b.dataset.sweep }));
 $("b-dp").onclick = async () => {
   const r = await api("/api/desktop_panel", { name: $("dp-name").value, size: $("dp-size").value, layout: $("dp-layout").value, monitor: +$("dp-mon").value || 0, fullscreen: $("dp-full").checked });
-  $("dp-msg").textContent = r.ok ? "Opened" : (r.msg || "Couldn't open it");
+  $("dp-msg").textContent = r.ok ? t("dyn.dp.opened") : (r.msg || t("dyn.dp.fail"));
   $("dp-msg").className = r.ok ? "ok" : "warn";
 };
-$("b-crew-note").onclick = async () => { await api("/api/crew", { note: $("crew-note").value }); $("b-crew-note").textContent = "Sent"; setTimeout(() => $("b-crew-note").textContent = "Send", 1500); };
+$("b-crew-note").onclick = async () => { await api("/api/crew", { note: $("crew-note").value }); $("b-crew-note").textContent = t("common.sent"); setTimeout(() => $("b-crew-note").textContent = t("wall.crew.send"), 1500); };
 
 // ---- Logbook -----------------------------------------------------------------------------------
 const fmtK = (n) => Math.abs(n) >= 1e6 ? (n / 1e6).toFixed(2) + " M" : Math.abs(n) >= 1e3 ? Math.round(n / 1e3) + "k" : String(Math.round(n));
-const fmtDur = (s) => `${Math.floor(s / 3600)} h ${String(Math.floor(s / 60) % 60).padStart(2, "0")} m`;
+const fmtDur = (s) => t("fmt.duration", { h: Math.floor(s / 3600), m: String(Math.floor(s / 60) % 60).padStart(2, "0") });
 async function loadLogbook() {
   let L;
   try { L = await api("/api/logbook"); } catch (e) { return; }
   const ss = L.sessions || [];
   $("lb-none").classList.toggle("hide", ss.length > 0);
   const tot = ss.reduce((a, s) => ({ t: a.t + (s.secs || 0), e: a.e + (s.earned || 0), k: a.k + (s.kills || 0), c: a.c + (s.crashes || 0) }), { t: 0, e: 0, k: 0, c: 0 });
-  $("lb-stats").innerHTML = [["Time played", fmtDur(tot.t)], ["Earned", fmtK(tot.e) + " aUEC"], ["Kills", tot.k], ["Crashes", tot.c], ["Blueprints", L.blueprints ?? "?"]]
+  $("lb-stats").innerHTML = [[t("lb.time_played"), fmtDur(tot.t)], [t("lb.earned_stat"), fmtK(tot.e) + " aUEC"], [t("lb.kills"), tot.k], [t("lb.crashes"), tot.c], [t("lb.blueprints"), L.blueprints ?? "?"]]
     .map(([k, v]) => `<div class="card"><span class="dim">${k}</span><b>${esc(v)}</b></div>`).join("");
   const last = ss.slice(-20);
   const max = Math.max(1, ...last.map((s) => Math.max(0, s.earned || 0)));
-  $("lb-chart").innerHTML = last.map((s) => `<div title="${esc(new Date(s.start * 1000).toLocaleDateString())}: ${fmtK(s.earned || 0)} aUEC" style="height:${Math.max(2, 100 * Math.max(0, s.earned || 0) / max)}%"></div>`).join("");
+  $("lb-chart").innerHTML = last.map((s) => `<div title="${esc(new Date(s.start * 1000).toLocaleDateString(locale()))}: ${fmtK(s.earned || 0)} aUEC" style="height:${Math.max(2, 100 * Math.max(0, s.earned || 0) / max)}%"></div>`).join("");
   const best = (f) => ss.reduce((a, s) => (s[f] || 0) > (a?.[f] || 0) ? s : a, null);
   const b1 = best("earned"), b2 = best("kills"), b3 = best("secs");
-  $("lb-bests").innerHTML = [["Best session", b1 ? fmtK(b1.earned) + " aUEC" : "-"], ["Most kills in a session", b2 ? b2.kills : "-"], ["Longest session", b3 ? fmtDur(b3.secs) : "-"], ["Sessions", ss.length]]
+  $("lb-bests").innerHTML = [[t("lb.best_session"), b1 ? fmtK(b1.earned) + " aUEC" : "-"], [t("lb.most_kills"), b2 ? b2.kills : "-"], [t("lb.longest"), b3 ? fmtDur(b3.secs) : "-"], [t("lb.sessions"), ss.length]]
     .map(([k, v]) => `<tr><td class="dim">${k}</td><td>${esc(v)}</td></tr>`).join("");
-  $("lb-rows").innerHTML = ss.slice(-10).reverse().map((s) => `<tr><td>${esc(new Date(s.start * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }))}</td><td>${esc(s.ships || "-")}${s.what ? " · " + esc(s.what) : ""}</td><td>${fmtK(s.earned || 0)}</td><td>${fmtDur(s.secs || 0)}</td><td>${esc(s.server || "-")}</td></tr>`).join("");
+  $("lb-rows").innerHTML = ss.slice(-10).reverse().map((s) => `<tr><td>${esc(new Date(s.start * 1000).toLocaleString(locale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }))}</td><td>${esc(s.ships || "-")}${s.what ? " · " + esc(s.what) : ""}</td><td>${fmtK(s.earned || 0)}</td><td>${fmtDur(s.secs || 0)}</td><td>${esc(s.server || "-")}</td></tr>`).join("");
 }
 
 let voskPoll = 0;
@@ -813,20 +913,21 @@ async function voskRefresh() {
   let r;
   try { r = await api("/api/vosk"); } catch (e) { return; }
   const i = r.install || {};
-  $("vosk-state").textContent = i.busy ? (i.step || "Working…") + "…" : i.error ? "Download failed: " + i.error : i.installed ? "Vosk 0.3.45 and the English model are ready." : "Vosk isn't downloaded yet.";
+  $("vosk-state").textContent = i.busy ? (i.step || t("vosk.working")) + "…" : i.error ? t("vosk.download_failed", { error: i.error }) : i.installed ? t("vosk.ready") : t("vosk.state");
   $("vosk-get").classList.toggle("hide", !!i.installed || !!i.busy);
   const sel = $("vosk-cmd");
   if (!sel.options.length) for (const c of r.commands || []) { const o = document.createElement("option"); o.value = c; o.textContent = c; sel.appendChild(o); }
   $("vosk-teach").disabled = !i.installed || !r.listening;
-  $("vosk-teach").title = r.listening ? "" : "Vosk has to be the speech engine listening first";
+  $("vosk-teach").title = r.listening ? "" : t("vosk.teach.title");
   const heard = r.heard || [];
-  $("vosk-teaching").textContent = r.teaching ? `Teaching "${r.teaching}": say it ${Math.max(0, 3 - heard.length)} more time${3 - heard.length === 1 ? "" : "s"}, without the wake word.` + (heard.length ? " Heard: " + heard.map((h) => `"${h}"`).join(", ") : "") : "";
-  const t = r.taught || {};
-  const names = Object.keys(t);
-  $("vosk-taught").innerHTML = names.length ? "Taught: " + names.map((n) => `${esc(n)} (${t[n].length}) <a href="#" data-forget="${esc(n)}">forget</a>`).join(" · ") : "";
+  const left = Math.max(0, 3 - heard.length);
+  $("vosk-teaching").textContent = r.teaching ? tn("vosk.teach", left, { cmd: r.teaching, n: left }) + (heard.length ? t("vosk.teach.heard", { heard: heard.map((h) => `"${h}"`).join(", ") }) : "") : "";
+  const taught = r.taught || {};
+  const names = Object.keys(taught);
+  $("vosk-taught").innerHTML = names.length ? esc(t("vosk.taught")) + names.map((n) => `${esc(n)} (${taught[n].length}) <a href="#" data-forget="${esc(n)}">${esc(t("vosk.forget"))}</a>`).join(" · ") : "";
   if (r.teaching && heard.length >= 3) r.teaching = "";
   if (i.installed && !r.listening && !r.teaching) $("vosk-teaching").textContent = $("v-engine").value === "vosk" && S.settings.voice_engine !== "vosk"
-    ? "Switching to Vosk…" : "Vosk isn't the engine listening, so teaching is off. Pick Vosk above and turn on Voice commands.";
+    ? t("vosk.switching") : t("vosk.not_listening");
   clearTimeout(voskPoll);
   if (i.busy || (r.teaching && heard.length < 3)) voskPoll = setTimeout(voskRefresh, 1000);
   // Just switched to Vosk: StarScreen restarts and the model takes a few seconds to load, so ask
@@ -843,7 +944,7 @@ function voiceDiag(v) {
   if (note) {
     const listening = v && v.running && v.listening;
     note.classList.toggle("hide", listening || !wanted);
-    note.textContent = "Voice commands aren't on yet: click Save at the bottom to start listening.";
+    note.textContent = t("voice.save_hint");
   }
   const on = v && v.running && v.listening;
   if (on) {
@@ -854,40 +955,42 @@ function voiceDiag(v) {
     const w = $("v-wake"), c = $("v-cmd");
     w.classList.add("wake");
     w.classList.toggle("on", now < vWakeT);
-    w.textContent = now < vWakeT ? "Wake word heard" : "Wake word";
+    w.textContent = now < vWakeT ? t("voice.wake_heard") : t("opt.wake");
     c.classList.toggle("on", now < vCmdT);
-    c.textContent = v.cmd ? (now < vCmdT ? "✓ " : "Last command: ") + v.cmd : "No command yet";
+    c.textContent = v.cmd ? (now < vCmdT ? "✓ " : t("voice.last_command")) + v.cmd : t("voice.no_command");
   }
   $("v-diag").classList.toggle("hide", !on);
   if (!on) return;
   $("v-lvl").style.width = Math.min(100, v.level) + "%";
-  $("v-lvl-t").textContent = v.level < 3 ? "no sound: check the input below or in Windows" : v.level < 12 ? "quiet" : "hearing you";
+  $("v-lvl-t").textContent = v.level < 3 ? t("voice.level.none") : v.level < 12 ? t("voice.level.quiet") : t("voice.level.good");
   const lines = [];
-  if (v.awake && !v.paused) lines.push('Wake word heard: commands work without "' + (S.settings.wake || "computer") + '" until the game closes.');
-  if (v.paused) lines.push('Paused by "stop listening" or "voice control off": say "' + (S.settings.wake || "computer") + ', voice control on" or "start listening" to resume.');
-  if (v.error) lines.push("Not listening: " + v.error);
-  else if (!v.ready) lines.push("Starting…");
-  if (v.recogniser) lines.push("Recogniser: " + v.recogniser);
+  if (v.awake && !v.paused) lines.push(t("voice.wake_heard_long", { wake: S.settings.wake || "computer" }));
+  if (v.paused) lines.push(t("voice.paused", { wake: S.settings.wake || "computer" }));
+  if (v.error) lines.push(t("voice.not_listening", { error: v.error }));
+  else if (!v.ready) lines.push(t("voice.starting"));
+  if (v.recogniser) lines.push(t("voice.recogniser", { name: v.recogniser }));
   if (v.input) lines.push(v.input.charAt(0).toUpperCase() + v.input.slice(1));
-  if (v.last) lines.push("Last heard: " + v.last);
+  if (v.last) lines.push(t("voice.last_heard", { text: v.last }));
   $("v-lines").innerHTML = lines.map((l) => `<div>${esc(l)}</div>`).join("");
 }
 
 async function refresh() {
-  try { S = await api("/api/status"); } catch (e) { $("g-link").textContent = "StarScreen isn't running."; return; }
+  try { S = await api("/api/status"); } catch (e) { $("g-link").textContent = t("dyn.not_running"); return; }
   voiceDiag(S.voice);
+  // The bridge's saved language is the default for browsers that have no saved choice of their own.
+  if (!langSynced) {
+    langSynced = true;
+    if (!knownLang(storedLang()) && knownLang(S.settings.ui_lang) && S.settings.ui_lang !== LANG) {
+      setLang(S.settings.ui_lang, { remember: true });
+      return; // the refresh() started by setLang takes over from here
+    }
+  }
   if (!document.body.dataset.os) {
     document.body.dataset.os = S.os;
     document.body.classList.add("os-" + S.os);
-    if (S.os === "linux") {
-      // Port names on Linux.
-      document.querySelector('[data-t="ports"]').placeholder = "All panels found (or e.g. /dev/ttyACM0)";
-      document.querySelector('[data-t="roles"]').placeholder = "/dev/ttyACM0=FLT,NAV\n/dev/ttyUSB0=SYS,WPN";
-      document.querySelector('[data-t="mirrors"]').placeholder = "/dev/ttyACM0,/dev/ttyUSB0";
-      document.querySelector('[data-t="tts_voice"]').placeholder = "Default (or a voice name, e.g. en-us)";
-    }
+    if (S.os === "linux") applyLinuxPlaceholders(); // port names on Linux
   }
-  $("g-link").textContent = S.game.link || "Starting…";
+  $("g-link").textContent = S.game.link || t("common.starting");
   $("g-link").className = /Connected|Demo/.test(S.game.link) ? "ok" : "dim";
   $("g-ship").textContent = S.game.ship ? `${S.game.ship}${S.game.place ? " · " + S.game.place : ""}` : "";
   // Telemetry in USER.cfg, per game channel: shown only while something's off.
@@ -895,11 +998,11 @@ async function refresh() {
     const tc = S.telemetry_cfg || [];
     const off = tc.filter((c) => c.missing.length);
     $("tcfg-card").classList.toggle("hide", off.length === 0);
-    $("tcfg-rows").innerHTML = off.map((c) => `<div class="row" style="padding:6px 0"><div class="grow"><b>${esc(c.name)}</b> <span class="dim">off: ${esc(c.missing.join(", "))}</span><div class="dim" style="font-size:13px">${esc(c.dir)}</div></div><button class="btn" data-tcfg="${esc(c.dir)}">Switch on telemetry</button></div>`).join("");
+    $("tcfg-rows").innerHTML = off.map((c) => `<div class="row" style="padding:6px 0"><div class="grow"><b>${esc(c.name)}</b> <span class="dim">${esc(t("tcfg.off", { missing: c.missing.join(", ") }))}</span><div class="dim" style="font-size:13px">${esc(c.dir)}</div></div><button class="btn" data-tcfg="${esc(c.dir)}">${esc(t("tcfg.switch"))}</button></div>`).join("");
     $("tcfg-rows").querySelectorAll("[data-tcfg]").forEach((b) => b.onclick = async () => {
       b.disabled = true;
       const r = await api("/api/telemetry", { dir: b.dataset.tcfg });
-      $("tcfg-msg").textContent = r.ok ? "Done. Restart Star Citizen to use it." : r.error;
+      $("tcfg-msg").textContent = r.ok ? t("tcfg.done") : r.error;
       refresh();
     });
   }
@@ -912,7 +1015,7 @@ async function refresh() {
   if (fj.state && fj.state !== "detected") {
     if (fj.state === "done" || fj.state === "failed") { if (!window._fjEnd) window._fjEnd = Date.now(); } else window._fjEnd = 0;
     const show = flashing || (window._fjEnd && Date.now() - window._fjEnd < 60000);
-    const title = { detecting: "Getting ready", flashing: "Updating", done: "Updated", failed: "That didn't work" }[fj.state] || "Updating";
+    const title = { detecting: t("pj.detecting"), flashing: t("pj.updating"), done: t("pj.updated"), failed: t("pj.failed") }[fj.state] || t("pj.updating");
     const pct = fj.state === "done" ? 100 : Math.round(fj.pct || 0);
     document.querySelectorAll(".pjob").forEach((c) => {
       c.classList.toggle("hide", !show);
@@ -926,12 +1029,12 @@ async function refresh() {
   } else document.querySelectorAll(".pjob").forEach((c) => c.classList.add("hide"));
   const updBtn = (p) => {
     const can = u.latest && newer(u.latest, p.fw) && (u.boards || "").split(",").includes(p.board);
-    if (flashing && fj.port === p.port) return `<button class="pill" disabled>Updating ${Math.round(fj.pct || 0)}%</button>`;
-    if (!can) return '<span class="pill ok">current</span>';
+    if (flashing && fj.port === p.port) return `<button class="pill" disabled>${esc(t("upd.panel_updating", { pct: Math.round(fj.pct || 0) }))}</button>`;
+    if (!can) return `<span class="pill ok">${esc(t("upd.current"))}</span>`;
     const failed = fj.state === "failed" && fj.port === p.port;
-    return `<button class="pill" data-upd-port="${esc(p.port)}" data-upd-board="${esc(p.board)}"${flashing ? " disabled" : ""}${failed ? ` title="${esc(fj.msg)}"` : ""}>${failed ? "Didn't work: try again" : "Update to " + esc(u.latest)}</button>${failed ? `<div class="warn" style="font-size:12px;margin-top:4px">${esc(fj.msg)}</div>` : ""}`;
+    return `<button class="pill" data-upd-port="${esc(p.port)}" data-upd-board="${esc(p.board)}"${flashing ? " disabled" : ""}${failed ? ` title="${esc(fj.msg)}"` : ""}>${failed ? esc(t("upd.panel_update_failed")) : esc(t("upd.panel_update_to", { v: u.latest || "" }))}</button>${failed ? `<div class="warn" style="font-size:12px;margin-top:4px">${esc(fj.msg)}</div>` : ""}`;
   };
-  const rows = S.panels.map((p) => `<tr><td><b>${esc(p.name)}</b><br><span class="dim">${esc(p.board || "older firmware")}</span></td><td>${esc(p.port)}</td><td>${esc(p.fw || "?")} ${updBtn(p)}</td><td></td></tr>`);
+  const rows = S.panels.map((p) => `<tr><td><b>${esc(p.name)}</b><br><span class="dim">${esc(p.board || t("upd.older_firmware"))}</span></td><td>${esc(p.port)}</td><td>${esc(p.fw || "?")} ${updBtn(p)}</td><td></td></tr>`);
   $("panels").innerHTML = rows.join("");
   renderWall();
   {
@@ -941,22 +1044,22 @@ async function refresh() {
     $("patch-line").className = pc[0] === 2 ? "warn" : pc[0] === 1 ? "ok" : "dim";
   }
   $("no-panels").classList.toggle("hide", S.panels.length > 0);
-  $("u-panels").innerHTML = S.panels.length ? S.panels.map((p) => `<tr><td>${esc(p.name)} <span class="dim">(${esc(p.port)})</span></td><td>${esc(p.fw || "?")}</td><td>${u.latest && newer(u.latest, p.fw) ? updBtn(p) : '<span class="ok">Up to date</span>'}</td></tr>`).join("") : '<tr><td class="dim">No panels connected.</td></tr>';
+  $("u-panels").innerHTML = S.panels.length ? S.panels.map((p) => `<tr><td>${esc(p.name)} <span class="dim">(${esc(p.port)})</span></td><td>${esc(p.fw || "?")}</td><td>${u.latest && newer(u.latest, p.fw) ? updBtn(p) : `<span class="ok">${esc(t("upd.up_to_date"))}</span>`}</td></tr>`).join("") : `<tr><td class="dim">${esc(t("upd.panels_none"))}</td></tr>`;
   const bridgeNew = u.latest && newer(u.latest, u.bridge);
   $("upd-card").classList.toggle("hide", !(u.state === 3));
   $("upd-line").textContent = u.msg;
-  $("u-ver").textContent = `Bridge ${u.bridge || S.version} · newest ${u.latest || "?"}${u.title ? " (" + u.title + ")" : ""}`;
-  $("u-msg").textContent = u.msg || "Not checked yet.";
+  $("u-ver").textContent = t("upd.bridge_ver", { cur: u.bridge || S.version, latest: u.latest || "?", title: u.title ? " (" + u.title + ")" : "" });
+  $("u-msg").textContent = u.msg || t("upd.not_checked");
   $("u-msg").className = u.state === 6 ? "warn" : u.state === 3 ? "ok" : "dim";
   $("b-upd").classList.toggle("hide", !bridgeNew);
-  $("b-upd").textContent = `Update bridge to ${u.latest}`;
+  $("b-upd").textContent = t("upd.update_to", { v: u.latest });
   document.querySelectorAll("[data-upd-port]").forEach((b) => b.onclick = async () => {
     const port = b.dataset.updPort, board = b.dataset.updBoard;
-    if (!confirm(`Update the panel on ${port} to ${u.latest}?\n\nIt keeps its settings. Leave it plugged in until it restarts (about a minute).`)) return;
+    if (!confirm(t("upd.confirm_panel", { port, v: u.latest }))) return;
     b.disabled = true;
-    b.textContent = "Starting…";
+    b.textContent = t("common.starting");
     const r = await api("/api/flash", { port, board, reset: false });
-    if (!r.ok) alert(r.error || "Couldn't start the update.");
+    if (!r.ok) alert(r.error || t("upd.alert_failed"));
     refresh();
   });
   const busy = u.state === 4 || u.state === 5;
@@ -965,11 +1068,11 @@ async function refresh() {
   const j = S.flash;
   if (j.state) {
     $("job-card").classList.remove("hide");
-    $("job-title").textContent = { detecting: "Detecting the chip", flashing: "Flashing", done: "Done", detected: "Chip found", failed: "That didn't work" }[j.state] || "Flashing";
+    $("job-title").textContent = { detecting: t("flash.job.detecting"), flashing: t("flash.job.flashing"), done: t("flash.job.done"), detected: t("flash.job.detected"), failed: t("flash.job.failed") }[j.state] || t("flash.job.flashing");
     $("job-bar").style.width = `${j.state === "done" ? 100 : j.pct || 0}%`;
     $("job-msg").textContent = j.msg;
     $("job-msg").className = j.state === "failed" ? "warn" : j.state === "done" ? "ok" : "dim";
-    if (j.chip) { $("chip-line").textContent = `Chip on ${j.port}: ${j.chip}`; filterBoards(j.chip); }
+    if (j.chip) { $("chip-line").textContent = t("flash.chip_on", { port: j.port, chip: j.chip }); filterBoards(j.chip); }
     $("s3").classList.toggle("on", j.state === "flashing" || j.state === "done");
   }
   const running = j.state === "detecting" || j.state === "flashing";
@@ -986,9 +1089,9 @@ async function refresh() {
   if (pf) {
     const busy = pf.state === "setup" || pf.state === "exporting";
     $("pf-state").innerHTML = pf.ready
-      ? `<span class="ok">PlanetFab${pf.version ? " " + esc(pf.version) : ""} is set up.</span> <span class="dim">${pf.maps} planets and moons in ${esc(pf.out)}.</span>`
-      : '<span class="dim">PlanetFab isn\'t set up yet. It needs Python 3.10, 3.11 or 3.12 (3.11 is best).</span>';
-    $("pf-setup").textContent = pf.ready ? "Update PlanetFab" : "Set up PlanetFab";
+      ? `<span class="ok">${esc(t("pf.ready_ver", { ver: pf.version ? " " + pf.version : "" }))}</span> <span class="dim">${esc(t("pf.ready_maps", { maps: pf.maps, out: pf.out }))}</span>`
+      : `<span class="dim">${esc(t("pf.not_ready"))}</span>`;
+    $("pf-setup").textContent = pf.ready ? t("pf.update") : t("opt.pf.setup");
     $("pf-setup").disabled = busy;
     $("pf-export").disabled = busy || !pf.ready;
     $("pf-width").disabled = busy;
@@ -996,7 +1099,7 @@ async function refresh() {
     $("pf-python").classList.toggle("hide", pf.python !== false);
     $("pf-bar-wrap").classList.toggle("hide", !busy);
     $("pf-bar").style.width = busy ? (pf.state === "exporting" && pf.maps ? `${Math.min(100, 100 * pf.written / Math.max(pf.maps, 1))}%` : "100%") : "0";
-    const head = pf.state === "exporting" ? `${pf.written} written · ` : "";
+    const head = pf.state === "exporting" ? t("pf.written", { n: pf.written }) : "";
     $("pf-msg").textContent = pf.state ? head + (pf.msg || "") : "";
     $("pf-msg").className = pf.state === "failed" ? "warn" : pf.state === "done" ? "ok" : "dim";
     const log = (pf.log || []).join("\n");
@@ -1011,9 +1114,9 @@ async function refresh() {
   }
   if (S.wifi) {
     $("wifi-code").textContent = S.wifi.code;
-    $("wifi-addr").textContent = S.wifi.addr ? `On the phone, pick this computer from the list, or type ${S.wifi.addr} (port ${S.settings.wifi_port || 2962}).` : "";
+    $("wifi-addr").textContent = S.wifi.addr ? t("wifi.addr", { addr: S.wifi.addr, port: S.settings.wifi_port || 2962 }) : "";
     const devs = S.wifi.devices || [];
-    const html = devs.length ? devs.map((d) => `<tr><td>${esc(d.name)}</td><td><button class="btn ghost" type="button" data-forget="${esc(d.id)}">Forget</button></td></tr>`).join("") : '<tr><td class="dim">No devices paired yet.</td></tr>';
+    const html = devs.length ? devs.map((d) => `<tr><td>${esc(d.name)}</td><td><button class="btn ghost" type="button" data-forget="${esc(d.id)}">${esc(t("wifi.forget"))}</button></td></tr>`).join("") : `<tr><td class="dim">${esc(t("wifi.no_devices"))}</td></tr>`;
     if ($("wifi-devices").dataset.html !== html) { $("wifi-devices").innerHTML = html; $("wifi-devices").dataset.html = html; }
   }
   const lt = $("logtext"), atEnd = lt.scrollTop + lt.clientHeight >= lt.scrollHeight - 8;
@@ -1037,7 +1140,7 @@ async function loadMics(current) {
 function filterBoards(chip) {
   const sel = $("board"), cur = sel.value;
   const fits = boards.filter((b) => !chip || b.chip === chip);
-  sel.innerHTML = '<option value="">Choose…</option>' + fits.map((b) => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join("");
+  sel.innerHTML = `<option value="">${esc(t("flash.choose"))}</option>` + fits.map((b) => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join("");
   if (fits.some((b) => b.id === cur)) sel.value = cur; else if (fits.length === 1) sel.value = fits[0].id;
   $("s2").classList.toggle("on", !!sel.value);
 }
@@ -1046,7 +1149,7 @@ async function scan() {
   const r = await api("/api/ports");
   ports = r.ports; boards = r.boards;
   if (!$("board").options.length) filterBoards(null);
-  $("ports").innerHTML = ports.map((p) => `<tr class="pick ${p.port === pickedPort ? "sel" : ""}" data-port="${esc(p.port)}" tabindex="0"><td><b>${esc(p.port)}</b></td><td>${esc(p.what)}${p.panel ? `<br><span class="ok">StarScreen ${esc(p.fw)}: ${esc(p.panel)}</span>` : ""}</td><td>${p.likely ? '<span class="pill ok">likely a panel</span>' : ""}</td></tr>`).join("");
+  $("ports").innerHTML = ports.map((p) => `<tr class="pick ${p.port === pickedPort ? "sel" : ""}" data-port="${esc(p.port)}" tabindex="0"><td><b>${esc(p.port)}</b></td><td>${esc(p.what)}${p.panel ? `<br><span class="ok">StarScreen ${esc(p.fw)}: ${esc(p.panel)}</span>` : ""}</td><td>${p.likely ? `<span class="pill ok">${esc(t("flash.likely"))}</span>` : ""}</td></tr>`).join("");
   $("no-ports").classList.toggle("hide", ports.length > 0);
   document.querySelectorAll("#ports tr.pick").forEach((tr) => {
     const pick = () => { pickedPort = tr.dataset.port; $("pick-port").textContent = pickedPort; $("s1").classList.add("on");
@@ -1062,9 +1165,9 @@ $("board").onchange = () => { $("s2").classList.toggle("on", !!$("board").value)
 $("b-detect").onclick = async () => { await api("/api/detect", { port: pickedPort }); refresh(); };
 $("b-flash").onclick = async () => {
   const b = boards.find((x) => x.id === $("board").value);
-  if (!confirm(`Flash StarScreen for the ${b.name} on ${pickedPort}?\n\nThis replaces what's on the board and resets its settings.`)) return;
+  if (!confirm(t("flash.confirm", { board: b.name, port: pickedPort }))) return;
   const r = await api("/api/flash", { port: pickedPort, board: b.id, reset: $("f-reset").checked });
-  if (!r.ok) alert(r.error || "Couldn't start.");
+  if (!r.ok) alert(r.error || t("dyn.alert.start_fail"));
   refresh();
 };
 $("b-save").onclick = async () => {
@@ -1073,23 +1176,24 @@ $("b-save").onclick = async () => {
   document.querySelectorAll("#options [data-t]").forEach((i) => s[i.dataset.t] = i.type === "number" ? (i.value === "" ? 100 : Math.max(0, Math.min(100, Number(i.value) || 0))) : i.value);
   s.wifi_port = parseInt(s.wifi_port, 10) || 2962;
   s.mic_gain = Number($("mic-gain").value) || 100;
-  if (s.wing && (!s.wing_host || !s.wing_key || !s.wing_handle)) { alert("Wing pings need the relay address, the shared phrase and your handle."); return; }
+  s.ui_lang = LANG;
+  if (s.wing && (!s.wing_host || !s.wing_key || !s.wing_handle)) { alert(t("alert.wing_fields")); return; }
   await api("/api/settings", s);
-  $("g-link").textContent = "Restarting…";
+  $("g-link").textContent = t("common.restarting");
   setTimeout(() => location.reload(), 2500);
 };
 $("b-models").onclick = () => api("/api/models", {});
 // Turning voice commands on or off takes a restart too: apply it straight away.
 document.querySelectorAll('#options [data-k="voice"], #options [data-k="speech"]').forEach((b) => b.addEventListener("change", () => {
   if (!!S.settings[b.dataset.k] === b.checked) return;
-  $("v-engine-note").textContent = b.checked ? "Turning voice on: StarScreen restarts in a moment…" : "Turning voice off: StarScreen restarts in a moment…";
+  $("v-engine-note").textContent = b.checked ? t("voice.turning_on") : t("voice.turning_off");
   $("v-engine-note").classList.remove("hide");
   $("b-save").onclick();
 }));
 // Switching the speech engine takes a restart: do it straight away rather than wait for Save.
 $("v-engine").addEventListener("change", () => {
   if ((S.settings.voice_engine || "") === $("v-engine").value) return;
-  $("v-engine-note").textContent = "Switching speech engine: StarScreen restarts in a moment…";
+  $("v-engine-note").textContent = t("voice.switching_engine");
   $("v-engine-note").classList.remove("hide");
   $("b-save").onclick();
 });
@@ -1098,45 +1202,45 @@ $("pf-export").onclick = () => api("/api/planetfab", { op: "export", width: pars
 $("pf-stop").onclick = () => api("/api/planetfab", { op: "stop" }).then(refresh);
 $("pf-python").onclick = async () => { const r = await api("/api/planetfab", { op: "python" }); if (r.ok === false) alert(r.error); };
 $("pf-open").onclick = () => api("/api/planetfab", { op: "open" });
-$("b-wifi-code").onclick = async () => { if (confirm("Make a new pairing code? Devices already paired keep working.")) { await api("/api/wifi", { op: "new_code" }); refresh(); } };
+$("b-wifi-code").onclick = async () => { if (confirm(t("wifi.confirm_new"))) { await api("/api/wifi", { op: "new_code" }); refresh(); } };
 $("wifi-devices").onclick = async (e) => {
   const id = e.target.dataset.forget;
-  if (id && confirm("Forget this device? It has to pair again with the code.")) { await api("/api/wifi", { op: "forget", id }); refresh(); }
+  if (id && confirm(t("wifi.confirm_forget"))) { await api("/api/wifi", { op: "forget", id }); refresh(); }
 };
 $("b-intro").onclick = async () => { await api("/api/intro", {}); $("intro").classList.add("hide"); };
 $("b-restart").onclick = async () => { await api("/api/restart", {}); setTimeout(() => location.reload(), 2500); };
-$("b-quit").onclick = async () => { if (confirm("Quit StarScreen? Your panels stop updating until you start it again.")) { await api("/api/quit", {}); document.body.innerHTML = '<main><h1>StarScreen has stopped.</h1><p class="lead">Start it again from its shortcut.</p></main>'; } };
+$("b-quit").onclick = async () => { if (confirm(t("quit.confirm"))) { await api("/api/quit", {}); document.body.innerHTML = `<main><h1>${esc(t("quit.stopped_title"))}</h1><p class="lead">${esc(t("quit.stopped_lead"))}</p></main>`; } };
 $("b-folder").onclick = () => api("/api/folder", {});
 $("b-check").onclick = () => api("/api/update", { op: 1 });
-$("b-upd").onclick = async () => { if (confirm("Update the bridge now? It restarts by itself.")) { await api("/api/update", { op: 2 }); } };
+$("b-upd").onclick = async () => { if (confirm(t("upd.confirm_bridge"))) { await api("/api/update", { op: 2 }); } };
 // ---- Navigation ----
 async function navRefresh() {
   if ($("navigate").classList.contains("hide")) return;
   let v; try { v = await api("/api/nav"); } catch (e) { return; }
-  const age = v.fix_age_s == null ? "" : v.fix_age_s < 60 ? ` (/showlocation ${v.fix_age_s} s ago)` : ` (/showlocation ${Math.round(v.fix_age_s / 60)} min ago)`;
-  $("n-here").textContent = v.here ? v.here + age : "Not placed yet: type /showlocation in the game's chat, or press Locate.";
-  $("n-dest").innerHTML = v.dest ? `<b>To ${esc(v.dest)}</b> ${esc(v.distance)}${v.eta ? ", " + esc(v.eta) : ""}` : "No destination.";
+  const age = v.fix_age_s == null ? "" : v.fix_age_s < 60 ? t("nav.age.sec", { n: v.fix_age_s }) : t("nav.age.min", { n: Math.round(v.fix_age_s / 60) });
+  $("n-here").textContent = v.here ? v.here + age : t("nav.here_hint");
+  $("n-dest").innerHTML = v.dest ? `<b>${esc(t("nav.to", { dest: v.dest }))}</b> ${esc(v.distance)}${v.eta ? ", " + esc(v.eta) : ""}` : esc(t("nav.no_dest"));
   $("n-step").textContent = v.step || "";
-  $("n-data").textContent = v.data || "Getting StarMap's places…";
+  $("n-data").textContent = v.data || t("nav.data_loading");
   $("n-locate").disabled = v.locate !== 1;
-  $("n-locate").title = v.locate === 0 ? "Turned off in Options, or not available here" : "";
+  $("n-locate").title = v.locate === 0 ? t("nav.locate_off") : "";
 }
 let navTimer = null;
 async function navSearch() {
   const q = $("n-q").value.trim();
   let r; try { r = await api("/api/nav/search?q=" + encodeURIComponent(q)); } catch (e) { return; }
   $("n-res").innerHTML = r.length ? r.map((x) => `<div class="row" style="border-top:1px solid var(--line);padding:8px 0">
-    <div class="grow"><b>${esc(x.name)}</b>${x.visited ? ' <span class="dim">(visited)</span>' : ""}<div class="dim" style="font-size:13px">${esc(x.what)}, ${esc(x.where)}</div></div>
+    <div class="grow"><b>${esc(x.name)}</b>${x.visited ? ` <span class="dim">${esc(t("nav.visited"))}</span>` : ""}<div class="dim" style="font-size:13px">${esc(x.what)}, ${esc(x.where)}</div></div>
     <span class="dim" style="min-width:80px;text-align:right">${esc(x.dist || "")}</span>
-    ${x.key.startsWith("poi:") ? `<button class="btn ghost" data-fav="${esc(x.key)}" title="Favourite">${x.fav ? "★" : "☆"}</button>` : ""}
-    <button class="btn" data-go-to="${esc(x.key)}">Go</button></div>`).join("") : `<p class="dim">${q ? "Nothing matches." : "Nothing near you yet."}</p>`;
+    ${x.key.startsWith("poi:") ? `<button class="btn ghost" data-fav="${esc(x.key)}" title="${esc(t("nav.fav"))}">${x.fav ? "★" : "☆"}</button>` : ""}
+    <button class="btn" data-go-to="${esc(x.key)}">${esc(t("nav.go"))}</button></div>`).join("") : `<p class="dim">${esc(q ? t("nav.no_match") : t("nav.near_none"))}</p>`;
   $("n-res").querySelectorAll("[data-go-to]").forEach((b) => b.onclick = async () => { await api("/api/nav", { op: "set", target: b.dataset.goTo }); setTimeout(navRefresh, 300); });
   $("n-res").querySelectorAll("[data-fav]").forEach((b) => b.onclick = async () => { await api("/api/nav", { op: "fav", target: b.dataset.fav }); setTimeout(navSearch, 300); });
 }
 $("n-q").oninput = () => { clearTimeout(navTimer); navTimer = setTimeout(navSearch, 250); };
 async function creditsRefresh() {
   let r; try { r = await api("/api/credits"); } catch (e) { return; }
-  $("pc-list").innerHTML = r.length ? r.map((c) => `<div style="border-top:1px solid var(--line);padding:6px 0"><b>${esc(c.place)}</b> <span class="dim">${c.who ? "by " + esc(c.who) + ", " : ""}${c.license ? esc(c.license) + ", " : ""}<a href="${esc(c.link)}" target="_blank" rel="noopener">${esc(c.source)}</a></span></div>`).join("") : '<p class="dim">No photos shown yet.</p>';
+  $("pc-list").innerHTML = r.length ? r.map((c) => `<div style="border-top:1px solid var(--line);padding:6px 0"><b>${esc(c.place)}</b> <span class="dim">${c.who ? esc(t("credits.by", { who: c.who })) : ""}${c.license ? esc(c.license) + ", " : ""}<a href="${esc(c.link)}" target="_blank" rel="noopener">${esc(c.source)}</a></span></div>`).join("") : `<p class="dim">${esc(t("credits.none"))}</p>`;
 }
 document.querySelector('nav button[data-tab="options"]').addEventListener("click", creditsRefresh);
 $("n-locate").onclick = () => api("/api/nav", { op: "locate" });
@@ -1152,7 +1256,7 @@ const crSaveQual = () => { try { localStorage.setItem("crQual", JSON.stringify(c
 const fmtAmt = (a) => a >= 10 ? a.toFixed(1) : +a.toFixed(3) + "";
 async function stLoad(r) {
   try { stLots = r || await api("/api/storage"); } catch (e) { return; }
-  $("st-list").innerHTML = stLots.length ? stLots.map((l, i) => `<div class="row" style="border-top:1px solid var(--line);padding:6px 0"><span class="grow"><b>${esc(l.material)}</b> <span class="dim">quality ${l.quality}</span></span><span style="min-width:80px;text-align:right">${fmtAmt(l.amount)}</span> <button class="btn ghost" data-st-del="${i}">Remove</button></div>`).join("") : '<p class="dim">Nothing saved yet.</p>';
+  $("st-list").innerHTML = stLots.length ? stLots.map((l, i) => `<div class="row" style="border-top:1px solid var(--line);padding:6px 0"><span class="grow"><b>${esc(l.material)}</b> <span class="dim">${esc(t("st.quality", { q: l.quality }))}</span></span><span style="min-width:80px;text-align:right">${fmtAmt(l.amount)}</span> <button class="btn ghost" data-st-del="${i}">${esc(t("common.remove"))}</button></div>`).join("") : `<p class="dim">${esc(t("st.empty"))}</p>`;
   $("st-list").querySelectorAll("[data-st-del]").forEach((b) => b.onclick = async () => { const l = stLots[+b.dataset.stDel]; stLoad(await api("/api/storage", { material: l.material, quality: l.quality, amount: -l.amount })); });
   const mats = new Set(stLots.map((l) => l.material)); if (crPick) crPick.slots.forEach((sl) => mats.add(sl.material));
   $("st-mats").innerHTML = [...mats].map((m) => `<option value="${esc(m)}">`).join("");
@@ -1182,7 +1286,7 @@ async function crSearch() {
   const q = $("cr-q").value.trim();
   if (q.length < 2) { $("cr-res").innerHTML = ""; return; }
   try { crRecipes = await api("/api/recipes?q=" + encodeURIComponent(q)); } catch (e) { return; }
-  $("cr-res").innerHTML = crRecipes.length ? crRecipes.map((r, i) => `<button class="btn ghost" data-cr="${i}" style="margin:3px">${esc(r.name)}${r.owned ? " ✓" : ""}</button>`).join("") : '<p class="dim">No blueprint makes that. Check the spelling, or the game data may still be loading.</p>';
+  $("cr-res").innerHTML = crRecipes.length ? crRecipes.map((r, i) => `<button class="btn ghost" data-cr="${i}" style="margin:3px">${esc(r.name)}${r.owned ? " ✓" : ""}</button>`).join("") : `<p class="dim">${esc(t("cr.not_found"))}</p>`;
   $("cr-res").querySelectorAll("[data-cr]").forEach((b) => b.onclick = () => { crPick = crRecipes[+b.dataset.cr]; $("cr-one").innerHTML = ""; crShow(); });
 }
 $("cr-q").oninput = () => { clearTimeout(window.crTimer); window.crTimer = setTimeout(crSearch, 250); };
@@ -1203,17 +1307,17 @@ function crShow() {
     // Slots that move the same stat add their effects (checked in game): 1 + the sum of (factor - 1).
     const effs = sl.effects.map((e) => { const f = effAt(e, qs); const t = totals[e.stat] = totals[e.stat] || { show: e.show, f: e.show === "add" ? 0 : 1 }; t.f += e.show === "add" ? f : f - 1; return `${esc(e.stat)} <b>${effText(e.show, f)}</b>`; }).join(", ");
     const mi = r.materials && r.materials[sl.material];
-    const usual = mi && mi.spread ? ` · found at quality ${Math.round(mi.spread[0])}-${Math.round(mi.spread[1])}` : "";
-    const snapNote = qs !== q ? ` · ${q} counts as ${qs}` : "";
-    const opts = lots.map((l) => `<option value="lot:${l.quality}" ${lot === l ? "selected" : ""}>Yours: quality ${l.quality} (${fmtAmt(l.amount)}${unit})</option>`).join("") + `<option value="typed" ${!lot ? "selected" : ""}>Type a quality</option>`;
-    return `<div style="border-top:1px solid var(--line);padding:8px 0"><div class="row"><span class="grow"><b>${esc(sl.slot || "Slot")}</b>: ${fmtAmt(need)}${unit || "×"} ${esc(sl.material)}${sl.min_quality ? ` <span class="dim">(quality ${sl.min_quality}+)</span>` : ""}</span>
-      <select id="cr-lot${i}" data-cr-i="${i}" style="width:auto">${opts}</select> ${!lot ? `<input type="number" id="cr-qv${i}" data-cr-i="${i}" min="0" max="1000" value="${q}" style="width:80px" aria-label="Quality of ${esc(sl.material)}">` : ""}</div>
-      <div class="dim" style="font-size:13px">${effs || "Quality doesn't change the result."}${snapNote}${usual}${lot ? (have >= need ? ' <span class="ok">enough</span>' : ` <span class="warn">${fmtAmt(need - have)}${unit} short</span>`) : ""}</div></div>`;
+    const usual = mi && mi.spread ? t("cr.found_at", { lo: Math.round(mi.spread[0]), hi: Math.round(mi.spread[1]) }) : "";
+    const snapNote = qs !== q ? t("cr.snap", { q, qs }) : "";
+    const opts = lots.map((l) => `<option value="lot:${l.quality}" ${lot === l ? "selected" : ""}>${esc(t("cr.yours_opt", { q: l.quality, amt: fmtAmt(l.amount) + unit }))}</option>`).join("") + `<option value="typed" ${!lot ? "selected" : ""}>${esc(t("cr.typed_opt"))}</option>`;
+    return `<div style="border-top:1px solid var(--line);padding:8px 0"><div class="row"><span class="grow"><b>${esc(sl.slot || t("cr.slot"))}</b>: ${fmtAmt(need)}${unit || "×"} ${esc(sl.material)}${sl.min_quality ? ` <span class="dim">${esc(t("cr.qual_min", { min: sl.min_quality }))}</span>` : ""}</span>
+      <select id="cr-lot${i}" data-cr-i="${i}" style="width:auto">${opts}</select> ${!lot ? `<input type="number" id="cr-qv${i}" data-cr-i="${i}" min="0" max="1000" value="${q}" style="width:80px" aria-label="${esc(t("cr.q_of", { mat: sl.material }))}">` : ""}</div>
+      <div class="dim" style="font-size:13px">${effs || esc(t("cr.no_effect"))}${snapNote}${usual}${lot ? (have >= need ? ` <span class="ok">${esc(t("cr.enough"))}</span>` : ` <span class="warn">${esc(t("cr.short", { amt: fmtAmt(need - have) + unit }))}</span>`) : ""}</div></div>`;
   }).join("");
   const tot = Object.entries(totals).map(([k, v]) => `${esc(k)} <b>${effText(v.show, v.f)}</b>`).join(", ");
-  $("cr-one").innerHTML = `<h3 style="margin-top:12px">${esc(r.name)}${r.owned ? ' <span class="ok">blueprint yours</span>' : ' <span class="dim">blueprint not in your logbook</span>'}</h3>
-    <div class="row"><span class="dim">How many</span> <input type="number" id="cr-n" min="1" max="999" value="${n}" style="width:80px"> <span class="dim">~${Math.ceil(r.minutes * n)} min</span> <span class="grow"></span><button class="btn" id="cr-take">Take from storage</button></div>
-    ${rows}${tot ? `<p style="margin-top:8px">Result: ${tot}</p>` : ""}`;
+  $("cr-one").innerHTML = `<h3 style="margin-top:12px">${esc(r.name)}${r.owned ? ` <span class="ok">${esc(t("cr.yours"))}</span>` : ` <span class="dim">${esc(t("cr.not_yours"))}</span>`}</h3>
+    <div class="row"><span class="dim">${esc(t("cr.how_many"))}</span> <input type="number" id="cr-n" min="1" max="999" value="${n}" style="width:80px"> <span class="dim">${esc(t("cr.min", { n: Math.ceil(r.minutes * n) }))}</span> <span class="grow"></span><button class="btn" id="cr-take">${esc(t("cr.take"))}</button></div>
+    ${rows}${tot ? `<p style="margin-top:8px">${t("cr.result", { tot })}</p>` : ""}`;
   $("cr-n").onchange = crShow;
   $("cr-one").querySelectorAll("[data-cr-i]").forEach((el) => el.onchange = () => { const i = +el.dataset.crI, sl = r.slots[i]; const v = $("cr-qv" + i); if (v) { crQual[sl.material.toLowerCase()] = +v.value || 0; crSaveQual(); } crShow(); });
   $("cr-take").onclick = async () => {
@@ -1228,18 +1332,18 @@ let wkData = [];
 async function wkLoad() { try { const r = await api("/api/wikelo"); wkData = r.trades; wkShow(r.loaded); } catch (e) {} }
 function wkShow(loaded = true) {
   const q = $("wk-q").value.trim().toLowerCase(), mine = $("wk-mine").checked;
-  const list = wkData.filter((t) => (!q || (t.title + " " + t.group + " " + t.gives.join(" ") + " " + t.wants.map((w) => w.item).join(" ")).toLowerCase().includes(q)) && (!mine || t.wants.some((w) => w.have > 0)));
-  $("wk-list").innerHTML = list.length ? list.map((t) => {
-    const done = t.wants.every((w) => w.have >= w.need);
-    return `<details style="border-top:1px solid var(--line);padding:8px 0"><summary><b>${esc(t.title)}</b> <span class="dim">${esc(t.group)}</span>${done ? ' <span class="ok">all gathered</span>' : ""}${t.gives.length ? '<div class="dim" style="font-size:13px">Gives: ' + esc(t.gives.join(", ")) + "</div>" : ""}</summary>
-      ${t.wants.map((w) => `<div class="row" style="padding:4px 0"><span class="grow ${w.have >= w.need ? "ok" : ""}">${esc(w.item)}</span>
-        <input type="number" min="0" max="9999" value="${w.have}" data-wk-key="${esc(t.key)}" data-wk-item="${esc(w.item)}" style="width:80px" aria-label="How many ${esc(w.item)} you have"> <span class="dim" style="min-width:50px">of ${w.need}</span></div>`).join("")}</details>`;
-  }).join("") : `<p class="dim">${loaded ? "No trades match." : "The game's data is still loading."}</p>`;
+  const list = wkData.filter((tr) => (!q || (tr.title + " " + tr.group + " " + tr.gives.join(" ") + " " + tr.wants.map((w) => w.item).join(" ")).toLowerCase().includes(q)) && (!mine || tr.wants.some((w) => w.have > 0)));
+  $("wk-list").innerHTML = list.length ? list.map((tr) => {
+    const done = tr.wants.every((w) => w.have >= w.need);
+    return `<details style="border-top:1px solid var(--line);padding:8px 0"><summary><b>${esc(tr.title)}</b> <span class="dim">${esc(tr.group)}</span>${done ? ` <span class="ok">${esc(t("wk.all_gathered"))}</span>` : ""}${tr.gives.length ? `<div class="dim" style="font-size:13px">${esc(t("wk.gives", { items: tr.gives.join(", ") }))}</div>` : ""}</summary>
+      ${tr.wants.map((w) => `<div class="row" style="padding:4px 0"><span class="grow ${w.have >= w.need ? "ok" : ""}">${esc(w.item)}</span>
+        <input type="number" min="0" max="9999" value="${w.have}" data-wk-key="${esc(tr.key)}" data-wk-item="${esc(w.item)}" style="width:80px" aria-label="${esc(t("wk.aria", { item: w.item }))}"> <span class="dim" style="min-width:50px">${esc(t("wk.of", { need: w.need }))}</span></div>`).join("")}</details>`;
+  }).join("") : `<p class="dim">${esc(loaded ? t("wk.none") : t("wk.none_loaded"))}</p>`;
   $("wk-list").querySelectorAll("[data-wk-key]").forEach((i) => i.onchange = async () => {
     const n = Math.max(0, Math.min(9999, parseInt(i.value || "0", 10) || 0));
     await api("/api/wikelo", { key: i.dataset.wkKey, item: i.dataset.wkItem, have: n });
-    const t = wkData.find((x) => x.key === i.dataset.wkKey); const w = t && t.wants.find((x) => x.item === i.dataset.wkItem); if (w) w.have = n;
-    const open = i.closest("details"); wkShow(); if (open) { const d = [...$("wk-list").querySelectorAll("details")].find((x) => x.querySelector(`[data-wk-key="${CSS.escape(t.key)}"]`)); if (d) d.open = true; }
+    const tr = wkData.find((x) => x.key === i.dataset.wkKey); const w = tr && tr.wants.find((x) => x.item === i.dataset.wkItem); if (w) w.have = n;
+    const open = i.closest("details"); wkShow(); if (open) { const d = [...$("wk-list").querySelectorAll("details")].find((x) => x.querySelector(`[data-wk-key="${CSS.escape(tr.key)}"]`)); if (d) d.open = true; }
   });
 }
 $("wk-q").oninput = () => wkShow();
@@ -1253,23 +1357,23 @@ async function hvSearch() {
   $("hv-res").innerHTML = r.length ? r.map((x) => `<div class="row" style="border-top:1px solid var(--line);padding:8px 0">
     <div class="grow"><b>${esc(x.body)}</b>${x.system ? ' <span class="dim">' + esc(x.system) + "</span>" : ""}<div class="dim" style="font-size:13px">${esc(x.name)}${x.rarity >= 2 ? " *" : ""}, ${esc(x.how)}</div></div>
     <span class="dim" style="min-width:70px;text-align:right">${x.share < 1 ? "<1" : Math.round(x.share)}%</span>
-    ${x.key ? `<button class="btn" data-hv-go="${esc(x.key)}">Go</button>` : ""}</div>`).join("") : '<p class="dim">Not found in the game\'s data. Check the spelling, or the game data may still be loading.</p>';
+    ${x.key ? `<button class="btn" data-hv-go="${esc(x.key)}">${esc(t("nav.go"))}</button>` : ""}</div>`).join("") : `<p class="dim">${esc(t("hv.not_found"))}</p>`;
   $("hv-res").querySelectorAll("[data-hv-go]").forEach((b) => b.onclick = () => api("/api/nav", { op: "set", target: b.dataset.hvGo }));
 }
 $("hv-q").oninput = () => { clearTimeout(hvTimer); hvTimer = setTimeout(hvSearch, 250); };
 
-const fmtLeft = (s) => s <= 0 ? "READY" : s >= 3600 ? `${Math.floor(s / 3600)} h ${String(Math.floor(s % 3600 / 60)).padStart(2, "0")} min` : `${Math.ceil(s / 60)} min`;
+const fmtLeft = (s) => s <= 0 ? t("ref.ready") : s >= 3600 ? t("fmt.dur_hm", { h: Math.floor(s / 3600), m: String(Math.floor(s % 3600 / 60)).padStart(2, "0") }) : t("fmt.dur_m", { m: Math.ceil(s / 60) });
 async function refRefresh() {
   if ($("refinery").classList.contains("hide")) return;
   let r; try { r = await api("/api/refinery"); } catch (e) { return; }
-  $("r-list").innerHTML = r.orders.length ? r.orders.map((o) => `<div class="row" style="border-top:1px solid var(--line);padding:8px 0"><div class="grow"><b>${esc(o.station || "Refinery")}</b> ${esc(o.ores)}${o.note ? ' <span class="dim">' + esc(o.note) + "</span>" : ""}</div><span class="${o.left_s <= 0 ? "ok" : "dim"}" style="min-width:110px;text-align:right">${fmtLeft(o.left_s)}</span> <button class="btn ghost" data-rdel="${o.id}">Remove</button></div>`).join("") : '<p class="dim">No orders.</p>';
+  $("r-list").innerHTML = r.orders.length ? r.orders.map((o) => `<div class="row" style="border-top:1px solid var(--line);padding:8px 0"><div class="grow"><b>${esc(o.station || t("ref.fallback_station"))}</b> ${esc(o.ores)}${o.note ? ` <span class="dim">${esc(o.note)}</span>` : ""}</div><span class="${o.left_s <= 0 ? "ok" : "dim"}" style="min-width:110px;text-align:right">${esc(fmtLeft(o.left_s))}</span> <button class="btn ghost" data-rdel="${o.id}">${esc(t("common.remove"))}</button></div>`).join("") : `<p class="dim">${esc(t("ref.no_orders"))}</p>`;
   $("r-list").querySelectorAll("[data-rdel]").forEach((b) => b.onclick = () => api("/api/refinery", { op: "delete", id: +b.dataset.rdel }).then(refRefresh));
-  $("rs-bases").textContent = r.bases.length ? ". Yours: " + r.bases.map((b) => `${b.name} ${b.rs}`).join(", ") : "";
+  $("rs-bases").textContent = r.bases.length ? t("ref.rs.yours", { bases: r.bases.map((b) => `${b.name} ${b.rs}`).join(", ") }) : "";
   $("rs-file").textContent = r.mining_json;
 }
 $("r-add").onclick = async () => {
   const minutes = (parseInt($("r-h").value, 10) || 0) * 60 + (parseInt($("r-m").value, 10) || 0);
-  if (!minutes) { alert("How long is left? Hours and/or minutes."); return; }
+  if (!minutes) { alert(t("ref.alert.duration")); return; }
   await api("/api/refinery", { op: "add", station: $("r-station").value, ores: $("r-ores").value, minutes, note: $("r-note").value });
   ["r-ores", "r-h", "r-m", "r-note"].forEach((k) => $(k).value = "");
   refRefresh();
@@ -1290,7 +1394,7 @@ function mcPartRow(name = "", pct = "") {
   div.className = "row mc-part";
   div.style.gap = "6px";
   div.style.margin = "4px 0";
-  div.innerHTML = `<select class="mcp-name" style="max-width:240px"><option value="">Material…</option><option value="Inert Materials">Inert material</option>${(MINE ? MINE.materials : []).map((m) => `<option>${esc(m)}</option>`).join("")}</select> <input type="text" class="mcp-pct" placeholder="%" style="width:80px"> <button class="btn ghost mcp-del">×</button>`;
+  div.innerHTML = `<select class="mcp-name" style="max-width:240px"><option value="">${esc(t("mc.material_none"))}</option><option value="Inert Materials">${esc(t("mc.inert_label"))}</option>${(MINE ? MINE.materials : []).map((m) => `<option>${esc(m)}</option>`).join("")}</select> <input type="text" class="mcp-pct" placeholder="%" style="width:80px"> <button class="btn ghost mcp-del">×</button>`;
   div.querySelector(".mcp-name").value = name;
   div.querySelector(".mcp-pct").value = pct;
   div.querySelector(".mcp-del").onclick = () => div.remove();
@@ -1300,12 +1404,12 @@ async function mineLoad() {
   try { MINE = await api("/api/mining"); } catch (e) { return; }
   const opt = (list, none) => `<option value="">${none}</option>` + list.map((x) => `<option value="${esc(x.name)}">${esc(x.label || x.name)}</option>`).join("");
   const keep = (id, html) => { const v = $(id).value; $(id).innerHTML = html; if (v) $(id).value = v; };
-  keep("mc-laser", opt(MINE.lasers.map((l) => ({ name: l.name, label: `S${l.size} ${l.name} · ${fmtN(l.power_max)}` })), "Pick your laser head"));
-  const mods = MINE.modifiers.filter((m) => !m.gadget).map((m) => ({ name: m.name, label: `${m.name}${m.active ? " (active)" : ""}` }));
+  keep("mc-laser", opt(MINE.lasers.map((l) => ({ name: l.name, label: `S${l.size} ${l.name} · ${fmtN(l.power_max)}` })), esc(t("mc.laser_none"))));
+  const mods = MINE.modifiers.filter((m) => !m.gadget).map((m) => ({ name: m.name, label: `${m.name}${m.active ? t("mc.active") : ""}` }));
   ["mc-m1", "mc-m2", "mc-m3"].forEach((id) => keep(id, opt(mods, "–")));
-  keep("mc-gadget", opt(MINE.modifiers.filter((m) => m.gadget), "None"));
-  keep("mc-sys", `<option value="">Anywhere</option>` + MINE.systems.map((s) => `<option>${esc(s)}</option>`).join(""));
-  keep("mm-name", `<option value="">Look up a material…</option>` + MINE.materials.map((m) => `<option>${esc(m)}</option>`).join(""));
+  keep("mc-gadget", opt(MINE.modifiers.filter((m) => m.gadget), esc(t("mc.none"))));
+  keep("mc-sys", `<option value="">${esc(t("mc.anywhere"))}</option>` + MINE.systems.map((s) => `<option>${esc(s)}</option>`).join(""));
+  keep("mm-name", `<option value="">${esc(t("mc.material_lookup"))}</option>` + MINE.materials.map((m) => `<option>${esc(m)}</option>`).join(""));
   const g = MINE.saved.gear;
   if (g && !$("mc-laser").dataset.loaded) {
     $("mc-laser").value = g.laser || "";
@@ -1316,8 +1420,8 @@ async function mineLoad() {
   }
   if (!$("mc-sys").dataset.loaded && MINE.here_system) { $("mc-sys").value = MINE.here_system; $("mc-sys").dataset.loaded = "1"; }
   if (!$("mc-parts").children.length) { mcPartRow(); mcPartRow(); }
-  $("mm-status").textContent = MINE.status + (MINE.saved.scu_per_mass ? ` · SCU estimate learnt from ${MINE.saved.samples} rock(s)` : "");
-  $("mm-here").innerHTML = MINE.here && MINE.spawns.length ? `At ${esc(MINE.here)}: ` + MINE.spawns.map((s) => `${esc(s.name)} <span class="dim">${esc(s.kind)} ${fmtN(s.pct, 1)}%</span>`).join(", ") : "";
+  $("mm-status").textContent = MINE.status + (MINE.saved.scu_per_mass ? t("mc.estimate", { n: MINE.saved.samples }) : "");
+  $("mm-here").innerHTML = MINE.here && MINE.spawns.length ? esc(t("mc.at", { here: MINE.here })) + MINE.spawns.map((s) => `${esc(s.name)} <span class="dim">${esc(s.kind)} ${fmtN(s.pct, 1)}%</span>`).join(", ") : "";
 }
 $("mc-addpart").onclick = () => mcPartRow();
 $("mc-go").onclick = async () => {
@@ -1329,17 +1433,17 @@ $("mc-go").onclick = async () => {
   $("mc-learn").checked = false;
   const good = a.ratio >= 1 ? "ok" : a.ratio >= 0.7 ? "warn" : "caution";
   let h = "";
-  if (a.verdict) h += `<p><b class="${good}">${esc(a.verdict)}</b> · ${fmtN(a.ratio * 100)} % of the power it needs (${fmtN(a.power_total)} of ${fmtN(a.min_power)}). Your lasers break up to ${fmtN(a.mass_max)} mass at this resistance.${a.best_gadget ? " Best gadget: " + esc(a.best_gadget) + "." : ""}</p>`;
-  h += `<p class="dim">Resistance ${fmtN(a.resistance * 100)} % → ${fmtN(a.resistance_eff * 100)} % with your gear · instability ${fmtN(a.instability_eff)}`;
-  if (a.window_mid) h += ` · optimal window centred near ${fmtN(a.window_mid)} % of the charge bar (moves ±${fmtN(a.window_random)} %)`;
-  if (a.window_size_change) h += `, window ${a.window_size_change > 0 ? "+" : ""}${fmtN(a.window_size_change)} % wider`;
-  h += `. Above the window is overcharge${a.overcharge_change ? ` (overcharge rate ${a.overcharge_change > 0 ? "+" : ""}${fmtN(a.overcharge_change)} %)` : ""}.</p>`;
+  if (a.verdict) h += `<p><b class="${good}">${esc(a.verdict)}</b> · ${esc(t("mc.verdict_line", { ratio: fmtN(a.ratio * 100), total: fmtN(a.power_total), min: fmtN(a.min_power), mass: fmtN(a.mass_max), gadget: a.best_gadget ? t("mc.best_gadget", { g: a.best_gadget }) : "" }))}</p>`;
+  h += `<p class="dim">${esc(t("mc.res_line", { res: fmtN(a.resistance * 100), eff: fmtN(a.resistance_eff * 100), inst: fmtN(a.instability_eff) }))}`;
+  if (a.window_mid) h += esc(t("mc.window", { mid: fmtN(a.window_mid), random: fmtN(a.window_random) }));
+  if (a.window_size_change) h += esc(t("mc.window_size", { change: (a.window_size_change > 0 ? "+" : "") + fmtN(a.window_size_change) }));
+  h += esc(t("mc.overcharge_tail", { suffix: a.overcharge_change ? t("mc.overcharge_rate", { change: (a.overcharge_change > 0 ? "+" : "") + fmtN(a.overcharge_change) }) : "" })) + `</p>`;
   if (a.parts.length) {
-    h += `<table><thead><tr><th>Material</th><th>%</th><th>SCU</th><th>Raw /SCU</th><th>Refined /SCU</th></tr></thead><tbody>` +
+    h += `<table><thead><tr><th>${esc(t("mc.col.material"))}</th><th>${esc(t("mc.col.pct"))}</th><th>${esc(t("mc.col.scu"))}</th><th>${esc(t("mc.col.raw"))}</th><th>${esc(t("mc.col.refined"))}</th></tr></thead><tbody>` +
       a.parts.map((p) => `<tr><td>${esc(p.name)}</td><td>${fmtN(p.pct, 1)}</td><td>${p.scu == null ? "–" : fmtN(p.scu, 1)}</td><td>${fmtN(p.raw_each)} <span class="dim">${esc(p.raw_where)}</span></td><td>${fmtN(p.refined_each)} <span class="dim">${esc(p.refined_where)}</span></td></tr>`).join("") +
-      `<tr><td class="dim">Inert</td><td>${fmtN(a.inert_pct, 1)}</td><td></td><td colspan="2" class="dim">${a.inert_change ? `${a.inert_change > 0 ? "+" : ""}${fmtN(a.inert_change)} % inert collected with your laser` : ""}</td></tr></tbody></table>`;
-    if (a.scu != null) h += `<p><b>${fmtN(a.scu, 1)} SCU</b>${a.scu_estimated ? ' <span class="dim">(estimated from mass)</span>' : ""} · raw ${fmtN(a.raw_total)} aUEC · refined ${fmtN(a.refined_total)} aUEC at ${esc(a.refinery)} <span class="dim">(yield bonus ${a.refinery_bonus_pct > 0 ? "+" : ""}${fmtN(a.refinery_bonus_pct, 1)} %; before the method's own loss and fee)</span></p>`;
-    else if (a.refinery) h += `<p>Best refinery for this mix: <b>${esc(a.refinery)}</b> <span class="dim">(yield bonus ${fmtN(a.refinery_bonus_pct, 1)} %)</span></p>`;
+      `<tr><td class="dim">${esc(t("mc.inert"))}</td><td>${fmtN(a.inert_pct, 1)}</td><td></td><td colspan="2" class="dim">${a.inert_change ? esc(t("mc.inert_change", { change: (a.inert_change > 0 ? "+" : "") + fmtN(a.inert_change) })) : ""}</td></tr></tbody></table>`;
+    if (a.scu != null) h += `<p><b>${fmtN(a.scu, 1)} SCU</b>${a.scu_estimated ? ` <span class="dim">${esc(t("mc.estimated"))}</span>` : ""}${esc(t("mc.money", { raw: fmtN(a.raw_total), ref: fmtN(a.refined_total), refinery: a.refinery }))} <span class="dim">${esc(t("mc.bonus", { change: (a.refinery_bonus_pct > 0 ? "+" : "") + fmtN(a.refinery_bonus_pct, 1) }))}</span></p>`;
+    else if (a.refinery) h += `<p>${esc(t("mc.best_ref_prefix"))}<b>${esc(a.refinery)}</b> <span class="dim">${esc(t("mc.bonus_simple", { bonus: fmtN(a.refinery_bonus_pct, 1) }))}</span></p>`;
   }
   h += a.notes.map((n) => `<p class="dim">${esc(n)}</p>`).join("");
   $("mc-out").innerHTML = h;
@@ -1349,19 +1453,22 @@ $("mm-name").onchange = async () => {
   const n = $("mm-name").value;
   if (!n) { $("mm-out").innerHTML = ""; return; }
   const m = await api("/api/mining/material?name=" + encodeURIComponent(n));
-  if (!m) { $("mm-out").textContent = "Nothing known about it yet."; return; }
-  let h = `<p><b>${esc(m.name)}</b> ${esc(m.tier)}${m.signature ? ` · signature ${m.signature} per rock` : ""} · instability ${fmtN(m.instability)} · resistance ${fmtN(m.resistance * 100)} %${m.density ? ` · density ${fmtN(m.density, 2)} g/cm³` : ""}</p>`;
-  if (m.window_mid) h += `<p class="dim">Optimal window centred near ${fmtN(m.window_mid * 100)} % (±${fmtN(m.window_random * 100)} %), thinness ${fmtN(m.window_thin, 1)}, explosion ×${fmtN(m.explosion, 1)}, cluster ${fmtN(m.cluster, 2)}</p>`;
-  h += `<p>Raw ${m.raw_best ? fmtN(m.raw_best[1]) + " at " + esc(m.raw_best[0]) : "–"} · refined ${m.refined_best ? fmtN(m.refined_best[1]) + " at " + esc(m.refined_best[0]) : "–"} · best refinery ${m.refinery_best ? esc(m.refinery_best[0]) + " (" + (m.refinery_best[1] > 0 ? "+" : "") + fmtN(m.refinery_best[1]) + " %)" : "–"}</p>`;
-  if (m.composition.length) h += `<p class="dim">A typical rock: ${m.composition.map((p) => `${esc(p.name)} ${fmtN(p.min, 1)}–${fmtN(p.max, 1)} %`).join(", ")}, the rest inert.</p>`;
-  if (m.found_in && m.found_in.length) h += `<p class="dim">In your game's files (this patch), it's in: ${m.found_in.slice(0, 8).map((f) => `${esc(f[0])} (${fmtN(f[3] * 100, 0)} % of them, ${fmtN(f[1], 0)}–${fmtN(f[2], 0)} % of the rock)`).join("; ")}.</p>`;
-  if (m.places.length) h += `<table><thead><tr><th>Where</th><th>System</th><th>Mining</th><th>Chance a rock is this</th></tr></thead><tbody>${m.places.slice(0, 12).map((p) => `<tr><td>${esc(p[0])}</td><td>${esc(p[1])}</td><td>${esc(p[2])}</td><td>${fmtN(p[3], 2)} %</td></tr>`).join("")}</tbody></table>`;
+  if (!m) { $("mm-out").textContent = t("mm.nothing_known"); return; }
+  let h = `<p><b>${esc(m.name)}</b> ${esc(m.tier)}${m.signature ? esc(t("mm.signature", { sig: m.signature })) : ""}${esc(t("mm.instability", { v: fmtN(m.instability) }))}${esc(t("mm.resistance", { v: fmtN(m.resistance * 100) }))}${m.density ? esc(t("mm.density", { d: fmtN(m.density, 2) })) : ""}</p>`;
+  if (m.window_mid) h += `<p class="dim">${esc(t("mm.window", { mid: fmtN(m.window_mid * 100), random: fmtN(m.window_random * 100), thin: fmtN(m.window_thin, 1), expl: fmtN(m.explosion, 1), cluster: fmtN(m.cluster, 2) }))}</p>`;
+  const priceAt = (pair) => fmtN(pair[1]) + t("mm.at") + pair[0];
+  h += `<p>${esc(t("mm.raw", { v: m.raw_best ? priceAt(m.raw_best) : "–" }))} · ${esc(t("mm.refined", { v: m.refined_best ? priceAt(m.refined_best) : "–" }))} · ${esc(t("mm.best_refinery", { v: m.refinery_best ? m.refinery_best[0] + " (" + (m.refinery_best[1] > 0 ? "+" : "") + fmtN(m.refinery_best[1]) + " %)" : "–" }))}</p>`;
+  if (m.composition.length) h += `<p class="dim">${esc(t("mm.typical", { comp: m.composition.map((p) => `${p.name} ${fmtN(p.min, 1)}–${fmtN(p.max, 1)} %`).join(", ") }))}</p>`;
+  if (m.found_in && m.found_in.length) h += `<p class="dim">${esc(t("mm.found_in", { list: m.found_in.slice(0, 8).map((f) => t("mm.found_item", { body: f[0], share: fmtN(f[3] * 100, 0), lo: fmtN(f[1], 0), hi: fmtN(f[2], 0) })).join("; ") }))}</p>`;
+  if (m.places.length) h += `<table><thead><tr><th>${esc(t("mm.col.where"))}</th><th>${esc(t("mm.col.system"))}</th><th>${esc(t("mm.col.mining"))}</th><th>${esc(t("mm.col.chance"))}</th></tr></thead><tbody>${m.places.slice(0, 12).map((p) => `<tr><td>${esc(p[0])}</td><td>${esc(p[1])}</td><td>${esc(p[2])}</td><td>${fmtN(p[3], 2)} %</td></tr>`).join("")}</tbody></table>`;
   $("mm-out").innerHTML = h;
 };
 document.querySelector('nav button[data-tab="refinery"]').addEventListener("click", mineLoad);
 
 setInterval(refRefresh, 5000);
 
+initLanguageSwitcher();
+setLang(LANG, { remember: false });
 refresh();
 setInterval(refresh, 1000);
 
@@ -1374,14 +1481,14 @@ $("cp-brain").onchange = () => {
   $("cp-base").placeholder = b === "openai" ? "https://api.openai.com/v1" : "http://localhost:11434/v1 (LM Studio: http://localhost:1234/v1)";
   $("cp-omodel").placeholder = b === "openai" ? "gpt-4o-mini" : "llama3.1";
 };
-const CP_STATE = ["Off", "Ready", "Listening…", "Thinking…", "Speaking…"];
+const CP_STATE = ["cp.state.off", "cp.state.ready", "cp.state.listening", "cp.state.thinking", "cp.state.speaking"];
 async function cpLoad(full) {
   const c = await api("/api/companion");
   if (full || !cpLoaded) {
     cpLoaded = true;
-    $("cp-ekey-note").textContent = c.has_eleven_key ? "Saved. Leave empty to keep it." : "";
-    $("cp-ckey-note").textContent = c.has_claude_key ? "Saved. Leave empty to keep it." : "";
-    $("cp-okey-note").textContent = c.has_openai_key ? "Saved. Leave empty to keep it." : "";
+    $("cp-ekey-note").textContent = c.has_eleven_key ? t("cp.keep_saved") : "";
+    $("cp-ckey-note").textContent = c.has_claude_key ? t("cp.keep_saved") : "";
+    $("cp-okey-note").textContent = c.has_openai_key ? t("cp.keep_saved") : "";
     if (c.voice_id && ![...$("cp-voice").options].some((o) => o.value === c.voice_id)) $("cp-voice").add(new Option(c.voice_id, c.voice_id));
     $("cp-voice").value = c.voice_id || "";
     $("cp-brain").value = c.brain || "claude";
@@ -1390,23 +1497,23 @@ async function cpLoad(full) {
     $("cp-ptt").value = c.ptt || ""; $("cp-name").value = c.name || ""; $("cp-warn").checked = !!c.warnings; $("cp-react").checked = c.reactions !== false; $("cp-chat").checked = c.chatter !== false; $("cp-strict").checked = !!c.strict_lore; $("cp-quietradio").checked = !!c.quiet_radio; $("cp-fx").value = c.effect || ""; $("cp-vol").value = c.volume ?? 100; $("cp-vol-t").textContent = $("cp-vol").value + "%";
     $("cp-brain").onchange();
   }
-  $("cp-msg").textContent = c.error ? c.error : (c.ready ? CP_STATE[c.state] || "" : "Add your keys and a voice, then Save.");
+  $("cp-msg").textContent = c.error ? c.error : (c.ready ? (CP_STATE[c.state] ? t(CP_STATE[c.state]) : "") : t("cp.need_keys"));
   if (c.log.length !== cpLogLen) {
     cpLogLen = c.log.length;
-    const who = { you: "You", ai: $("cp-name").value || "Nova", ship: "Ship (Windows voice)" };
-    $("cp-log").innerHTML = c.log.map(([w, t]) => `<div class="${esc(w)}"><b>${esc(who[w] || w)}</b>${esc(t)}</div>`).join("");
+    const who = { you: t("cp.who.you"), ai: $("cp-name").value || "Nova", ship: t("cp.who.ship") };
+    $("cp-log").innerHTML = c.log.map(([w, text]) => `<div class="${esc(w)}"><b>${esc(who[w] || w)}</b>${esc(text)}</div>`).join("");
     $("cp-log").scrollTop = 1e6;
   }
 }
 $("cp-voices").onclick = async () => {
   if ($("cp-ekey").value.trim()) await api("/api/companion", { eleven_key: $("cp-ekey").value.trim() });
-  $("cp-msg").textContent = "Loading voices…";
+  $("cp-msg").textContent = t("cp.loading_voices");
   const r = await api("/api/companion/voices");
   if (!r.ok) { $("cp-msg").textContent = r.msg; return; }
   const cur = $("cp-voice").value;
-  $("cp-voice").innerHTML = '<option value="">Pick a voice</option>' + r.voices.map((v) => `<option value="${esc(v.id)}">${esc(v.name)}</option>`).join("");
+  $("cp-voice").innerHTML = `<option value="">${esc(t("cp.pick_voice"))}</option>` + r.voices.map((v) => `<option value="${esc(v.id)}">${esc(v.name)}</option>`).join("");
   $("cp-voice").value = cur;
-  $("cp-msg").textContent = `${r.voices.length} voices`;
+  $("cp-msg").textContent = t("cp.voices_n", { n: r.voices.length });
   cpLoad(true);
 };
 $("cp-save").onclick = async () => {
@@ -1418,7 +1525,7 @@ $("cp-save").onclick = async () => {
   });
   ["cp-ekey", "cp-ckey", "cp-okey"].forEach((i) => $(i).value = "");
   await cpLoad(true);
-  $("cp-msg").textContent = r.ready ? "Saved. The companion is on." : "Saved, but something's missing: an ElevenLabs key, a voice, and the brain's key or agent ID.";
+  $("cp-msg").textContent = r.ready ? t("cp.saved_on") : t("cp.saved_missing");
 };
 $("mic-gain").oninput = () => { $("mic-gain-t").textContent = $("mic-gain").value + "%"; };
 $("mic-gain").onchange = () => api("/api/micgain", { gain: Number($("mic-gain").value) });
@@ -1434,7 +1541,7 @@ async function rdLoad() {
     $("rd-wave").value = ["fine", "eq"].includes(r.wave) ? r.wave : "bars";
   }
   $("rd-vol-t").textContent = $("rd-vol").value + "%";
-  $("rd-msg").textContent = r.error ? "Can't play: " + r.error : r.playing ? (r.title ? "Playing: " + r.title : "Playing " + (r.name || "")) : "Off";
+  $("rd-msg").textContent = r.error ? t("rd.cant_play", { error: r.error }) : r.playing ? (r.title ? t("rd.playing_title", { title: r.title }) : t("rd.playing_name", { name: r.name || "" })) : t("rd.off");
   $("rd-msg").className = r.error ? "warn grow" : "dim grow";
 }
 const rdSend = (extra) => api("/api/radio", Object.assign({ output: $("rd-out").value, url: $("rd-url").value, volume: Number($("rd-vol").value) }, extra || {})).then(rdLoad);
@@ -1447,7 +1554,7 @@ $("rd-vol").oninput = () => { $("rd-vol-t").textContent = $("rd-vol").value + "%
 $("rd-vol").onchange = () => api("/api/radio", { volume: Number($("rd-vol").value) }).then(rdLoad);
 setInterval(() => { if (!$("options").classList.contains("hide")) rdLoad(); }, 1500);
 $("cp-test").onclick = () => api("/api/companion/test", {});
-$("cp-clear").onclick = async () => { await api("/api/companion", { clear: true }); cpLogLen = -1; await cpLoad(true); $("cp-msg").textContent = "Keys removed; the companion is off."; };
+$("cp-clear").onclick = async () => { await api("/api/companion", { clear: true }); cpLogLen = -1; await cpLoad(true); $("cp-msg").textContent = t("cp.keys_removed"); };
 setInterval(() => { if (!$("options").classList.contains("hide")) cpLoad(false); }, 1000);
 
 </script>
@@ -1457,22 +1564,22 @@ document.addEventListener("input", (e) => { if (e.target && e.target.id === "cp-
 // The volume takes effect when you let go of the slider, without Save.
 document.addEventListener("change", (e) => { if (e.target && e.target.id === "cp-vol") api("/api/companion", { volume: Number(e.target.value) }).catch(() => {}); });
 document.addEventListener("click", async (e) => {
-  const t = e.target;
-  if (!t) return;
-  if (t.id === "mic-test") {
-    t.disabled = true; $("mic-test-r").textContent = "Listening for 3 seconds: say something…";
+  const target = e.target;
+  if (!target) return;
+  if (target.id === "mic-test") {
+    target.disabled = true; $("mic-test-r").textContent = t("mic.listening");
     let r; try { r = await api("/api/mictest", {mic: $("mic-select").value}); } catch (err) { r = {ok: false, error: String(err)}; }
-    t.disabled = false;
-    $("mic-test-r").textContent = !r.ok ? "Couldn't open it: " + (r.error || "unknown error") : r.samples === 0 ? "Opened, but Windows sent no sound data at all." : r.peak === 0 ? "Sound data arrived, but it's all silence: the microphone is muted, or Windows' microphone privacy settings block desktop apps." : r.level < 8 ? `Very quiet (level ${r.level}). Raise its input level in Windows sound settings.` : `Heard you: level ${r.level} of 100. The microphone works; if commands still aren't recognised, try the Vosk engine.`;
+    target.disabled = false;
+    $("mic-test-r").textContent = !r.ok ? t("mic.fail", { err: r.error || t("mic.unknown") }) : r.samples === 0 ? t("mic.no_data") : r.peak === 0 ? t("mic.silence") : r.level < 8 ? t("mic.very_quiet", { level: r.level }) : t("mic.ok", { level: r.level });
     return;
   }
-  if (t.id === "vosk-get") { await api("/api/vosk", {op: "install"}); voskRefresh(); }
-  else if (t.id === "vosk-teach") {
+  if (target.id === "vosk-get") { await api("/api/vosk", {op: "install"}); voskRefresh(); }
+  else if (target.id === "vosk-teach") {
     const r = await api("/api/vosk", {op: "teach", command: $("vosk-cmd").value});
     if (r && r.ok === false) { $("vosk-teaching").textContent = r.error; return; }
     setTimeout(voskRefresh, 300);
   }
-  else if (t.dataset && t.dataset.forget) { e.preventDefault(); await api("/api/vosk", {op: "forget", command: t.dataset.forget}); voskRefresh(); }
+  else if (target.dataset && target.dataset.forget) { e.preventDefault(); await api("/api/vosk", {op: "forget", command: target.dataset.forget}); voskRefresh(); }
 });
 setTimeout(voskRefresh, 1500);
 </script>

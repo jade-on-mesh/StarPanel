@@ -1021,6 +1021,18 @@ page then shows a VerseGuide card. A development bridge doesn't update itself.
 | `firmware/` | PlatformIO project: shared core (`lib/vmfd_core`) and board drivers (`include/board_*.h`) |
 | `sim/` | Desktop simulator: the real panel core under LVGL, fed by recorded bridge output, renders screenshots |
 
+### Interface language
+
+The bridge's built-in web panel can be switched between English and Russian from the select in
+the sidebar or under **Options → Language**. The choice is remembered in the browser and as the
+bridge's default on this PC; English is the fallback. Translations are plain UTF-8 key → text
+files in `bridge/assets/i18n/<lang>.json`, one per language and modelled on the game's
+`global.ini` language files. This first step covers the web panel only: messages produced by
+the Rust bridge, firmware panels and the Android app stay English for now. See
+[docs/LOCALIZATION.md](docs/LOCALIZATION.md) for the format, how to add a language, coverage,
+the firmware/server plan and the checks (`python tools/check_web_i18n.py`,
+`node tools/check_web_scripts.mjs`).
+
 ### Simulator
 
 ```

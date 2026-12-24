@@ -25,6 +25,16 @@ use crate::update::{flash, Updater};
 
 pub const PORT: u16 = 2960;
 const PAGE: &str = include_str!("../assets/app.html");
+/// Web panel dictionaries, embedded into the page as one JSON object keyed by language code.
+/// To add a language, create `assets/i18n/<code>.json`, include it here and register it in
+/// `LANGS` in `app.html` (see docs/LOCALIZATION.md).
+const I18N: &str = concat!(
+    "{\"en\":",
+    include_str!("../assets/i18n/en.json"),
+    ",\"ru\":",
+    include_str!("../assets/i18n/ru.json"),
+    "}"
+);
 const LOGO: &str = include_str!("../../assets/brand/starscreen-logo-dark.svg");
 const MBTC: &[u8] = include_bytes!("../../assets/community/MadeByTheCommunity_White.png");
 /// The app icon: the window's title bar and taskbar take it from the page.
@@ -127,6 +137,9 @@ pub struct Settings {
     pub seen_intro: bool,
     /// Any other options, as typed on a command line.
     pub extra: String,
+    /// Language of the web panel ("en", "ru", ...). Empty: follow the browser.
+    #[serde(default)]
+    pub ui_lang: String,
 }
 
 impl Default for Settings {
@@ -187,6 +200,7 @@ impl Default for Settings {
             start_with_windows: false,
             seen_intro: false,
             extra: String::new(),
+            ui_lang: String::new(),
         }
     }
 }
@@ -695,7 +709,7 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
         if req.param("k").as_deref() != Some(ctx.key.as_str()) {
             return respond(&stream, "403 Forbidden", "text/html", b"<p>Open StarScreen from its shortcut.</p>");
         }
-        let page = PAGE.replace("{{KEY}}", &ctx.key).replace("{{VERSION}}", env!("CARGO_PKG_VERSION")).replace("{{LOGO}}", LOGO).replace("{{MBTC}}", &png_uri(MBTC)).replace("{{ICON}}", &png_uri(ICON));
+        let page = PAGE.replace("{{KEY}}", &ctx.key).replace("{{VERSION}}", env!("CARGO_PKG_VERSION")).replace("{{LOGO}}", LOGO).replace("{{MBTC}}", &png_uri(MBTC)).replace("{{ICON}}", &png_uri(ICON)).replace("{{I18N}}", I18N);
         return respond(&stream, "200 OK", "text/html; charset=utf-8", page.as_bytes());
     }
     if req.method == "GET" && req.path.starts_with("/theme/") {
@@ -794,6 +808,20 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             set_start_with_windows(s.start_with_windows);
             json_ok(&stream, &json!({"ok": true}))?;
             restart();
+            Ok(())
+        }
+        // The web panel's language: remembered for this PC without restarting the bridge or
+        // touching any other setting (the browser also keeps its own choice in localStorage).
+        ("POST", "/api/lang") => {
+            let mut s = load_settings();
+            let lang = body["lang"].as_str().unwrap_or("");
+            s.ui_lang = if !lang.is_empty() && lang.len() <= 16 && lang.chars().all(|c| c.is_ascii_lowercase() || c == '-') {
+                lang.to_owned()
+            } else {
+                String::new()
+            };
+            save_settings(&s)?;
+            json_ok(&stream, &json!({ "ok": true }))?;
             Ok(())
         }
         ("POST", "/api/models") => {
