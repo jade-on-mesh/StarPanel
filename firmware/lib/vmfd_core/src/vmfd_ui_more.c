@@ -1825,6 +1825,10 @@ static void rd_wave_cb(lv_event_t *e) {
         if (lo > hi) lo = 0;
         lo *= 0.85f;
         float span = hi - lo < 0.02f ? 0.02f : hi - lo;
+        // With the bridge's lows, mids and highs, each bar is three layers over each other, as on
+        // a DJ deck: lows at the back, mids, then highs in front, each as tall as its share (the
+        // strongest of the three takes the bar's full height). Without them, three layers inside
+        // each other.
         static const float layer_k[3] = {1.0f, 0.68f, 0.38f};
         uint32_t layer_c[3] = {T->accent2, T->accent, T->text};
         static const lv_opa_t layer_o[3] = {LV_OPA_COVER, LV_OPA_COVER, LV_OPA_80};
@@ -1837,7 +1841,13 @@ static void rd_wave_cb(lv_event_t *e) {
                 float u = (v[i] - lo) / span;
                 if (u < 0) u = 0;
                 u = powf(u, 1.4f);                       // more room between the hits
-                int bh = (int)(u * layer_k[k] * half);
+                float share = layer_k[k], bd[3];
+                if (fx_radio_bands((float)(NB - 1 - i), bd)) {
+                    float e[3], top = 0;
+                    for (int j = 0; j < 3; j++) { e[j] = bd[j] * bd[j]; if (e[j] > top) top = e[j]; }
+                    share = top > 0 ? sqrtf(e[k] / top) : 0;
+                }
+                int bh = (int)(u * share * half);
                 if (bh < 1) { if (k) continue; bh = 1; }
                 int x0 = a.x1 + i * w / NB, x1 = a.x1 + (i + 1) * w / NB - 1;
                 if (x1 < x0) x1 = x0;

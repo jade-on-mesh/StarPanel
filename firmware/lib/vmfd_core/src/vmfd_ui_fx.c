@@ -957,6 +957,7 @@ typedef struct {
     bool anchored;
     char prev[72];
 } wavebuf_t;
+#define VMFD_UI_BANDS_STR 64
 static lv_obj_t *s_wave;
 static wavebuf_t s_cw = {.seq = -1, .top = -1}, s_rw = {.seq = -1, .top = -1};
 
@@ -1005,6 +1006,35 @@ static float wb_at(const wavebuf_t *w, float ago) {
     int b = (int)floorf(t);
     float f = t - b;
     return wb_level(w, b) * (1 - f) + wb_level(w, b + 1) * f;
+}
+
+// Lows, mids and highs for the fine waveform, on the same bars as the radio's levels.
+static uint8_t s_band[WRING][3];
+static int32_t s_btop = -1, s_bgen = -1;
+static char s_bprev[VMFD_UI_BANDS_STR];
+
+static void bands_feed(const char *str, int32_t gen) {
+    if (gen != s_bgen) { s_bgen = gen; s_btop = -1; s_bprev[0] = 0; }
+    if (!str || !*str || !strcmp(str, s_bprev)) return;
+    snprintf(s_bprev, sizeof s_bprev, "%s", str);
+    int bar = atoi(str);
+    const char *c = strchr(str, ',');
+    if (!c) return;
+    c++;
+    for (int i = 0; c[0] && c[1] && c[2]; i++, c += 3) {
+        int b = bar + i;
+        for (int k = 0; k < 3; k++) s_band[b & (WRING - 1)][k] = (uint8_t)(c[k] - '0') & 63;
+        if (b > s_btop) s_btop = b;
+    }
+}
+
+bool fx_radio_bands(float ago, float out[3]) {
+    if (!s_rw.anchored || s_btop < 0) return false;
+    float t = (float)(uint32_t)(vmfd_millis() - s_rw.anchor) / 25.0f - ago;
+    int b = (int)floorf(t);
+    if (b < 0 || b > s_btop || s_btop - b >= WRING) return false;
+    for (int k = 0; k < 3; k++) out[k] = s_band[b & (WRING - 1)][k] / 63.0f;
+    return true;
 }
 
 bool fx_radio_level(float ago, float *out) {
@@ -1069,6 +1099,7 @@ static void wave_tick(uint32_t now) {
         if (ms > 0) s_rms_prev = ms;
         was_on = on;
         wb_feed(&s_rw, vmfd_get_s(VF_RADIO_WAVE), ms, s_rgen, now);
+        bands_feed(vmfd_get_s(VF_RADIO_WAVE_BANDS), s_rgen);
     }
     if (!s_wave) return;
     bool speaking = wb_feed(&s_cw, vmfd_get_s(VF_COMP_WAVE), vmfd_i(VF_COMP_WAVE_MS, 0), vmfd_i(VF_COMP_WAVE_SEQ, 0), now);

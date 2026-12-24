@@ -171,6 +171,7 @@ void more_build(int page, lv_obj_t *content, lv_obj_t *rail);
 void more_update(int page);
 // The radio's waveform clock (vmfd_ui_fx.c): its level (0-1) `ago` bars before the one playing now.
 bool fx_radio_level(float ago, float *out);
+bool fx_radio_bands(float ago, float out[3]);   // low, mid, high (0..1), when the bridge sends them
 void ui_updates_tick(void);  // a toast once per boot when a newer release is out
 void more_tick(void);   // keeps histories (threat timeline) whatever page is shown
 

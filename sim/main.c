@@ -359,7 +359,7 @@ static void send_planet(uint8_t kind, uint16_t w16, uint16_t h16, const uint16_t
     free(data);
 }
 
-static int s_radio_beat;   // --radio-beat N: N frames of made-up music on the radio's waveform
+static int s_radio_beat, s_radio_beat_bands;   // --radio-beat N: N frames of made-up music on the radio's waveform
 static double beat_rms(int b) {
     // A kick every 19 bars (124 bpm), a hat between, a bed of music under them; mastered loud.
     int k = b % 19, h = (b + 9) % 19;
@@ -382,8 +382,17 @@ static void radio_beat(int frames) {
         *q = 0;
         char ms[40];
         sprintf(ms, "@130A=i:%d", bar * 25);
-        const char *two[2] = {item, ms};
-        apply_sets(two, 2, 1);
+        // Lows from the kick, highs from the hat, mids from the bed of music.
+        char bands[96], *r = bands;
+        r += sprintf(r, "@130E=s:%d,", bar);
+        for (int i = 0; i < 18; i++) {
+            int b = bar + i, k = b % 19, h = (b + 9) % 19;
+            double e[3] = {0.05 + 0.5 * exp(-k / 3.0), 0.12 + 0.03 * ((b * 2654435761u >> 24) & 15) / 15.0 + 0.1 * exp(-k / 2.0), 0.03 + 0.25 * exp(-h / 1.5)};
+            for (int j = 0; j < 3; j++) { double l = sqrt(e[j] * 1.5); if (l > 1) l = 1; *r++ = (char)('0' + (int)(l * 63)); }
+        }
+        *r = 0;
+        const char *two[3] = {item, ms, bands};
+        apply_sets(two, s_radio_beat_bands ? 3 : 2, 1);
         settle(1);
     }
 }
@@ -468,6 +477,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc) extra_frames = atoi(argv[++i]);   // run longer (animations)
         else if (!strcmp(argv[i], "--seq") && i + 1 < argc) seq_frames = atoi(argv[++i]);   // also N frames, one per 40 ms: _SEQnnn
         else if (!strcmp(argv[i], "--radio-beat") && i + 1 < argc) s_radio_beat = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--radio-bands")) s_radio_beat_bands = 1;
         else if (!strcmp(argv[i], "--after") && i + 1 < argc) after_frames = atoi(argv[++i]);   // frames (60 ms) after the late sets
         else if (!strcmp(argv[i], "--trip-mirror")) trip_mirror = 1;
         else if (!strcmp(argv[i], "--trip-centre")) trip_mirror = 2;

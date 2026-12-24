@@ -306,7 +306,8 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_RADIO_WAVE_MS          0x130A  /* i32: Where the speakers are in the radio's bars, in ms (bar = ms / 25) */
 #define VF_RADIO_STATION          0x130B  /* str: The station's name */
 #define VF_RADIO_TITLE2           0x130C  /* str: The rest of a track title too long for radio_title */
-#define VF_RADIO_WAVE_STYLE       0x130D  /* u8: The radio page's waveform: 0 bars, 1 fine (zoomed out: thin lines over the last few seconds) */
+#define VF_RADIO_WAVE_STYLE       0x130D  /* u8: The radio page's waveform: 0 bars, 1 fine (like a DJ deck: the last 4 s, lows, mids and highs) */
+#define VF_RADIO_WAVE_BANDS       0x130E  /* str: For the fine waveform: "<first bar>,<low mid high>..." for the next 18 bars (each '0' to 'o') */
 #define VF_UPD_STATE              0x1400  /* u8: 0 not checked, 1 checking, 2 up to date, 3 update available, 4 downloading, 5 installing, 6 failed */
 #define VF_UPD_LATEST             0x1401  /* str: Newest release, e.g. 0.2.1 */
 #define VF_UPD_BRIDGE             0x1402  /* str: This bridge's version */
@@ -524,5 +525,5 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_ITEM_PIC_REV           0x1A08  /* i32: The item's picture (picture kind 7) */
 #define VF_ITEM_SOURCE            0x1A09  /* str: Where the card's answer comes from ("Cornerstone Universal Item Finder", "UEX") */
 
-#define VMFD_FIELD_COUNT 517
+#define VMFD_FIELD_COUNT 518
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

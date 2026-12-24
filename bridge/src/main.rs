@@ -1777,11 +1777,15 @@ async fn main() -> Result<()> {
         snap.put(fields_gen::id::RADIO_ON, wire::Value::Bool(radio_on));
         snap.put(fields_gen::id::RADIO_WAVE_STYLE, wire::Value::U8(radio::WAVE_FINE.load(std::sync::atomic::Ordering::Relaxed) as u8));
         match radio::wave_now() {
-            Some((ms, w)) => {
+            Some((ms, w, bands)) => {
                 snap.put(fields_gen::id::RADIO_WAVE, wire::Value::Str(w));
                 snap.put(fields_gen::id::RADIO_WAVE_MS, wire::Value::I32(ms));
+                // Low, mid and high only for the fine waveform, which shows them.
+                let fine = radio::WAVE_FINE.load(std::sync::atomic::Ordering::Relaxed);
+                snap.put(fields_gen::id::RADIO_WAVE_BANDS, if fine { wire::Value::Str(bands) } else { wire::Value::Absent });
             }
             None => {
+                snap.put(fields_gen::id::RADIO_WAVE_BANDS, wire::Value::Absent);
                 snap.put(fields_gen::id::RADIO_WAVE, wire::Value::Absent);
                 snap.put(fields_gen::id::RADIO_WAVE_MS, wire::Value::I32(0));
             }
