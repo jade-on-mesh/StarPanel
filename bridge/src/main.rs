@@ -167,6 +167,9 @@ struct Args {
     /// Don't move pages to fit the situation (on foot, combat, quantum, trading, a new contract...).
     #[arg(long)]
     no_situation: bool,
+    /// The approach and landing card on Flight and Navigation, and landing grades (off unless set).
+    #[arg(long)]
+    landing_guide: bool,
     /// Stop after this many seconds (handy with --record-wire).
     #[arg(long, value_name = "SECS")]
     seconds: Option<u64>,
@@ -1769,7 +1772,9 @@ async fn main() -> Result<()> {
             }
         }
         nav.tick(&live);
-        landing.tick(&live, now);
+        if args.landing_guide {
+            landing.tick(&live, now);
+        }
         {
             let vg_live = matches!(snap.get(fields_gen::id::VG_STATE), wire::Value::U8(3)) && matches!(snap.get(fields_gen::id::VG_SPOT_SRC), wire::Value::U8(1..=2));
             let maps = planet_maps.lock().expect("maps");
@@ -1965,7 +1970,9 @@ async fn main() -> Result<()> {
         let radio_on = radio::PLAYING.load(std::sync::atomic::Ordering::Relaxed);
         snap.put(fields_gen::id::RADIO_ON, wire::Value::Bool(radio_on));
         custompage::publish(&data_dir, &mut snap);
-        landing.publish(&live, &mut snap);
+        if args.landing_guide {
+            landing.publish(&live, &mut snap);
+        }
         snap.put(fields_gen::id::RADIO_WAVE_STYLE, wire::Value::U8(radio::wave_style()));
         snap.put(fields_gen::id::RADIO_EQ, radio::eq_now().map_or(wire::Value::Absent, wire::Value::Str));
         match radio::wave_now() {

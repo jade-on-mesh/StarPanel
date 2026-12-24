@@ -79,6 +79,10 @@ pub struct Settings {
     pub qt_theme_colors: bool,
     #[serde(default = "yes")]
     pub situation: bool,
+    /// The approach and landing card on Flight and Navigation, and the grade at touchdown.
+    /// Off unless the player turns it on.
+    #[serde(default)]
+    pub landing_guide: bool,
     // VerseGuide's card, through VerseMFD's StarScreen module
     #[serde(default)]
     pub versemfd: bool,
@@ -161,6 +165,7 @@ impl Default for Settings {
             mic_gain: None,
             qt_theme_colors: false,
             situation: true,
+            landing_guide: false,
             versemfd: false,
             versemfd_port: String::new(),
             planetfab_dir: String::new(),
@@ -233,6 +238,7 @@ pub fn args_for(s: &Settings) -> Vec<String> {
     flag(s.scan_all, "--scan-all");
     flag(s.swap, "--swap");
     flag(!s.situation, "--no-situation");
+    flag(s.landing_guide, "--landing-guide");
     flag(s.ship_models, "--ship-models");
     flag(!s.game_models, "--no-game-models");
     flag(s.trade, "--trade");
