@@ -186,7 +186,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
     <div class="card hide" id="patch-card"><h2>This game patch</h2><p id="patch-line" class="dim"></p>
       <p class="dim" style="font-size:13px">StarScreen checks that the telemetry, Game.log and the game files still give it what it reads, each time the game is patched.</p></div>
     <div class="card hide" id="upd-card"><div class="row"><div class="grow"><h2>Update available</h2><div id="upd-line" class="dim"></div></div>
-      <button class="btn" data-go="updates">See updates</button></div></div>
+      <button class="btn ghost" data-go="updates">See updates</button><button class="btn" id="b-ua2">Update all</button></div></div>
   </section>
 
   <section id="navigate" class="hide">
@@ -678,6 +678,8 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
     <div class="card"><div class="row"><div class="grow"><h2>This bridge</h2><div id="u-ver" class="dim"></div><div id="u-msg"></div></div>
       <button class="btn ghost" id="b-check">Check now</button><button class="btn hide" id="b-upd">Update bridge</button></div>
       <div class="bar hide" id="u-bar-wrap" style="margin-top:12px"><div id="u-bar"></div></div></div>
+    <div class="card hide" id="ua-card"><div class="row"><div class="grow"><h2>Update everything</h2><div id="ua-line" class="dim"></div></div>
+      <button class="btn" id="b-ua">Update all</button></div><ul id="ua-log" class="dim" style="margin:8px 0 0"></ul></div>
     <div class="card"><h2>Panels</h2><p class="dim">Update a connected panel from its Settings › Updates, or here:</p>
       <table><tbody id="u-panels"></tbody></table><div class="hide pjob" id="pjob-upd" style="margin-top:12px"><div class="row" style="gap:10px"><b class="pj-title grow">Updating</b><span class="pj-pct dim"></span></div><div class="bar" style="margin-top:6px"><div class="pj-bar"></div></div><p class="pj-msg dim" style="margin:6px 0 0"></p></div></div>
   </section>
@@ -1272,6 +1274,7 @@ async function refresh() {
     if (!r.ok) alert(r.error || "Couldn't start the update.");
     refresh();
   });
+  uaShow(u, flashing);
   const busy = u.state === 4 || u.state === 5;
   $("u-bar-wrap").classList.toggle("hide", !busy);
   $("u-bar").style.width = `${u.pct || 0}%`;
@@ -1420,6 +1423,71 @@ $("b-intro").onclick = async () => { await api("/api/intro", {}); $("intro").cla
 $("b-restart").onclick = async () => { await api("/api/restart", {}); setTimeout(() => location.reload(), 2500); };
 $("b-quit").onclick = async () => { if (confirm("Quit StarScreen? Your panels stop updating until you start it again.")) { await api("/api/quit", {}); document.body.innerHTML = '<main><h1>StarScreen has stopped.</h1><p class="lead">Start it again from its shortcut.</p></main>'; } };
 $("b-folder").onclick = () => api("/api/folder", {});
+
+// ---- Update all: every outdated panel, one after another, then the bridge (it restarts) ------
+let UA = null, UA_LAST = null;
+function uaTargets(u) {
+  return (S.panels || []).filter((p) => u.latest && newer(u.latest, p.fw) && (u.boards || "").split(",").includes(p.board)).map((p) => ({ port: p.port, board: p.board, name: p.name }));
+}
+function uaShow(u, flashing) {
+  const panels = uaTargets(u), bridge = !!(u.latest && newer(u.latest, u.bridge));
+  const n = panels.length + (bridge ? 1 : 0);
+  $("ua-card").classList.toggle("hide", !UA && !UA_LAST && n < 2);
+  $("b-ua2").classList.toggle("hide", !!UA || n < 2);
+  $("b-ua").disabled = !!UA || flashing || n === 0;
+  if (!UA) $("ua-line").textContent = n ? `${panels.length} panel${panels.length === 1 ? "" : "s"}${bridge ? " and the bridge" : ""} to ${u.latest}, one at a time${bridge ? "; the bridge goes last and restarts by itself" : ""}.` : "Everything is up to date.";
+  const log = UA ? UA.log : UA_LAST || [];
+  $("ua-log").innerHTML = log.map((l) => `<li class="${l[1]}">${esc(l[0])}</li>`).join("");
+  uaStep(u);
+}
+async function uaStart() {
+  const u = S.update;
+  const panels = uaTargets(u), bridge = !!(u.latest && newer(u.latest, u.bridge));
+  if (!panels.length && !bridge) return;
+  const what = panels.map((p) => `• ${p.name} (${p.port})`).concat(bridge ? ["• the bridge (last: it restarts)"] : []).join("\n");
+  if (!confirm(`Update these to ${u.latest}, one at a time?\n\n${what}\n\nPanels keep their settings. Leave them plugged in until it's done.`)) return;
+  UA = { queue: panels, bridge, cur: null, wait: 0, log: [], latest: u.latest }; UA_LAST = null;
+  show("updates");
+  refresh();
+}
+$("b-ua").onclick = uaStart;
+$("b-ua2").onclick = uaStart;
+let uaBusy = false;
+async function uaStep(u) {
+  if (!UA || uaBusy) return;
+  uaBusy = true;
+  try {
+    const fj = S.flash || {};
+    if (UA.cur) {
+      // The panel being updated: wait for its flash to end, then a few seconds for it to restart.
+      if (fj.port === UA.cur.port && (fj.state === "done" || fj.state === "failed")) {
+        UA.log.push(fj.state === "done" ? [`${UA.cur.name} (${UA.cur.port}): updated.`, "ok"] : [`${UA.cur.name} (${UA.cur.port}): didn't work (${fj.msg || "?"}). Moving on.`, "warn"]);
+        UA.cur = null;
+        UA.wait = Date.now();
+      }
+      return;
+    }
+    if (UA.wait && Date.now() - UA.wait < 4000) return;
+    const next = UA.queue.shift();
+    if (next) {
+      $("ua-line").textContent = `Updating ${next.name} (${next.port})…`;
+      UA.cur = next;
+      const r = await api("/api/flash", { port: next.port, board: next.board, reset: false });
+      if (!r.ok) { UA.log.push([`${next.name} (${next.port}): couldn't start (${r.error || "?"}). Moving on.`, "warn"]); UA.cur = null; UA.wait = Date.now(); }
+      return;
+    }
+    if (UA.bridge) {
+      UA.bridge = false;
+      UA.log.push([`The bridge: updating to ${UA.latest}. It restarts by itself and this window comes back.`, "dim"]);
+      $("ua-line").textContent = "Updating the bridge…";
+      await api("/api/update", { op: 2 });
+      return;
+    }
+    $("ua-line").textContent = "Done.";
+    UA.log.push(["All done.", "ok"]);
+    UA_LAST = UA.log; UA = null;
+  } finally { uaBusy = false; }
+}
 $("b-check").onclick = () => api("/api/update", { op: 1 });
 $("b-upd").onclick = async () => { if (confirm("Update the bridge now? It restarts by itself.")) { await api("/api/update", { op: 2 }); } };
 // ---- Navigation ----
