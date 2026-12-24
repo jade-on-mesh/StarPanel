@@ -549,6 +549,20 @@ mod tests {
     }
 
     #[test]
+    fn radio_requests() {
+        use crate::voice::{command_by_text, Cmd};
+        let song = |t: &str| match command_by_text(t, "computer").map(|c| c.1) {
+            Some(Cmd::RadioRequest(s)) => Some(s.to_owned()),
+            _ => None,
+        };
+        assert_eq!(song("Tell The People's Radio to play Extra Terra").as_deref(), Some("extra terra"));
+        assert_eq!(song("computer, play neural link on the radio").as_deref(), Some("neural link"));
+        assert_eq!(song("ask the radio to play some daft punk please").as_deref(), Some("daft punk"));
+        assert_eq!(song("radio on"), None);
+        assert_eq!(song("play some music"), None);
+    }
+
+    #[test]
     fn compound_sentences() {
         let c = crate::voice::commands_by_text("take off and raise the gear at 100 meters", "computer");
         assert_eq!(c.len(), 2, "{c:?}");

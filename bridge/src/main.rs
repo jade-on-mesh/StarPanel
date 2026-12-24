@@ -1589,6 +1589,29 @@ async fn main() -> Result<()> {
                             None => v.say(&line),
                         }
                     }
+                    voice::Cmd::RadioRequest(song) => {
+                        // Under your name in the game (the station's DJ says who asked).
+                        let user = match live.get(fields_gen::id::PLAYER) {
+                            wire::Value::Str(p) if !p.is_empty() => p.clone(),
+                            _ => orglogo::boot(&data_dir).rsi_handle,
+                        };
+                        let song = song.to_owned();
+                        let say_tx = companion.as_ref().map(|c| c.tx.clone());
+                        tracing::info!("radio: requesting \"{song}\" for {user}");
+                        std::thread::spawn(move || {
+                            let line = match radio::request(&song, &user) {
+                                Ok(r) => r,
+                                Err(e) => format!("The People's Radio didn't take the request: {e}"),
+                            };
+                            tracing::info!("radio request: {line}");
+                            match say_tx {
+                                Some(tx) => {
+                                    let _ = tx.send(companion::Req::Say(line));
+                                }
+                                None => *voice::SAY_LATER.lock().expect("say later") = Some(line),
+                            }
+                        });
+                    }
                     voice::Cmd::Say(text) => match &companion {
                         Some(c) => {
                             let _ = c.tx.send(companion::Req::Say(text.to_owned()));
@@ -1711,6 +1734,12 @@ async fn main() -> Result<()> {
                         }
                     }
                 }
+            }
+        }
+        // An answer that came back on another thread (the radio's request desk).
+        if let Some(line) = voice::SAY_LATER.lock().expect("say later").take() {
+            if let Some(v) = &mut voice {
+                v.say(&line);
             }
         }
         // The automatic commands: what they press, say or switch.

@@ -68,7 +68,13 @@ pub enum Cmd {
     Seq(&'static [(&'static str, u16, u16)]),
     /// Say something back.
     Say(&'static str),
+    /// Ask The People's Radio to play this (an artist or a song).
+    RadioRequest(&'static str),
 }
+
+/// A line to say once it's ready (an answer that came back on another thread), with the
+/// Windows voice when there's no companion.
+pub static SAY_LATER: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
 /// The acknowledgement sound when a command or the wake word is heard (22,050 Hz mono WAV).
 pub const ACK_WAV: &[u8] = include_bytes!("../assets/ack.wav");
@@ -406,6 +412,10 @@ pub fn command_by_text(text: &str, wake: &str) -> Option<(&'static str, Cmd)> {
     if let Some(hit) = phrases().into_iter().find(|(p, _)| *p == t) {
         return Some(hit);
     }
+    // A song request: "tell the people's radio to play daft punk", "play neural link on the radio".
+    if let Some(song) = radio_request_text(&t) {
+        return Some(("a request to The People's Radio", Cmd::RadioRequest(Box::leak(song.into_boxed_str()))));
+    }
     // A numbered watch said with any number ("gear up above 250 meters").
     if let Some(c) = crate::voicecat::numbered(&t) {
         return Some(("an automatic command", c));
@@ -420,6 +430,36 @@ pub fn command_by_text(text: &str, wake: &str) -> Option<(&'static str, Cmd)> {
         return None;
     }
     Some(("lower landing gear below a height", Cmd::GearBelow(n)))
+}
+
+/// The song in a request sentence, if it is one.
+pub fn radio_request_text(t: &str) -> Option<String> {
+    let station = ["the people's radio", "the peoples radio", "people's radio", "peoples radio", "the radio", "the station", "radio"];
+    let mut song: Option<&str> = None;
+    for st in station {
+        for lead in ["tell", "ask", "get"] {
+            if let Some(r) = t.strip_prefix(&format!("{lead} {st} to play ")) {
+                song = Some(r);
+            }
+        }
+        for tail in [format!(" on {st}"), format!(" from {st}")] {
+            for lead in ["play ", "request ", "put on ", "queue ", "queue up "] {
+                if let Some(r) = t.strip_prefix(lead).and_then(|r| r.strip_suffix(tail.as_str())) {
+                    song = song.or(Some(r));
+                }
+            }
+        }
+        if let Some(r) = t.strip_prefix(&format!("{st} play ")).or_else(|| t.strip_prefix(&format!("{st} request "))) {
+            song = song.or(Some(r));
+        }
+    }
+    for lead in ["song request ", "radio request ", "request the song ", "make a request for "] {
+        if let Some(r) = t.strip_prefix(lead) {
+            song = song.or(Some(r));
+        }
+    }
+    let s = song?.trim().trim_start_matches("some ").trim();
+    (s.len() >= 2 && !matches!(s, "music" | "something" | "a song" | "the radio")).then(|| s.to_owned())
 }
 
 /// One or more commands in a sentence: the whole of it, or its parts joined by "and" / "then"
@@ -448,7 +488,7 @@ pub fn companion_commands() -> Vec<&'static str> {
     let mut seen: Vec<Cmd> = Vec::new();
     let mut out = Vec::new();
     for (p, c) in phrases() {
-        let ok = matches!(c, Cmd::Radio(_) | Cmd::Action { .. } | Cmd::Page(_) | Cmd::BattleStations | Cmd::Locate | Cmd::LaunchMissile | Cmd::StayAlive(_) | Cmd::Panic | Cmd::Hold { .. } | Cmd::AbortJump | Cmd::Jump);
+        let ok = matches!(c, Cmd::Radio(_) | Cmd::RadioRequest(_) | Cmd::Action { .. } | Cmd::Page(_) | Cmd::BattleStations | Cmd::Locate | Cmd::LaunchMissile | Cmd::StayAlive(_) | Cmd::Panic | Cmd::Hold { .. } | Cmd::AbortJump | Cmd::Jump);
         if ok && !seen.contains(&c) {
             seen.push(c);
             out.push(p);

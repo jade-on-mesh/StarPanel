@@ -590,6 +590,12 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
         <label>Play through <select id="rd-out"><option value="windows">This PC's sound output</option><option value="panel">A panel's speaker (CrowPanel 3.5", CYD 2.8" and 4")</option></select></label>
         <label>Station <input type="text" id="rd-url" placeholder="https://us1.streamingpulse.com/ssl/7058"><span class="dim">Any Shoutcast or Icecast MP3 stream. Empty: The People's Radio of Levski.</span></label>
       </div>
+      <div class="fields" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;align-items:end">
+        <label>Request a song on The People's Radio <input type="text" id="rd-req" maxlength="120" placeholder="An artist or a song"></label>
+        <label>Your name <input type="text" id="rd-req-user" maxlength="40" placeholder="Your RSI handle"></label>
+        <button class="btn" id="rd-req-go" type="button">Send request</button>
+      </div>
+      <p class="dim">The station's DJ reads out who asked. Or say it to the voice companion: "Tell The People's Radio to play…". <span id="rd-req-msg"></span></p>
       <div class="fields"><label>Radio picture on the panels <select id="rd-wave"><option value="bars">Bars: big, the last second or so</option><option value="fine">Fine: like a DJ deck, the last 4 seconds in lows, mids and highs</option><option value="eq">Equaliser: 32 bands, 40 Hz to 16 kHz</option></select></label></div>
       <div class="fields"><label for="rd-vol">Volume <span class="row" style="gap:8px;align-items:center"><input type="range" id="rd-vol" min="0" max="100" step="5" style="flex:1"><span id="rd-vol-t" class="dim" style="min-width:3em"></span></span></label></div>
       <div class="row" style="gap:8px;margin-top:10px"><button class="btn" id="rd-play" type="button">Play</button><button class="btn ghost" id="rd-stop" type="button">Stop</button><span id="rd-msg" class="dim grow"></span></div>
@@ -1808,6 +1814,15 @@ $("cp-voices").onclick = async () => {
   $("cp-voice").value = cur;
   $("cp-msg").textContent = `${r.voices.length} voices`;
   cpLoad(true);
+};
+$("rd-req-go").onclick = async () => {
+  const song = $("rd-req").value.trim();
+  if (!song) { $("rd-req-msg").textContent = "Type an artist or a song first."; return; }
+  $("rd-req-go").disabled = true; $("rd-req-msg").textContent = "Sending…";
+  const r = await api("/api/radio/request", { song, user: $("rd-req-user").value.trim() });
+  $("rd-req-go").disabled = false;
+  $("rd-req-msg").textContent = r.ok ? r.reply : "Couldn't send it: " + r.msg;
+  if (r.ok) $("rd-req").value = "";
 };
 $("cp-preview").onclick = async () => {
   const voice = $("cp-voice").value;

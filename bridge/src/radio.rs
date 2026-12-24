@@ -493,6 +493,50 @@ pub fn stop() {
 }
 
 /// Up or down a step (15 of 100), kept for next time.
+/// The People's Radio's request desk (the same one its Twitch !play uses).
+const REQUEST_URL: &str = "https://thepeoplesradio.space/peoples_embed/StationOps/twitchrequest.php";
+
+/// Sends a song request to The People's Radio under the player's name; returns what the station
+/// answered, cleaned up to say aloud.
+pub fn request(song: &str, user: &str) -> Result<String> {
+    let song: String = song.chars().filter(|c| !c.is_control()).take(120).collect();
+    let song = song.trim();
+    if song.is_empty() {
+        anyhow::bail!("say what to play");
+    }
+    let user: String = user.chars().filter(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | ' ')).take(40).collect();
+    let user = if user.trim().is_empty() { "StarScreen listener".to_owned() } else { user.trim().to_owned() };
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(std::time::Duration::from_secs(10))
+        .timeout_read(std::time::Duration::from_secs(20))
+        .user_agent(concat!("StarScreen/", env!("CARGO_PKG_VERSION")))
+        .build();
+    let mut body = String::new();
+    agent.get(REQUEST_URL).query("input", song).query("username", &user).call()?.into_reader().take(4000).read_to_string(&mut body)?;
+    Ok(clean_reply(&body))
+}
+
+/// The station's answer without markup, one line, short enough to say.
+fn clean_reply(body: &str) -> String {
+    let mut out = String::new();
+    let mut in_tag = false;
+    for c in body.chars() {
+        match c {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            _ if !in_tag => out.push(c),
+            _ => {}
+        }
+    }
+    let out = out.replace("&amp;", "&").replace("&#39;", "'").replace("&quot;", "\"");
+    let out = out.split_whitespace().collect::<Vec<_>>().join(" ");
+    if out.is_empty() || out.contains("Error Connecting To WebProxy Service") {
+        "Request sent to The People's Radio.".into()
+    } else {
+        out.chars().take(200).collect()
+    }
+}
+
 /// The next waveform style (tapped on a panel): bars, fine, equaliser, bars...
 pub fn next_wave(data_dir: &Path) -> String {
     let mut s = load(data_dir);

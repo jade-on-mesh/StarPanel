@@ -1043,6 +1043,15 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 Err(p) => json_ok(&stream, &json!({"ok": false, "problems": p})),
             }
         }
+        // A song request to The People's Radio from the app, under your RSI handle.
+        ("POST", "/api/radio/request") => {
+            let song = body["song"].as_str().unwrap_or("").to_owned();
+            let user = body["user"].as_str().map(str::to_owned).filter(|u| !u.trim().is_empty()).unwrap_or_else(|| crate::orglogo::boot(&data_dir()).rsi_handle);
+            match crate::radio::request(&song, &user) {
+                Ok(r) => json_ok(&stream, &json!({"ok": true, "reply": r})),
+                Err(e) => json_ok(&stream, &json!({"ok": false, "msg": format!("{e:#}")})),
+            }
+        }
         ("GET", "/api/radio") => {
             let r = crate::radio::load(&data_dir());
             let playing = crate::radio::PLAYING.load(std::sync::atomic::Ordering::Relaxed);
