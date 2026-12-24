@@ -28,7 +28,7 @@ typedef struct {
     lv_obj_t *obj;
 } mine_w_t;
 
-static mine_w_t s_w[MINE_MAX];
+static mine_w_t *s_w;   // MINE_MAX of them, from the heap when the page is first built (not static RAM: the CYDs have none to spare)
 static int s_n;
 static int32_t s_built_rev = -1;
 
@@ -90,7 +90,7 @@ static bool parse(const char *src, mine_w_t *w) {
 }
 
 // The field's value as a number (bools 0/1), if it has one now.
-static bool num(const mine_w_t *w, float *out) {
+__attribute__((noinline)) static bool num(const mine_w_t *w, float *out) {
     switch (w->type) {
         case VT_F32: return vmfd_get_f(w->field, out);
         case VT_BOOL: case VT_U8: case VT_I32: {
@@ -103,7 +103,7 @@ static bool num(const mine_w_t *w, float *out) {
     }
 }
 
-static void text_of(const mine_w_t *w, char *b, size_t n) {
+__attribute__((noinline)) static void text_of(const mine_w_t *w, char *b, size_t n) {
     float v;
     if (w->type == VT_STR) {
         const char *s = vmfd_get_s(w->field);
@@ -112,16 +112,16 @@ static void text_of(const mine_w_t *w, char *b, size_t n) {
         bool on;
         snprintf(b, n, "%s", vmfd_get_b(w->field, &on) ? (on ? "ON" : "OFF") : "--");
     } else if (num(w, &v) && w->pct) {
-        snprintf(b, n, "%d%%", (int)(v * 100 + (v < 0 ? -0.5f : 0.5f)));
+        snprintf(b, n, "%ld%%", lroundf(v * 100));
     } else if (num(w, &v)) {
         if (w->type == VT_F32 && fabsf(v) < 100) snprintf(b, n, "%.1f", v);
-        else ui_fmt_thousands(b, n, (long long)(v < 0 ? v - 0.5f : v + 0.5f));
+        else ui_fmt_thousands(b, n, (long long)lroundf(v));
     } else {
         snprintf(b, n, "--");
     }
 }
 
-static int sev_of(const mine_w_t *w) {
+__attribute__((noinline)) static int sev_of(const mine_w_t *w) {
     float v;
     if (!num(w, &v)) return SEV_NONE;
     return w->has_warn && v >= w->warn ? SEV_WARNING : SEV_OK;
@@ -129,7 +129,9 @@ static int sev_of(const mine_w_t *w) {
 
 void ui_mine_build(lv_obj_t *content, lv_obj_t *rail) {
     s_n = 0;
+    if (!s_w && !(s_w = calloc(MINE_MAX, sizeof *s_w))) return;
     lv_obj_set_layout(content, LV_LAYOUT_NONE);
+    s_built_rev = 0;   // as the update reads it when there's none (never a rebuild loop)
     vmfd_get_i(VF_CPAGE_REV, &s_built_rev);
     int32_t grid = 0x33;
     vmfd_get_i(VF_CPAGE_GRID, &grid);
@@ -195,6 +197,33 @@ void ui_mine_build(lv_obj_t *content, lv_obj_t *rail) {
     (void)rail;
 }
 
+// One widget's value. (Kept apart from the loop: the ESP32 compiler trips over it inlined.)
+__attribute__((noinline)) static void update_one(mine_w_t *w) {
+    char b[64];
+    float v = 0;
+    bool has = num(w, &v);
+    int sev = sev_of(w);
+    if (w->kind == 'K') { ui_action_btn_update(w->obj); return; }
+    if (w->kind == 'C') {
+        bool lit;
+        if (w->type == VT_STR) { const char *s = vmfd_get_s(w->field); lit = s && *s; }
+        else lit = has && v != 0;
+        ui_chip_set(w->obj, w->label[0] ? w->label : "--", lit ? (w->has_warn ? SEV_WARNING : SEV_GOOD) : SEV_NONE);
+        return;
+    }
+    text_of(w, b, sizeof b);
+    if (w->kind == 'D') {
+        ui_gauge_set(w->obj, has ? v : w->lo, b, sev);
+    } else if (w->kind == 'B') {
+        float r = has ? (v - w->lo) / (w->hi - w->lo) : 0;
+        if (r < 0) r = 0;
+        if (r > 1) r = 1;
+        ui_barrow_set(w->obj, r, b, sev);
+    } else {
+        ui_readout_set(w->obj, b, sev);
+    }
+}
+
 void ui_mine_update(void) {
     // Changed in the app: built again (on the next pass, not while drawing).
     int32_t rev = 0;
@@ -204,38 +233,8 @@ void ui_mine_update(void) {
         ui_rebuild_soon();
         return;
     }
-    char b[64];
     for (int i = 0; i < s_n; i++) {
         mine_w_t *w = &s_w[i];
-        if (!w->obj || !lv_obj_is_valid(w->obj)) continue;
-        float v;
-        switch (w->kind) {
-            case 'D':
-                text_of(w, b, sizeof b);
-                ui_gauge_set(w->obj, num(w, &v) ? v : w->lo, b, sev_of(w));
-                break;
-            case 'B': {
-                text_of(w, b, sizeof b);
-                float r = num(w, &v) ? (v - w->lo) / (w->hi - w->lo) : 0;
-                if (r < 0) r = 0;
-                if (r > 1) r = 1;
-                ui_barrow_set(w->obj, r, b, sev_of(w));
-                break;
-            }
-            case 'C': {
-                bool lit = false;
-                if (w->type == VT_STR) { const char *s = vmfd_get_s(w->field); lit = s && *s; }
-                else lit = num(w, &v) && v != 0;
-                ui_chip_set(w->obj, w->label[0] ? w->label : "--", lit ? (w->has_warn ? SEV_WARNING : SEV_GOOD) : SEV_NONE);
-                break;
-            }
-            case 'K':
-                ui_action_btn_update(w->obj);
-                break;
-            default:
-                text_of(w, b, sizeof b);
-                ui_readout_set(w->obj, b, sev_of(w));
-                break;
-        }
+        if (w->obj && lv_obj_is_valid(w->obj)) update_one(w);
     }
 }
