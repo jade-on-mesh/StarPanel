@@ -599,9 +599,11 @@ static void fulltext_indev_cb(lv_event_t *e) {
     lv_indev_get_point(indev, &p);
     lv_obj_t *l = label_at(act, &p);
     if (!l) return;
-    static char buf[512];
-    const char *t = label_cut_text(l, buf, sizeof buf);
+    char *buf = lv_malloc(512);   // only while tapping (the CYDs have no static RAM to spare)
+    if (!buf) return;
+    const char *t = label_cut_text(l, buf, 512);
     if (t) fulltext_open(t, p.x);
+    lv_free(buf);
 }
 
 // Hooks every touch screen once (they may be made after the panel's first screen).
