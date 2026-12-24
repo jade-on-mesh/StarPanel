@@ -83,6 +83,12 @@ button.pill:disabled { cursor: default; background: transparent; color: var(--di
 .chart div { flex: 1; background: var(--accent); border-radius: 3px 3px 0 0; min-height: 2px; }
 .grid2 { display: flex; flex-wrap: wrap; gap: 12px; }
 .grid2 > .card { flex: 1 1 320px; min-width: 0; }
+.mp-grid { display: grid; gap: 6px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 6px; aspect-ratio: 5 / 3; max-width: 640px; }
+.mp-cell { border: 1px dashed var(--line); border-radius: 6px; background: transparent; color: var(--dim); font: inherit; font-size: 12px; cursor: pointer; }
+.mp-cell:hover, .mp-cell:focus-visible { border-color: var(--accent); color: var(--text); outline: none; }
+.mp-w { border: 1px solid var(--accent); border-radius: 6px; background: var(--card); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; padding: 6px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 2px; text-align: center; overflow: hidden; z-index: 1; }
+.mp-w.sel { box-shadow: 0 0 0 2px var(--accent); }
+.mp-w small { color: var(--dim); font-size: 11px; }
 .nowrap-cells td:not(:nth-child(2)) { white-space: nowrap; }
 .bar { height: 10px; background: var(--line); border-radius: 99px; overflow: hidden; }
 .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
@@ -126,6 +132,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
   <button data-tab="refinery">Resources</button>
   <button data-tab="wall">Wall layout</button>
   <button data-tab="themes">Themes</button>
+  <button data-tab="mypage">Page designer</button>
   <button data-tab="logbook">Logbook</button>
   <button data-tab="flash">Flash a panel</button>
   <button data-tab="options">Options</button>
@@ -293,6 +300,39 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
     <div class="card"><h2>Each panel</h2>
       <p class="dim">A panel set to <b>As every panel</b> follows the choice above.</p>
       <div id="th-panels"></div>
+    </div>
+  </section>
+  <section id="mypage" class="hide">
+    <h1>Page designer</h1>
+    <p class="lead">Make a page of your own from any of the game's readings. It joins every panel's pages as MINE, drawn in each panel's theme. Pick an empty square to put something there; pick a widget to change it.</p>
+    <div class="card"><h2>Your page</h2>
+      <div class="fields" style="grid-template-columns:minmax(0,3fr) minmax(0,1fr) minmax(0,1fr)">
+        <label>Name <input type="text" id="mp-name" maxlength="40" placeholder="Flight deck"></label>
+        <label >Columns <select id="mp-cols"></select></label>
+        <label >Rows <select id="mp-rows"></select></label>
+      </div>
+      <div class="row" style="margin-top:12px"><button class="btn" id="mp-save">Send to the panels</button><button class="btn ghost" id="mp-clear">Remove the page</button><span id="mp-msg" class="dim"></span></div>
+    </div>
+    <div class="card"><h2>Layout</h2><div class="mp-grid" id="mp-grid" role="grid" aria-label="Your page's layout"></div></div>
+    <div class="card hide" id="mp-edit"><div class="row"><h2 class="grow">Widget</h2><button class="btn ghost" id="mp-del">Delete it</button></div>
+      <div class="fields">
+        <label>Kind <select id="mp-kind"><option value="readout">Readout: the value as text</option><option value="dial">Dial: a number on a ring</option><option value="bar">Bar: a number as a bar</option><option value="chip">Chip: lit while it's on</option><option value="button">Button: presses a game action</option></select></label>
+        <label>Reading <input type="text" id="mp-field" list="mp-fields" placeholder="Type to search, e.g. qt_fuel"><datalist id="mp-fields"></datalist><span class="dim" id="mp-fdoc"></span></label>
+      </div>
+      <div class="fields" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr)">
+        <label>Label <input type="text" id="mp-label" maxlength="20"></label>
+        <label>Width <select id="mp-w"></select></label>
+        <label>Height <select id="mp-h"></select></label>
+      </div>
+      <div class="fields" style="grid-template-columns:repeat(4,minmax(0,1fr))" id="mp-range">
+        <label>From <input type="number" id="mp-lo" step="any" value="0"></label>
+        <label>To <input type="number" id="mp-hi" step="any" value="1"></label>
+        <label>Warn at or above <input type="number" id="mp-warn" step="any" placeholder="none"></label>
+        <label style="flex-direction:row;align-items:center;gap:8px;align-self:end;padding-bottom:10px"><input type="checkbox" id="mp-pct"> Show 0 to 1 as a percentage</label>
+      </div>
+      <div class="fields hide" style="grid-template-columns:1fr" id="mp-actrow">
+        <label>Game action <input type="text" id="mp-action" placeholder="v_toggle_landing_system"><span class="dim">The action's name from the game's key bindings. Its key is pressed when the game won't take it over telemetry.</span></label>
+      </div>
     </div>
   </section>
   <section id="logbook" class="hide">
@@ -587,9 +627,95 @@ function show(tab) {
   if (tab === "flash") scan();
   if (tab === "logbook") loadLogbook();
   if (tab === "themes") loadThemes();
+  if (tab === "mypage") loadMyPage();
 }
 document.querySelectorAll("nav button[data-tab]").forEach((b) => b.onclick = () => show(b.dataset.tab));
 document.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => show(b.dataset.go));
+
+
+// ---- Page designer -----------------------------------------------------------------------------
+let MP = null, MPF = [], mpSel = -1;
+const mpNumeric = (t) => ["f32", "i32", "u8", "i64", "bool"].includes(t);
+const mpType = (name) => (MPF.find((f) => f.name === name) || {}).type || "";
+async function loadMyPage() {
+  const r = await api("/api/mypage");
+  MP = r.page; MPF = r.fields || [];
+  $("mp-fields").innerHTML = MPF.map((f) => `<option value="${esc(f.name)}">${esc(f.type)} · ${esc(f.doc)}</option>`).join("");
+  const opts = (n) => Array.from({ length: n }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join("");
+  $("mp-cols").innerHTML = opts(6); $("mp-rows").innerHTML = opts(6);
+  $("mp-name").value = MP.name || ""; $("mp-cols").value = MP.cols || 3; $("mp-rows").value = MP.rows || 3;
+  mpSel = -1; mpDraw();
+}
+function mpAt(x, y) { return MP.widgets.findIndex((w) => x >= w.x && x < w.x + w.w && y >= w.y && y < w.y + w.h); }
+function mpDraw() {
+  const c = +$("mp-cols").value, r = +$("mp-rows").value, g = $("mp-grid");
+  g.style.gridTemplateColumns = `repeat(${c}, minmax(0, 1fr))`; g.style.gridTemplateRows = `repeat(${r}, minmax(0, 1fr))`;
+  let h = "";
+  for (let y = 0; y < r; y++) for (let x = 0; x < c; x++) if (mpAt(x, y) < 0) h += `<button class="mp-cell" style="grid-column:${x + 1};grid-row:${y + 1}" data-x="${x}" data-y="${y}" aria-label="Empty square, column ${x + 1}, row ${y + 1}: add a widget">+</button>`;
+  MP.widgets.forEach((w, i) => {
+    if (w.x >= c || w.y >= r) return;
+    const what = { readout: "Readout", dial: "Dial", bar: "Bar", chip: "Chip", button: "Button" }[w.kind] || w.kind;
+    h += `<button class="mp-w${i === mpSel ? " sel" : ""}" style="grid-column:${w.x + 1} / span ${Math.min(w.w, c - w.x)};grid-row:${w.y + 1} / span ${Math.min(w.h, r - w.y)}" data-i="${i}"><b>${esc(w.label || w.field || w.action || "…")}</b><small>${esc(what)}${w.field ? " · " + esc(w.field) : ""}</small></button>`;
+  });
+  g.innerHTML = h;
+  // The grid's buttons keep the focus where it is (a field being typed in would otherwise redraw
+  // the grid under the pointer); what was typed is taken first.
+  g.querySelectorAll("button").forEach((b) => b.onmousedown = (e) => e.preventDefault());
+  g.querySelectorAll(".mp-cell").forEach((b) => b.onclick = () => {
+    mpRead();
+    MP.widgets.push({ kind: "readout", field: "", x: +b.dataset.x, y: +b.dataset.y, w: 1, h: 1, lo: 0, hi: 1, warn: null, label: "", action: "", pct: false });
+    mpSel = MP.widgets.length - 1; mpDraw(); $("mp-field").focus();
+  });
+  g.querySelectorAll(".mp-w").forEach((b) => b.onclick = () => { mpRead(); mpSel = +b.dataset.i; mpDraw(); });
+  mpForm();
+}
+function mpForm() {
+  const w = MP.widgets[mpSel];
+  $("mp-edit").classList.toggle("hide", !w);
+  if (!w) return;
+  const c = +$("mp-cols").value, r = +$("mp-rows").value;
+  $("mp-w").innerHTML = Array.from({ length: c - w.x }, (_, i) => `<option>${i + 1}</option>`).join("");
+  $("mp-h").innerHTML = Array.from({ length: r - w.y }, (_, i) => `<option>${i + 1}</option>`).join("");
+  $("mp-kind").value = w.kind; $("mp-field").value = w.field || ""; $("mp-label").value = w.label || "";
+  $("mp-w").value = Math.min(w.w, c - w.x); $("mp-h").value = Math.min(w.h, r - w.y);
+  $("mp-lo").value = w.lo ?? 0; $("mp-hi").value = w.hi ?? 1; $("mp-warn").value = w.warn ?? ""; $("mp-pct").checked = !!w.pct; $("mp-action").value = w.action || "";
+  const f = MPF.find((x) => x.name === w.field);
+  $("mp-fdoc").textContent = f ? `${f.type}: ${f.doc}` : (w.field ? "Not a reading StarScreen knows." : "");
+  $("mp-range").classList.toggle("hide", !["dial", "bar", "readout"].includes(w.kind));
+  $("mp-actrow").classList.toggle("hide", w.kind !== "button");
+}
+function mpTake() { mpRead(); mpDraw(); }
+// The form into the selected widget (no redraw).
+function mpRead() {
+  const w = MP.widgets[mpSel]; if (!w) return;
+  w.kind = $("mp-kind").value; w.field = $("mp-field").value.trim(); w.label = $("mp-label").value;
+  w.w = +$("mp-w").value || 1; w.h = +$("mp-h").value || 1;
+  w.lo = parseFloat($("mp-lo").value) || 0; w.hi = parseFloat($("mp-hi").value); if (!(w.hi > w.lo)) w.hi = w.lo + 1;
+  const wv = $("mp-warn").value.trim(); w.warn = wv === "" ? null : parseFloat(wv);
+  w.pct = $("mp-pct").checked; w.action = $("mp-action").value.trim();
+  // A fraction field (its note says 0..1) reads best as a percentage.
+  const f = MPF.find((x) => x.name === w.field);
+  if (f && /0\.\.1/.test(f.doc) && $("mp-pct").dataset.touched !== "1") { w.pct = true; w.lo = 0; w.hi = 1; }
+  if (!w.label && f) w.label = f.name.replace(/_/g, " ");
+}
+["mp-kind", "mp-field", "mp-label", "mp-w", "mp-h", "mp-lo", "mp-hi", "mp-warn", "mp-action"].forEach((id) => $(id).onchange = mpTake);
+$("mp-pct").onchange = () => { $("mp-pct").dataset.touched = "1"; mpTake(); };
+$("mp-cols").onchange = $("mp-rows").onchange = () => mpDraw();
+$("mp-del").onclick = () => { MP.widgets.splice(mpSel, 1); mpSel = -1; mpDraw(); };
+$("mp-save").onclick = async () => {
+  mpRead();
+  MP.name = $("mp-name").value.trim() || "My page"; MP.cols = +$("mp-cols").value; MP.rows = +$("mp-rows").value;
+  const bad = MP.widgets.filter((w) => w.kind === "button" ? !w.action : !mpType(w.field));
+  const r = await api("/api/mypage", { page: MP });
+  if (!r.ok) { $("mp-msg").textContent = r.error || "Couldn't save the page."; return; }
+  MP = r.page; mpSel = -1; mpDraw();
+  $("mp-msg").textContent = bad.length ? `Sent. ${bad.length} widget${bad.length > 1 ? "s were" : " was"} left out: pick a reading (or a game action for a button).` : "Sent: it's on the panels as MINE.";
+};
+$("mp-clear").onclick = async () => {
+  if (!confirm("Remove your page from the panels? Its layout is cleared too.")) return;
+  const r = await api("/api/mypage", { page: { name: "", cols: 3, rows: 3, widgets: [], rev: MP.rev } });
+  MP = r.page; mpSel = -1; $("mp-name").value = ""; mpDraw(); $("mp-msg").textContent = "Removed.";
+};
 
 // ---- Themes ------------------------------------------------------------------------------------
 let TH = null;

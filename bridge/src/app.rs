@@ -959,6 +959,20 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             save_settings(&s)?;
             json_ok(&stream, &json!({"ok": true}))
         }
+        // Your own page (2.0): the page designer.
+        ("GET", "/api/mypage") => {
+            let p = crate::custompage::current(&data_dir());
+            let fields: Vec<J> = crate::custompage::field_list().into_iter().map(|(n, t, d)| json!({"name": n, "type": t, "doc": d})).collect();
+            json_ok(&stream, &json!({"page": p, "fields": fields}))
+        }
+        ("POST", "/api/mypage") => {
+            let page: crate::custompage::Page = match serde_json::from_value(body["page"].clone()) {
+                Ok(p) => p,
+                Err(e) => return json_ok(&stream, &json!({"ok": false, "error": format!("{e}")})),
+            };
+            let saved = crate::custompage::save(&data_dir(), page)?;
+            json_ok(&stream, &json!({"ok": true, "page": saved}))
+        }
         ("GET", "/api/radio") => {
             let r = crate::radio::load(&data_dir());
             let playing = crate::radio::PLAYING.load(std::sync::atomic::Ordering::Relaxed);

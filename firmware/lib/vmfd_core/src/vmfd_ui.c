@@ -700,7 +700,7 @@ static bool foot_now(void) {
 }
 
 // The pages that make sense on foot, in the order the rail lists them there.
-static const int FOOT_PAGES[] = {PG_SELF, PG_MSN, PG_RES, PG_TRADE, PG_MAP, PG_NAV, PG_WING, PG_PERF, PG_RADIO, PG_SET};
+static const int FOOT_PAGES[] = {PG_SELF, PG_MSN, PG_RES, PG_TRADE, PG_MAP, PG_NAV, PG_WING, PG_PERF, PG_RADIO, PG_MINE, PG_SET};
 #define FOOT_N ((int)(sizeof FOOT_PAGES / sizeof FOOT_PAGES[0]))
 
 static bool s_on_foot;
@@ -724,6 +724,7 @@ const char *ui_page_title(int page) {
         const char *c = vmfd_get_s(VF_VEH_CLASS);
         return c && strstr(c, "ATLS") ? "ATLS" : "Drive";
     }
+    if (page == PG_MINE) return ui_mine_title();
     return PAGE_TITLES[page];
 }
 
@@ -735,17 +736,19 @@ static bool ground_page(int page) { return page != PG_QT && page != PG_IFCS; }  
 // The radio's page is there only while it plays.
 static int page_list(int *out) {
     int n = 0;
+    bool mine = ui_mine_present();   // your own page, once you've made one in the app
     if (!s_on_foot) {
         for (int i = 0; i < PG_COUNT; i++)
-            if (!s_ground || ground_page(i)) out[n++] = i;
+            if ((!s_ground || ground_page(i)) && (i != PG_MINE || mine)) out[n++] = i;
         return n;
     }
     for (int i = 0; i < FOOT_N; i++)
-        out[n++] = FOOT_PAGES[i];
+        if (FOOT_PAGES[i] != PG_MINE || mine) out[n++] = FOOT_PAGES[i];
     return n;
 }
 
 static bool page_fits(int page) {
+    if (page == PG_MINE && !ui_mine_present()) return false;
     if (!s_on_foot) return !s_ground || ground_page(page);
     for (int i = 0; i < FOOT_N; i++)
         if (FOOT_PAGES[i] == page) return true;
@@ -6936,6 +6939,16 @@ void vmfd_ui_tick(void) {
     item_tick();
     ui_updates_tick();
     auto_page();
+    {
+        // Your own page made, changed to none or removed in the app: the page list follows.
+        static int was = -1;
+        int now_mine = ui_mine_present();
+        if (was >= 0 && now_mine != was) {
+            if (!now_mine && s_page == PG_MINE) s_page = PG_FLT;
+            ui_rebuild_soon();
+        }
+        was = now_mine;
+    }
     update_chrome();
     if (g_layout == VMFD_LAYOUT_MFD) {
         if (T->chrome == VT_CHROME_ORIGIN || T->chrome == VT_CHROME_STD) update_origin();
@@ -6994,6 +7007,7 @@ uint8_t vmfd_layout_kind(vmfd_layout_t layout) { return (uint8_t)(layout == VMFD
 
 static lv_obj_t *s_role_menu;
 static void rebuild_async(void *u) { (void)u; ui_rebuild(); }
+void ui_rebuild_soon(void) { lv_async_call(rebuild_async, NULL); }
 // Defaults for boards (and the simulator) that never turn.
 __attribute__((weak)) bool vmfd_board_native_portrait(void) { return false; }
 __attribute__((weak)) bool vmfd_board_turned(void) { return false; }

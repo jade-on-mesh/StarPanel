@@ -1043,6 +1043,44 @@ pub mod id {
     pub const ITEM_PIC_REV: u16 = 0x1A08;
     /// Where the card's answer comes from ("Cornerstone Universal Item Finder", "UEX")
     pub const ITEM_SOURCE: u16 = 0x1A09;
+    /// Your page's title (absent: no page of your own)
+    pub const CPAGE_NAME: u16 = 0x1B00;
+    /// Its grid: columns in the low four bits, rows in the high four (each 1 to 6)
+    pub const CPAGE_GRID: u16 = 0x1B01;
+    /// Changes whenever the page is changed in the app (the panel rebuilds it)
+    pub const CPAGE_REV: u16 = 0x1B02;
+    /// A widget: "kind,field,x,y,w,h,lo,hi,warn,label[,action]" (kind R readout, D dial, B bar, C chip, K button; field in hex)
+    pub const CPAGE_W0: u16 = 0x1B10;
+    /// Widget 2
+    pub const CPAGE_W1: u16 = 0x1B11;
+    /// Widget 3
+    pub const CPAGE_W2: u16 = 0x1B12;
+    /// Widget 4
+    pub const CPAGE_W3: u16 = 0x1B13;
+    /// Widget 5
+    pub const CPAGE_W4: u16 = 0x1B14;
+    /// Widget 6
+    pub const CPAGE_W5: u16 = 0x1B15;
+    /// Widget 7
+    pub const CPAGE_W6: u16 = 0x1B16;
+    /// Widget 8
+    pub const CPAGE_W7: u16 = 0x1B17;
+    /// Widget 9
+    pub const CPAGE_W8: u16 = 0x1B18;
+    /// Widget 10
+    pub const CPAGE_W9: u16 = 0x1B19;
+    /// Widget 11
+    pub const CPAGE_W10: u16 = 0x1B1A;
+    /// Widget 12
+    pub const CPAGE_W11: u16 = 0x1B1B;
+    /// Widget 13
+    pub const CPAGE_W12: u16 = 0x1B1C;
+    /// Widget 14
+    pub const CPAGE_W13: u16 = 0x1B1D;
+    /// Widget 15
+    pub const CPAGE_W14: u16 = 0x1B1E;
+    /// Widget 16
+    pub const CPAGE_W15: u16 = 0x1B1F;
 }
 
 pub const FIELDS: &[(u16, &str, Ty)] = &[
@@ -1565,4 +1603,23 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1A07, "item_more", Ty::I32),
     (0x1A08, "item_pic_rev", Ty::I32),
     (0x1A09, "item_source", Ty::Str),
+    (0x1B00, "cpage_name", Ty::Str),
+    (0x1B01, "cpage_grid", Ty::U8),
+    (0x1B02, "cpage_rev", Ty::I32),
+    (0x1B10, "cpage_w0", Ty::Str),
+    (0x1B11, "cpage_w1", Ty::Str),
+    (0x1B12, "cpage_w2", Ty::Str),
+    (0x1B13, "cpage_w3", Ty::Str),
+    (0x1B14, "cpage_w4", Ty::Str),
+    (0x1B15, "cpage_w5", Ty::Str),
+    (0x1B16, "cpage_w6", Ty::Str),
+    (0x1B17, "cpage_w7", Ty::Str),
+    (0x1B18, "cpage_w8", Ty::Str),
+    (0x1B19, "cpage_w9", Ty::Str),
+    (0x1B1A, "cpage_w10", Ty::Str),
+    (0x1B1B, "cpage_w11", Ty::Str),
+    (0x1B1C, "cpage_w12", Ty::Str),
+    (0x1B1D, "cpage_w13", Ty::Str),
+    (0x1B1E, "cpage_w14", Ty::Str),
+    (0x1B1F, "cpage_w15", Ty::Str),
 ];

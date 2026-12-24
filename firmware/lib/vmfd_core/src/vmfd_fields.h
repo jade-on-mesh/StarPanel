@@ -525,6 +525,25 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_ITEM_MORE              0x1A07  /* i32: How many more shops sell it */
 #define VF_ITEM_PIC_REV           0x1A08  /* i32: The item's picture (picture kind 7) */
 #define VF_ITEM_SOURCE            0x1A09  /* str: Where the card's answer comes from ("Cornerstone Universal Item Finder", "UEX") */
+#define VF_CPAGE_NAME             0x1B00  /* str: Your page's title (absent: no page of your own) */
+#define VF_CPAGE_GRID             0x1B01  /* u8: Its grid: columns in the low four bits, rows in the high four (each 1 to 6) */
+#define VF_CPAGE_REV              0x1B02  /* i32: Changes whenever the page is changed in the app (the panel rebuilds it) */
+#define VF_CPAGE_W0               0x1B10  /* str: A widget: "kind,field,x,y,w,h,lo,hi,warn,label[,action]" (kind R readout, D dial, B bar, C chip, K button; field in hex) */
+#define VF_CPAGE_W1               0x1B11  /* str: Widget 2 */
+#define VF_CPAGE_W2               0x1B12  /* str: Widget 3 */
+#define VF_CPAGE_W3               0x1B13  /* str: Widget 4 */
+#define VF_CPAGE_W4               0x1B14  /* str: Widget 5 */
+#define VF_CPAGE_W5               0x1B15  /* str: Widget 6 */
+#define VF_CPAGE_W6               0x1B16  /* str: Widget 7 */
+#define VF_CPAGE_W7               0x1B17  /* str: Widget 8 */
+#define VF_CPAGE_W8               0x1B18  /* str: Widget 9 */
+#define VF_CPAGE_W9               0x1B19  /* str: Widget 10 */
+#define VF_CPAGE_W10              0x1B1A  /* str: Widget 11 */
+#define VF_CPAGE_W11              0x1B1B  /* str: Widget 12 */
+#define VF_CPAGE_W12              0x1B1C  /* str: Widget 13 */
+#define VF_CPAGE_W13              0x1B1D  /* str: Widget 14 */
+#define VF_CPAGE_W14              0x1B1E  /* str: Widget 15 */
+#define VF_CPAGE_W15              0x1B1F  /* str: Widget 16 */
 
-#define VMFD_FIELD_COUNT 519
+#define VMFD_FIELD_COUNT 538
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

@@ -580,3 +580,24 @@
 0x1A07  item_more            i32     How many more shops sell it
 0x1A08  item_pic_rev         i32     The item's picture (picture kind 7)
 0x1A09  item_source          str     Where the card's answer comes from ("Cornerstone Universal Item Finder", "UEX")
+
+# --- 2.0: your own page, built in the app's page designer ------------------------------------------
+0x1B00  cpage_name           str     Your page's title (absent: no page of your own)
+0x1B01  cpage_grid           u8      Its grid: columns in the low four bits, rows in the high four (each 1 to 6)
+0x1B02  cpage_rev            i32     Changes whenever the page is changed in the app (the panel rebuilds it)
+0x1B10  cpage_w0             str     A widget: "kind,field,x,y,w,h,lo,hi,warn,label[,action]" (kind R readout, D dial, B bar, C chip, K button; field in hex)
+0x1B11  cpage_w1             str     Widget 2
+0x1B12  cpage_w2             str     Widget 3
+0x1B13  cpage_w3             str     Widget 4
+0x1B14  cpage_w4             str     Widget 5
+0x1B15  cpage_w5             str     Widget 6
+0x1B16  cpage_w6             str     Widget 7
+0x1B17  cpage_w7             str     Widget 8
+0x1B18  cpage_w8             str     Widget 9
+0x1B19  cpage_w9             str     Widget 10
+0x1B1A  cpage_w10            str     Widget 11
+0x1B1B  cpage_w11            str     Widget 12
+0x1B1C  cpage_w12            str     Widget 13
+0x1B1D  cpage_w13            str     Widget 14
+0x1B1E  cpage_w14            str     Widget 15
+0x1B1F  cpage_w15            str     Widget 16
