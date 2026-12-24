@@ -972,6 +972,7 @@ async fn main() -> Result<()> {
     let (mut voice_state, mut voice_text, mut voice_seq) = (0u8, String::new(), 0i32);
     // "Gear down below 400 meters": the height it waits for. "Launch missile": when to launch
     // (a moment after missile mode).
+    let mut actions_logged = 0usize;
     let (mut gear_armed, mut missile_at): (Option<u32>, Option<std::time::Instant>) = (None, None);
     let mut demo_logged: f32 = -1.0;
 
@@ -1034,6 +1035,22 @@ async fn main() -> Result<()> {
                 _ => {}
             }
             last_status_log = log;
+        }
+        // The actions this game build takes over telemetry, written down once per build (on this
+        // PC) so the voice commands can be checked against them.
+        {
+            let names: Option<Vec<String>> = game_links.read().expect("links").1.borrow().as_ref().map(|l| l.iter().map(|a| a.action_name.clone()).collect());
+            if let Some(mut names) = names.filter(|n| !n.is_empty()) {
+                names.sort();
+                if names.len() != actions_logged {
+                    actions_logged = names.len();
+                    let _ = std::fs::write(data_dir.join("game_actions.txt"), names.join("\n"));
+                    let missing: Vec<&str> = voice::phrases().iter().filter_map(|(_, c)| match c { voice::Cmd::Action { action, .. } => Some(*action), _ => None }).filter(|a| !names.iter().any(|n| n == a)).collect();
+                    if !missing.is_empty() {
+                        tracing::info!(?missing, "voice command actions the game doesn't take over telemetry (their keys are pressed instead)");
+                    }
+                }
+            }
         }
         // The game closed: a minute without it ends the play session (its summary goes to the panels).
         if is_game && matches!(status, ConnectionStatus::Disconnected { .. }) {

@@ -203,51 +203,68 @@ pub fn phrases() -> Vec<(&'static str, Cmd)> {
         ("red alert", BattleStations),
     ];
     let a = |action, field, want| Action { action, field, want };
-    v.extend([
-        ("gear down", a("v_toggle_landing_system", id::GEAR, Some(true))),
-        ("gear up", a("v_toggle_landing_system", id::GEAR, Some(false))),
-        ("lower landing gear", a("v_toggle_landing_system", id::GEAR, Some(true))),
-        ("lower the landing gear", a("v_toggle_landing_system", id::GEAR, Some(true))),
-        ("landing gear down", a("v_toggle_landing_system", id::GEAR, Some(true))),
-        ("raise landing gear", a("v_toggle_landing_system", id::GEAR, Some(false))),
-        ("raise the landing gear", a("v_toggle_landing_system", id::GEAR, Some(false))),
-        ("landing gear up", a("v_toggle_landing_system", id::GEAR, Some(false))),
-        // The LOCK button on the panels: the guns' gimbals.
-        ("lock", a("v_weapon_gimbals_state_toggle", id::GIMBALS_LOCKED, Some(true))),
-        ("unlock", a("v_weapon_gimbals_state_toggle", id::GIMBALS_LOCKED, Some(false))),
-        ("lock gimbals", a("v_weapon_gimbals_state_toggle", id::GIMBALS_LOCKED, Some(true))),
-        ("unlock gimbals", a("v_weapon_gimbals_state_toggle", id::GIMBALS_LOCKED, Some(false))),
-        ("lights on", a("v_lights", id::LIGHTS, Some(true))),
-        ("lights off", a("v_lights", id::LIGHTS, Some(false))),
-        ("open doors", a("v_toggle_all_doors", id::DOOR_OPEN, Some(true))),
-        ("close doors", a("v_toggle_all_doors", id::DOOR_OPEN, Some(false))),
-        ("lock doors", a("v_toggle_all_doorlocks", id::DOOR_LOCK, Some(true))),
-        ("unlock doors", a("v_toggle_all_doorlocks", id::DOOR_LOCK, Some(false))),
-        ("power on", a("v_power_toggle", id::PWR_PLANTS, Some(true))),
-        ("power off", a("v_power_toggle", id::PWR_PLANTS, Some(false))),
-        ("shields on", a("v_power_toggle_shields", id::PWR_SHIELD_GEN, Some(true))),
-        ("shields off", a("v_power_toggle_shields", id::PWR_SHIELD_GEN, Some(false))),
-        ("engines on", a("v_power_toggle_thrusters", id::PWR_ENGINES, Some(true))),
-        ("engines off", a("v_power_toggle_thrusters", id::PWR_ENGINES, Some(false))),
-        ("weapons on", a("v_power_toggle_weapons", id::PWR_WEAPONS, Some(true))),
-        ("weapons off", a("v_power_toggle_weapons", id::PWR_WEAPONS, Some(false))),
-        ("nav mode", a("v_master_mode_set_nav", 0, None)),
-        ("combat mode", a("v_master_mode_set_scm", 0, None)),
-        ("quantum mode", a("v_set_quantum_mode", 0, None)),
-        ("decouple", a("v_ifcs_vector_decoupling_toggle", id::IFCS_COUPLED, Some(false))),
-        ("couple", a("v_ifcs_vector_decoupling_toggle", id::IFCS_COUPLED, Some(true))),
-        ("night vision", a("v_light_amplification_toggle", 0, None)),
-        ("request landing", a("v_atc_request", 0, None)),
-        ("call atc", a("v_atc_request", 0, None)),
-        ("call air traffic control", a("v_atc_request", 0, None)),
-        ("contact atc", a("v_atc_request", 0, None)),
-        ("hail", a("v_target_hail", 0, None)),
-        ("hail target", a("v_target_hail", 0, None)),
-        ("hail them", a("v_target_hail", 0, None)),
-        ("hail the target", a("v_target_hail", 0, None)),
-        ("flight ready", a("v_flightready", 0, None)),
-        ("ping", a("v_invoke_ping", 0, None)),
-    ]);
+    // Each ship command with the ways people say it. No phrase means two things: "lock" alone is
+    // the target, the gimbals are always named, the doors always named.
+    let gear = |w| a("v_toggle_landing_system", id::GEAR, Some(w));
+    let gimbals = |w| a("v_weapon_gimbals_state_toggle", id::GIMBALS_LOCKED, Some(w));
+    let groups: Vec<(&[&'static str], Cmd)> = vec![
+        (&["gear down", "landing gear down", "lower landing gear", "lower the landing gear", "lower the gear", "deploy landing gear", "deploy the landing gear", "drop the gear"], gear(true)),
+        (&["gear up", "landing gear up", "raise landing gear", "raise the landing gear", "raise the gear", "retract landing gear", "retract the landing gear", "stow the gear"], gear(false)),
+        (&["lock", "target lock", "lock target", "lock the target", "lock on", "lock on target"], a("v_target_under_reticle", 0, None)),
+        (&["unlock", "unlock target", "unlock the target", "release target", "drop target", "clear target"], a("v_target_unlock", 0, None)),
+        (&["gimbal", "gimbal lock", "lock gimbals", "lock the gimbals", "gimbals locked", "fix gimbals"], gimbals(true)),
+        (&["gimbal unlock", "unlock gimbals", "unlock the gimbals", "gimbals unlocked", "free gimbals", "release gimbals"], gimbals(false)),
+        (&["lights on", "turn the lights on", "turn on the lights", "headlights on"], a("v_lights", id::LIGHTS, Some(true))),
+        (&["lights off", "turn the lights off", "turn off the lights", "headlights off"], a("v_lights", id::LIGHTS, Some(false))),
+        (&["open doors", "open the doors", "doors open"], a("v_toggle_all_doors", id::DOOR_OPEN, Some(true))),
+        (&["close doors", "close the doors", "doors closed", "shut the doors"], a("v_toggle_all_doors", id::DOOR_OPEN, Some(false))),
+        (&["lock doors", "lock the doors", "lock the ship", "doors locked"], a("v_toggle_all_doorlocks", id::DOOR_LOCK, Some(true))),
+        (&["unlock doors", "unlock the doors", "unlock the ship", "doors unlocked"], a("v_toggle_all_doorlocks", id::DOOR_LOCK, Some(false))),
+        (&["power on", "power up", "power up the ship", "turn the ship on", "turn on the ship", "wake up the ship"], a("v_power_toggle", id::PWR_PLANTS, Some(true))),
+        (&["power off", "power down", "power down the ship", "turn the ship off", "turn off the ship", "shut down the ship"], a("v_power_toggle", id::PWR_PLANTS, Some(false))),
+        (&["shields on", "shields up", "raise shields", "raise the shields"], a("v_power_toggle_shields", id::PWR_SHIELD_GEN, Some(true))),
+        (&["shields off", "drop shields", "drop the shields", "lower shields", "lower the shields"], a("v_power_toggle_shields", id::PWR_SHIELD_GEN, Some(false))),
+        (&["engines on", "start engines", "start the engines", "thrusters on"], a("v_power_toggle_thrusters", id::PWR_ENGINES, Some(true))),
+        (&["engines off", "kill engines", "kill the engines", "thrusters off"], a("v_power_toggle_thrusters", id::PWR_ENGINES, Some(false))),
+        (&["weapons on", "weapons hot", "arm weapons", "arm the weapons", "guns hot"], a("v_power_toggle_weapons", id::PWR_WEAPONS, Some(true))),
+        (&["weapons off", "weapons cold", "disarm weapons", "safe the weapons", "guns cold"], a("v_power_toggle_weapons", id::PWR_WEAPONS, Some(false))),
+        (&["nav mode", "navigation mode", "switch to nav", "switch to nav mode"], a("v_master_mode_set_nav", 0, None)),
+        (&["combat mode", "s c m mode", "switch to combat", "switch to combat mode"], a("v_master_mode_set_scm", 0, None)),
+        (&["quantum mode", "quantum drive mode", "prepare for quantum", "ready the quantum drive"], a("v_set_quantum_mode", 0, None)),
+        (&["missile mode", "missiles ready", "ready missiles", "arm missiles"], a("v_set_missile_mode", 0, None)),
+        (&["guns mode", "gun mode", "switch to guns"], a("v_set_guns_mode", 0, None)),
+        (&["scan mode", "scanning mode", "switch to scanning"], a("v_set_scan_mode", 0, None)),
+        (&["mining mode", "switch to mining"], a("v_set_mining_mode", 0, None)),
+        (&["salvage mode", "switch to salvage"], a("v_set_salvage_mode", 0, None)),
+        (&["launch decoy", "launch decoys", "deploy decoys", "flares", "countermeasures"], a("v_weapon_launch_decoy", 0, None)),
+        (&["launch noise", "deploy noise", "chaff"], a("v_weapon_launch_noise", 0, None)),
+        (&["decouple", "decoupled mode", "go decoupled"], a("v_ifcs_vector_decoupling_toggle", id::IFCS_COUPLED, Some(false))),
+        (&["couple", "coupled mode", "go coupled", "recouple"], a("v_ifcs_vector_decoupling_toggle", id::IFCS_COUPLED, Some(true))),
+        (&["vtol on", "vtol mode", "hover mode"], a("v_ifcs_vtol_on", 0, None)),
+        (&["vtol off", "hover mode off"], a("v_ifcs_vtol_off", 0, None)),
+        (&["cruise control on", "cruise control", "cruise mode on"], a("v_ifcs_throttle_set_sticky", 0, None)),
+        (&["cruise control off", "cruise mode off"], a("v_ifcs_throttle_set_normal", 0, None)),
+        (&["speed limiter on", "limiter on"], a("v_ifcs_speed_limiter_on", 0, None)),
+        (&["speed limiter off", "limiter off"], a("v_ifcs_speed_limiter_off", 0, None)),
+        (&["night vision", "night vision on"], a("v_light_amplification_on", 0, None)),
+        (&["night vision off"], a("v_light_amplification_off", 0, None)),
+        (&["request landing", "request takeoff", "request docking", "call atc", "contact atc", "call air traffic control", "call the tower"], a("v_atc_request", 0, None)),
+        (&["hail", "hail target", "hail them", "hail the target", "open a channel"], a("v_target_hail", 0, None)),
+        (&["flight ready", "get us ready to fly", "prepare for flight", "prep the ship"], a("v_flightready", 0, None)),
+        (&["ping", "scan the area", "radar ping"], a("v_invoke_ping", 0, None)),
+        (&["fox two", "missile away"], LaunchMissile),
+        (&["play some music", "put some music on", "music on"], Radio(0)),
+        (&["stop the music", "music off"], Radio(1)),
+        (&["radio louder", "music louder"], Radio(2)),
+        (&["radio quieter", "radio softer", "music quieter"], Radio(3)),
+    ];
+    for (ps, c) in groups {
+        for p in ps {
+            if !v.iter().any(|(q, _)| q == p) {
+                v.push((p, c.clone()));
+            }
+        }
+    }
     // "Lower landing gear below four hundred meters": the gear comes down on the way down.
     for (p, h) in GEAR_BELOW.iter() {
         v.push((p.as_str(), GearBelow(*h)));
@@ -291,7 +308,24 @@ fn fold(text: &str, wake: &str) -> String {
     let t: String = text.to_lowercase().chars().map(|c| if c.is_alphanumeric() || c == '\'' { c } else { ' ' }).collect();
     let t = t.split_whitespace().collect::<Vec<_>>().join(" ").replace("metres", "meters");
     let w = wake.to_lowercase();
-    t.strip_prefix(&format!("{w} ")).map(str::to_owned).unwrap_or(t)
+    let mut t = t.strip_prefix(&format!("{w} ")).map(str::to_owned).unwrap_or(t);
+    // Said politely, or to the companion: "could you put the gear down for me please".
+    loop {
+        let before = t.clone();
+        for lead in ["please ", "can you ", "could you ", "would you ", "will you ", "go ahead and ", "let's ", "ok ", "okay ", "and ", "now "] {
+            if let Some(r) = t.strip_prefix(lead) {
+                t = r.to_owned();
+            }
+        }
+        for tail in [" please", " for me", " now", " thanks", " thank you", " right now"] {
+            if let Some(r) = t.strip_suffix(tail) {
+                t = r.to_owned();
+            }
+        }
+        if t == before {
+            break t;
+        }
+    }
 }
 
 /// The command a sentence is, said to the companion or written by it: one of the phrases, or
@@ -885,7 +919,12 @@ mod tests {
         assert_eq!(command_by_text("Lower the landing gear below 400 metres.", "computer").map(|c| c.1), Some(Cmd::GearBelow(400)));
         assert_eq!(command_by_text("gear down below 250 m", "computer").map(|c| c.1), Some(Cmd::GearBelow(250)));
         assert_eq!(command_by_text("launch missile", "computer").map(|c| c.1), Some(Cmd::LaunchMissile));
-        assert!(matches!(command_by_text("lock", "computer").map(|c| c.1), Some(Cmd::Action { action: "v_weapon_gimbals_state_toggle", .. })));
+        assert!(matches!(command_by_text("lock", "computer").map(|c| c.1), Some(Cmd::Action { action: "v_target_under_reticle", .. })));
+        assert!(matches!(command_by_text("target lock", "computer").map(|c| c.1), Some(Cmd::Action { action: "v_target_under_reticle", .. })));
+        assert!(matches!(command_by_text("gimbal lock", "computer").map(|c| c.1), Some(Cmd::Action { action: "v_weapon_gimbals_state_toggle", want: Some(true), .. })));
+        assert!(matches!(command_by_text("gimbal", "computer").map(|c| c.1), Some(Cmd::Action { action: "v_weapon_gimbals_state_toggle", want: Some(true), .. })));
+        assert!(matches!(command_by_text("Could you raise the shields for me, please?", "computer").map(|c| c.1), Some(Cmd::Action { action: "v_power_toggle_shields", want: Some(true), .. })));
+        assert_eq!(command_by_text("please play some music", "computer").map(|c| c.1), Some(Cmd::Radio(0)));
         assert_eq!(command_by_text("tell me about the people's radio", "computer"), None);
         assert!(companion_commands().contains(&"play the radio"));
         assert!(!companion_commands().contains(&"stop listening"));
