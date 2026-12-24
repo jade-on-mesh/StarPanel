@@ -2582,7 +2582,7 @@ static void compass_draw_cb(lv_event_t *e) {
     static const char *const pts[8] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
     if (turn) snprintf(b, sizeof b, "%03d %s", (int)lroundf(course) % 360, pts[(int)lroundf(course / 45.0f) % 8]);
     else if (src == 3) snprintf(b, sizeof b, "%s", ui_up("N up"));
-    else snprintf(b, sizeof b, "%s", ui_up("No position"));
+    else snprintf(b, sizeof b, "--");   // no position yet
     t.color = C(src ? T->text : T->dim);
     t.text = b;
     lv_area_t ca = {a.x1, cy + r + 3, a.x2, cy + r + 3 + capt};
@@ -2747,9 +2747,23 @@ static void build_nav(void) {
     ui_action_btn(s_rail, "ATC", "v_atc_request", NULL, BTN_TAP);   // ask for landing / hangar
     // The compass: under the buttons when they stand in a column; otherwise in the page's lower
     // right corner, beside where you are (StarTrip's centre panel puts that in the middle).
+    int room = 0, cwid = 0;
     if (ui_actions_column()) {
+        // What's left under the buttons (some themes' buttons fill the column).
         lv_obj_update_layout(s_rail);
-        W.g_compass = compass_make(s_rail, lv_obj_get_content_width(s_rail));
+        lv_area_t ca;
+        lv_obj_get_content_coords(s_rail, &ca);
+        int32_t bottom = ca.y1;
+        for (uint32_t i = 0; i < lv_obj_get_child_count(s_rail); i++) {
+            lv_area_t a;
+            lv_obj_get_coords(lv_obj_get_child(s_rail, i), &a);
+            if (a.y2 > bottom) bottom = a.y2;
+        }
+        room = ca.y2 - bottom - lv_obj_get_style_pad_row(s_rail, 0) - lv_font_get_line_height(F.small) - 4;
+        cwid = lv_area_get_width(&ca);
+    }
+    if (room >= (g_compact ? 48 : 64)) {
+        W.g_compass = compass_make(s_rail, room < cwid ? room : cwid);
     } else {
         int side = g_compact ? 72 : 120;
         lv_obj_t *cp = ui_col(row, 0);

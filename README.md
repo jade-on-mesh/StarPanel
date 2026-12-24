@@ -84,6 +84,24 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
+## New in 1.3.8
+
+- **A compass on Navigation.** Under ATC on panels with a column of buttons, in the lower right corner elsewhere (on StarTrip's centre panel, where you are moves to the middle). In a seat the card turns with the ship's heading; on foot it turns to the way you're walking, worked out from your positions (the game sends no facing on foot), and standing still it shows north up with an arrow to your destination. The destination is a marker on the ring.
+- **A new centre layout for StarTrip.** One bar straight across the top that joins the side panels' bars into one line, the page name in a gap in the middle, the pages as tabs under it and the page's buttons in a band along the bottom. No name, clock or state on it: the side panels show those.
+- **MENU on the page rail.** It takes PERF's place and opens the page menu; PERF moves below SET (scroll the rail down to reach it).
+- **Less cut-off text.** A line cut short with "…" wraps onto a second line wherever its column has room; headings switch to a short form when the long one doesn't fit ("Wanted" → "Want"); and any text still cut short opens in full over that side of the panel when you tap it.
+- **Every commodity a terminal trades.** The Trade page lists up to 14, out-of-stock ones included (as the game's own list shows them), scrolling when they don't all fit.
+- **Two radio waveforms.** Pick *Bars* (as before) or *Fine*, thin lines zoomed out over the last few seconds with a bright centre line, under Options › Radio. A waveform that stalled with its newest part flat now catches up by itself.
+- **A powered-off ship keeps the panels dark.** Sitting in a ship with its power off, the panels show only *Ship power off* (no pages behind it) until it powers up; tap a panel to power the ship on.
+- **Strict records (optional, off by default).** Under Voice companion in Options. With it on, every fact the companion gives about the 'verse has to come from its sources (StarScreen's lore sheets, the Galactapedia and the Star Citizen Wiki), and each answer is checked against them on your PC before it's spoken, with no extra wait: anything they don't back up is left out. Off, it works as before.
+- **Quiet-time remarks come from the archive**: an event from the timeline (this month's when there is one) or a Galactapedia article.
+- **Quiet while the radio plays**: a companion setting that holds its quiet-time remarks while the radio is on.
+- **CrimeStat on Vitals and Navigation**: a chip from pale yellow (1) to bright red (5), hidden when you're clean.
+- **"Voice control off"** works the same as "stop listening".
+- **Waveshare 7" on either port**: with its UART switch on UART 1, the port marked UART works as well as the one marked USB.
+- **Room on the CYDs.** Their firmware leaves out the two largest font sizes, which small screens never use: from 99% of their flash to 67%, with nothing taken away.
+- **Fixes**: directions to a destination you pick on a panel while VerseGuide gives your position; the radio's waveform after stopping and starting it; its cover art after leaving the Radio page or getting out of a seat; a Play button on the Radio page.
+
 ## New in 1.3.7
 
 - **Loot.** Ask the companion *where can I loot an FS-9 LMG?* or *where does the Arrowhead drop?*: it
@@ -92,20 +110,6 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
   loot too, and *what loot is here?* tells you about the place you're at. The **Resources** page
   shows the loot of the place you're at ("Weapons (epic), Armour, Medical…"). All of it comes from
   the game's own loot tables, read once on your PC after each patch, with the game closed.
-- **"Voice control off"** works the same as "stop listening".
-- **Every commodity a terminal trades.** The Trade page lists up to 14, out-of-stock ones included (as the game's own list shows them), scrolling when they don't all fit.
-- **A compass on Navigation.** Under ATC on panels with a column of buttons, in the lower right corner elsewhere (on StarTrip's centre panel, where you are moves to the middle). In a seat the card turns with the ship's heading; on foot it turns to the way you're walking, worked out from your positions (the game sends no facing on foot), and standing still it shows north up with an arrow to your destination. The destination is a marker on the ring.
-- **Less cut-off text.** A line cut short with "…" wraps onto a second line wherever its column has room; headings switch to a short form when the long one doesn't fit ("Wanted" → "Want"); and any text still cut short opens in full over that side of the panel when you tap it.
-- **Two radio waveforms.** Pick *Bars* (as before) or *Fine*, thin lines zoomed out over the last few seconds with a bright centre line, under Options › Radio. A waveform that stalled with its newest part flat now catches up by itself.
-- **Room on the CYDs.** Their firmware leaves out the two largest font sizes, which small screens never use: from 99% of their flash to 67%, with nothing taken away.
-- **Quiet while the radio plays**: a companion setting that holds its quiet-time remarks while the radio is on.
-- **Waveshare 7" on either port**: with its UART switch on UART 1, the port marked UART works as well as the one marked USB.
-- **MENU on the page rail.** It takes PERF's place and opens the page menu; PERF moves below SET (scroll the rail down to reach it).
-- **A new centre layout for StarTrip.** One bar straight across the top that joins the side panels' bars into one line, the page name in a gap in the middle, the pages as tabs under it and the page's buttons in a band along the bottom. No name, clock or state on it: the side panels show those.
-- **A powered-off ship keeps the panels dark.** Sitting in a ship with its power off, the panels show only *Ship power off* (no pages behind it) until it powers up; tap a panel to power the ship on.
-- **Strict records (optional, off by default).** Under Voice companion in Options. With it on, every fact the companion gives about the 'verse has to come from its sources (StarScreen's lore sheets, the Galactapedia and the Star Citizen Wiki), and each answer is checked against them on your PC before it's spoken, with no extra wait: anything they don't back up is left out. Off, it works as before.
-- **Quiet-time remarks come from the archive**: an event from the timeline (this month's when there is one) or a Galactapedia article.
-- **CrimeStat on Vitals and Navigation**: a chip from pale yellow (1) to bright red (5), hidden when you're clean.
 - **NAV fits on every theme**: on 7" panels the Drake and Origin themes cut off the distance, ETA and
   heading under the steering arrow.
 
