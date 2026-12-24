@@ -2731,6 +2731,7 @@ static void build_nav(void) {
     W.g_src = ui_label(lp, &lv_font_montserrat_12, T->dim, "");
     lv_label_set_long_mode(W.g_src, LV_LABEL_LONG_DOT);
     lv_obj_set_width(W.g_src, LV_PCT(100));
+    lv_obj_add_flag(W.g_src, LV_OBJ_FLAG_HIDDEN);   // where the position came from: not shown
     // Your CrimeStat, if any (pale yellow 1 to bright red 5).
     W.g_cs = ui_chip(lp, "CRIMESTAT");
     ui_chip_crimestat(W.g_cs, 0);
@@ -2865,25 +2866,9 @@ static void update_nav(void) {
     if (route) { snprintf(b, sizeof b, "%s %s", LV_SYMBOL_RIGHT, to); ui_set_text(W.g_route, b); }
     else ui_set_text(W.g_route, "");
     show(W.g_route, route);   // an empty line would still take a line's height
-    // Where the position came from.
-    {
-        int src = vmfd_i(VF_NAV_SRC, 0), spot = vmfd_i(VF_VG_SPOT_SRC, 0);
-        int32_t age = 0;
-        bool has_age = vmfd_get_i(VF_NAV_FIX_AGE, &age);
-        const char *pl = vmfd_get_s(VF_LOC_PLACE);
-        if (src == 2) snprintf(b, sizeof b, "Position from VerseGuide");
-        else if (src == 3 && spot == 2 && vmfd_f(VF_SPEED, 0) > 5) snprintf(b, sizeof b, "Estimated from speed and heading");
-        else if (src == 3) snprintf(b, sizeof b, "At %s", pl && *pl ? pl : "a known place");
-        else if (src == 1 && spot == 2) snprintf(b, sizeof b, "Estimated from speed and heading");
-        else if (src == 1 && has_age) {
-            if (age < 60) snprintf(b, sizeof b, "/showlocation %d s ago", (int)age);
-            else if (age < 3600) snprintf(b, sizeof b, "/showlocation %d min ago", (int)(age / 60));
-            else snprintf(b, sizeof b, "/showlocation %d h ago", (int)(age / 3600));
-        } else b[0] = 0;
-        ui_set_text(W.g_src, b);
-        ui_chip_crimestat(W.g_cs, vmfd_i(VF_CRIMESTAT, 0));
-        show(W.g_src, b[0] != 0);
-    }
+    // Where the position came from isn't shown: it only took room.
+    ui_chip_crimestat(W.g_cs, vmfd_i(VF_CRIMESTAT, 0));
+    show(W.g_src, false);
     // What's around you.
     {
         char h[160] = "";

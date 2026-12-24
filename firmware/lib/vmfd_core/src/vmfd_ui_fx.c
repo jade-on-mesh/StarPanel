@@ -212,8 +212,9 @@ static void draw_boot(lv_layer_t *layer, float p) {
             float in = p < 0.08f ? 0 : p < 0.45f ? ease((p - 0.08f) / 0.37f) : 1;
             fill(layer, 0, 0, w - 1, h - 1, T->bg, (lv_opa_t)(255 * veil));
             lv_opa_t o = (lv_opa_t)(255 * veil * in);
+            // The words under it: only those set in the app (none: the logo alone).
             const char *cap = vmfd_get_s(VF_UTHEME_BOOT_TEXT);
-            if (!cap || !*cap) cap = T->name;
+            if (!cap) cap = "";
             const lv_font_t *cf = g_compact ? F.label : F.value;
             int lh = lv_font_get_line_height(cf);
             vmfd_planet_t pp;
@@ -231,13 +232,14 @@ static void draw_boot(lv_layer_t *layer, float p) {
                 lv_draw_image_dsc_init(&d);
                 d.src = &dsc;
                 d.opa = o;
-                int top = cy - (pp.h + 12 + lh) / 2;
+                int top = *cap ? cy - (pp.h + 12 + lh) / 2 : cy - pp.h / 2;
                 lv_area_t a = {cx - pp.w / 2, top, cx - pp.w / 2 + pp.w - 1, top + pp.h - 1};
                 if (o > LV_OPA_MIN) lv_draw_image(layer, &d, &a);
                 lv_area_t tb = {0, top + pp.h + 12, w - 1, top + pp.h + 12 + lh};
-                if (o > LV_OPA_MIN) text_centered(layer, &tb, ui_up(cap), T->accent, o, cf);
+                if (*cap && o > LV_OPA_MIN) text_centered(layer, &tb, ui_up(cap), T->accent, o, cf);
             } else {
-                // No picture (the CYDs take none): the name alone, larger.
+                // No picture (the CYDs take none): the words alone, larger (your theme's name if none).
+                if (!*cap) cap = T->name;
                 lv_area_t tb = {0, 0, w - 1, h - 1};
                 if (o > LV_OPA_MIN) text_centered(layer, &tb, ui_up(cap), T->accent, o, F.big);
             }
