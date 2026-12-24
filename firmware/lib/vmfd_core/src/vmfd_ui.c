@@ -3953,13 +3953,47 @@ static void trip_band_after_page(void) {
     }
 }
 static int s_content_x0;  // and where it starts
+static int s_act_x0 = -1, s_act_w0;  // the buttons' column as the layout made it
+
+// StarTrip's side panels on Vitals: the buttons' column slim, so the injury hologram gets the
+// width (and is as big as on the centre panel).
+static bool slim_buttons(void) { return T->frame == VT_FRAME_ELBOW && !trip_centred() && s_page == PG_SELF && s_content_w0 && s_act_x0 >= 0; }
 
 static void build_page(void) {
     s_trip_panel = 1;  // the first panel takes periwinkle
     lv_obj_clean(s_content);
     lv_obj_clean(s_actions);
     if (s_content_w0) { lv_obj_set_pos(s_content, s_content_x0, lv_obj_get_y(s_content)); lv_obj_set_width(s_content, s_content_w0); lv_obj_remove_flag(s_actions, LV_OBJ_FLAG_HIDDEN); }
+    if (s_content_w0 && s_act_x0 >= 0) { lv_obj_set_x(s_actions, s_act_x0); lv_obj_set_width(s_actions, s_act_w0); }
+    if (slim_buttons()) {
+        int slim = g_compact ? 52 : 74, give = s_act_w0 - slim;
+        if (give > 0) {
+            lv_obj_set_width(s_actions, slim);
+            lv_obj_set_width(s_content, s_content_w0 + give);
+            if (trip_mirrored()) lv_obj_set_x(s_content, s_content_x0 - give);
+            else lv_obj_set_x(s_actions, s_act_x0 + give);
+            lv_obj_update_layout(lv_screen_active());
+        }
+    }
     pages_build(s_page, s_content, s_actions);
+    if (slim_buttons()) {
+        // Small pills with the small font to fit the slim column.
+        for (uint32_t i = 0; i < lv_obj_get_child_count(s_actions); i++) {
+            lv_obj_t *b = lv_obj_get_child(s_actions, (int32_t)i);
+            lv_obj_set_height(b, g_compact ? 24 : 32);
+            lv_obj_set_style_pad_hor(b, 2, 0);
+            lv_obj_set_style_text_font(b, F.small, 0);
+            for (uint32_t k = 0; k < lv_obj_get_child_count(b); k++) {
+                lv_obj_t *l = lv_obj_get_child(b, (int32_t)k);
+                lv_obj_set_style_text_font(l, F.small, 0);
+                if (lv_obj_check_type(l, &lv_label_class)) {
+                    lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
+                    lv_obj_set_width(l, LV_PCT(100));
+                    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+                }
+            }
+        }
+    }
     ui_portrait_fix(s_content);
     if (s_content_w0 && lv_obj_get_child_count(s_actions) == 0) {
         // A page without buttons of its own (TRADE) gets their column too: built again, wider.
@@ -4275,6 +4309,9 @@ static void build_mfd(lv_obj_t *scr) {
         // The top bar reads from the elbow outwards: the clock by the elbow, the name last.
         if (s_trip_row) lv_obj_set_style_flex_flow(s_trip_row, LV_FLEX_FLOW_ROW_REVERSE, 0);
     }
+    lv_obj_update_layout(scr);
+    s_act_x0 = lv_obj_get_x(s_actions);
+    s_act_w0 = lv_obj_get_width(s_actions);
     build_rail();
     build_page();
 }
@@ -6640,6 +6677,7 @@ static void build_overlays(void) {
 void ui_rebuild(void) {
     T = vmfd_theme_at(s_theme);
     s_content_w0 = 0;  // set again by a layout with a column of page buttons
+    s_act_x0 = -1;
     pick_fonts();
     if (s_toast_timer) { lv_timer_delete(s_toast_timer); s_toast_timer = NULL; }
     lv_obj_t *scr = lv_screen_active();

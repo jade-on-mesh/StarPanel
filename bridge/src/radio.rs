@@ -493,6 +493,19 @@ pub fn stop() {
 }
 
 /// Up or down a step (15 of 100), kept for next time.
+/// The next waveform style (tapped on a panel): bars, fine, equaliser, bars...
+pub fn next_wave(data_dir: &Path) -> String {
+    let mut s = load(data_dir);
+    s.wave = match s.wave.as_str() {
+        "bars" | "" => "fine",
+        "fine" => "eq",
+        _ => "bars",
+    }
+    .into();
+    let _ = save(data_dir, &s);
+    s.wave
+}
+
 pub fn nudge(data_dir: &Path, up: bool) -> u8 {
     let mut s = load(data_dir);
     s.volume = if up { (s.volume + 15).min(100) } else { s.volume.saturating_sub(15).max(5) };

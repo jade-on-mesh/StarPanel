@@ -1928,6 +1928,8 @@ static void rd_wave_cb(lv_event_t *e) {
     }
 }
 
+static void rd_wave_tap_cb(lv_event_t *e);
+
 static void build_radio(void) {
     lv_obj_t *col = ui_box(s_content);
     lv_obj_set_size(col, LV_PCT(100), LV_PCT(100));
@@ -1971,11 +1973,19 @@ static void build_radio(void) {
     lv_obj_set_height(M.rd_wave, 1);
     lv_obj_set_flex_grow(M.rd_wave, 2);
     lv_obj_add_event_cb(M.rd_wave, rd_wave_cb, LV_EVENT_DRAW_MAIN, NULL);
+    // A tap on the waveform or equaliser: the next style (bars, fine, equaliser), for every panel.
+    lv_obj_add_flag(M.rd_wave, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(M.rd_wave, rd_wave_tap_cb, LV_EVENT_CLICKED, NULL);
     ui_action_btn(s_rail, "Play", "starscreen_radio_play", NULL, BTN_TAP);
     ui_action_btn(s_rail, "Stop", "starscreen_radio_stop", NULL, BTN_TAP);
     ui_action_btn(s_rail, "Vol +", "starscreen_radio_up", NULL, BTN_TAP);
     ui_action_btn(s_rail, "Vol -", "starscreen_radio_down", NULL, BTN_TAP);
     M.rd_art_gen = -1;
+}
+
+static void rd_wave_tap_cb(lv_event_t *e) {
+    (void)e;
+    vmfd_send_action("starscreen_radio_wave", 0);
 }
 
 static void update_radio(void) {

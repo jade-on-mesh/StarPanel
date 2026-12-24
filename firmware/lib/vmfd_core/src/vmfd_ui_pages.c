@@ -2107,7 +2107,9 @@ static void build_self(void) {
     if (g_compact) {
         W.v_inj = ui_chip(e3, "NO INJURY");
     } else {
-        lv_obj_t *inj = grow_panel(cols, "injuries", 2);
+        // StarTrip: a wider share, so the figure is as big on the side panels (slim buttons) as
+        // on the centre one.
+        lv_obj_t *inj = grow_panel(cols, "injuries", T->frame == VT_FRAME_ELBOW ? 3 : 2);
         W.v_body = ui_box(inj);
         lv_obj_set_size(W.v_body, LV_PCT(100), LV_PCT(100));
         lv_obj_add_event_cb(W.v_body, body_draw_cb, LV_EVENT_DRAW_MAIN, NULL);

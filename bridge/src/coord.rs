@@ -69,6 +69,8 @@ pub struct Coord {
     pub roles: HashMap<String, Vec<String>>,
     pub mirrors: Vec<Vec<String>>,
     pub swap: bool,
+    /// The panel voice page changes go to, by port (empty: the panel touched last).
+    pub voice_panel: String,
     /// What the player is doing, broadly (see situation.rs): "foot", "foot-fight", "ship:<name>"...
     context: String,
 }
@@ -345,9 +347,11 @@ impl Coord {
         }
     }
 
-    /// Puts a page on the panel touched last (voice commands).
+    /// Puts a page on the voice panel when one is set and connected, else the panel touched last
+    /// (voice commands).
     pub fn show_on_primary(&mut self, page: &str) {
-        if let Some(id) = self.panels.iter().max_by_key(|p| p.touched).map(|p| p.id) {
+        let chosen = (!self.voice_panel.is_empty()).then(|| self.panels.iter().find(|p| p.port.eq_ignore_ascii_case(&self.voice_panel)).map(|p| p.id)).flatten();
+        if let Some(id) = chosen.or_else(|| self.panels.iter().max_by_key(|p| p.touched).map(|p| p.id)) {
             // The panel that had this page takes the primary's old one.
             let old = self.panels.iter().find(|p| p.id == id).map(|p| p.page.clone()).unwrap_or_default();
             let other = self.panels.iter().find(|p| p.id != id && p.page == page).map(|p| p.id);

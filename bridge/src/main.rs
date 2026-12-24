@@ -194,6 +194,9 @@ struct Args {
     /// No longer needed (panels don't swap unless --swap); kept so old shortcuts still start.
     #[arg(long, hide = true)]
     no_swap: bool,
+    /// The panel voice page changes go to, by port ("COM12"); otherwise the panel touched last.
+    #[arg(long, value_name = "PORT")]
+    voice_panel: Option<String>,
 
     /// Don't record flights.
     #[arg(long)]
@@ -584,6 +587,7 @@ async fn main() -> Result<()> {
     let roles = args.roles.iter().filter_map(|r| coord::parse_role(r)).collect();
     let mirrors = args.mirrors.iter().map(|m| m.split(',').map(|p| p.trim().to_owned()).filter(|p| !p.is_empty()).collect()).collect();
     let coord = Arc::new(std::sync::Mutex::new(coord::Coord::new(roles, mirrors, args.swap && !args.no_swap)));
+    coord.lock().expect("coord").voice_panel = args.voice_panel.clone().unwrap_or_default().trim().to_owned();
     let shared = panels::Shared { coord: Arc::clone(&coord), cmds: cmd_tx.clone(), updater: updater.clone() };
     let (upd_tx, upd_rx) = std::sync::mpsc::channel::<u8>();
     {
@@ -646,6 +650,9 @@ async fn main() -> Result<()> {
                         }
                         "down" => {
                             radio::nudge(&dd, false);
+                        }
+                        "wave" => {
+                            tracing::info!("radio: waveform style now {}", radio::next_wave(&dd));
                         }
                         _ => {}
                     }

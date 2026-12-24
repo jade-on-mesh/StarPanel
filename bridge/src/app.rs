@@ -46,6 +46,9 @@ pub struct Settings {
     pub roles: String,
     pub mirrors: String,
     pub swap: bool,
+    /// The panel (its port) voice page changes go to; empty: the panel touched last.
+    #[serde(default)]
+    pub voice_panel: String,
     pub baud: String,
     // Features
     pub ship_models: bool,
@@ -146,6 +149,7 @@ impl Default for Settings {
             roles: String::new(),
             mirrors: String::new(),
             swap: false,
+            voice_panel: String::new(),
             baud: String::new(),
             ship_models: false,
             game_models: true,
@@ -276,6 +280,7 @@ pub fn args_for(s: &Settings) -> Vec<String> {
     }
     if s.voice || s.speech {
         opt("--wake", &s.wake);
+        opt("--voice-panel", &s.voice_panel);
         opt("--tts-voice", &s.tts_voice);
         if s.tts_volume < 100 {
             opt("--tts-volume", &s.tts_volume.to_string());
