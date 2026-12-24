@@ -317,11 +317,17 @@ us how they do. To build a panel from loose parts, see [docs/DIY.md](docs/DIY.md
    StarScreen keeps running after you close the window; start it again to reopen the window, or
    pick **Start with Windows** in Options. Its log and settings are in `%LOCALAPPDATA%\StarScreen`.
 
+   **Waveshare 7":** it has two USB-C ports, and StarScreen talks only over the one marked
+   **USB**. Plugged into the one marked **UART**, the board powers up but stays on **WAITING FOR
+   BRIDGE**. The first time you flash it, put the board's switch in the opposite position, or the
+   PC can't reach its bootloader.
+
    The resistive CYD asks you to tap four corner arrows on first boot. Hold the screen while
    powering on to calibrate again.
 
 3. **Play.** Start the game. The panels show **WAITING FOR BRIDGE**, **NO GAME** or
-   **CONNECTING** until data flows.
+   **CONNECTING** until data flows. A Waveshare 7" that never gets past **WAITING FOR BRIDGE** is
+   usually on its UART port: move the cable to the port marked USB.
 
 **Command line.** `starscreen-bridge.exe` in the same zip is the same bridge with a console,
 for scripts and the options below. `starscreen-bridge.exe --flash` flashes a panel from the

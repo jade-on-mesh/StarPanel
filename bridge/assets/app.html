@@ -321,6 +321,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <div class="row"><div class="grow"><label for="board" class="dim">Which board is on <b id="pick-port">the port you pick</b>?</label>
         <select id="board"></select></div><button class="btn ghost" id="b-detect" disabled>Detect chip</button></div>
       <p id="chip-line" class="dim"></p>
+      <p id="ws7-tip" class="warn hide">Waveshare 7": the first time you flash it, put the board's switch in the opposite position, or the PC can't reach its bootloader. StarScreen then talks over the port marked <b>USB</b>, not the one marked UART: plug it in there to use it.</p>
       <div class="row"><button class="btn" id="b-flash" disabled>Flash StarScreen</button><span class="dim">Replaces the firmware on the board. A StarScreen board keeps its settings.</span></div>
       <label class="sw"><input type="checkbox" id="f-reset"><span><b>Also reset its settings</b><span class="dim">Wi-Fi, theme and pages back to new. Try this if a panel keeps restarting after a flash.</span></span></label>
     </div>
@@ -921,14 +922,15 @@ async function scan() {
   $("no-ports").classList.toggle("hide", ports.length > 0);
   document.querySelectorAll("#ports tr.pick").forEach((tr) => {
     const pick = () => { pickedPort = tr.dataset.port; $("pick-port").textContent = pickedPort; $("s1").classList.add("on");
-      const p = ports.find((x) => x.port === pickedPort); if (p && p.board) { filterBoards(null); $("board").value = p.board; $("s2").classList.add("on"); }
+      const p = ports.find((x) => x.port === pickedPort); if (p && p.board) { filterBoards(null); $("board").value = p.board; $("s2").classList.add("on"); ws7Tip(); }
       $("chip-line").textContent = ""; scan(); };
     tr.onclick = pick; tr.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } };
   });
   if (!pickedPort) { const l = ports.filter((p) => p.likely); if (l.length === 1) { pickedPort = l[0].port; $("pick-port").textContent = pickedPort; $("s1").classList.add("on"); scan(); } }
 }
 $("b-scan").onclick = scan;
-$("board").onchange = () => $("s2").classList.toggle("on", !!$("board").value);
+const ws7Tip = () => $("ws7-tip").classList.toggle("hide", $("board").value !== "waveshare7");
+$("board").onchange = () => { $("s2").classList.toggle("on", !!$("board").value); ws7Tip(); };
 $("b-detect").onclick = async () => { await api("/api/detect", { port: pickedPort }); refresh(); };
 $("b-flash").onclick = async () => {
   const b = boards.find((x) => x.id === $("board").value);
