@@ -621,6 +621,21 @@ fn _index(f: u16) -> Option<usize> {
 mod tests {
     use super::*;
 
+    #[test]
+    #[ignore]
+    fn dump_power() {
+        let path = std::env::var("VMFR").unwrap();
+        let mut p = Playback::load(std::path::Path::new(&path)).unwrap();
+        use crate::fields_gen::id;
+        for k in 0..400 {
+            let s = p.advance(0.5).clone();
+            let f = |i| format!("{:?}", s.get(i));
+            if k % 10 == 0 {
+                println!("t{k} plants {} eng {} wpn {} cool {} life {} grav {} sens {} sgen {} semit {} veh {} loco {}", f(id::PWR_PLANTS), f(id::PWR_ENGINES), f(id::PWR_WEAPONS), f(id::PWR_COOLERS), f(id::PWR_LIFE), f(id::PWR_GRAVITY), f(id::PWR_SENSORS), f(id::PWR_SHIELD_GEN), f(id::PWR_SHIELD_EMIT), f(id::VEH_PRESENT), f(id::LOCOMOTION));
+            }
+        }
+    }
+
     fn flying(speed: f32, t_ms: i64) -> Snapshot {
         let mut s = Snapshot::empty();
         s.put(id::GAME_STATE, Value::U8(3));

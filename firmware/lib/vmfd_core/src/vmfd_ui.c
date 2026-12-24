@@ -1697,13 +1697,18 @@ static bool holo_points(lv_layer_t *layer, const holo_t *h, int cx, int cy, int 
     uint8_t zsev[5];
     for (int z = 0; z < 5; z++) zsev[z] = h->zones[z] >= 5 ? 2 : h->zones[z] >= 3 ? 1 : 0;
     const uint16_t *prow = (pt.h == 6 && s_pn) ? px + 5 * n : NULL;
-    float wide = 0, tall = 0;   // the ship's half width and half height as posed (for the view)
+    // The ship's width and height as posed (for the view), from its own extent: the model's origin
+    // is often at the wheels, so measuring from it counted the whole height as half (the Zeus got
+    // the upright ships' level view).
+    float x_lo = 1e9f, x_hi = -1e9f, y_lo = 1e9f, y_hi = -1e9f;
     for (int i = 0; i < n; i++) {
         float x = (int16_t)px[i] * (1 / 64.0f), y = (int16_t)px[n + i] * (1 / 64.0f), z = (int16_t)px[2 * n + i] * (1 / 64.0f);
         int part = prow ? (int)(prow[i] & 0xFF) : 0;
         if (part) part_xf(part, &x, &y, &z);
-        if (fabsf(x) > wide) wide = fabsf(x);
-        if (fabsf(y) > tall) tall = fabsf(y);
+        if (x < x_lo) x_lo = x;
+        if (x > x_hi) x_hi = x;
+        if (y < y_lo) y_lo = y;
+        if (y > y_hi) y_hi = y;
         if (boom > 0) {
             // Broken apart: every point flies out from the middle.
             float d = sqrtf(x * x + y * y + z * z) + 1, push = boom * (80 + 140 * qrnd(i, 11));
@@ -1740,6 +1745,7 @@ static bool holo_points(lv_layer_t *layer, const holo_t *h, int cx, int cy, int 
         if (sv > s_hp.sev[idx]) s_hp.sev[idx] = sv;
     }
     // Taller than wide (with some give, so it doesn't flip back and forth): the level view.
+    float wide = x_hi - x_lo, tall = y_hi - y_lo;
     if (!h->target && wide > 0) {
         bool t = s_holo_tall ? tall > wide * 0.85f : tall > wide * 1.15f;
         if (t != s_holo_tall) {

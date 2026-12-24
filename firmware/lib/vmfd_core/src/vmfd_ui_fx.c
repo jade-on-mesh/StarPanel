@@ -1459,6 +1459,18 @@ void fx_tick(void) {
     bool veh = live && vmfd_b(VF_VEH_PRESENT);
     bool pwr_known, pwr = true;
     pwr_known = veh && vmfd_get_b(VF_PWR_PLANTS, &pwr);
+    // The game's "power off" keeps the plants, coolers and life support running: the ship is off
+    // when everything you fly with is (engines, weapons, sensors, gravity, shields).
+    if (pwr_known && pwr) {
+        static const uint16_t flying[] = {VF_PWR_ENGINES, VF_PWR_WEAPONS, VF_PWR_SENSORS, VF_PWR_GRAVITY, VF_PWR_SHIELD_GEN};
+        bool any = false, known = true;
+        for (unsigned k = 0; k < sizeof flying / sizeof flying[0]; k++) {
+            bool on = false;
+            if (!vmfd_get_b(flying[k], &on)) { known = false; break; }
+            any |= on;
+        }
+        if (known && !any) pwr = false;
+    }
     bool emp = veh && vmfd_b(VF_EMP);
     float hull = vmfd_f(VF_HULL, -1);
     float dmg = vmfd_f(VF_DMG_PULSE, 0);

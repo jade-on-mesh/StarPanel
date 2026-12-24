@@ -52,6 +52,10 @@ pub enum Cmd {
     StayAlive(bool),
     /// Under attack: three decoys and three noise, one after the other.
     Panic,
+    /// Hold a game action's key (engaging the quantum drive takes a held press).
+    Hold { action: &'static str, ms: u16 },
+    /// Abort a jump: engines and ship off, a second, then flight ready.
+    AbortJump,
 }
 
 /// The acknowledgement sound when a command or the wake word is heard (22,050 Hz mono WAV).
@@ -235,7 +239,9 @@ pub fn phrases() -> Vec<(&'static str, Cmd)> {
         (&["weapons off", "weapons cold", "disarm weapons", "safe the weapons", "guns cold"], a("v_power_toggle_weapons", id::PWR_WEAPONS, Some(false))),
         (&["nav mode", "navigation mode", "switch to nav", "switch to nav mode"], a("v_master_mode_set_nav", 0, None)),
         (&["combat mode", "s c m mode", "switch to combat", "switch to combat mode"], a("v_master_mode_set_scm", 0, None)),
-        (&["quantum mode", "quantum drive mode", "prepare for quantum", "ready the quantum drive"], a("v_set_quantum_mode", 0, None)),
+        (&["jump", "quantum mode", "quantum drive mode", "prepare for quantum", "ready the quantum drive", "spool quantum", "prepare to jump", "get ready to jump"], a("v_set_quantum_mode", 0, None)),
+        (&["engage jump", "engage", "engage quantum", "engage quantum drive", "punch it", "jump now", "make the jump"], Hold { action: "v_toggle_qdrive_engagement", ms: 1500 }),
+        (&["abort jump", "abort quantum", "abort the jump", "cancel jump", "cancel the jump"], AbortJump),
         (&["missile mode", "missiles ready", "ready missiles", "arm missiles"], a("v_set_missile_mode", 0, None)),
         (&["guns mode", "gun mode", "switch to guns"], a("v_set_guns_mode", 0, None)),
         (&["scan mode", "scanning mode", "switch to scanning"], a("v_set_scan_mode", 0, None)),
@@ -361,7 +367,7 @@ pub fn companion_commands() -> Vec<&'static str> {
     let mut seen: Vec<Cmd> = Vec::new();
     let mut out = Vec::new();
     for (p, c) in phrases() {
-        let ok = matches!(c, Cmd::Radio(_) | Cmd::Action { .. } | Cmd::Page(_) | Cmd::BattleStations | Cmd::Locate | Cmd::LaunchMissile | Cmd::StayAlive(_) | Cmd::Panic);
+        let ok = matches!(c, Cmd::Radio(_) | Cmd::Action { .. } | Cmd::Page(_) | Cmd::BattleStations | Cmd::Locate | Cmd::LaunchMissile | Cmd::StayAlive(_) | Cmd::Panic | Cmd::Hold { .. } | Cmd::AbortJump);
         if ok && !seen.contains(&c) {
             seen.push(c);
             out.push(p);
@@ -370,8 +376,27 @@ pub fn companion_commands() -> Vec<&'static str> {
     out
 }
 
+/// Whether the ship is powered, as the pilot sees it: the game's "power off" keeps the plants,
+/// coolers and life support running, so the ship is off when everything you fly with is.
+pub fn ship_powered(snap: &Snapshot) -> Option<bool> {
+    let b = |f| match snap.get(f) {
+        Value::Bool(v) => Some(*v),
+        _ => None,
+    };
+    let plants = b(id::PWR_PLANTS)?;
+    if !plants {
+        return Some(false);
+    }
+    let flying = [id::PWR_ENGINES, id::PWR_WEAPONS, id::PWR_SENSORS, id::PWR_GRAVITY, id::PWR_SHIELD_GEN];
+    let states: Option<Vec<bool>> = flying.iter().map(|f| b(*f)).collect();
+    Some(states.map_or(true, |v| v.iter().any(|x| *x)))
+}
+
 /// Whether the ship is already in the wanted state for an action's field.
 pub fn already(snap: &Snapshot, field: u16, want: bool) -> bool {
+    if field == id::PWR_PLANTS {
+        return ship_powered(snap).is_some_and(|p| p == want);
+    }
     match (field, snap.get(field)) {
         (_, Value::Bool(b)) => *b == want,
         (f, Value::U8(g)) if f == id::GEAR => (*g == 3 || *g == 2) == want,
@@ -441,7 +466,7 @@ impl Announcer {
         }
         let b = |f| matches!(s.get(f), Value::Bool(true));
         // Power: unknown counts as on (older game builds don't say), off silences everything.
-        let powered = !matches!(s.get(id::PWR_PLANTS), Value::Bool(false));
+        let powered = ship_powered(s) != Some(false);
         if !powered {
             self.active.clear();
             self.powered_since = None;
@@ -919,6 +944,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_games_power_off() {
+        let mut s = Snapshot::empty();
+        for (f, v) in [(id::PWR_PLANTS, true), (id::PWR_COOLERS, true), (id::PWR_LIFE, true), (id::PWR_ENGINES, false), (id::PWR_WEAPONS, false), (id::PWR_SENSORS, false), (id::PWR_GRAVITY, false), (id::PWR_SHIELD_GEN, false)] {
+            s.put(f, Value::Bool(v));
+        }
+        assert_eq!(ship_powered(&s), Some(false));
+        assert!(!already(&s, id::PWR_PLANTS, true), "power on must press the key");
+        s.put(id::PWR_ENGINES, Value::Bool(true));
+        assert_eq!(ship_powered(&s), Some(true));
+    }
+
+    #[test]
     fn commands_said_or_written() {
         assert_eq!(command_by_text("Computer, radio off.", "computer").map(|c| c.1), Some(Cmd::Radio(1)));
         assert_eq!(command_by_text("Turn the radio on", "computer").map(|c| c.1), Some(Cmd::Radio(0)));
@@ -937,6 +974,10 @@ mod tests {
         assert_eq!(command_by_text("cancel stay alive", "computer").map(|c| c.1), Some(Cmd::StayAlive(false)));
         assert_eq!(command_by_text("I'm back", "computer").map(|c| c.1), Some(Cmd::StayAlive(false)));
         assert_eq!(command_by_text("panic mode", "computer").map(|c| c.1), Some(Cmd::Panic));
+        assert!(matches!(command_by_text("jump", "computer").map(|c| c.1), Some(Cmd::Action { action: "v_set_quantum_mode", .. })));
+        assert!(matches!(command_by_text("engage", "computer").map(|c| c.1), Some(Cmd::Hold { action: "v_toggle_qdrive_engagement", .. })));
+        assert!(matches!(command_by_text("Engage jump", "computer").map(|c| c.1), Some(Cmd::Hold { action: "v_toggle_qdrive_engagement", .. })));
+        assert_eq!(command_by_text("abort jump", "computer").map(|c| c.1), Some(Cmd::AbortJump));
         assert_eq!(command_by_text("tell me about the people's radio", "computer"), None);
         assert!(companion_commands().contains(&"play the radio"));
         assert!(!companion_commands().contains(&"stop listening"));

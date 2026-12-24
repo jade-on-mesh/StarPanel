@@ -976,7 +976,7 @@ async fn main() -> Result<()> {
     let (mut gear_armed, mut missile_at): (Option<u32>, Option<std::time::Instant>) = (None, None);
     // "Stay alive": when the mouse was last nudged (None: off). "Panic mode": actions still to press, and when.
     let mut stay_alive: Option<std::time::Instant> = None;
-    let mut later: std::collections::VecDeque<(std::time::Instant, &'static str)> = std::collections::VecDeque::new();
+    let mut later: std::collections::VecDeque<(std::time::Instant, &'static str, u16)> = std::collections::VecDeque::new();
     let mut demo_logged: f32 = -1.0;
 
     // Publish loop.
@@ -1521,12 +1521,31 @@ async fn main() -> Result<()> {
                             }
                         }
                     }
+                    voice::Cmd::Hold { action, ms } => {
+                        let req = ActionRequest { panel: "voice".into(), action: action.into(), hold_ms: ms, reply: Box::new(|_| {}) };
+                        let _ = act_tx.try_send(req);
+                    }
+                    voice::Cmd::AbortJump => {
+                        // Engines off, then the ship (only what's on: these are toggles), a second,
+                        // then flight ready brings it all back.
+                        later.clear();
+                        let mut at = now;
+                        if voice::already(&live, fields_gen::id::PWR_ENGINES, true) {
+                            later.push_back((at, "v_power_toggle_thrusters", 0));
+                            at += Duration::from_millis(300);
+                        }
+                        if voice::ship_powered(&live) != Some(false) {
+                            later.push_back((at, "v_power_toggle", 0));
+                            at += Duration::from_millis(300);
+                        }
+                        later.push_back((at + Duration::from_millis(1000), "v_flightready", 0));
+                    }
                     voice::Cmd::Panic => {
                         // Decoy, noise, decoy, noise…: a quarter second apart, so each is its own press.
                         later.clear();
                         for k in 0..6u64 {
                             let action = if k % 2 == 0 { "v_weapon_launch_decoy" } else { "v_weapon_launch_noise" };
-                            later.push_back((now + Duration::from_millis(250 * k), action));
+                            later.push_back((now + Duration::from_millis(250 * k), action, 0));
                         }
                     }
                     voice::Cmd::LaunchMissile => {
@@ -1605,9 +1624,9 @@ async fn main() -> Result<()> {
                 }
             }
         }
-        while later.front().is_some_and(|(t, _)| now >= *t) {
-            if let Some((_, action)) = later.pop_front() {
-                let req = ActionRequest { panel: "voice".into(), action: action.into(), hold_ms: 0, reply: Box::new(|_| {}) };
+        while later.front().is_some_and(|(t, _, _)| now >= *t) {
+            if let Some((_, action, hold)) = later.pop_front() {
+                let req = ActionRequest { panel: "voice".into(), action: action.into(), hold_ms: hold, reply: Box::new(|_| {}) };
                 let _ = act_tx.try_send(req);
             }
         }
