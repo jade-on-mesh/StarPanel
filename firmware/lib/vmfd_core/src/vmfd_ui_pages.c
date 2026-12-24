@@ -2720,6 +2720,23 @@ static void build_nav(void) {
     W.n_body = ui_label(lp, F.value, T->text, "");
     lv_label_set_long_mode(W.n_body, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(W.n_body, LV_PCT(100));
+    if (T->frame == VT_FRAME_ELBOW) {
+        // StarTrip: the card's title stands alone at the right of its heading, so the place's
+        // name goes on that line, at the left, and the picture gets the height.
+        lv_obj_t *frame = lv_obj_get_parent(lp);
+        lv_obj_t *head = lv_obj_get_child(frame, 0);
+        lv_obj_t *title = head && head != lp ? lv_obj_get_child(head, 0) : NULL;
+        if (title) {
+            lv_obj_set_parent(W.n_body, head);
+            lv_obj_move_to_index(W.n_body, 0);
+            lv_label_set_long_mode(W.n_body, LV_LABEL_LONG_WRAP);   // a long name takes two lines
+            lv_obj_set_width(W.n_body, 1);
+            lv_obj_set_flex_grow(W.n_body, 3);
+            lv_obj_set_flex_grow(title, 0);
+            lv_obj_set_width(title, LV_SIZE_CONTENT);
+            lv_obj_set_flex_align(head, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+        }
+    }
     W.g_route = ui_label(lp, F.body, T->text, "");
     lv_label_set_long_mode(W.g_route, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(W.g_route, LV_PCT(100));
@@ -2864,6 +2881,7 @@ static void update_nav(void) {
     const char *vb = vmfd_get_s(VF_VG_BODY);
     snprintf(b, sizeof b, "%s%s%s", sys ? sys : "--", body && vb ? "  >  " : "", body && vb ? body : "");
     ui_set_text(W.n_sys, ui_up(b));
+    show(W.n_sys, sys && *sys);   // nothing known: no line of "--"
     ui_set_text(W.n_body, vb && *vb ? vb : place ? place : body ? body : "");
     if (route) { snprintf(b, sizeof b, "%s %s", LV_SYMBOL_RIGHT, to); ui_set_text(W.g_route, b); }
     else ui_set_text(W.g_route, "");
