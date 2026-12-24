@@ -534,7 +534,7 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, mem: &mut crate
         speak(cfg, line, stop)?;
         return Ok(None);
     }
-    if crate::voice::song_ask(&crate::voice::fold(&text, "computer")) {
+    if crate::voice::song_ask(&crate::voice::fold(&text, "computer")) || crate::voice::song_ask(&crate::voice::fold(&text, &cfg.name)) {
         SONG_ASKED.store(true, Ordering::Relaxed);
         let line = "Sure. What song or artist would you like to hear?";
         log_line("ai", line);
@@ -936,7 +936,10 @@ fn doing_prompt() -> String {
          offered (you offered music and they said yes: play the radio), do it: say in a few words that you are, and end \
          your reply with the command in double curly brackets, copied exactly from this list, like {{{{do: play the radio}}}}. \
          To put the landing gear down at a height, use {{{{do: lower landing gear below 400 meters}}}} with the height in \
-         digits. Never do one the pilot didn't ask for or agree to, and never more than two in a reply. The brackets are \
+         digits. You can request songs on The People's Radio for the pilot, under their name: when they name a song or \
+         artist, use {{{{do: song request <the song or artist>}}}}, like {{{{do: song request daft punk}}}}; if they want to \
+         request one but haven't said which, ask what song or artist they'd like. Never say you can't request songs. \
+         Never do one the pilot didn't ask for or agree to, and never more than two in a reply. The brackets are \
          never read out. Commands: {list}."
     )
 }

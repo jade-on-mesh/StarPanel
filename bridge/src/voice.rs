@@ -155,6 +155,38 @@ pub fn list_mics() -> Vec<String> {
 /// What the recognisers listen for: every built-in phrase, the plainest ways of saying each
 /// catalog command and the game's actions (every catalog phrase still works said to the
 /// companion or typed).
+/// The companion's name, said on its own ("Nova", "hey Nova"): it answers "Yes?" instead of the
+/// chime, with or without the wake word. Set before the voice starts.
+pub static CALL_NAME: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+/// The ways of calling the companion by name (none without a usable name).
+pub fn call_phrases() -> Vec<&'static str> {
+    static MADE: std::sync::Mutex<Option<(String, Vec<&'static str>)>> = std::sync::Mutex::new(None);
+    let name: String = CALL_NAME.lock().expect("call name").to_lowercase().chars().map(|c| if c.is_alphanumeric() || c == '\'' || c == ' ' { c } else { ' ' }).collect();
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    if name.len() < 2 {
+        return Vec::new();
+    }
+    let mut m = MADE.lock().expect("call phrases");
+    if let Some((n, v)) = &*m {
+        if *n == name {
+            return v.clone();
+        }
+    }
+    let v: Vec<&'static str> = [name.clone(), format!("hey {name}"), format!("ok {name}"), format!("okay {name}"), format!("{name} are you there")]
+        .into_iter()
+        .map(|p| &*Box::leak(p.into_boxed_str()))
+        .collect();
+    *m = Some((name, v.clone()));
+    v
+}
+
+/// Whether this is the companion being called by name.
+pub fn is_call(text: &str) -> bool {
+    let t = text.trim().to_lowercase();
+    call_phrases().iter().any(|p| *p == t)
+}
+
 pub fn grammar_phrases() -> Vec<(&'static str, Cmd)> {
     phrases_with(true)
 }
@@ -437,7 +469,14 @@ pub fn song_ask(t: &str) -> bool {
     let t = t.trim_start_matches("can you ").trim_start_matches("could you ").trim_start_matches("i'd like to ").trim_start_matches("i want to ").trim_start_matches("let's ");
     let base = ["request a song", "request a track", "make a request", "make a song request", "song request", "radio request", "request something", "put in a request", "send a request", "request a song from the radio", "request a song on the radio"];
     let st = ["", " from the people's radio", " on the people's radio", " to the people's radio", " from the radio", " on the radio", " to the radio", " from people's radio"];
-    base.iter().any(|b| st.iter().any(|x| t == format!("{b}{x}")))
+    if base.iter().any(|b| st.iter().any(|x| t == format!("{b}{x}"))) {
+        return true;
+    }
+    // Asked in other words, with no song named: "are you able to request songs", "do you take song requests".
+    let w: Vec<&str> = t.split_whitespace().collect();
+    let asks_request = w.iter().any(|x| x.starts_with("request"));
+    let about_music = w.iter().any(|x| matches!(*x, "song" | "songs" | "track" | "tracks" | "music" | "tune" | "tunes"));
+    asks_request && about_music && w.len() <= 12 && radio_request_text(t).is_none()
 }
 
 /// The song in a request sentence, if it is one.
@@ -986,6 +1025,10 @@ impl Voice {
             let all: Vec<&str> = list.iter().map(|(p, _)| *p).collect();
             let quiet: Vec<&str> = list.iter().filter(|(_, c)| *c == Cmd::Talk || *c == Cmd::StopListening).map(|(p, _)| *p).collect();
             writeln!(stdin, "QUIET {}", quiet.join("|"))?;
+            let calls = call_phrases();
+            if !calls.is_empty() {
+                writeln!(stdin, "CALL {}", calls.join("|"))?;
+            }
             writeln!(stdin, "PHRASES {}|{}", wake, all.join("|"))?;
         }
         stdin.flush()?;
@@ -1020,6 +1063,9 @@ impl Voice {
     pub fn command_for(&self, sentence: &str) -> Option<(&'static str, Cmd)> {
         let s = sentence.to_lowercase();
         let rest = s.strip_prefix(&self.wake.to_lowercase()).unwrap_or(&s).trim().to_owned();
+        if let Some(p) = call_phrases().into_iter().find(|p| *p == rest) {
+            return Some((p, Cmd::Talk));
+        }
         self.list.iter().find(|(p, _)| *p == rest).cloned()
     }
 }
@@ -1071,6 +1117,24 @@ impl Drop for Voice {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn calling_by_name() {
+        *CALL_NAME.lock().unwrap() = "Nova".into();
+        assert!(is_call("nova") && is_call("hey nova") && !is_call("nova gear down"));
+        *CALL_NAME.lock().unwrap() = String::new();
+        assert!(call_phrases().is_empty());
+    }
+
+    #[test]
+    fn song_asks() {
+        for t in ["can you request a song", "could you request a song for me please", "are you able to request songs", "do you take song requests", "request a song on the people's radio", "make a request"] {
+            assert!(song_ask(&fold(t, "computer")), "{t}");
+        }
+        for t in ["play daft punk on the radio", "radio off", "request landing"] {
+            assert!(!song_ask(&fold(t, "computer")), "{t}");
+        }
+    }
 
     #[test]
     fn the_games_power_off() {

@@ -957,6 +957,8 @@ async fn main() -> Result<()> {
         _ => None,
     };
     voiceaudio::MIC_GAIN.store(args.mic_gain.clamp(25, 400), std::sync::atomic::Ordering::Relaxed);
+    // The companion's name works as a call ("Nova?" → "Yes?") when the companion is set up.
+    *voice::CALL_NAME.lock().expect("call name") = companion::load_settings(&paths::data_dir()).config().map(|c| c.name).unwrap_or_default();
     let mut voice = if args.voice || args.speech {
         match voice::Voice::start(&args.wake, args.voice, args.tts_voice.as_deref(), args.mic.as_deref(), &args.voice_engine, &paths::data_dir(), args.tts_volume) {
             Ok(v) => {
@@ -1368,6 +1370,7 @@ async fn main() -> Result<()> {
         // The voice companion: settings changed in the app, push-to-talk, and its local questions.
         if companion::RELOAD.swap(false, std::sync::atomic::Ordering::Relaxed) {
             companion = companion::load_settings(&data_dir).config().map(|c| companion::Companion::start(c, data_dir.clone()));
+            *voice::CALL_NAME.lock().expect("call name") = companion.as_ref().map(|c| c.cfg.name.clone()).unwrap_or_default();
             if companion.is_none() {
                 companion::STATUS.lock().expect("companion").state = 0;
             } else if voice.is_none() {

@@ -362,6 +362,8 @@ pub fn grammar(wake: &str, phrases: &[&str]) -> String {
         all.extend(phrases.iter().map(|p| p.to_string()));
         all.extend(aliases);
     }
+    // The companion's name on its own: always heard, no chime (it answers in words).
+    all.extend(crate::voice::call_phrases().iter().map(|p| p.to_string()));
     all.push("[unk]".into());
     serde_json::to_string(&all).unwrap_or_default()
 }
@@ -477,8 +479,14 @@ fn listen(data_dir: &Path, wake: &str, phrases: &[&'static str], mic: Option<&st
             let _ = tx.send(Heard::Missed(text.replace("[unk]", "…"), conf));
             return true;
         }
-        // The wake word alone: the tone, then a few seconds to say the command.
+        // The companion called by name: no chime, it says "Yes?" (with or without the wake word first).
         let wl = wake.trim().to_lowercase();
+        let called = text.strip_prefix(&format!("{wl} ")).unwrap_or(&text);
+        if crate::voice::is_call(called) {
+            let _ = tx.send(Heard::Phrase(called.to_owned(), conf.max(0.5)));
+            return true;
+        }
+        // The wake word alone: the tone, then a few seconds to say the command.
         if !wl.is_empty() && text == wl {
             if !crate::voice::PAUSED.load(std::sync::atomic::Ordering::Relaxed) {
                 chime();
