@@ -755,7 +755,7 @@ static bool page_fits(int page) {
     return false;
 }
 
-static int desired_theme(void) {
+static int desired_theme_raw(void) {
     if (s_forced_theme >= 0) return s_forced_theme;
     int night = vmfd_theme_by_code("NIGHT");
     if (g_settings.night_auto && vmfd_b(VF_LIGHT_AMP) && night >= 0) return night;
@@ -770,6 +770,16 @@ static int desired_theme(void) {
         return t;
     }
     return g_settings.fallback < VMFD_THEME_COUNT ? g_settings.fallback : 0;
+}
+
+static int desired_theme(void) {
+    int t = desired_theme_raw();
+    // Your own theme, picked before the app has sent it (a panel just started): the maker's for now.
+    if (t == vmfd_user_theme_index() && !vmfd_user_theme_ready()) {
+        t = vmfd_ui_auto_theme();
+        if (t < 0) t = g_settings.fallback < VMFD_THEME_COUNT - 1 ? g_settings.fallback : 0;
+    }
+    return t;
 }
 
 int vmfd_ui_auto_theme(void) {
@@ -6628,7 +6638,7 @@ static void build_overlays(void) {
 }
 
 void ui_rebuild(void) {
-    T = &VMFD_THEMES[s_theme];
+    T = vmfd_theme_at(s_theme);
     s_content_w0 = 0;  // set again by a layout with a column of page buttons
     pick_fonts();
     if (s_toast_timer) { lv_timer_delete(s_toast_timer); s_toast_timer = NULL; }
@@ -6951,6 +6961,26 @@ void vmfd_ui_tick(void) {
         }
         was = now_mine;
     }
+    // Your own theme from the app's Theme designer: taken in whenever it changes; a panel showing
+    // it (or its Settings page, which lists it) is rebuilt.
+    {
+        static int32_t seen = -1;
+        int32_t rev = vmfd_i(VF_UTHEME_REV, -1);
+        if (rev == 0 && seen != 0) {
+            // Deleted in the app: panels showing it go back to their maker's theme.
+            seen = 0;
+            if (vmfd_user_theme_ready()) {
+                vmfd_user_theme_clear();
+                ui_rebuild_soon();
+            }
+        } else if (rev > 0 && rev != seen) {
+            seen = rev;
+            if (vmfd_user_theme_set(vmfd_get_s(VF_UTHEME_NAME), vmfd_get_s(VF_UTHEME_C1), vmfd_get_s(VF_UTHEME_C2),
+                                    vmfd_get_s(VF_UTHEME_STYLE)) == 0 &&
+                (s_theme == vmfd_user_theme_index() || desired_theme() == vmfd_user_theme_index() || s_page == PG_SET))
+                ui_rebuild_soon();
+        }
+    }
     update_chrome();
     if (g_layout == VMFD_LAYOUT_MFD) {
         if (T->chrome == VT_CHROME_ORIGIN || T->chrome == VT_CHROME_STD) update_origin();
@@ -7133,7 +7163,7 @@ void vmfd_ui_init(vmfd_layout_t layout, int w, int h) {
 }
 
 int vmfd_theme_count(void) { return VMFD_THEME_COUNT; }
-const char *vmfd_theme_name(int i) { return (i >= 0 && i < VMFD_THEME_COUNT) ? VMFD_THEMES[i].name : ""; }
+const char *vmfd_theme_name(int i) { return (i >= 0 && i < VMFD_THEME_COUNT) ? vmfd_theme_at(i)->name : ""; }
 const char *vmfd_theme_code(int i) { return (i >= 0 && i < VMFD_THEME_COUNT) ? VMFD_THEMES[i].code : ""; }
 void vmfd_ui_force_theme(int index) { s_forced_theme = index; }
 void vmfd_ui_set_trip_layout(int layout) {

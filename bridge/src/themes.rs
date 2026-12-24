@@ -15,6 +15,8 @@ pub const CODES: &[(&str, &str)] = &[
     ("ESPR", "Esperia"), ("TMBL", "Tumbril"), ("RACE", "Mirai"), ("TRIP", "StarTrip"),
     ("GLASS", "Glass cockpit"), ("STEAM", "Steam gauges"), ("PHOS", "Phosphor CRT"),
     ("VECT", "Vector wireframe"), ("NIGHT", "Night red"), ("HIVIS", "High visibility"),
+    // Your own theme from the Theme designer (usertheme.rs): always last.
+    ("USER", "Your theme"),
 ];
 
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
@@ -86,6 +88,7 @@ pub fn picture(code: &str) -> Option<&'static [u8]> {
         "GLASS" => include_bytes!("../assets/themes/GLASS.jpg"),
         "STEAM" => include_bytes!("../assets/themes/STEAM.jpg"),
         "PHOS" => include_bytes!("../assets/themes/PHOS.jpg"),
+        "USER" => include_bytes!("../assets/themes/USER.jpg"),
         "VECT" => include_bytes!("../assets/themes/VECT.jpg"),
         "NIGHT" => include_bytes!("../assets/themes/NIGHT.jpg"),
         "HIVIS" => include_bytes!("../assets/themes/HIVIS.jpg"),

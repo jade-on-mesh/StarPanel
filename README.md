@@ -86,6 +86,8 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
 
 ## Coming in 2.0 (on main, not released yet)
 
+- **Theme designer.** Make a theme of your own in the app (Theme designer): pick five colours (ground, accent, text, dim text, alarm) and the rest are worked out from them, or set every colour yourself; then the frames, gauges, typeface (open fonts only), layout, button shape, corners and lines, capitals, segmented bars, scanlines and more, with a sketch of the Flight page as you go. Text has to stay readable: a theme saves only when every colour pair passes the same contrast check as the built-in themes (4.5:1), and *Fix it* nudges a colour until it does. Saved, it's on every panel as *Your theme* (it shows in the panels' theme lists only once you've made one); a panel using it changes the moment you save again. Export a theme as a file to share it, and import someone else's.
+
 - **Approach and landing guide** (off by default; turn on *Landing guide* in Settings). Coming in to land (under 300 m and coming down), a card comes up over the Flight and Navigation pages: a height tape with your ship on it, your sink rate against the one to aim for at that height (slower near the ground), the time to the ground, and the gear (red if it's still up below 60 m). At touchdown it grades the landing from how fast you came down (A under 1.5 m/s, B under 3, C under 5, D faster or with the gear up) and keeps the last 20 in landings.json. The game doesn't say where the pad is, so there's no glide slope to a pad.
 
 ## New in 1.3.10

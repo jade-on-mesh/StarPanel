@@ -121,6 +121,25 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
 .throw:first-child { border-top: 0; }
 .throw img, .throw .thnone { width: 200px; aspect-ratio: 5 / 3; border-radius: 6px; object-fit: cover; background: var(--bg); color: var(--dim); display: flex; align-items: center; justify-content: center; font-size: 12px; text-align: center; }
 .throw select { min-width: 220px; }
+.ut-sw { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px 16px; padding: 12px 0 4px; }
+.ut-sw label, .ut-fine label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+.ut-fine { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 14px; padding: 10px 0; }
+.ut-sw input[type=color], .ut-fine input[type=color] { width: 100%; height: 38px; padding: 2px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); }
+.ut-bad input[type=color] { outline: 3px solid var(--warn); outline-offset: 1px; }
+.ut-checks { display: flex; flex-wrap: wrap; gap: 8px 20px; padding: 8px 0; }
+.ut-checks label { display: flex; align-items: center; gap: 8px; }
+#ut-problems li { margin: 4px 0; }
+#ut-problems li button { margin-left: 8px; }
+.ut-pv { border-radius: 10px; overflow: hidden; aspect-ratio: 5 / 3; max-width: 640px; display: grid; grid-template-columns: 16% 1fr 22%; grid-template-rows: 12% 1fr 13%; gap: 2%; padding: 2%; box-sizing: border-box; font-size: clamp(9px, 1.6vw, 15px); }
+.ut-pv .b { display: flex; flex-direction: column; justify-content: center; padding: 4% 6%; box-sizing: border-box; min-width: 0; }
+.ut-pv .top { grid-column: 1 / 4; flex-direction: row; justify-content: space-between; align-items: center; }
+.ut-pv .rail, .ut-pv .act { gap: 6%; justify-content: flex-start; padding: 0; background: none !important; border: 0 !important; }
+.ut-pv .k { padding: .35em .5em; text-align: center; white-space: nowrap; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.ut-pv .mid { display: grid; grid-template-columns: 1fr 1fr; gap: 6%; padding: 4%; }
+.ut-pv .big { font-size: 2.2em; font-weight: 700; line-height: 1; }
+.ut-pv .bar { height: 0.55em; margin-top: 0.3em; }
+.ut-pv .strip { grid-column: 1 / 4; flex-direction: row; align-items: stretch; gap: 1.5%; padding: 0; background: none !important; border: 0 !important; }
+.ut-pv .strip .k { flex: 1; }
 </style>
 </head>
 <body>
@@ -133,6 +152,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
   <button data-tab="wall">Wall layout</button>
   <button data-tab="themes">Themes</button>
   <button data-tab="mypage">Page designer</button>
+  <button data-tab="mytheme">Theme designer</button>
   <button data-tab="logbook">Logbook</button>
   <button data-tab="flash">Flash a panel</button>
   <button data-tab="options">Options</button>
@@ -335,6 +355,53 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
         <label>Game action <input type="text" id="mp-action" placeholder="v_toggle_landing_system"><span class="dim">The action's name from the game's key bindings. Its key is pressed when the game won't take it over telemetry.</span></label>
       </div>
     </div>
+  </section>
+  <section id="mytheme" class="hide">
+    <h1>Theme designer</h1>
+    <p class="lead">Make a theme of your own. Save it and it's on every panel as <b>Your theme</b>: pick it on the Themes page or in a panel's settings. Text has to stay readable, so a theme is saved only when every colour pair passes the same contrast check as the built-in themes (4.5:1).</p>
+    <div class="card"><h2>Colours</h2>
+      <div class="fields" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr)">
+        <label>Name <input type="text" id="ut-name" maxlength="24" placeholder="My theme"></label>
+        <label>Start from <select id="ut-start"><option value="">Keep what's here</option><option value="dark">A dark theme</option><option value="light">A light theme</option></select></label>
+      </div>
+      <div class="ut-sw">
+        <label>Ground <input type="color" id="ut-q-bg"></label>
+        <label>Accent <input type="color" id="ut-q-accent"></label>
+        <label>Text <input type="color" id="ut-q-text"></label>
+        <label>Dim text <input type="color" id="ut-q-dim"></label>
+        <label>Alarm <input type="color" id="ut-q-warning"></label>
+      </div>
+      <p class="dim">These five set the rest: boxes, lines, lamps and the text on buttons are worked out from them. Change any of them below.</p>
+      <details><summary>Every colour</summary><div class="ut-fine" id="ut-fine"></div></details>
+      <h2 style="margin-top:14px">Readability</h2>
+      <ul id="ut-problems" class="dim"></ul>
+    </div>
+    <div class="card"><h2>Shape and type</h2>
+      <div class="fields" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+        <label>Frames <select id="ut-frame"></select></label>
+        <label>Gauges <select id="ut-gauge"></select></label>
+        <label>Type <select id="ut-font"></select><span class="dim">Open fonts only, never a maker's own.</span></label>
+        <label>Layout <select id="ut-chrome"></select></label>
+        <label>Buttons <select id="ut-shape"></select></label>
+        <label>Corners <input type="range" id="ut-radius" min="0" max="24"><span class="dim" id="ut-radius-t"></span></label>
+        <label>Lines <select id="ut-border"><option value="1">Thin</option><option value="2">Medium</option><option value="3">Thick</option><option value="4">Heavy</option></select></label>
+      </div>
+      <div class="ut-checks">
+        <label><input type="checkbox" id="ut-upper"> Labels in capitals</label>
+        <label><input type="checkbox" id="ut-segments"> Bars in segments</label>
+        <label><input type="checkbox" id="ut-shapes"> Shape marks on caution and warning lamps</label>
+        <label><input type="checkbox" id="ut-big"> Larger text</label>
+        <label><input type="checkbox" id="ut-outline"> Wireframe (outlines, no fills)</label>
+        <label><input type="checkbox" id="ut-scan"> Scanlines</label>
+        <label><input type="checkbox" id="ut-grad"> Background shades toward the top</label>
+        <label><input type="checkbox" id="ut-light"> Light theme</label>
+      </div>
+    </div>
+    <div class="card"><h2>Preview</h2>
+      <div id="ut-pv"></div>
+      <p class="dim">A sketch of the Flight page in your colours. The type here is only close: the panels draw it in the font you picked. Save to see the real thing on a panel set to Your theme.</p>
+    </div>
+    <div class="row"><button class="btn" id="ut-save">Save and send to the panels</button><button class="btn ghost" id="ut-export">Export as file</button><button class="btn ghost" id="ut-import-b">Import a file</button><input type="file" id="ut-import" accept=".json,application/json" hidden><button class="btn ghost" id="ut-del">Delete the theme</button><span id="ut-msg" class="dim"></span></div>
   </section>
   <section id="logbook" class="hide">
     <h1>Logbook</h1>
@@ -630,6 +697,7 @@ function show(tab) {
   if (tab === "logbook") loadLogbook();
   if (tab === "themes") loadThemes();
   if (tab === "mypage") loadMyPage();
+  if (tab === "mytheme") loadMyTheme();
 }
 document.querySelectorAll("nav button[data-tab]").forEach((b) => b.onclick = () => show(b.dataset.tab));
 document.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => show(b.dataset.go));
@@ -719,6 +787,151 @@ $("mp-clear").onclick = async () => {
   if (!confirm("Remove your page from the panels? Its layout is cleared too.")) return;
   const r = await api("/api/mypage", { page: { enabled: false, name: "", cols: 3, rows: 3, widgets: [], rev: MP.rev } });
   MP = r.page; mpSel = -1; $("mp-name").value = ""; mpDraw(); $("mp-msg").textContent = "Removed.";
+};
+
+
+// ---- Theme designer ----------------------------------------------------------------------------
+let UT = null, UTL = null;
+const UT_COLS = [["bg", "Ground"], ["bg2", "Ground toward the top"], ["panel", "Boxes"], ["panel2", "Raised boxes"], ["line", "Lines"], ["text", "Text"], ["dim", "Dim text"],
+  ["accent", "Accent"], ["on_accent", "Text on the accent"], ["accent2", "Second accent"], ["ok", "OK"], ["caution", "Caution"], ["on_caution", "Text on caution"],
+  ["warning", "Warning"], ["on_warning", "Text on warning"], ["lamp_off", "Unlit lamp"], ["lamp_off_text", "Unlit lamp's text"]];
+const utRgb = (h) => { const v = parseInt(String(h || "#000000").replace("#", ""), 16) || 0; return [v >> 16 & 255, v >> 8 & 255, v & 255]; };
+const utHex = (c) => "#" + c.map((x) => Math.max(0, Math.min(255, Math.round(x))).toString(16).padStart(2, "0")).join("").toUpperCase();
+const utMix = (a, b, t) => { const x = utRgb(a), y = utRgb(b); return utHex(x.map((v, i) => v + (y[i] - v) * t)); };
+const utLum = (h) => utRgb(h).map((c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }).reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0);
+const utCon = (a, b) => { const x = utLum(a), y = utLum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+// The same pairs as the panels' check (vmfd_theme_check): [fg, bg, what].
+const UT_PAIRS = [["text", "bg", "Text on the ground"], ["text", "panel", "Text in boxes"], ["text", "panel2", "Text in raised boxes"], ["dim", "bg", "Dim text on the ground"],
+  ["dim", "panel", "Dim text in boxes"], ["dim", "panel2", "Dim text in raised boxes"], ["accent", "panel", "The accent in boxes"], ["accent", "panel2", "The accent in raised boxes"],
+  ["accent2", "panel", "The second accent in boxes"], ["on_accent", "accent", "Text on the accent"], ["ok", "panel", "OK in boxes"], ["caution", "panel", "Caution in boxes"],
+  ["warning", "panel", "Warning in boxes"], ["on_caution", "caution", "Text on caution"], ["on_warning", "warning", "Text on warning"], ["lamp_off_text", "lamp_off", "Text on an unlit lamp"]];
+function utBest(bg, a, b) { return utCon(a, bg) >= utCon(b, bg) ? a : b; }
+// Nudges fg lighter or darker (whichever way can get there) until it reads on every one of bgs.
+function utFix(fg, bgs) {
+  bgs = [].concat(bgs);
+  const dark = bgs.reduce((s, b) => s + utLum(b), 0) / bgs.length < 0.18, end = dark ? "#FFFFFF" : "#000000";
+  for (let t = 0; t <= 1.0001; t += 0.02) { const c = utMix(fg, end, t); if (bgs.every((b) => utCon(c, b) >= 4.55)) return c; }
+  return end;
+}
+// The colour named by key, made readable on everything it's drawn on.
+const utFixKey = (k) => { UT[k] = utFix(UT[k], UT_PAIRS.filter(([f]) => f === k).map(([, b]) => UT[b])); };
+// From the five quick colours, the rest.
+function utDerive() {
+  const t = UT, light = utLum(t.bg) > 0.4;
+  t.panel = utMix(t.bg, t.text, light ? 0.05 : 0.06);
+  t.panel2 = utMix(t.bg, t.text, light ? 0.1 : 0.12);
+  t.line = utMix(t.bg, t.accent, 0.45);
+  t.on_accent = utBest(t.accent, utMix(t.bg, light ? "#FFFFFF" : "#000000", 0.5), light ? "#FFFFFF" : "#0A0A0A");
+  t.accent2 = utMix(t.accent, t.text, 0.45);
+  t.ok = light ? "#11795B" : "#6FE3A0";
+  t.caution = light ? "#8A5A00" : "#F2D04A";
+  t.on_caution = utBest(t.caution, "#000000", "#FFFFFF");
+  t.on_warning = utBest(t.warning, "#000000", "#FFFFFF");
+  t.lamp_off = t.panel;
+  t.lamp_off_text = utMix(t.text, t.dim, 0.5);
+  t.bg2 = $("ut-grad").checked ? utMix(t.bg, t.accent, 0.08) : "#000000";
+  t.light = light; $("ut-light").checked = light;
+  // Whatever still doesn't read is nudged until it does.
+  for (const [f, b] of UT_PAIRS) if (utCon(t[f], t[b]) < 4.5) utFixKey(f);
+}
+function utProblems() { return UT_PAIRS.filter(([f, b]) => utCon(UT[f], UT[b]) < 4.5).map(([f, b, w]) => ({ f, b, w, r: utCon(UT[f], UT[b]) })); }
+async function loadMyTheme() {
+  const r = await api("/api/mytheme");
+  UTL = r; UT = Object.assign({}, r.blank, r.theme || {});
+  const fill = (id, l) => $(id).innerHTML = l.map((o) => `<option value="${o.v}">${esc(o.name)}</option>`).join("");
+  fill("ut-frame", r.frames); fill("ut-gauge", r.gauges); fill("ut-font", r.fonts); fill("ut-chrome", r.chromes); fill("ut-shape", r.shapes);
+  $("ut-fine").innerHTML = UT_COLS.map(([k, n]) => `<label data-k="${k}">${esc(n)} <input type="color" id="ut-c-${k}"></label>`).join("");
+  UT_COLS.forEach(([k]) => $("ut-c-" + k).oninput = () => { UT[k] = $("ut-c-" + k).value.toUpperCase(); if (k === "bg2") $("ut-grad").checked = UT.bg2 !== "#000000"; utShow(); });
+  $("ut-msg").textContent = r.saved ? "" : "No theme of your own yet: this is a starting point.";
+  utShow();
+}
+function utShow() {
+  const t = UT;
+  $("ut-name").value = t.name || "";
+  ["bg", "accent", "text", "dim", "warning"].forEach((k) => $("ut-q-" + k).value = t[k]);
+  UT_COLS.forEach(([k]) => $("ut-c-" + k).value = t[k]);
+  ["frame", "gauge", "font", "chrome", "shape", "border"].forEach((k) => $("ut-" + k).value = String(t[k]));
+  $("ut-radius").value = t.radius; $("ut-radius-t").textContent = t.radius ? t.radius + " px" : "Square";
+  ["upper", "segments", "shapes", "big", "outline", "scan", "light"].forEach((k) => $("ut-" + k).checked = !!t[k]);
+  $("ut-grad").checked = t.bg2 && t.bg2 !== "#000000";
+  const bad = utProblems();
+  document.querySelectorAll("#ut-fine label").forEach((l) => l.classList.toggle("ut-bad", bad.some((p) => p.f === l.dataset.k)));
+  $("ut-problems").innerHTML = bad.length ? bad.map((p, i) => `<li><b>${esc(p.w)}</b> is hard to read (${p.r.toFixed(1)}:1, needs 4.5:1).<button class="btn ghost" data-i="${i}">Fix it</button></li>`).join("")
+    : "<li>Every text is readable.</li>";
+  $("ut-problems").querySelectorAll("button").forEach((b) => b.onclick = () => { utFixKey(bad[+b.dataset.i].f); utShow(); });
+  $("ut-save").disabled = bad.length > 0;
+  utPreview();
+}
+function utFontCss(f) {
+  return ({ 1: "italic 600 1em 'Barlow Condensed','Arial Narrow',sans-serif", 3: "600 1em 'Barlow Condensed','Arial Narrow',sans-serif", 5: "1em 'Share Tech Mono',ui-monospace,monospace",
+    14: "600 1em 'Kode Mono',ui-monospace,monospace", 4: "600 0.9em 'Michroma',Verdana,sans-serif", 12: "0.9em 'Audiowide',Verdana,sans-serif", 6: "600 0.9em 'Orbitron',Verdana,sans-serif",
+    8: "italic 700 1em 'Exo 2',sans-serif", 11: "italic 600 1em 'Titillium Web',sans-serif", 13: "italic 600 1em 'Sofia Sans Condensed','Arial Narrow',sans-serif", 10: "600 1em 'Antonio','Arial Narrow',sans-serif" })[f] || "600 1em system-ui,sans-serif";
+}
+function utPreview() {
+  const t = UT, up = (s) => t.upper ? s.toUpperCase() : s, rad = t.radius + "px", bw = t.border + "px";
+  const box = (extra) => `background:${t.outline ? "transparent" : t.panel};border:${t.frame === 8 ? 0 : bw} solid ${t.line};border-radius:${t.frame === 1 ? rad : t.frame === 2 ? "0" : Math.min(t.radius, 4) + "px"};${extra || ""}`;
+  const clip = t.shape === 1 ? "clip-path:polygon(8% 0,100% 0,92% 100%,0 100%);" : t.shape === 2 ? "clip-path:polygon(8% 0,92% 0,100% 50%,92% 100%,8% 100%,0 50%);" : "";
+  const key = (s, on, c) => `<div class="k" style="${clip}border-radius:${t.shape === 5 ? "999px" : (t.shape ? 0 : Math.min(t.radius, 6) + "px")};background:${on ? (c || t.accent) : t.lamp_off};color:${on ? (c === t.warning ? t.on_warning : c === t.caution ? t.on_caution : t.on_accent) : t.lamp_off_text};border:1px solid ${on ? "transparent" : t.line}">${esc(up(s))}</div>`;
+  const bar = (v, c) => t.segments
+    ? `<div class="bar" style="display:flex;gap:2px">${Array.from({ length: 10 }, (_, i) => `<span style="flex:1;background:${i < v * 10 ? c : t.panel2}"></span>`).join("")}</div>`
+    : `<div class="bar" style="background:${t.panel2};border-radius:2px"><div style="width:${v * 100}%;height:100%;background:${c};border-radius:2px"></div></div>`;
+  const ground = t.bg2 && t.bg2 !== "#000000" ? `linear-gradient(to top, ${t.bg}, ${t.bg2})` : t.bg;
+  const scan = t.scan ? `background-image:repeating-linear-gradient(0deg, rgba(0,0,0,.18) 0 1px, transparent 1px 3px), ${ground};` : `background:${ground};`;
+  $("ut-pv").innerHTML = `<div class="ut-pv" role="img" aria-label="Preview of the Flight page in your theme" style="${scan}color:${t.text};font:${utFontCss(+t.font)};${t.big ? "font-size:clamp(10px,1.8vw,17px);" : ""}">
+    <div class="b top" style="${box()}"><span style="color:${t.accent}">${esc(up("Drake Cutlass Black"))}</span><span style="color:${t.dim}">${esc(up("Flight"))} · 12:41</span></div>
+    <div class="b rail">${key("FLT", true)}${key("NAV", false)}${key("SHLD", false)}${key("SET", false)}</div>
+    <div class="b mid" style="${box()}">
+      <div><span style="color:${t.dim}">${esc(up("Speed"))}</span><div class="big">212</div><span style="color:${t.dim}">m/s</span></div>
+      <div><span style="color:${t.dim}">${esc(up("Altitude"))}</span><div class="big">1.4k</div><span style="color:${t.dim}">m</span></div>
+      <div><span style="color:${t.dim}">${esc(up("Hydrogen"))}</span>${bar(0.72, t.accent)}</div>
+      <div><span style="color:${t.caution}">${esc(up("Quantum low"))} 18%</span>${bar(0.18, t.caution)}</div>
+    </div>
+    <div class="b act">${key("Gear", true)}${key("Lights", false)}${key("Shields", true, t.ok)}${key("Missile", true, t.warning)}</div>
+    <div class="b strip">${key("PWR", true)}${key("WPN", false)}${key("THR", false)}${key("QT", true, t.caution)}${key("HIT", true, t.warning)}</div>
+  </div>`;
+}
+["bg", "accent", "text", "dim", "warning"].forEach((k) => $("ut-q-" + k).oninput = () => { UT[k] = $("ut-q-" + k).value.toUpperCase(); utDerive(); utShow(); });
+$("ut-name").oninput = () => UT.name = $("ut-name").value;
+["frame", "gauge", "font", "chrome", "shape", "border"].forEach((k) => $("ut-" + k).onchange = () => { UT[k] = +$("ut-" + k).value; utShow(); });
+$("ut-radius").oninput = () => { UT.radius = +$("ut-radius").value; utShow(); };
+["upper", "segments", "shapes", "big", "outline", "scan", "light"].forEach((k) => $("ut-" + k).onchange = () => { UT[k] = $("ut-" + k).checked; utShow(); });
+$("ut-grad").onchange = () => { UT.bg2 = $("ut-grad").checked ? utMix(UT.bg, UT.accent, 0.08) : "#000000"; utShow(); };
+$("ut-start").onchange = () => {
+  const v = $("ut-start").value; $("ut-start").value = "";
+  if (v === "dark") Object.assign(UT, { bg: "#0A0F14", accent: "#7CC4FF", text: "#EEF2F6", dim: "#A8B8C8", warning: "#FF6A6A" });
+  if (v === "light") Object.assign(UT, { bg: "#F2F4F7", accent: "#1F4E8C", text: "#101820", dim: "#46566A", warning: "#B3261E" });
+  if (v) { utDerive(); utShow(); }
+};
+$("ut-save").onclick = async () => {
+  UT.name = $("ut-name").value.trim() || "My theme";
+  const r = await api("/api/mytheme", { theme: UT });
+  if (!r.ok) { $("ut-msg").textContent = "Not saved: " + (r.problems || []).map((p) => String(p).split("|").pop()).join("; "); return; }
+  UT = Object.assign({}, UTL.blank, r.theme); utShow();
+  $("ut-msg").textContent = "Saved and sent. Pick Your theme on the Themes page (or on a panel) to use it; a panel already using it changes at once.";
+};
+$("ut-export").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(Object.assign({}, UT, { rev: 0 }), null, 2)], { type: "application/json" }));
+  a.download = (UT.name || "theme").replace(/[^A-Za-z0-9 _.-]/g, "").trim().replace(/ +/g, " ") + ".starscreen-theme.json";
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
+$("ut-import-b").onclick = () => $("ut-import").click();
+$("ut-import").onchange = async () => {
+  const f = $("ut-import").files[0]; $("ut-import").value = "";
+  if (!f) return;
+  try {
+    const j = JSON.parse(await f.text());
+    const keep = {};
+    for (const k of Object.keys(UTL.blank)) if (k in j && typeof j[k] === typeof UTL.blank[k]) keep[k] = j[k];
+    for (const [k] of UT_COLS) if (keep[k] && !/^#[0-9A-Fa-f]{6}$/.test(keep[k])) delete keep[k];
+    UT = Object.assign({}, UTL.blank, keep); utShow();
+    $("ut-msg").textContent = "Imported. Save it to send it to the panels.";
+  } catch (e) { $("ut-msg").textContent = "That file isn't a StarScreen theme."; }
+};
+$("ut-del").onclick = async () => {
+  if (!confirm("Delete your theme? Panels using it go back to their maker's theme.")) return;
+  await api("/api/mytheme", { delete: true });
+  await loadMyTheme(); $("ut-msg").textContent = "Deleted.";
 };
 
 // ---- Themes ------------------------------------------------------------------------------------

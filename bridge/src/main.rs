@@ -8,6 +8,7 @@
 mod body;
 mod coord;
 mod custompage;
+mod usertheme;
 mod landing;
 mod demo;
 mod extras;
@@ -1970,6 +1971,7 @@ async fn main() -> Result<()> {
         let radio_on = radio::PLAYING.load(std::sync::atomic::Ordering::Relaxed);
         snap.put(fields_gen::id::RADIO_ON, wire::Value::Bool(radio_on));
         custompage::publish(&data_dir, &mut snap);
+        usertheme::publish(&data_dir, &mut snap);
         if args.landing_guide {
             landing.publish(&live, &mut snap);
         }

@@ -3,6 +3,7 @@
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
+#include <stdbool.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -99,6 +100,15 @@ int vmfd_theme_for_class(const char *cls);
 // Index of the theme for a maker code, or -1.
 int vmfd_theme_for_maker(const char *code);
 int vmfd_theme_by_code(const char *code);
+
+// Your own theme (the app's Theme designer): always the last entry; vmfd_theme_at gives it once
+// the app has sent one, and the stand-in entry before that.
+const vmfd_theme_t *vmfd_theme_at(int i);
+int vmfd_user_theme_index(void);
+bool vmfd_user_theme_ready(void);
+// 0: set; -1: malformed; -2: some text wouldn't be readable (kept as it was).
+void vmfd_user_theme_clear(void);
+int vmfd_user_theme_set(const char *name, const char *c1, const char *c2, const char *style);
 
 double vmfd_contrast(uint32_t a, uint32_t b);
 // Appends one line per failure to report; returns the number of failures.

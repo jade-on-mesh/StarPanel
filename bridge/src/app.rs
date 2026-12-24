@@ -979,6 +979,30 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             let saved = crate::custompage::save(&data_dir(), page)?;
             json_ok(&stream, &json!({"ok": true, "page": saved}))
         }
+        // Your own theme (2.0): the theme designer.
+        ("GET", "/api/mytheme") => {
+            let t = crate::usertheme::current(&data_dir());
+            let list = |l: &[(u8, &str)]| l.iter().map(|(v, n)| json!({"v": v, "name": n})).collect::<Vec<_>>();
+            use crate::usertheme as u;
+            json_ok(&stream, &json!({
+                "theme": t, "saved": t.is_some(), "blank": u::Theme::default(),
+                "frames": list(u::FRAMES), "gauges": list(u::GAUGES), "fonts": list(u::FONTS), "chromes": list(u::CHROMES), "shapes": list(u::SHAPES),
+            }))
+        }
+        ("POST", "/api/mytheme") => {
+            if body["delete"].as_bool() == Some(true) {
+                crate::usertheme::delete(&data_dir());
+                return json_ok(&stream, &json!({"ok": true}));
+            }
+            let t: crate::usertheme::Theme = match serde_json::from_value(body["theme"].clone()) {
+                Ok(t) => t,
+                Err(e) => return json_ok(&stream, &json!({"ok": false, "problems": [format!("|{e}")]})),
+            };
+            match crate::usertheme::save(&data_dir(), t)? {
+                Ok(t) => json_ok(&stream, &json!({"ok": true, "theme": t})),
+                Err(p) => json_ok(&stream, &json!({"ok": false, "problems": p})),
+            }
+        }
         ("GET", "/api/radio") => {
             let r = crate::radio::load(&data_dir());
             let playing = crate::radio::PLAYING.load(std::sync::atomic::Ordering::Relaxed);
@@ -1136,8 +1160,14 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 "port": p.port, "name": p.name, "board": p.board,
                 "theme": match p.theme { 0 => "AUTO".to_owned(), t => crate::themes::CODES.get(t as usize - 1).map(|(c, _)| c.to_string()).unwrap_or_default() },
             })).collect();
+            // Your own theme is listed once it's made, under its own name.
+            let mine = crate::usertheme::current(&data_dir());
             json_ok(&stream, &json!({
-                "themes": crate::themes::CODES.iter().map(|(c, n)| json!({"code": c, "name": n})).collect::<Vec<_>>(),
+                "themes": crate::themes::CODES.iter().filter_map(|(c, n)| match (*c, &mine) {
+                    ("USER", None) => None,
+                    ("USER", Some(t)) => Some(json!({"code": c, "name": format!("{} (yours)", t.name)})),
+                    _ => Some(json!({"code": c, "name": n})),
+                }).collect::<Vec<_>>(),
                 "global": c.global, "per": c.panels, "panels": panels,
             }))
         }

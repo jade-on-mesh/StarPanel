@@ -29,7 +29,9 @@ typedef struct {
     } v;
 } slot_t;
 
-static slot_t s_slots[VMFD_FIELD_COUNT];
+// On the heap (allocated at start with the text pool): 13 KB the ESP32 without PSRAM can't spare
+// in static memory.
+static slot_t *s_slots;
 // Text values live in a pool allocated at start, one slot per text field (kept off the static
 // memory, which the ESP32 without PSRAM has little of).
 static char (*s_str_pool)[VMFD_STR_MAX];
@@ -37,6 +39,7 @@ static int16_t s_str_slot[VMFD_FIELD_COUNT];
 static char s_str_none[VMFD_STR_MAX];
 
 static void str_pool_init(void) {
+    if (!s_slots) s_slots = calloc(VMFD_FIELD_COUNT, sizeof *s_slots);
     if (s_str_pool) return;
     int n = 0;
     for (int i = 0; i < VMFD_FIELD_COUNT; i++) s_str_slot[i] = (int16_t)(VMFD_FIELDS[i].type == VT_STR ? n++ : -1);
@@ -62,7 +65,7 @@ static int index_of(uint16_t id) {
 
 static const slot_t *slot(uint16_t id) {
     int i = index_of(id);
-    return (i >= 0 && s_slots[i].present) ? &s_slots[i] : NULL;
+    return (i >= 0 && s_slots && s_slots[i].present) ? &s_slots[i] : NULL;
 }
 
 bool vmfd_get_f(uint16_t id, float *out) {
@@ -108,13 +111,13 @@ bool vmfd_get_b(uint16_t id, bool *out) {
 
 const char *vmfd_get_s(uint16_t id) {
     int i = index_of(id);
-    if (i < 0 || !s_slots[i].present || VMFD_FIELDS[i].type != VT_STR) return NULL;
+    if (i < 0 || !s_slots || !s_slots[i].present || VMFD_FIELDS[i].type != VT_STR) return NULL;
     return str_of(i);
 }
 
 int vmfd_get_f4(uint16_t id, float out[4]) {
     int i = index_of(id);
-    if (i < 0 || !s_slots[i].present || VMFD_FIELDS[i].type != VT_F32X4) return 0;
+    if (i < 0 || !s_slots || !s_slots[i].present || VMFD_FIELDS[i].type != VT_F32X4) return 0;
     for (int k = 0; k < s_slots[i].n; k++) out[k] = s_slots[i].v.f4[k];
     return s_slots[i].n;
 }
@@ -310,6 +313,8 @@ static void apply_state(const uint8_t *p, size_t len) {
         o += need;
         if (i < 0) continue;            // a field from a newer bridge: skip it
         if (type != 0 && type != VMFD_FIELDS[i].type) continue;
+        if (!s_slots) str_pool_init();
+        if (!s_slots) continue;
         s_slots[i] = tmp;
         if (type == VT_STR) memcpy(str_of(i), str, VMFD_STR_MAX);
     }
@@ -827,7 +832,7 @@ static void handle_payload_(const uint8_t *p, size_t len) {
     switch (p[0]) {
         case 0x02:  // WELCOME
             if (!s_welcomed) {
-                memset(s_slots, 0, sizeof s_slots);
+                if (s_slots) memset(s_slots, 0, VMFD_FIELD_COUNT * sizeof *s_slots);
                 s_generation++;
             }
             // A bridge (re)starting numbers its pictures afresh: a picture kept from before could

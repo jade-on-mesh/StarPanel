@@ -1101,6 +1101,16 @@ pub mod id {
     pub const LAND_LAST1: u16 = 0x1B48;
     /// And the one before that
     pub const LAND_LAST2: u16 = 0x1B49;
+    /// Your theme's name
+    pub const UTHEME_NAME: u16 = 0x1B60;
+    /// Colours as RRGGBB, comma-separated: bg,panel,panel2,line,text,dim,accent,on_accent
+    pub const UTHEME_C1: u16 = 0x1B61;
+    /// More colours: accent2,ok,caution,on_caution,warning,on_warning,lamp_off,lamp_off_text,bg2 (bg2 000000: flat)
+    pub const UTHEME_C2: u16 = 0x1B62;
+    /// "frame,gauge,radius,border,flags,font,chrome,shape"
+    pub const UTHEME_STYLE: u16 = 0x1B63;
+    /// Changes whenever the theme does
+    pub const UTHEME_REV: u16 = 0x1B64;
 }
 
 pub const FIELDS: &[(u16, &str, Ty)] = &[
@@ -1652,4 +1662,9 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1B47, "land_last0", Ty::Str),
     (0x1B48, "land_last1", Ty::Str),
     (0x1B49, "land_last2", Ty::Str),
+    (0x1B60, "utheme_name", Ty::Str),
+    (0x1B61, "utheme_c1", Ty::Str),
+    (0x1B62, "utheme_c2", Ty::Str),
+    (0x1B63, "utheme_style", Ty::Str),
+    (0x1B64, "utheme_rev", Ty::I32),
 ];

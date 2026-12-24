@@ -3142,9 +3142,12 @@ static void theme_pick_cb(lv_event_t *e) {
 
 #define VMFD_THEME_MAX 48  // as many as g_settings.maker_theme has room for
 
+// Your own theme is listed once the app has sent it (made in its Theme designer).
+static bool theme_listed(int i) { return i != vmfd_user_theme_index() || vmfd_user_theme_ready(); }
+
 static bool theme_is_generic(int i) {
     // Generic themes are not tied to a maker or a ship class.
-    return i >= 0 && i < VMFD_THEME_COUNT && !VMFD_THEMES[i].makers[0] && VMFD_THEMES[i].variant == VT_VAR_NONE;
+    return i >= 0 && i < VMFD_THEME_COUNT && theme_listed(i) && !VMFD_THEMES[i].makers[0] && VMFD_THEMES[i].variant == VT_VAR_NONE;
 }
 
 static void maker_pick_cb(lv_event_t *e) {
@@ -3780,7 +3783,7 @@ void settings_build(lv_obj_t *content) {
     lv_obj_set_width(gh, LV_PCT(100));
     theme_btn(p, 0, autoname, T, bw, bh, g_settings.theme == 0);
     for (int i = 0; i < VMFD_THEME_COUNT; i++)
-        theme_btn(p, i + 1, VMFD_THEMES[i].name, &VMFD_THEMES[i], bw, bh, g_settings.theme == i + 1);
+        if (theme_listed(i)) theme_btn(p, i + 1, vmfd_theme_at(i)->name, vmfd_theme_at(i), bw, bh, g_settings.theme == i + 1);
 
     // Per maker: the current ship's maker can use one of the generic themes instead of its own.
     // (A theme picked above for every ship takes priority over this.)
@@ -3801,7 +3804,7 @@ void settings_build(lv_obj_t *content) {
         lv_obj_add_event_cb(own, maker_pick_cb, LV_EVENT_CLICKED, (void *)(intptr_t)0);
         for (int i = 0; i < VMFD_THEME_COUNT; i++) {
             if (!theme_is_generic(i)) continue;
-            lv_obj_t *b = theme_btn(mk, i + 1, VMFD_THEMES[i].name, &VMFD_THEMES[i], bw, bh, cur == i + 1);
+            lv_obj_t *b = theme_btn(mk, i + 1, vmfd_theme_at(i)->name, vmfd_theme_at(i), bw, bh, cur == i + 1);
             lv_obj_remove_event_cb(b, theme_pick_cb);
             lv_obj_add_event_cb(b, maker_pick_cb, LV_EVENT_CLICKED, (void *)(intptr_t)(i + 1));
         }
@@ -3812,7 +3815,7 @@ void settings_build(lv_obj_t *content) {
         int o = g_settings.maker_theme[i];
         if (o <= 0 || o > VMFD_THEME_COUNT) continue;
         char one[48];
-        snprintf(one, sizeof one, "%s%s > %s", list[0] ? ", " : "", VMFD_THEMES[i].name, VMFD_THEMES[o - 1].name);
+        snprintf(one, sizeof one, "%s%s > %s", list[0] ? ", " : "", VMFD_THEMES[i].name, vmfd_theme_at(o - 1)->name);
         strncat(list, one, sizeof list - strlen(list) - 1);
     }
     if (list[0]) {
@@ -3843,11 +3846,11 @@ void settings_build(lv_obj_t *content) {
     opts_txt[0] = 0;
     for (int pass = 0; pass < 2; pass++)
         for (int i = 0; i < VMFD_THEME_COUNT && n < VMFD_THEME_MAX; i++) {
-            if (theme_is_generic(i) != (pass == 0)) continue;
+            if (!theme_listed(i) || theme_is_generic(i) != (pass == 0)) continue;
             if (i == g_settings.fallback % VMFD_THEME_COUNT) sel = n;
             s_fallback_order[n++] = (uint8_t)i;
             if (opts_txt[0]) strncat(opts_txt, "\n", opts_cap - strlen(opts_txt) - 1);
-            strncat(opts_txt, VMFD_THEMES[i].name, opts_cap - strlen(opts_txt) - 1);
+            strncat(opts_txt, vmfd_theme_at(i)->name, opts_cap - strlen(opts_txt) - 1);
         }
     lv_obj_t *dd = lv_dropdown_create(fr);
     lv_dropdown_set_options(dd, opts_txt);

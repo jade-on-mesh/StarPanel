@@ -550,4 +550,9 @@ const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT] = {
     {0x1B47, "land_last0", 6},
     {0x1B48, "land_last1", 6},
     {0x1B49, "land_last2", 6},
+    {0x1B60, "utheme_name", 6},
+    {0x1B61, "utheme_c1", 6},
+    {0x1B62, "utheme_c2", 6},
+    {0x1B63, "utheme_style", 6},
+    {0x1B64, "utheme_rev", 3},
 };

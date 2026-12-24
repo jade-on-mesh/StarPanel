@@ -613,3 +613,9 @@
 0x1B47  land_last0           str     Recent landings, newest first: "where|sink|grade"
 0x1B48  land_last1           str     The one before
 0x1B49  land_last2           str     And the one before that
+# Your own theme, from the app's Theme designer (2.0). Absent: none made yet.
+0x1B60  utheme_name          str     Your theme's name
+0x1B61  utheme_c1            str     Colours as RRGGBB, comma-separated: bg,panel,panel2,line,text,dim,accent,on_accent
+0x1B62  utheme_c2            str     More colours: accent2,ok,caution,on_caution,warning,on_warning,lamp_off,lamp_off_text,bg2 (bg2 000000: flat)
+0x1B63  utheme_style         str     "frame,gauge,radius,border,flags,font,chrome,shape"
+0x1B64  utheme_rev           i32     Changes whenever the theme does
