@@ -48,7 +48,17 @@ static std::atomic<int> s_flush_pending{0};
 
 // ---- Hooks for the core ---------------------------------------------------------------------------
 
+#if defined(VMFD_BOARD_WAVESHARE7)
+// The Waveshare 7" has two USB-C ports: the ESP32-S3's own (USB) and a CH343 on its UART0 (the
+// one marked UART, with the board's switch on UART 1). The panel listens on both and answers on
+// the one the bridge last spoke on.
+static bool s_uart_link;
+#endif
+
 extern "C" void vmfd_port_write(const uint8_t *data, size_t len) {
+#if defined(VMFD_BOARD_WAVESHARE7)
+    if (s_uart_link) { Serial0.write(data, len); return; }
+#endif
     Serial.write(data, len);
 }
 
@@ -607,6 +617,10 @@ void setup() {
 #if ARDUINO_USB_CDC_ON_BOOT
     Serial.setTxTimeoutMs(0);  // never block the UI when no PC is listening
 #endif
+#if defined(VMFD_BOARD_WAVESHARE7)
+    Serial0.setRxBufferSize(16384);
+    Serial0.begin(921600);
+#endif
     prefs.begin("vmfd", false);
 
     board_pre_init();
@@ -721,8 +735,19 @@ void loop() {
     while ((n = Serial.available()) > 0) {
         if (n > (int)sizeof buf) n = sizeof buf;
         n = Serial.readBytes(buf, n);
+#if defined(VMFD_BOARD_WAVESHARE7)
+        s_uart_link = false;
+#endif
         vmfd_core_rx(buf, (size_t)n);
     }
+#if defined(VMFD_BOARD_WAVESHARE7)
+    while ((n = Serial0.available()) > 0) {
+        if (n > (int)sizeof buf) n = sizeof buf;
+        n = Serial0.readBytes(buf, n);
+        s_uart_link = true;
+        vmfd_core_rx(buf, (size_t)n);
+    }
+#endif
     vmfd_heap_probe("loop");
     vmfd_core_tick();
     vmfd_heap_probe("after messages and UI updates");

@@ -321,7 +321,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <div class="row"><div class="grow"><label for="board" class="dim">Which board is on <b id="pick-port">the port you pick</b>?</label>
         <select id="board"></select></div><button class="btn ghost" id="b-detect" disabled>Detect chip</button></div>
       <p id="chip-line" class="dim"></p>
-      <p id="ws7-tip" class="warn hide">Waveshare 7": the first time you flash it, put the board's switch in the opposite position, or the PC can't reach its bootloader. StarScreen then talks over the port marked <b>USB</b>, not the one marked UART: plug it in there to use it.</p>
+      <p id="ws7-tip" class="warn hide">Waveshare 7": put the board's UART switch on <b>UART 1</b> before you flash it (many arrive on UART 2), or the PC can't reach its bootloader. Leave it on UART 1: StarScreen then works on either port, the one marked USB or the one marked UART.</p>
       <div class="row"><button class="btn" id="b-flash" disabled>Flash StarScreen</button><span class="dim">Replaces the firmware on the board. A StarScreen board keeps its settings.</span></div>
       <label class="sw"><input type="checkbox" id="f-reset"><span><b>Also reset its settings</b><span class="dim">Wi-Fi, theme and pages back to new. Try this if a panel keeps restarting after a flash.</span></span></label>
     </div>
@@ -443,6 +443,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <label class="sw"><input type="checkbox" id="cp-warn"><span><b>Warnings in this voice</b><span class="dim">The fixed cockpit warnings ("Shields down.", "Incoming missile.") are made once in your ElevenLabs voice and kept on this PC. No game numbers are sent; anything else is said by Windows.</span></span></label>
       <label class="sw"><input type="checkbox" id="cp-react"><span><b>Reacts to what happens</b><span class="dim">A word in character when you power up, jump, arrive, land, take off, score a kill, take a new contract or go down. The lines are fixed text, made once in your voice and kept on this PC: nothing from the game is sent.</span></span></label>
       <label class="sw"><input type="checkbox" id="cp-chat"><span><b>Talks when it's quiet</b><span class="dim">Now and then on a calm flight it says something about a record from the ship's archive (an event from the timeline or a Galactapedia article), or asks a question. At most twice until you talk. The brain gets no game data for these.</span></span></label>
+      <label class="sw"><input type="checkbox" id="cp-quietradio"><span><b>Quiet while the radio plays</b><span class="dim">No remarks when it's quiet while the radio is on (answers to you, warnings and callouts still come). Turn off "Talks when it's quiet" to stop them altogether.</span></span></label>
       <label class="sw"><input type="checkbox" id="cp-strict"><span><b>Strict records</b><span class="dim">Every fact it gives about the 'verse has to come from the archive records, and each answer is checked against them on this PC before it's spoken; anything they don't back up is left out. Off: the records guide it as before, and it can fill in from what the model knows. Works with Claude, OpenAI and models on this PC, not an ElevenLabs Agent.</span></span></label>
       <div class="fields"><label>Voice sound <select id="cp-fx"><option value="">As it is</option><option value="radio">Comms radio</option><option value="helmet">Inside the helmet</option></select><span class="dim">Played on this PC through a filter; the waveform on the panels follows it.</span></label></div>
       <p class="dim">When it asks you something, just answer: it listens for a few seconds without the wake word or the talk key, and the conversation goes on for as long as you both keep it going. Say nothing and it lets it drop. It remembers your conversations, and anything you ask it to ("remember that I fly for the Wildcats"), in StarScreen's folder on this PC. Say "forget that…" or "forget everything". With a model on this PC as its brain, it also knows how the ship is doing; a cloud brain never does.</p>
@@ -1259,7 +1260,7 @@ async function cpLoad(full) {
     $("cp-brain").value = c.brain || "claude";
     $("cp-agent").value = c.agent_id || ""; $("cp-cmodel").value = c.claude_model || "";
     $("cp-base").value = c.openai_base || ""; $("cp-omodel").value = c.openai_model || "";
-    $("cp-ptt").value = c.ptt || ""; $("cp-name").value = c.name || ""; $("cp-warn").checked = !!c.warnings; $("cp-react").checked = c.reactions !== false; $("cp-chat").checked = c.chatter !== false; $("cp-strict").checked = !!c.strict_lore; $("cp-fx").value = c.effect || ""; $("cp-vol").value = c.volume ?? 100; $("cp-vol-t").textContent = $("cp-vol").value + "%";
+    $("cp-ptt").value = c.ptt || ""; $("cp-name").value = c.name || ""; $("cp-warn").checked = !!c.warnings; $("cp-react").checked = c.reactions !== false; $("cp-chat").checked = c.chatter !== false; $("cp-strict").checked = !!c.strict_lore; $("cp-quietradio").checked = !!c.quiet_radio; $("cp-fx").value = c.effect || ""; $("cp-vol").value = c.volume ?? 100; $("cp-vol-t").textContent = $("cp-vol").value + "%";
     $("cp-brain").onchange();
   }
   $("cp-msg").textContent = c.error ? c.error : (c.ready ? CP_STATE[c.state] || "" : "Add your keys and a voice, then Save.");
@@ -1286,7 +1287,7 @@ $("cp-save").onclick = async () => {
     eleven_key: $("cp-ekey").value, claude_key: $("cp-ckey").value, openai_key: $("cp-okey").value,
     voice_id: $("cp-voice").value, brain: $("cp-brain").value, agent_id: $("cp-agent").value, claude_model: $("cp-cmodel").value,
     openai_base: $("cp-base").value, openai_model: $("cp-omodel").value, ptt: $("cp-ptt").value, name: $("cp-name").value, warnings: $("cp-warn").checked, volume: Number($("cp-vol").value),
-    reactions: $("cp-react").checked, chatter: $("cp-chat").checked, strict_lore: $("cp-strict").checked, effect: $("cp-fx").value,
+    reactions: $("cp-react").checked, chatter: $("cp-chat").checked, strict_lore: $("cp-strict").checked, quiet_radio: $("cp-quietradio").checked, effect: $("cp-fx").value,
   });
   ["cp-ekey", "cp-ckey", "cp-okey"].forEach((i) => $(i).value = "");
   await cpLoad(true);

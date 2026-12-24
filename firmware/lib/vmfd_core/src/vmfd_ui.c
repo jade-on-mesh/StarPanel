@@ -550,9 +550,11 @@ static lv_obj_t *label_at(lv_obj_t *o, const lv_point_t *p) {
 
 // The label's whole text, if it doesn't fit on its line (NULL if it fits). Taking the dots off
 // gives LVGL's own copy of the text back; the dots go back on straight after.
+static bool label_is_cut(lv_obj_t *l);
 static const char *label_cut_text(lv_obj_t *l, char *buf, size_t n) {
     lv_label_long_mode_t mode = lv_label_get_long_mode(l);
     if (mode != LV_LABEL_LONG_DOT && mode != LV_LABEL_LONG_CLIP) return NULL;
+    if (mode == LV_LABEL_LONG_DOT && !label_is_cut(l)) return NULL;
     lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
     const char *t = lv_label_get_text(l);
     snprintf(buf, n, "%s", t ? t : "");
@@ -604,6 +606,51 @@ static void fulltext_indev_cb(lv_event_t *e) {
     const char *t = label_cut_text(l, buf, 512);
     if (t) fulltext_open(t, p.x);
     lv_free(buf);
+}
+
+// ---- Cut-off text: a second line where the page has room -----------------------------------------
+// A line cut short with "..." gets a second line when the column it sits in has a line's height
+// to spare below its last item: the text wraps, and only what still doesn't fit is cut. Checked
+// as text changes (once a second), so it follows the page.
+static bool label_is_cut(lv_obj_t *l) {
+    return lv_label_get_long_mode(l) == LV_LABEL_LONG_DOT && ((lv_label_t *)l)->dot_end != 0xFFFFFFFFu;
+}
+
+// Room below the last shown item of a column (its own padding aside), in pixels.
+static int column_room(lv_obj_t *col) {
+    lv_area_t ca;
+    lv_obj_get_content_coords(col, &ca);
+    int32_t bottom = ca.y1;
+    for (uint32_t i = 0; i < lv_obj_get_child_count(col); i++) {
+        lv_obj_t *c = lv_obj_get_child(col, i);
+        if (lv_obj_has_flag(c, LV_OBJ_FLAG_HIDDEN) || lv_obj_has_flag(c, LV_OBJ_FLAG_FLOATING)) continue;
+        if (lv_obj_get_style_flex_grow(c, 0) > 0) return 0;   // a growing item takes all the room
+        lv_area_t a;
+        lv_obj_get_coords(c, &a);
+        if (a.y2 > bottom) bottom = a.y2;
+    }
+    return ca.y2 - bottom;
+}
+
+static void grow_cut_lines(lv_obj_t *o) {
+    for (uint32_t i = 0; i < lv_obj_get_child_count(o); i++) {
+        lv_obj_t *c = lv_obj_get_child(o, i);
+        if (lv_obj_has_flag(c, LV_OBJ_FLAG_HIDDEN) || lv_obj_check_type(c, &lv_button_class)) continue;
+        if (!lv_obj_check_type(c, &lv_label_class)) { grow_cut_lines(c); continue; }
+        if (!label_is_cut(c)) continue;
+        int lh = lv_font_get_line_height(lv_obj_get_style_text_font(c, 0));
+        int h = lv_obj_get_height(c);
+        if (h < lh - 2 || h >= 2 * lh - 2) continue;          // already two lines (fonts may have been made smaller to fit)
+        if (h > lh) lh = h;
+        // The column it's in: up past the rows that hold it.
+        lv_obj_t *col = lv_obj_get_parent(c);
+        while (col && lv_obj_get_parent(col) && lv_obj_get_style_layout(col, 0) == LV_LAYOUT_FLEX
+               && !(lv_obj_get_style_flex_flow(col, 0) & LV_FLEX_FLOW_COLUMN))
+            col = lv_obj_get_parent(col);
+        if (!col || column_room(col) < lh) continue;
+        lv_obj_set_height(c, 2 * lh);
+        lv_obj_update_layout(col);
+    }
 }
 
 // Hooks every touch screen once (they may be made after the panel's first screen).
@@ -6828,6 +6875,8 @@ void vmfd_ui_tick(void) {
     {
         static uint32_t last_hook;
         if (vmfd_millis() - last_hook > 2000) { last_hook = vmfd_millis(); fulltext_hook(); }
+        static uint32_t last_grow;
+        if (s_content && vmfd_millis() - last_grow > 1000) { last_grow = vmfd_millis(); grow_cut_lines(s_content); }
     }
     // The theme setting changed (here or from the app): tell the app.
     {

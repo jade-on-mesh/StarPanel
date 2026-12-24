@@ -94,7 +94,9 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
   the game's own loot tables, read once on your PC after each patch, with the game closed.
 - **"Voice control off"** works the same as "stop listening".
 - **Every commodity a terminal trades.** The Trade page lists up to 14, out-of-stock ones included (as the game's own list shows them), scrolling when they don't all fit.
-- **Tap cut-off text to read it all.** Any text cut short with "…" opens in full over that side of the panel when you tap it; tap again to close.
+- **Less cut-off text.** A line cut short with "…" wraps onto a second line wherever its column has room; headings switch to a short form when the long one doesn't fit ("Wanted" → "Want"); and any text still cut short opens in full over that side of the panel when you tap it.
+- **Quiet while the radio plays**: a companion setting that holds its quiet-time remarks while the radio is on.
+- **Waveshare 7" on either port**: with its UART switch on UART 1, the port marked UART works as well as the one marked USB.
 - **MENU on the page rail.** It takes PERF's place and opens the page menu; PERF moves below SET (scroll the rail down to reach it).
 - **A new centre layout for StarTrip.** One bar straight across the top that joins the side panels' bars into one line, the page name in a gap in the middle, the pages as tabs under it and the page's buttons in a band along the bottom. No name, clock or state on it: the side panels show those.
 - **A powered-off ship keeps the panels dark.** Sitting in a ship with its power off, the panels show only *Ship power off* (no pages behind it) until it powers up; tap a panel to power the ship on.
@@ -322,17 +324,17 @@ us how they do. To build a panel from loose parts, see [docs/DIY.md](docs/DIY.md
    StarScreen keeps running after you close the window; start it again to reopen the window, or
    pick **Start with Windows** in Options. Its log and settings are in `%LOCALAPPDATA%\StarScreen`.
 
-   **Waveshare 7":** it has two USB-C ports, and StarScreen talks only over the one marked
-   **USB**. Plugged into the one marked **UART**, the board powers up but stays on **WAITING FOR
-   BRIDGE**. The first time you flash it, put the board's switch in the opposite position, or the
-   PC can't reach its bootloader.
+   **Waveshare 7":** the board has a small UART switch, **UART 1** or **UART 2**. Boards often
+   arrive set to UART 2; put it on **UART 1** before you flash it, or the PC can't reach its
+   bootloader. After that StarScreen talks over either USB-C port: the one marked **USB**, or the
+   one marked **UART** (with the switch on UART 1).
 
    The resistive CYD asks you to tap four corner arrows on first boot. Hold the screen while
    powering on to calibrate again.
 
 3. **Play.** Start the game. The panels show **WAITING FOR BRIDGE**, **NO GAME** or
-   **CONNECTING** until data flows. A Waveshare 7" that never gets past **WAITING FOR BRIDGE** is
-   usually on its UART port: move the cable to the port marked USB.
+   **CONNECTING** until data flows. A Waveshare 7" on its UART port that never gets past **WAITING FOR
+   BRIDGE** has its UART switch on UART 2: move it to UART 1, or use the port marked USB.
 
 **Command line.** `starscreen-bridge.exe` in the same zip is the same bridge with a console,
 for scripts and the options below. `starscreen-bridge.exe --flash` flashes a panel from the

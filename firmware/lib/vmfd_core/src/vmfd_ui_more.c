@@ -86,6 +86,20 @@ static lv_obj_t *wrap_label(lv_obj_t *parent, const lv_font_t *f, uint32_t col, 
 }
 
 // One line that ends in an ellipsis: LVGL only cuts a label short when its height is fixed.
+// A heading in the first of its forms that fits its column ("Wanted", then "Want"). Before the
+// page is laid out, the first.
+static void text_fit(lv_obj_t *l, const char *const *forms, int n) {
+    int w = lv_obj_get_content_width(l);
+    const lv_font_t *f = lv_obj_get_style_text_font(l, 0);
+    int ls = lv_obj_get_style_text_letter_space(l, 0);
+    for (int i = 0; i < n; i++) {
+        const char *t = ui_up(forms[i]);
+        lv_point_t sz;
+        lv_text_get_size(&sz, t, f, ls, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        if (w <= 0 || sz.x <= w || i == n - 1) { ui_set_text(l, t); return; }
+    }
+}
+
 static void one_line(lv_obj_t *l) {
     lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
     lv_obj_set_height(l, lv_font_get_line_height(lv_obj_get_style_text_font(l, 0)));
@@ -287,7 +301,7 @@ static struct {
     lv_obj_t *l_res_h, *l_res[4], *m_needs, *m_brief_h, *m_brief, *m_en_h, *m_en[3], *m_opens;
     lv_obj_t *op, *wp, *cpw, *r_box, *r_where, *r_head[4], *r_list[4], *r_none, *r_lhead, *r_loot;   // the resources, big
     // trade
-    lv_obj_t *tr_msg, *tr_where, *tr_age, *tr_cargo, *tr_rows[14][5], *tr_routes[6][3], *tr_body, *tr_rh, *tr_chain;
+    lv_obj_t *tr_msg, *tr_where, *tr_age, *tr_cargo, *tr_rows[14][5], *tr_routes[6][3], *tr_body, *tr_rh, *tr_hh, *tr_chain;
     // wing
     lv_obj_t *w_msg, *w_state, *w_cards[6], *w_handle[6], *w_seen[6], *w_ship[6], *w_place[6], *w_bars[6], *w_hull[6], *w_shd[6],
         *w_bell[6], *w_pingall, *w_note;
@@ -1187,7 +1201,7 @@ static void build_trade(void) {
     // The name gets the room: prices and stock are a few digits.
     // Prices are per SCU; stock is what it sells, wanted what it buys.
     static const int pc5[5] = {7, 3, 3, 3, 3};
-    lv_obj_t *hr = grid_row(here, 5, pc5, NULL, T->dim);
+    lv_obj_t *hr = M.tr_hh = grid_row(here, 5, pc5, NULL, T->dim);
     static const char *h5[5] = {"Commodity", "Buy", "Sell", "Stock", "Wanted"};   // prices per SCU, stock in SCU
     for (int c = 0; c < 5; c++) ui_set_text(lv_obj_get_child(hr, c), ui_up(h5[c]));
     // Every commodity the terminal trades (up to 14); the list scrolls when they don't all fit.
@@ -1210,11 +1224,16 @@ static void build_trade(void) {
     for (int i = 0; i < (g_compact ? 2 : 4); i++) {
         lv_obj_t *r = grid_row(runs, 3, pc3, M.tr_routes[i], T->text);
         lv_obj_set_style_pad_bottom(r, g_compact ? 1 : 3, 0);
-        // three lines: the commodity, where to, and what the figures assume
-        lv_obj_set_height(M.tr_routes[i][0], 3 * lv_font_get_line_height(lv_obj_get_style_text_font(M.tr_routes[i][0], 0)));
+        // the commodity, where to, and what the figures assume (on two lines where there's room)
+        lv_obj_set_height(M.tr_routes[i][0], 4 * lv_font_get_line_height(lv_obj_get_style_text_font(M.tr_routes[i][0], 0)));
     }
     M.tr_chain = wrap_label(runs, F.small, T->dim, "Prices: UEX, reported by players");
-    // As many runs as the panel has room for (themes with taller frames fit fewer).
+    // As many runs as the panel has room for (themes with taller frames fit fewer): first the
+    // figures go back to one line, then runs go.
+    lv_obj_update_layout(runs);
+    if (lv_obj_get_scroll_bottom(runs) > 0)
+        for (int i = 0; i < (g_compact ? 2 : 4); i++)
+            lv_obj_set_height(M.tr_routes[i][0], 3 * lv_font_get_line_height(lv_obj_get_style_text_font(M.tr_routes[i][0], 0)));
     lv_obj_update_layout(runs);
     for (int i = (g_compact ? 2 : 4) - 1; i > 0 && lv_obj_get_scroll_bottom(runs) > 0; i--) {
         lv_obj_delete(lv_obj_get_parent(M.tr_routes[i][0]));
@@ -1274,10 +1293,15 @@ static void update_trade(void) {
     // The trade copilot (runs by profit per hour, with a time for each) when the bridge has it.
     const char *best = vmfd_get_s(VF_TRD_BEST);
     bool co = best && *best;
+    // Headings in their long forms where they fit, short ones where they don't.
+    if (M.tr_hh) {
+        static const char *const f5[5][2] = {{"Commodity", "Item"}, {"Buy", "Buy"}, {"Sell", "Sell"}, {"Stock", "Stk"}, {"Wanted", "Want"}};
+        for (int c = 0; c < 5; c++) text_fit(lv_obj_get_child(M.tr_hh, c), f5[c], 2);
+    }
     if (M.tr_rh) {
-        static const char *h3[3] = {"Run", "aUEC/SCU", "Full hold"};
-        static const char *hc[3] = {"Run (time)", "Profit", "Per hour"};
-        for (int c = 0; c < 3; c++) ui_set_text(lv_obj_get_child(M.tr_rh, c), ui_up(co ? hc[c] : h3[c]));
+        static const char *const h3[3][2] = {{"Run", "Run"}, {"aUEC/SCU", "/SCU"}, {"Full hold", "Hold"}};
+        static const char *const hc[3][2] = {{"Run (time)", "Run"}, {"Profit", "Profit"}, {"Per hour", "/h"}};
+        for (int c = 0; c < 3; c++) text_fit(lv_obj_get_child(M.tr_rh, c), co ? hc[c] : h3[c], 2);
     }
     if (M.tr_chain) {
         const char *ch = vmfd_get_s(VF_TRD_CHAIN), *fit = vmfd_get_s(VF_TRD_FIT);
@@ -1865,7 +1889,10 @@ static void update_radio(void) {
     static lv_image_dsc_t pic;
     vmfd_planet_t pp;
     bool has = vmfd_planet(6, &pp) && pp.w > 0 && pp.h > 0;
-    if (has && (int32_t)pp.gen != M.rd_art_gen) {
+    // (The box has no size yet on a page just built, as after a seat change or coming back to
+    // Radio: lay it out first, or the cover is scaled to nothing and never redone.)
+    if (has && (int32_t)pp.gen != M.rd_art_gen && lv_obj_get_width(M.rd_box) <= 0) lv_obj_update_layout(M.rd_box);
+    if (has && (int32_t)pp.gen != M.rd_art_gen && lv_obj_get_width(M.rd_box) > 0) {
         M.rd_art_gen = (int32_t)pp.gen;
         memset(&pic, 0, sizeof pic);
         pic.header.magic = LV_IMAGE_HEADER_MAGIC;

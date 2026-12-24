@@ -54,6 +54,8 @@ pub struct Config {
     /// Strict records: every fact about the 'verse must come from the records, checked on this PC
     /// before it's spoken. Off (the default): the records guide it, as before.
     pub strict_lore: bool,
+    /// No quiet-time remarks while the radio plays.
+    pub quiet_radio: bool,
     /// How the voice sounds: "" as it is, "radio" or "helmet".
     pub effect: String,
 }
@@ -252,7 +254,8 @@ fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Se
         let r = match req {
             // Quiet for a while, in the 'verse and nothing going on: a remark, at most two until you talk.
             None => {
-                let ready = cfg.chatter && !paused && remarks < 2 && last_activity.elapsed() >= gap && IN_GAME.load(Ordering::Relaxed) && CALM.load(Ordering::Relaxed);
+                let radio_quiet = cfg.quiet_radio && crate::radio::PLAYING.load(Ordering::Relaxed);
+                let ready = cfg.chatter && !radio_quiet && !paused && remarks < 2 && last_activity.elapsed() >= gap && IN_GAME.load(Ordering::Relaxed) && CALM.load(Ordering::Relaxed);
                 if !ready {
                     continue;
                 }
@@ -1154,6 +1157,9 @@ pub struct Settings {
     /// Strict records (absent: off).
     #[serde(default)]
     pub strict_lore: bool,
+    /// Quiet while the radio plays (absent: off).
+    #[serde(default)]
+    pub quiet_radio: bool,
     /// "", "radio" or "helmet".
     pub effect: String,
 }
@@ -1191,6 +1197,7 @@ impl Settings {
             reactions: self.reactions.unwrap_or(true),
             chatter: self.chatter.unwrap_or(true),
             strict_lore: self.strict_lore,
+            quiet_radio: self.quiet_radio,
             effect: self.effect.trim().to_owned(),
         })
     }
