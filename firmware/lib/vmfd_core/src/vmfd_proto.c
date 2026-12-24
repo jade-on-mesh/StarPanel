@@ -411,7 +411,11 @@ static void apply_model(const uint8_t *p, size_t len) {
 #define VMFD_ART_MAXPX (200 * 200)     // kind 6: the radio's cover art; kind 7: an item's picture
 // The bridge cuts every picture into parts of this many bytes (the last one shorter).
 #define VMFD_PLANET_CHUNK 480
+#ifdef VMFD_LV_BUILTIN_MEM
+#define VMFD_PLANET_PARTS 8      // the CYDs take no pictures: no room kept for them
+#else
 #define VMFD_PLANET_PARTS 1024
+#endif
 typedef struct {
     uint8_t *buf;     // header + pixels, as they arrive
     size_t cap, got;
