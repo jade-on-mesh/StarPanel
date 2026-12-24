@@ -865,8 +865,21 @@ static void draw_tunnel(lv_layer_t *layer) {
     }
 }
 
+static uint32_t s_off_tap;  // when a tap on the powered-off screen last asked the ship to power on
+
 static void splash_tap_cb(lv_event_t *e) {
     (void)e;
+    // Powered off: a tap powers the ship on (once every two seconds at most, as it's a toggle).
+    if (s_mode == M_OFF) {
+        uint32_t now = vmfd_millis();
+        if (!s_off_tap || now - s_off_tap > 2000) {
+            s_off_tap = now ? now : 1;
+            vmfd_send_action("v_power_toggle", 0);
+            vmfd_audio_play(VMFD_SND_PAGE);
+            lv_obj_invalidate(s_full);
+        }
+        return;
+    }
     // Skip straight to the fade.
     if (s_mode == M_TUNNEL) { s_tunnel_skip = true; set_mode(M_IDLE, 0); return; }
     if (s_mode != M_SPLASH) return;
@@ -909,9 +922,14 @@ static void full_draw_cb(lv_event_t *e) {
             break;
         }
         case M_OFF: {
-            fill(layer, 0, 0, g_w - 1, g_h - 1, 0x000000, LV_OPA_80);
-            lv_area_t box = {0, 0, g_w - 1, g_h - 1};
+            // Dark until the ship powers up: none of the pages show through.
+            fill(layer, 0, 0, g_w - 1, g_h - 1, 0x000000, LV_OPA_COVER);
+            int lh = g_compact ? 22 : 30;
+            lv_area_t box = {0, g_h / 2 - lh, g_w - 1, g_h / 2};
             text_centered(layer, &box, ui_up("Ship power off"), T->dim, LV_OPA_COVER, F.label);
+            bool asked = s_off_tap && vmfd_millis() - s_off_tap < 4000;
+            lv_area_t box2 = {0, g_h / 2 + 4, g_w - 1, g_h / 2 + 4 + lh};
+            text_centered(layer, &box2, asked ? "Powering on..." : "Tap to power on", T->dim, LV_OPA_60, F.label);
             break;
         }
         case M_FLASH:
@@ -1095,8 +1113,8 @@ void fx_build(lv_obj_t *content) {
         if (!fx_on()) { s_forced = true; s_forced_p = 0.84f; }   // effects off: a still card, then off
         // The StarScreen jingle, timed to the animation (a short chime with effects off).
         vmfd_audio_play(fx_on() ? VMFD_SND_SPLASH : VMFD_SND_BOOT);
-    } else if (s_mode == M_SPLASH || s_mode == M_TUNNEL) {
-        // Rebuilt mid-splash or mid-jump: a tap still ends it.
+    } else if (s_mode == M_SPLASH || s_mode == M_TUNNEL || s_mode == M_OFF) {
+        // Rebuilt mid-splash, mid-jump or powered off: it still takes the tap.
         lv_obj_add_flag(s_full, LV_OBJ_FLAG_CLICKABLE);
     }
 }
@@ -1114,7 +1132,7 @@ static void set_mode(int mode, uint32_t dur) {
     // whole screen. Only what the change touches is invalidated.
     lv_obj_remove_flag(s_full, LV_OBJ_FLAG_HIDDEN);
     // Only the splash takes touches (a tap skips it); every other effect lets them through.
-    if (mode == M_SPLASH || mode == M_TUNNEL) lv_obj_add_flag(s_full, LV_OBJ_FLAG_CLICKABLE);
+    if (mode == M_SPLASH || mode == M_TUNNEL || mode == M_OFF) lv_obj_add_flag(s_full, LV_OBJ_FLAG_CLICKABLE);
     else lv_obj_remove_flag(s_full, LV_OBJ_FLAG_CLICKABLE);
     if (mode == M_TRANS) lv_obj_invalidate_area(s_full, &s_trans_area);
     else if (mode == M_IDLE && was == M_TRANS) trans_dirty(was_p, 1.0f);
@@ -1423,8 +1441,13 @@ void fx_tick(void) {
     if (s_mode == M_EMP && !emp) set_mode(M_IDLE, 0);
     if (s_mode == M_OFF && (pwr || !pwr_known || emp)) set_mode(emp ? M_EMP : M_IDLE, 0);
     // Sitting down in a ship that's off: its pages, powered off until it powers up.
-    if (!s_veh_prev && veh && pwr_known && !pwr && s_mode != M_SPLASH) set_mode(M_OFF, 0);
+    if (veh && pwr_known && !pwr && !emp && s_mode == M_IDLE) set_mode(M_OFF, 0);
     if (!veh && (s_mode == M_OFF || s_mode == M_EMP)) set_mode(M_IDLE, 0);
+    if (s_mode == M_OFF) {  // "Powering on..." goes back to "Tap to power on" if the ship stays off
+        static bool was_asked;
+        bool asked = s_off_tap && now - s_off_tap < 4000;
+        if (asked != was_asked) { was_asked = asked; if (s_full) lv_obj_invalidate(s_full); }
+    }
     s_emp_prev = emp;
     s_veh_prev = veh;
 
