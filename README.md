@@ -100,6 +100,7 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
 - **"Voice control off"** works the same as "stop listening".
 - **Waveshare 7" on either port**: with its UART switch on UART 1, the port marked UART works as well as the one marked USB.
 - **Room on the CYDs.** Their firmware leaves out the two largest font sizes, which small screens never use: from 99% of their flash to 67%, with nothing taken away.
+- **The station's pictures first.** On the Radio page a picture The People's Radio (or any Shoutcast 2 station) sends for its stream now comes before album covers from Apple's search, and the station's own shows ("The People's Radio - SpaceWeather") show the station's picture or logo rather than a guess from Apple.
 - **Fixes**: directions to a destination you pick on a panel while VerseGuide gives your position; the radio's waveform after stopping and starting it; its cover art after leaving the Radio page or getting out of a seat; a Play button on the Radio page.
 
 ## New in 1.3.7
@@ -628,8 +629,8 @@ your PC's sound output or the speaker of a panel that has one (CrowPanel 3.5", C
 *turn the radio down*. The companion announces it ("Now playing The People's Radio."), the radio
 dips while the companion talks, and the panels show each new track. While it plays, a **RADIO**
 page joins the panels' pages and comes up on one of them: the station, the track, its cover (the one
-the station sends for the track on a Shoutcast 2 server, else the album's from Apple's public search
-by artist and title, else the station's picture or logo) and the music's waveform in
+the station sends for the track on a Shoutcast 2 server, else the station's own picture for the
+stream, else the album's from Apple's public search by artist and title, else the station's logo) and the music's waveform in
 step with the speakers, with Stop and volume buttons. StarScreen decodes the stream
 (Shoutcast or Icecast MP3) on your PC; a panel gets it as 16 kHz audio over its link. Any other
 MP3 station's address can go in the **Station** box.

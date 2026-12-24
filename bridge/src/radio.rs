@@ -148,6 +148,15 @@ fn fits(want: &str, got: &str) -> bool {
     !w.is_empty() && w.iter().filter(|x| g.contains(x)).count() * 2 >= w.len()
 }
 
+/// The station's own programme ("The People's Radio - SpaceWeather"): its artist is the station.
+fn station_segment(title: &str, station: &str) -> bool {
+    title.split_once(" - ").is_some_and(|(artist, _)| {
+        let a = words(artist);
+        let st = words(station);
+        a.len() >= 2 && a.iter().all(|w| st.contains(w))
+    })
+}
+
 /// "Artist - Title": its album cover from Apple's public search, only when artist and title both match.
 fn itunes_art(agent: &ureq::Agent, title: &str) -> Option<String> {
     let (artist, track) = title.split_once(" - ")?;
@@ -215,7 +224,7 @@ fn station_art(agent: &ureq::Agent, base: &str, which: &str) -> Option<crate::pl
 }
 
 /// Finds the art for each new title (in the background): the station's own cover for the track,
-/// else the album's from Apple's search, else the station's picture or logo.
+/// else the station's picture for the stream, else the album's from Apple's search, else the logo.
 fn art_for(title: String, logo: String, url: String) {
     std::thread::spawn(move || {
         let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(8)).timeout_read(Duration::from_secs(15)).build();
@@ -234,9 +243,14 @@ fn art_for(title: String, logo: String, url: String) {
                 }
             }
         }
+        // The station's own picture for the stream comes before Apple's album covers.
         let pic = pic
-            .or_else(|| itunes_art(&agent, &title).and_then(|u| picture(&agent, &u)))
             .or_else(|| base.as_deref().and_then(|b| station_art(&agent, b, "streamart")))
+            .or_else(|| {
+                // The station's own shows have no album: their picture is the station's.
+                let own = station_segment(&title, &STATION.lock().expect("radio"));
+                (!own).then(|| itunes_art(&agent, &title).and_then(|u| picture(&agent, &u))).flatten()
+            })
             .or_else(|| (!logo.is_empty()).then(|| picture(&agent, &logo)).flatten());
         // Still the same track?
         if *TITLE.lock().expect("radio") == title {
@@ -568,6 +582,15 @@ mod tests {
         assert_eq!(dnas_base("https://us1.streamingpulse.com/ssl/7058").as_deref(), Some("http://us1.streamingpulse.com:7058"));
         assert_eq!(dnas_base("http://radio.example:8000/stream").as_deref(), Some("http://radio.example:8000"));
         assert_eq!(dnas_base("https://radio.example/live.mp3"), None);
+    }
+
+    #[test]
+    fn station_shows_are_not_albums() {
+        let st = "The People's Radio of Levski";
+        assert!(station_segment("The People's Radio - SpaceWeather", st));
+        assert!(!station_segment("Noisia - Tentacles", st));
+        assert!(!station_segment("Radio - Song", st));
+        assert!(!station_segment("SpaceWeather", st));
     }
 
     #[test]
