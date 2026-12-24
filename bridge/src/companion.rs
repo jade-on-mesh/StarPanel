@@ -377,6 +377,20 @@ fn about_here(cfg: &Config, data_dir: &std::path::Path, mem: &crate::crew::Memor
     Ok(reply)
 }
 
+/// Set while it waits for the song after "request a song" (the next thing you say is the request).
+static SONG_ASKED: AtomicBool = AtomicBool::new(false);
+
+/// The song out of an answer to "what would you like to hear?" ("play daft punk", "how about one more time").
+fn song_from_answer(t: &str) -> String {
+    let mut s = t.trim();
+    for lead in ["can you play ", "could you play ", "please play ", "play ", "how about ", "something by ", "anything by ", "some ", "i'd like ", "i want ", "let's hear ", "put on "] {
+        if let Some(r) = s.strip_prefix(lead) {
+            s = r.trim();
+        }
+    }
+    s.to_owned()
+}
+
 /// Whether what it said wants an answer: it ends on a question.
 pub fn asks(said: &str) -> bool {
     let t = said.trim_end_matches(|c: char| c.is_whitespace() || c == '"' || c == '\'' || c == ')');
@@ -503,6 +517,30 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, mem: &mut crate
         return Ok(None);
     }
     log_line("you", &text);
+    // "Request a song": it asks what you'd like, and your next words are the request.
+    if SONG_ASKED.swap(false, Ordering::Relaxed) {
+        let t = crate::voice::fold(&text, "computer");
+        if matches!(t.as_str(), "never mind" | "nevermind" | "cancel" | "forget it" | "nothing" | "no" | "nope" | "no thanks" | "") {
+            let line = "No problem, no request.";
+            log_line("ai", line);
+            speak(cfg, line, stop)?;
+            return Ok(None);
+        }
+        let song = song_from_answer(&t);
+        let _ = out.send(Out::Command(format!("song request {song}")));
+        let line = "Sending that to The People's Radio.";
+        log_line("ai", line);
+        mem.push(text, line.to_owned());
+        speak(cfg, line, stop)?;
+        return Ok(None);
+    }
+    if crate::voice::song_ask(&crate::voice::fold(&text, "computer")) {
+        SONG_ASKED.store(true, Ordering::Relaxed);
+        let line = "Sure. What song or artist would you like to hear?";
+        log_line("ai", line);
+        speak(cfg, line, stop)?;
+        return Ok(Some(line.to_owned()));
+    }
     // A command said to the companion ("radio off", "gear down below 400 meters"): done at once.
     if !crate::voice::commands_by_text(&text, "computer").is_empty() {
         let _ = out.send(Out::Command(text.clone()));
@@ -1310,6 +1348,13 @@ pub fn save_settings(data_dir: &std::path::Path, s: &Settings) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn song_answers() {
+        assert_eq!(song_from_answer("play daft punk"), "daft punk");
+        assert_eq!(song_from_answer("how about something by the prodigy"), "the prodigy");
+        assert_eq!(song_from_answer("one more time"), "one more time");
+    }
 
     #[test]
     fn grounded_keeps_only_supported() {

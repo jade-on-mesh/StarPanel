@@ -381,7 +381,7 @@ pub fn height_words(h: u32) -> String {
 
 /// Folds what was said or written to how the phrases are written: lower case, no punctuation,
 /// no wake word ("Computer, radio off." -> "radio off").
-fn fold(text: &str, wake: &str) -> String {
+pub fn fold(text: &str, wake: &str) -> String {
     let t: String = text.to_lowercase().chars().map(|c| if c.is_alphanumeric() || c == '\'' { c } else { ' ' }).collect();
     let t = t.split_whitespace().collect::<Vec<_>>().join(" ").replace("metres", "meters");
     let w = wake.to_lowercase();
@@ -430,6 +430,14 @@ pub fn command_by_text(text: &str, wake: &str) -> Option<(&'static str, Cmd)> {
         return None;
     }
     Some(("lower landing gear below a height", Cmd::GearBelow(n)))
+}
+
+/// "Request a song" with no song named: the companion asks which.
+pub fn song_ask(t: &str) -> bool {
+    let t = t.trim_start_matches("can you ").trim_start_matches("could you ").trim_start_matches("i'd like to ").trim_start_matches("i want to ").trim_start_matches("let's ");
+    let base = ["request a song", "request a track", "make a request", "make a song request", "song request", "radio request", "request something", "put in a request", "send a request", "request a song from the radio", "request a song on the radio"];
+    let st = ["", " from the people's radio", " on the people's radio", " to the people's radio", " from the radio", " on the radio", " to the radio", " from people's radio"];
+    base.iter().any(|b| st.iter().any(|x| t == format!("{b}{x}")))
 }
 
 /// The song in a request sentence, if it is one.
