@@ -1807,32 +1807,44 @@ static void rd_wave_cb(lv_event_t *e) {
     lv_draw_rect(layer, &d, &axis);
     int mid = (a.y1 + a.y2) / 2, half = h / 2 - 2;
     if (vmfd_i(VF_RADIO_WAVE_STYLE, 0) == 1) {
-        // Fine: a thin line for each 25 ms, the last few seconds across, mirrored about a bright
-        // centre line; brighter where it's loud and as it comes in.
-        int n = w / 2;
-        float lv;
+        // Fine, like a DJ deck's waveform: the last 4 s (160 bars of 25 ms) as one solid shape
+        // mirrored about the middle, in three layers from the outside in. The levels come
+        // square-rooted (for the bars style), so they're squared back, and the shape is scaled
+        // between the quietest and loudest moment on screen: each beat stands up as a spike that
+        // falls away, with gaps between, however loud the track is mastered.
+        enum { NB = 160 };
+        float lv, v[NB], lo = 1e9f, hi = 0;
         if (!fx_radio_level(0, &lv)) return;
-        for (int i = 0; i < n; i++) {
-            if (!fx_radio_level((float)(n - 1 - i), &lv)) return;
-            int bh = (int)(lv * half);
-            if (bh < 1) bh = 1;
-            float fresh = (float)i / (float)n;
-            d.bg_color = C(T->accent);
-            d.bg_opa = (lv_opa_t)(LV_OPA_COVER * (0.25f + 0.45f * fresh + 0.3f * lv));
-            d.radius = 0;
-            int x = a.x1 + i * 2;
-            lv_area_t r = {x, mid - bh, x, mid + bh};
-            lv_draw_rect(layer, &d, &r);
+        for (int i = 0; i < NB; i++) {
+            fx_radio_level((float)(NB - 1 - i), &lv);
+            v[i] = lv * lv;
+            if (v[i] > hi) hi = v[i];
+            if (v[i] > 0.0005f && v[i] < lo) lo = v[i];
         }
-        // The glow along the middle.
-        d.bg_color = C(T->accent);
-        d.bg_opa = LV_OPA_30;
-        lv_area_t g = {a.x1, mid - 3, a.x2, mid + 3};
-        lv_draw_rect(layer, &d, &g);
-        d.bg_color = C(T->text);
-        d.bg_opa = LV_OPA_80;
-        lv_area_t c = {a.x1, mid - 1, a.x2, mid};
-        lv_draw_rect(layer, &d, &c);
+        if (hi < 0.002f) return;
+        if (lo > hi) lo = 0;
+        lo *= 0.85f;
+        float span = hi - lo < 0.02f ? 0.02f : hi - lo;
+        static const float layer_k[3] = {1.0f, 0.68f, 0.38f};
+        uint32_t layer_c[3] = {T->accent2, T->accent, T->text};
+        static const lv_opa_t layer_o[3] = {LV_OPA_COVER, LV_OPA_COVER, LV_OPA_80};
+        d.radius = 0;
+        for (int k = 0; k < 3; k++) {
+            d.bg_color = C(layer_c[k]);
+            d.bg_opa = layer_o[k];
+            for (int i = 0; i < NB; i++) {
+                if (v[i] <= 0) continue;
+                float u = (v[i] - lo) / span;
+                if (u < 0) u = 0;
+                u = powf(u, 1.4f);                       // more room between the hits
+                int bh = (int)(u * layer_k[k] * half);
+                if (bh < 1) { if (k) continue; bh = 1; }
+                int x0 = a.x1 + i * w / NB, x1 = a.x1 + (i + 1) * w / NB - 1;
+                if (x1 < x0) x1 = x0;
+                lv_area_t r = {x0, mid - bh, x1, mid + bh};
+                lv_draw_rect(layer, &d, &r);
+            }
+        }
         return;
     }
     int bw = w / 90 < 2 ? 2 : w / 90, gap = bw > 3 ? bw / 2 : 1;

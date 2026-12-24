@@ -359,6 +359,34 @@ static void send_planet(uint8_t kind, uint16_t w16, uint16_t h16, const uint16_t
     free(data);
 }
 
+static int s_radio_beat;   // --radio-beat N: N frames of made-up music on the radio's waveform
+static double beat_rms(int b) {
+    // A kick every 19 bars (124 bpm), a hat between, a bed of music under them; mastered loud.
+    int k = b % 19, h = (b + 9) % 19;
+    double v = 0.16 + 0.03 * ((b * 2654435761u >> 24) & 15) / 15.0;
+    v += 0.32 * exp(-k / 3.0) + 0.1 * exp(-h / 1.5);
+    return v;
+}
+static void settle(int frames);
+static void apply_sets(const char **sets, int nsets, int late);
+static void radio_beat(int frames) {
+    static int t0b = 1000;
+    for (int f = 0; f < frames; f++) {
+        int bar = t0b + f * 60 / 25;
+        char item[96], *q = item;
+        q += sprintf(q, "@1309=s:%d,", bar);
+        for (int i = 0; i < 48; i++) {
+            double l = sqrt(beat_rms(bar + i) * 2.2); if (l > 1) l = 1;
+            *q++ = (char)('0' + (int)(l * 63));
+        }
+        *q = 0;
+        char ms[40];
+        sprintf(ms, "@130A=i:%d", bar * 25);
+        const char *two[2] = {item, ms};
+        apply_sets(two, 2, 1);
+        settle(1);
+    }
+}
 static void settle(int frames) {
     for (int i = 0; i < frames; i++) {
         s_now += 60;
@@ -439,6 +467,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--pts") && i + 1 < argc) npts = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc) extra_frames = atoi(argv[++i]);   // run longer (animations)
         else if (!strcmp(argv[i], "--seq") && i + 1 < argc) seq_frames = atoi(argv[++i]);   // also N frames, one per 40 ms: _SEQnnn
+        else if (!strcmp(argv[i], "--radio-beat") && i + 1 < argc) s_radio_beat = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--after") && i + 1 < argc) after_frames = atoi(argv[++i]);   // frames (60 ms) after the late sets
         else if (!strcmp(argv[i], "--trip-mirror")) trip_mirror = 1;
         else if (!strcmp(argv[i], "--trip-centre")) trip_mirror = 2;
@@ -725,7 +754,8 @@ int main(int argc, char **argv) {
             if (!panel && pi >= 0) vmfd_ui_show_page(pi);
             settle(4 + extra_frames);
             apply_sets(sets, nsets, 1);
-            settle(14 + after_frames);
+            if (s_radio_beat) radio_beat(s_radio_beat);
+            else settle(14 + after_frames);
             if (s_scroll) { scroll_first(lv_screen_active()); settle(2); }
             if (vgqr) { shipmap_open_verseguide(); settle(2); }
             if (wifi_setup) { vmfd_ui_test_wifi_setup(wifi_setup - 1); settle(8); }
