@@ -136,6 +136,9 @@ const VISIT_M: f64 = 1500.0;
 const ARRIVE_M: f64 = 1000.0;
 
 pub struct Navigator {
+    /// Recent positions on a body (lat, lon, radius m, unix s), for the compass on foot.
+    trail: std::collections::VecDeque<(f64, f64, f64, f64)>,
+    trail_body: Option<String>,
     fixes: Arc<Mutex<Option<Fix>>>,
     last: Option<Fix>,
     prev: Option<(Fix, Option<String>)>,
@@ -172,6 +175,8 @@ impl Navigator {
         starmap::start();
         let fixes = if watch_clipboard { showloc::start() } else { Arc::new(Mutex::new(None)) };
         Navigator {
+            trail: Default::default(),
+            trail_body: None,
             fixes,
             last: None,
             prev: None,
@@ -296,6 +301,7 @@ impl Navigator {
         self.estimate(live, now, &data);
         self.values.clear();
         self.vg = Vg::default();
+        self.note_trail();
         self.work(live, now, &data);
         if self.list_dirty || (now as i64) % 5 == 0 {
             self.make_list(live, now, &data);
@@ -956,7 +962,57 @@ impl Navigator {
 
     /// Fills the panel fields. `verseguide` is true when VerseGuide (through VerseMFD) already
     /// gave the position and directions: then only StarScreen's own extras are added.
+    /// Keeps the last positions on a body (only real ones, not estimates).
+    fn note_trail(&mut self) {
+        let Some(h) = self.here.as_ref().filter(|h| !h.estimated && h.body.is_some()) else { return };
+        if self.trail_body != h.body {
+            self.trail.clear();
+            self.trail_body = h.body.clone();
+        }
+        let s = (h.lat, h.lon, h.radius_m + h.alt_m, h.at);
+        if self.trail.back().is_some_and(|b| b.3 >= s.3) {
+            return;
+        }
+        self.trail.push_back(s);
+        while self.trail.len() > 40 || self.trail.front().is_some_and(|f| s.3 - f.3 > 30.0) {
+            self.trail.pop_front();
+        }
+    }
+
+    /// The compass on foot: the way you're walking, from your positions over the last few seconds
+    /// (2, deg), or standing still (3) when the position is fresh but you haven't moved; 0 with no
+    /// fresh position. The game sends no facing on foot, so a still player gets north up.
+    pub fn foot_course(&self, now: f64) -> (u8, Option<f64>) {
+        let Some(last) = self.trail.back().copied() else { return (0, None) };
+        if now - last.3 > 30.0 {
+            return (0, None);
+        }
+        if now - last.3 < 8.0 {
+            for &p in self.trail.iter() {
+                if last.3 - p.3 > 12.0 || p.3 >= last.3 {
+                    continue;
+                }
+                let d = great_circle_m(p.0, p.1, last.0, last.1, last.2);
+                if d >= 3.0 {
+                    return (2, Some(initial_bearing(p.0, p.1, last.0, last.1)));
+                }
+            }
+        }
+        (3, None)
+    }
+
     pub fn publish(&self, snap: &mut Snapshot, verseguide: bool, maps: &crate::planet::Maps) {
+        // The compass: in a seat the ship's heading, on foot the way you walk.
+        {
+            let seated = matches!(snap.get(id::LOCOMOTION), Value::U8(3));
+            let heading = match snap.get(id::HEADING) { Value::F32(v) => Some(f64::from(*v)), _ => None };
+            let (src, deg) = match (seated, heading) {
+                (true, Some(h)) => (1u8, Some(h)),
+                _ => self.foot_course(showloc::now_unix()),
+            };
+            snap.put(id::NAV_COURSE_SRC, Value::U8(src));
+            snap.put(id::NAV_COURSE, deg.map_or(Value::Absent, |d| Value::F32(d.rem_euclid(360.0) as f32)));
+        }
         if verseguide {
             snap.put(id::NAV_SRC, Value::U8(2));
             // VerseGuide gives the position, but a destination picked on a panel or in the app is
@@ -1346,6 +1402,8 @@ mod tests {
     impl Navigator {
         fn start_quiet() -> Self {
             Navigator {
+                trail: Default::default(),
+                trail_body: None,
                 fixes: Arc::new(Mutex::new(None)),
                 last: None,
                 prev: None,
@@ -1527,4 +1585,33 @@ fn spoken_span(s: f64) -> String {
 /// The local time where you stand, if you're on a planet or moon with a known position.
 pub fn local_time() -> String {
     VIEW.lock().expect("nav view").local_time.clone()
+}
+
+/// Distance along the surface between two points, m (radius `r`).
+fn great_circle_m(lat1: f64, lon1: f64, lat2: f64, lon2: f64, r: f64) -> f64 {
+    let (p1, p2) = (lat1.to_radians(), lat2.to_radians());
+    let (dp, dl) = (p2 - p1, (lon2 - lon1).to_radians());
+    let a = (dp / 2.0).sin().powi(2) + p1.cos() * p2.cos() * (dl / 2.0).sin().powi(2);
+    2.0 * r * a.sqrt().min(1.0).asin()
+}
+
+/// The direction from the first point to the second, degrees from north.
+fn initial_bearing(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
+    let (p1, p2) = (lat1.to_radians(), lat2.to_radians());
+    let dl = (lon2 - lon1).to_radians();
+    let y = dl.sin() * p2.cos();
+    let x = p1.cos() * p2.sin() - p1.sin() * p2.cos() * dl.cos();
+    y.atan2(x).to_degrees().rem_euclid(360.0)
+}
+
+#[cfg(test)]
+mod compass_tests {
+    use super::*;
+    #[test]
+    fn bearings() {
+        assert!((initial_bearing(0.0, 0.0, 1.0, 0.0) - 0.0).abs() < 0.01);
+        assert!((initial_bearing(0.0, 0.0, 0.0, 1.0) - 90.0).abs() < 0.01);
+        assert!((initial_bearing(0.0, 0.0, -1.0, 0.0) - 180.0).abs() < 0.01);
+        assert!((great_circle_m(0.0, 0.0, 0.0, 1.0, 1000.0) - 17.4533).abs() < 0.01);
+    }
 }

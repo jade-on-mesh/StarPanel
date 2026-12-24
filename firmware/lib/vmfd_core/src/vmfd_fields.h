@@ -379,6 +379,8 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_NAV_NO_BODY            0x1622  /* bool: Where you are isn't a planet or moon (a station, rest stop or belt): no globe to draw */
 #define VF_NAV_LOCAL_TIME         0x1623  /* str: The local time by the sun where you stand, "14:20" (only on a planet or moon) */
 #define VF_NAV_DEST_LOCAL         0x1624  /* str: The local time at the destination, "09:12" (a place on a planet or moon) */
+#define VF_NAV_COURSE             0x1625  /* f32: Compass: the way you face (in a seat: the ship's heading) or walk (on foot, from your last positions), deg */
+#define VF_NAV_COURSE_SRC         0x1626  /* u8: Compass: 0 no position, 1 ship heading, 2 walking (course from movement), 3 standing still (north up) */
 #define VF_REF_N                  0x1700  /* u8: Refinery orders listed (0..4) */
 #define VF_REF0                   0x1701  /* str: Refinery order: "station|ores|seconds left" (seconds -1: ready) */
 #define VF_REF1                   0x1702  /* str: Refinery order */
@@ -521,5 +523,5 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_ITEM_PIC_REV           0x1A08  /* i32: The item's picture (picture kind 7) */
 #define VF_ITEM_SOURCE            0x1A09  /* str: Where the card's answer comes from ("Cornerstone Universal Item Finder", "UEX") */
 
-#define VMFD_FIELD_COUNT 514
+#define VMFD_FIELD_COUNT 516
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

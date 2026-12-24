@@ -3778,6 +3778,10 @@ static bool trip_mirrored(void) { return T->frame == VT_FRAME_ELBOW && g_setting
 static bool trip_centred(void) { return T->frame == VT_FRAME_ELBOW && g_settings.reserved[1] == 2; }
 static lv_obj_t *s_trip_band;   // centred: the band behind the page's buttons
 static int trip_tab_h(void) { return g_compact ? 26 : 34; }
+bool ui_trip_centred(void) { return trip_centred(); }
+// The page's buttons stand in a column at the side (not a row, as with Origin-style chrome or
+// the centred StarTrip panel).
+bool ui_actions_column(void) { return !(T->chrome == VT_CHROME_ORIGIN || T->chrome == VT_CHROME_STD) && !trip_centred(); }
 static int trip_band_h(void) { return g_compact ? 38 : 52; }
 static lv_obj_t *s_trip_bar2;   // centred: the top bar's right-hand part
 static int trip_side_w(void) { return g_compact ? 14 : 22; }

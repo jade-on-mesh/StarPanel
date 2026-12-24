@@ -32,7 +32,7 @@ static struct {
     lv_obj_t *v_bars[4], *v_hr, *v_temp, *v_intox, *v_ext, *v_rad, *v_press, *v_grav, *v_breath, *v_arm, *v_cs;
     lv_obj_t *n_sys, *n_body, *n_place, *n_juris, *n_arm, *n_cs, *n_uec, *c_title, *c_giver, *c_obj, *c_prog, *c_time, *c_none;
     lv_obj_t *g_tape, *g_arrow, *g_instr, *g_to, *g_dist, *g_eta, *g_hdg, *g_msg, *g_steer, *g_st_title, *g_planet, *g_surf, *g_lat, *g_lon, *g_alt, *g_ltime, *g_sun,
-        *g_route, *g_src, *g_cs, *g_pic, *g_credit, *g_card, *g_zone, *g_here, *g_layer, *g_pois;
+        *g_route, *g_src, *g_cs, *g_compass, *g_pic, *g_credit, *g_card, *g_zone, *g_here, *g_layer, *g_pois;
     lv_obj_t *pk, *pk_title, *pk_cats[8], *pk_rows[8], *pk_name[8], *pk_dist[8], *pk_fav, *pk_layer, *pk_pois;
     lv_obj_t *p_fps, *p_frame, *p_gpu, *p_main, *p_render, *p_ping, *p_loss, *p_srv, *p_vram, *p_shard, *p_off, *p_region, *p_up, *p_cig;
     lv_obj_t *v_body, *v_inj, *qt_spare;
@@ -2489,6 +2489,113 @@ static void pick_update(void) {
     layer_texts();
 }
 
+// ---- Compass ----------------------------------------------------------------------------------------
+// In a seat the card turns with the ship (the mark at the top is the nose); on foot it turns to the
+// way you walk, worked out by the bridge from your positions (the game sends no facing on foot), and
+// standing still it shows north up with an arrow to the destination. A destination's bearing is the
+// accent marker on the ring. Dimmed with no position.
+static void compass_draw_cb(lv_event_t *e) {
+    lv_obj_t *o = lv_event_get_target(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_content_coords(o, &a);
+    int capt = lv_font_get_line_height(F.small) + 2;
+    int side = lv_area_get_width(&a) < lv_area_get_height(&a) - capt ? lv_area_get_width(&a) : lv_area_get_height(&a) - capt;
+    if (side < 30) return;
+    int r = side / 2 - 2, cx = (a.x1 + a.x2) / 2, cy = a.y1 + side / 2;
+    int src = vmfd_i(VF_NAV_COURSE_SRC, 0);
+    float course = vmfd_f(VF_NAV_COURSE, NAN);
+    bool turn = (src == 1 || src == 2) && !isnan(course);
+    float card = turn ? course : 0;            // the direction at the top of the card
+    const char *to = vmfd_get_s(VF_VG_ROUTE_TO);
+    float brg = (vmfd_i(VF_VG_STATE, 0) == 3 && to && *to) ? vmfd_f(VF_VG_ROUTE_HDG, NAN) : NAN;
+    uint32_t ring = src ? T->accent2 : T->line, ink = src ? T->text : T->dim;
+    lv_draw_arc_dsc_t ad;
+    lv_draw_arc_dsc_init(&ad);
+    ad.center.x = cx; ad.center.y = cy; ad.radius = (uint16_t)r;
+    ad.width = (uint16_t)(r > 40 ? 3 : 2);
+    ad.start_angle = 0; ad.end_angle = 360;
+    ad.color = C(ring);
+    lv_draw_arc(layer, &ad);
+    lv_draw_line_dsc_t l;
+    lv_draw_line_dsc_init(&l);
+    l.round_start = l.round_end = 1;
+    for (int k = 0; k < 8; k++) {   // ticks every 45 degrees
+        float ang = (k * 45 - card - 90) * 0.0174533f, ux = cosf(ang), uy = sinf(ang);
+        float in = k % 2 ? 0.86f : 0.78f;
+        l.color = C(k == 0 && src ? T->accent : ring);
+        l.width = k % 2 ? 2 : 3;
+        l.p1.x = cx + ux * r * in; l.p1.y = cy + uy * r * in;
+        l.p2.x = cx + ux * (r - 1); l.p2.y = cy + uy * (r - 1);
+        lv_draw_line(layer, &l);
+    }
+    lv_draw_label_dsc_t t;
+    lv_draw_label_dsc_init(&t);
+    t.font = F.small;
+    t.align = LV_TEXT_ALIGN_CENTER;
+    int fh = lv_font_get_line_height(F.small);
+    static const char *const nesw[4] = {"N", "E", "S", "W"};
+    for (int k = 0; k < 4 && r > 26; k++) {
+        float ang = (k * 90 - card - 90) * 0.0174533f;
+        int lx = cx + (int)(cosf(ang) * r * 0.55f), ly = cy + (int)(sinf(ang) * r * 0.55f);
+        t.color = C(k == 0 && src ? T->accent : ink);
+        t.text = nesw[k];
+        lv_area_t ta = {lx - fh, ly - fh / 2, lx + fh, ly + fh / 2};
+        lv_draw_label(layer, &t, &ta);
+    }
+    lv_draw_triangle_dsc_t tr;
+    lv_draw_triangle_dsc_init(&tr);
+    if (!isnan(brg) && src) {
+        if (turn) {   // the destination's marker on the ring
+            float ang = (brg - card - 90) * 0.0174533f, ux = cosf(ang), uy = sinf(ang), px = -uy, py = ux;
+            float tip = r * 0.74f, base = r + 1, hw = r * 0.16f;
+            tr.bg_color = C(T->caution);
+            tr.p[0].x = cx + ux * tip; tr.p[0].y = cy + uy * tip;
+            tr.p[1].x = cx + ux * base + px * hw; tr.p[1].y = cy + uy * base + py * hw;
+            tr.p[2].x = cx + ux * base - px * hw; tr.p[2].y = cy + uy * base - py * hw;
+            lv_draw_triangle(layer, &tr);
+        } else {      // north up: an arrow from the middle toward the destination
+            float ang = (brg - 90) * 0.0174533f, ux = cosf(ang), uy = sinf(ang), px = -uy, py = ux;
+            l.color = C(T->caution);
+            l.width = r > 40 ? 4 : 3;
+            l.p1.x = cx - ux * r * 0.2f; l.p1.y = cy - uy * r * 0.2f;
+            l.p2.x = cx + ux * r * 0.45f; l.p2.y = cy + uy * r * 0.45f;
+            lv_draw_line(layer, &l);
+            float hx = cx + ux * r * 0.7f, hy = cy + uy * r * 0.7f, hw = r * 0.16f;
+            tr.bg_color = C(T->caution);
+            tr.p[0].x = hx; tr.p[0].y = hy;
+            tr.p[1].x = hx - ux * hw * 1.6f + px * hw; tr.p[1].y = hy - uy * hw * 1.6f + py * hw;
+            tr.p[2].x = hx - ux * hw * 1.6f - px * hw; tr.p[2].y = hy - uy * hw * 1.6f - py * hw;
+            lv_draw_triangle(layer, &tr);
+        }
+    }
+    if (turn) {   // the lubber mark: where you point
+        float hw = r * 0.14f;
+        tr.bg_color = C(T->text);
+        tr.p[0].x = cx; tr.p[0].y = cy - r + r * 0.16f;
+        tr.p[1].x = cx - hw; tr.p[1].y = cy - r - 2;
+        tr.p[2].x = cx + hw; tr.p[2].y = cy - r - 2;
+        lv_draw_triangle(layer, &tr);
+    }
+    // Under it: the heading, or what it's showing.
+    char b[24];
+    static const char *const pts[8] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
+    if (turn) snprintf(b, sizeof b, "%03d %s", (int)lroundf(course) % 360, pts[(int)lroundf(course / 45.0f) % 8]);
+    else if (src == 3) snprintf(b, sizeof b, "%s", ui_up("N up"));
+    else snprintf(b, sizeof b, "%s", ui_up("No position"));
+    t.color = C(src ? T->text : T->dim);
+    t.text = b;
+    lv_area_t ca = {a.x1, cy + r + 3, a.x2, cy + r + 3 + capt};
+    lv_draw_label(layer, &t, &ca);
+}
+
+static lv_obj_t *compass_make(lv_obj_t *parent, int side) {
+    lv_obj_t *c = ui_box(parent);
+    lv_obj_set_size(c, side, side + lv_font_get_line_height(F.small) + 4);
+    lv_obj_add_event_cb(c, compass_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
+    return c;
+}
+
 static void build_nav(void) {
     int gap = UI_PAD;
     int cw = content_w(), ch = content_h();
@@ -2638,6 +2745,23 @@ static void build_nav(void) {
     ui_action_btn(s_rail, "NAV/SCM", "v_master_mode_cycle", st_scm, BTN_TAP);
     ui_action_btn(s_rail, "Star map", "v_starmap", NULL, BTN_TAP);
     ui_action_btn(s_rail, "ATC", "v_atc_request", NULL, BTN_TAP);   // ask for landing / hangar
+    // The compass: under the buttons when they stand in a column; otherwise in the page's lower
+    // right corner, beside where you are (StarTrip's centre panel puts that in the middle).
+    if (ui_actions_column()) {
+        lv_obj_update_layout(s_rail);
+        W.g_compass = compass_make(s_rail, lv_obj_get_content_width(s_rail));
+    } else {
+        int side = g_compact ? 72 : 120;
+        lv_obj_t *cp = ui_col(row, 0);
+        lv_obj_set_size(cp, side, LV_PCT(100));
+        lv_obj_set_flex_align(cp, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        W.g_compass = compass_make(cp, side);
+        if (ui_trip_centred()) {
+            lv_obj_set_style_text_align(W.g_msg, LV_TEXT_ALIGN_CENTER, 0);
+            lv_obj_set_style_text_align(W.g_instr, LV_TEXT_ALIGN_CENTER, 0);
+            lv_obj_set_style_text_align(W.g_to, LV_TEXT_ALIGN_CENTER, 0);
+        }
+    }
     build_picker();
 }
 
@@ -2650,6 +2774,12 @@ static void fmt_latlon(char *b, size_t n, float v, char pos, char neg) {
 
 static void update_nav(void) {
     char b[96];
+    if (W.g_compass) {   // redrawn when what it shows changes
+        static int32_t last;
+        int32_t k = (int32_t)lroundf(vmfd_f(VF_NAV_COURSE, -1) * 2) * 16 + vmfd_i(VF_NAV_COURSE_SRC, 0) * 4
+                  + (int32_t)lroundf(vmfd_f(VF_VG_ROUTE_HDG, -1)) * 4096;
+        if (k != last) { last = k; lv_obj_invalidate(W.g_compass); }
+    }
     int st = vmfd_i(VF_VG_STATE, 0);
     bool on = st == 3;
     const char *to = vmfd_get_s(VF_VG_ROUTE_TO);

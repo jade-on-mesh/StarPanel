@@ -94,6 +94,7 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
   the game's own loot tables, read once on your PC after each patch, with the game closed.
 - **"Voice control off"** works the same as "stop listening".
 - **Every commodity a terminal trades.** The Trade page lists up to 14, out-of-stock ones included (as the game's own list shows them), scrolling when they don't all fit.
+- **A compass on Navigation.** Under ATC on panels with a column of buttons, in the lower right corner elsewhere (on StarTrip's centre panel, where you are moves to the middle). In a seat the card turns with the ship's heading; on foot it turns to the way you're walking, worked out from your positions (the game sends no facing on foot), and standing still it shows north up with an arrow to your destination. The destination is a marker on the ring.
 - **Less cut-off text.** A line cut short with "…" wraps onto a second line wherever its column has room; headings switch to a short form when the long one doesn't fit ("Wanted" → "Want"); and any text still cut short opens in full over that side of the panel when you tap it.
 - **Quiet while the radio plays**: a companion setting that holds its quiet-time remarks while the radio is on.
 - **Waveshare 7" on either port**: with its UART switch on UART 1, the port marked UART works as well as the one marked USB.

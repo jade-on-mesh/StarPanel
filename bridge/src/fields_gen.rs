@@ -751,6 +751,10 @@ pub mod id {
     pub const NAV_LOCAL_TIME: u16 = 0x1623;
     /// The local time at the destination, "09:12" (a place on a planet or moon)
     pub const NAV_DEST_LOCAL: u16 = 0x1624;
+    /// Compass: the way you face (in a seat: the ship's heading) or walk (on foot, from your last positions), deg
+    pub const NAV_COURSE: u16 = 0x1625;
+    /// Compass: 0 no position, 1 ship heading, 2 walking (course from movement), 3 standing still (north up)
+    pub const NAV_COURSE_SRC: u16 = 0x1626;
     /// Refinery orders listed (0..4)
     pub const REF_N: u16 = 0x1700;
     /// Refinery order: "station|ores|seconds left" (seconds -1: ready)
@@ -1409,6 +1413,8 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1622, "nav_no_body", Ty::Bool),
     (0x1623, "nav_local_time", Ty::Str),
     (0x1624, "nav_dest_local", Ty::Str),
+    (0x1625, "nav_course", Ty::F32),
+    (0x1626, "nav_course_src", Ty::U8),
     (0x1700, "ref_n", Ty::U8),
     (0x1701, "ref0", Ty::Str),
     (0x1702, "ref1", Ty::Str),

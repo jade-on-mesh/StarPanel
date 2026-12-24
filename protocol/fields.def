@@ -424,6 +424,8 @@
 0x1622  nav_no_body          bool    Where you are isn't a planet or moon (a station, rest stop or belt): no globe to draw
 0x1623  nav_local_time       str     The local time by the sun where you stand, "14:20" (only on a planet or moon)
 0x1624  nav_dest_local       str     The local time at the destination, "09:12" (a place on a planet or moon)
+0x1625  nav_course           f32     Compass: the way you face (in a seat: the ship's heading) or walk (on foot, from your last positions), deg
+0x1626  nav_course_src       u8      Compass: 0 no position, 1 ship heading, 2 walking (course from movement), 3 standing still (north up)
 
 # --- refinery orders (entered in the app; done ones from Game.log too) and the rock signature helper --
 0x1700  ref_n                u8      Refinery orders listed (0..4)

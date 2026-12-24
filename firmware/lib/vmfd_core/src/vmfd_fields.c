@@ -375,6 +375,8 @@ const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT] = {
     {0x1622, "nav_no_body", 1},
     {0x1623, "nav_local_time", 6},
     {0x1624, "nav_dest_local", 6},
+    {0x1625, "nav_course", 4},
+    {0x1626, "nav_course_src", 2},
     {0x1700, "ref_n", 2},
     {0x1701, "ref0", 6},
     {0x1702, "ref1", 6},
