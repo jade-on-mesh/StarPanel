@@ -381,15 +381,14 @@ static void fit_own_free_cb(lv_event_t *e) { ((fit_own_t *)lv_event_get_user_dat
 // go back to.
 static void remember_own(lv_obj_t *l) {
     if (lv_obj_get_user_data(l)) return;
-#ifdef VMFD_LV_BUILTIN_MEM
-    static fit_own_t owns[136];   // the CYDs: fewer labels, and little RAM
-#else
-    static fit_own_t owns[160];
-#endif
+    // From the system heap on first use, not static RAM (the CYDs have none to spare).
+    enum { N_OWNS = 160 };
+    static fit_own_t *owns;
     static int n_owns;
+    if (!owns && !(owns = calloc(N_OWNS, sizeof *owns))) return;
     fit_own_t *o = NULL;
     for (int i = 0; i < n_owns; i++) if (!owns[i].label) { o = &owns[i]; break; }
-    if (!o && n_owns < (int)(sizeof owns / sizeof owns[0])) o = &owns[n_owns++];
+    if (!o && n_owns < N_OWNS) o = &owns[n_owns++];
     if (!o) return;
     o->label = l;
     o->font = lv_obj_get_style_text_font(l, 0);
