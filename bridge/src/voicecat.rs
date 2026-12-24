@@ -157,6 +157,9 @@ fn target(t: &str) -> Option<Cmd> {
     if t == "watches" {
         return Some(Cmd::ListWatches);
     }
+    if t == "songask" {
+        return Some(Cmd::SongAsk);
+    }
     if let Some(r) = t.strip_prefix("say:") {
         return Some(Cmd::Say(leak(r.trim().to_owned())));
     }

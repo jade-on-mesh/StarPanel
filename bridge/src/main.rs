@@ -1688,6 +1688,12 @@ async fn main() -> Result<()> {
                         }
                         None => v.say(&navigator::spoken()),
                     },
+                    voice::Cmd::SongAsk => match &companion {
+                        Some(c) => {
+                            let _ = c.tx.send(companion::Req::AskSong);
+                        }
+                        None => v.say("Song requests need the voice companion. Turn it on in the app, or say: tell the people's radio to play, then the song."),
+                    },
                     voice::Cmd::Talk => match &companion {
                         Some(c) => {
                             let _ = c.tx.send(companion::Req::Listen { ptt: false });

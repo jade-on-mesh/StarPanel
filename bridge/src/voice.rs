@@ -68,6 +68,8 @@ pub enum Cmd {
     Seq(&'static [(&'static str, u16, u16)]),
     /// Say something back.
     Say(&'static str),
+    /// "Request a song": the companion asks which song or artist.
+    SongAsk,
     /// Ask The People's Radio to play this (an artist or a song).
     RadioRequest(&'static str),
 }
@@ -1023,7 +1025,7 @@ impl Voice {
                 writeln!(stdin, "CHIME {}", ack.display())?;
             }
             let all: Vec<&str> = list.iter().map(|(p, _)| *p).collect();
-            let quiet: Vec<&str> = list.iter().filter(|(_, c)| *c == Cmd::Talk || *c == Cmd::StopListening).map(|(p, _)| *p).collect();
+            let quiet: Vec<&str> = list.iter().filter(|(_, c)| matches!(c, Cmd::Talk | Cmd::StopListening | Cmd::SongAsk)).map(|(p, _)| *p).collect();
             writeln!(stdin, "QUIET {}", quiet.join("|"))?;
             let calls = call_phrases();
             if !calls.is_empty() {

@@ -187,6 +187,8 @@ pub enum Req {
     Line(&'static str),
     /// Say this in the voice (the clock, asked as a command).
     Say(String),
+    /// "Request a song": ask which, then take the answer as the request.
+    AskSong,
     /// "What is this place?": the lore of where you are (place, body, system), asked for out loud.
     AboutHere(String, String, String),
 }
@@ -303,6 +305,18 @@ fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Se
             Some(Req::Test) => {
                 let hello = format!("Hello. I'm {}. Ask me anything about the 'verse.", cfg.name);
                 speak(&cfg, &hello, &stop).map(|_| log_line("ai", &hello))
+            }
+            Some(Req::AskSong) => {
+                SONG_ASKED.store(true, Ordering::Relaxed);
+                let line = "Sure. What song or artist would you like to hear?";
+                log_line("ai", line);
+                let r = speak(&cfg, line, &stop).and_then(|_| {
+                    std::thread::sleep(Duration::from_millis(250));
+                    converse(&cfg, &data_dir, false, &mut mem, &out, &stop).map(|_| ())
+                });
+                SONG_ASKED.store(false, Ordering::Relaxed);
+                last_activity = Instant::now();
+                r
             }
             Some(Req::Listen { ptt }) => {
                 // Called by the wake word: answer in words (never the same twice running), not a chime.

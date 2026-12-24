@@ -183,5 +183,5 @@ unwatch:oxygen_warning | (cancel|stop|forget|belay) [the] (oxygen warning|air wa
 watches | (what are you|what're you) (watching|watching for|keeping an eye on) ; (list|read|tell me) [the|my] (watches|automations|standing orders|automatic commands) ; (any|what) (watches|automations|standing orders) [are] (on|active|running) ; what's (armed|on watch)
 
 # ---- The People's Radio song requests ---------------------------------------------------------
-# With the companion on, it asks which song and your next words are the request; without it, a hint.
-say:Song requests need the companion turned on. Then say request a song and tell me what you'd like. | (request|make) a song [request] ; request a track ; make a [song] request [(on|to|from) the radio]
+# The companion asks which song, and your next words are the request (without the companion, a hint).
+songask | (request|make) a song [request] ; request a track ; make a [song] request [(on|to|from) the radio]
