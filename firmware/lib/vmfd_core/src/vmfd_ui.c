@@ -3622,9 +3622,14 @@ static void fit_hdg_spd(void);
 // on the left. Built as usual, then every piece of the frame moves to its mirror position; text
 // stays the right way round.
 static bool trip_mirrored(void) { return T->frame == VT_FRAME_ELBOW && g_settings.reserved[1] == 1; }
-// StarTrip centred: the elbow and page rail on the left as usual, and a second elbow on the right
-// coming down beside the page's buttons, the page's name in the middle of the top bar.
+// StarTrip centred: one bar straight across the top, edge to edge, so it joins the side panels'
+// bars into one line across the desk, with the page's name in a gap in the middle. The pages hang
+// from it as a row of tabs, and the page's buttons sit in a band along the bottom. No name, clock or
+// state on the bar: the side panels show those.
 static bool trip_centred(void) { return T->frame == VT_FRAME_ELBOW && g_settings.reserved[1] == 2; }
+static lv_obj_t *s_trip_band;   // centred: the band behind the page's buttons
+static int trip_tab_h(void) { return g_compact ? 26 : 34; }
+static int trip_band_h(void) { return g_compact ? 38 : 52; }
 static lv_obj_t *s_trip_bar2;   // centred: the top bar's right-hand part
 static int trip_side_w(void) { return g_compact ? 14 : 22; }
 
@@ -3679,6 +3684,16 @@ static void build_rail(void) {
     lv_obj_t *sel = NULL;
     for (int k = 0; k < n; k++) {
         int i = list[k];
+        if (T->frame == VT_FRAME_ELBOW && trip_centred()) {
+            // A row of tabs: they share the width, down to a size a finger can hit, then scroll.
+            int gapc = lv_obj_get_style_pad_column(s_rail, 0);
+            int w = (lv_obj_get_content_width(s_rail) - gapc * (n - 1)) / n;
+            if (w < (g_compact ? 44 : 60)) w = g_compact ? 44 : 60;
+            lv_obj_t *b = trip_rail_block(s_rail, i, i == s_page, lv_obj_get_content_height(s_rail));
+            lv_obj_set_width(b, w);
+            if (i == s_page) sel = b;
+            continue;
+        }
         if (T->frame == VT_FRAME_ELBOW) {
             lv_obj_t *b = trip_rail_block(s_rail, i, i == s_page, h > 44 ? 44 : h);
             if (i == s_page) sel = b;
@@ -3695,6 +3710,29 @@ static void build_rail(void) {
 }
 
 static int s_content_w0;  // the content's width beside a column of page buttons (0: no such column)
+static int s_content_h0;  // centred StarTrip: the content's height above the band of buttons
+
+// Centred StarTrip: the page's buttons as equal lozenges across the band; a page without buttons
+// gets the band's room too.
+static void trip_band_after_page(void) {
+    int n = (int)lv_obj_get_child_count(s_actions);
+    lv_obj_set_height(s_content, s_content_h0 + (n ? 0 : trip_band_h()));
+    if (s_trip_band) { if (n) lv_obj_remove_flag(s_trip_band, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(s_trip_band, LV_OBJ_FLAG_HIDDEN); }
+    if (!n) { lv_obj_add_flag(s_actions, LV_OBJ_FLAG_HIDDEN); return; }
+    lv_obj_remove_flag(s_actions, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_update_layout(s_actions);
+    int gap = lv_obj_get_style_pad_column(s_actions, 0);
+    int most = g_compact ? 110 : 170;
+    int w = (lv_obj_get_content_width(s_actions) - gap * (n - 1)) / n;
+    if (w > most) w = most;
+    int h = lv_obj_get_content_height(s_actions);
+    for (int i = 0; i < n; i++) {
+        lv_obj_t *b = lv_obj_get_child(s_actions, i);
+        lv_obj_set_size(b, w, h);
+        lv_obj_set_style_radius(b, h / 2, 0);
+        if (w < (g_compact ? 80 : 120)) lv_obj_set_style_pad_hor(b, g_compact ? 3 : 5, 0);  // seven buttons: room for the names
+    }
+}
 static int s_content_x0;  // and where it starts
 
 static void build_page(void) {
@@ -3715,7 +3753,8 @@ static void build_page(void) {
         pages_build(s_page, s_content, s_actions);
         ui_portrait_fix(s_content);
     }
-    if (g_h < 400) squeeze_col(s_actions);  // a page's buttons beside it, on short screens
+    if (trip_centred()) trip_band_after_page();
+    else if (g_h < 400) squeeze_col(s_actions);  // a page's buttons beside it, on short screens
     ui_set_text(s_top_page, ui_up(PAGE_NAMES[s_page]));
     if (s_trip_title) trip_fit_title(ui_up(ui_page_title(s_page)));
     if (T->chrome == VT_CHROME_ORIGIN || T->chrome == VT_CHROME_STD) origin_after_page();
@@ -3737,16 +3776,10 @@ static void trip_fit_title(const char *name) {
     if (tw > most) { tw = most; lv_obj_set_width(s_trip_title, tw); lv_label_set_long_mode(s_trip_title, LV_LABEL_LONG_DOT); }
     s_title_w = tw;
     if (trip_centred()) {
-        // Left part of the bar, the name in the middle, the right part into the right elbow.
-        int side = trip_side_w();
-        int mid_x = (s_rail_w + g_w - side) / 2;
-        int tx = mid_x - tw / 2;
-        lv_obj_set_x(s_trip_title, tx);
-        lv_obj_set_style_text_align(s_trip_title, LV_TEXT_ALIGN_CENTER, 0);
-        if (s_trip_bar) { lv_obj_set_x(s_trip_bar, s_rail_w / 2); lv_obj_set_width(s_trip_bar, tx - gap - s_rail_w / 2); }
-        if (s_trip_row) { lv_obj_set_x(s_trip_row, s_rail_w + 4); lv_obj_set_width(s_trip_row, tx - gap - (s_rail_w + 4)); }
-        if (s_trip_bar2) { lv_obj_set_x(s_trip_bar2, tx + tw + gap); lv_obj_set_width(s_trip_bar2, g_w - side / 2 - (tx + tw + gap)); }
-        if (s_trip_cap) lv_obj_add_flag(s_trip_cap, LV_OBJ_FLAG_HIDDEN);
+        // The name in a gap in the middle of the full-width bar.
+        int pad = g_compact ? 8 : 14;
+        lv_obj_set_x(s_trip_title, (g_w - tw) / 2);
+        if (s_trip_cap) { lv_obj_set_x(s_trip_cap, (g_w - tw) / 2 - pad); lv_obj_set_width(s_trip_cap, tw + pad * 2); }
         return;
     }
     int bar_end = g_w - cap_min - gap - tw - gap;
@@ -3814,8 +3847,30 @@ static void elbow_chrome(lv_obj_t *scr) {
     lv_obj_set_style_radius(inner, r, 0);
 }
 
-// Centred StarTrip: the right elbow (top bar's right part, curve, a side bar down the right edge).
-static void elbow_chrome_right(lv_obj_t *scr) {
+// Centred StarTrip: the bar straight across, and the page's name in a gap in its middle.
+static void trip_bar_across(lv_obj_t *scr) {
+    int bar_h = s_top_h - 6;
+    lv_obj_t *bar = ui_box(scr);
+    s_trip_bar = bar;
+    lv_obj_set_pos(bar, 0, 0);
+    lv_obj_set_size(bar, g_w, bar_h);
+    lv_obj_set_style_bg_color(bar, C(T->accent), 0);
+    lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(bar, 0, 0);
+    // The gap: a black block the bar's height, the name on it (placed by trip_fit_title).
+    s_trip_cap = ui_box(scr);
+    lv_obj_set_pos(s_trip_cap, g_w / 2, 0);
+    lv_obj_set_size(s_trip_cap, 10, bar_h);
+    lv_obj_set_style_bg_color(s_trip_cap, C(T->bg), 0);
+    lv_obj_set_style_bg_opa(s_trip_cap, LV_OPA_COVER, 0);
+    s_trip_title = ui_label(scr, ui_font_px(g_compact ? 20 : 32), T->accent, "");
+    lv_obj_set_style_text_align(s_trip_title, LV_TEXT_ALIGN_CENTER, 0);
+    int lh = lv_font_get_line_height(lv_obj_get_style_text_font(s_trip_title, 0));
+    lv_obj_set_pos(s_trip_title, g_w / 2, (bar_h - lh) / 2);
+}
+
+// (The earlier centred layout's right elbow; kept for reference, not built.)
+static void __attribute__((unused)) elbow_chrome_right(lv_obj_t *scr) {
     int r = g_compact ? 16 : 26, side = trip_side_w(), bar_h = s_top_h - 6;
     int bottom = g_h - s_strip_h - 4;
     lv_obj_t *sb = ui_box(scr);
@@ -3863,8 +3918,10 @@ static void build_mfd(lv_obj_t *scr) {
     bool elbow = T->frame == VT_FRAME_ELBOW;
     s_trip_title = s_trip_bar = s_trip_row = s_trip_cap = s_trip_bar2 = NULL;
     s_title_w = elbow ? (g_compact ? 120 : 230) : 0;
-    if (elbow) elbow_chrome(scr);
-    if (elbow && trip_centred()) elbow_chrome_right(scr);
+    s_trip_band = NULL;
+    bool across = elbow && trip_centred();
+    if (across) trip_bar_across(scr);
+    else if (elbow) elbow_chrome(scr);
 
     // Top bar.
     lv_obj_t *top = ui_box(scr);
@@ -3914,6 +3971,41 @@ static void build_mfd(lv_obj_t *scr) {
         lv_obj_set_style_text_align(s_top_clock, LV_TEXT_ALIGN_RIGHT, 0);
     }
 
+    if (across) lv_obj_add_flag(top, LV_OBJ_FLAG_HIDDEN);  // the side panels show name, state and clock
+
+    if (across) {
+        int bar_h = s_top_h - 6, tab_h = trip_tab_h(), band_h = trip_band_h(), gap = g_compact ? 3 : 4;
+        int bottom = g_h - s_strip_h - (s_strip_h ? 2 : 0);
+        s_rail = ui_box(scr);
+        lv_obj_set_pos(s_rail, 0, bar_h + gap);
+        lv_obj_set_size(s_rail, g_w, tab_h);
+        lv_obj_set_flex_flow(s_rail, LV_FLEX_FLOW_ROW);
+        lv_obj_set_style_pad_column(s_rail, 3, 0);
+        lv_obj_add_flag(s_rail, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_set_scroll_dir(s_rail, LV_DIR_HOR);
+        lv_obj_set_scrollbar_mode(s_rail, LV_SCROLLBAR_MODE_OFF);
+        int cy = bar_h + gap + tab_h + UI_PAD;
+        s_content = ui_box(scr);
+        lv_obj_set_pos(s_content, UI_PAD * 2, cy);
+        s_content_h0 = bottom - band_h - UI_PAD - cy;
+        lv_obj_set_size(s_content, g_w - UI_PAD * 4, s_content_h0);
+        s_content_w0 = 0;
+        s_content_x0 = UI_PAD * 2;
+        // The band: a tan bar (a colour none of the buttons on it use), the page's buttons on it.
+        s_trip_band = ui_box(scr);
+        lv_obj_set_pos(s_trip_band, 0, bottom - band_h);
+        lv_obj_set_size(s_trip_band, g_w, band_h);
+        lv_obj_set_style_bg_color(s_trip_band, C(0xFFCC99), 0);
+        lv_obj_set_style_bg_opa(s_trip_band, LV_OPA_COVER, 0);
+        s_actions = ui_box(scr);
+        lv_obj_set_pos(s_actions, 0, bottom - band_h + (g_compact ? 4 : 6));
+        lv_obj_set_size(s_actions, g_w, band_h - (g_compact ? 8 : 12));
+        lv_obj_set_flex_flow(s_actions, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(s_actions, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_column(s_actions, g_compact ? 6 : 10, 0);
+        lv_obj_set_style_pad_hor(s_actions, g_compact ? 8 : 16, 0);
+        lv_obj_remove_flag(s_actions, LV_OBJ_FLAG_SCROLLABLE);
+    } else {
     // Page rail.
     s_rail = ui_box(scr);
     // StarTrip: the rail's blocks are the elbow's vertical bar, edge to edge, split by thin black gaps.
@@ -3928,7 +4020,7 @@ static void build_mfd(lv_obj_t *scr) {
     // Content.
     int cx = s_rail_w + (elbow ? UI_PAD * 2 : 0);
     // Centred: room on the right for the second elbow's side bar.
-    int rside = trip_centred() ? trip_side_w() + UI_PAD : 0;
+    int rside = 0;
     int cw = g_w - s_rail_w - s_act_w - (elbow ? UI_PAD * 2 : 0) - rside;
     s_content = ui_box(scr);
     lv_obj_set_pos(s_content, cx, s_top_h + UI_PAD);
@@ -3944,6 +4036,7 @@ static void build_mfd(lv_obj_t *scr) {
     lv_obj_set_style_pad_row(s_actions, g_compact ? 4 : 6, 0);
     lv_obj_add_flag(s_actions, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scrollbar_mode(s_actions, LV_SCROLLBAR_MODE_OFF);
+    }
 
     // Annunciator strip (not on foot: the page gets the room).
     if (!s_on_foot) {
