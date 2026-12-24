@@ -304,8 +304,9 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
   </section>
   <section id="mypage" class="hide">
     <h1>Page designer</h1>
-    <p class="lead">Make a page of your own from any of the game's readings. It joins every panel's pages as CUSTOM, drawn in each panel's theme. Pick an empty square to put something there; pick a widget to change it.</p>
+    <p class="lead">Make a page of your own from any of the game's readings. Turn it on and it joins every panel's pages as CUSTOM, drawn in each panel's theme. Pick an empty square to put something there; pick a widget to change it.</p>
     <div class="card"><h2>Your page</h2>
+      <label class="toggle" style="display:flex;align-items:center;gap:10px;margin-bottom:12px"><input type="checkbox" id="mp-on"> Show this page on the panels (as CUSTOM)</label>
       <div class="fields" style="grid-template-columns:minmax(0,3fr) minmax(0,1fr) minmax(0,1fr)">
         <label>Name <input type="text" id="mp-name" maxlength="40" placeholder="Flight deck"></label>
         <label >Columns <select id="mp-cols"></select></label>
@@ -643,7 +644,7 @@ async function loadMyPage() {
   $("mp-fields").innerHTML = MPF.map((f) => `<option value="${esc(f.name)}">${esc(f.type)} · ${esc(f.doc)}</option>`).join("");
   const opts = (n) => Array.from({ length: n }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join("");
   $("mp-cols").innerHTML = opts(6); $("mp-rows").innerHTML = opts(6);
-  $("mp-name").value = MP.name || ""; $("mp-cols").value = MP.cols || 3; $("mp-rows").value = MP.rows || 3;
+  $("mp-name").value = MP.name || ""; $("mp-on").checked = !!MP.enabled; $("mp-cols").value = MP.cols || 3; $("mp-rows").value = MP.rows || 3;
   mpSel = -1; mpDraw();
 }
 function mpAt(x, y) { return MP.widgets.findIndex((w) => x >= w.x && x < w.x + w.w && y >= w.y && y < w.y + w.h); }
@@ -701,19 +702,21 @@ function mpRead() {
 ["mp-kind", "mp-field", "mp-label", "mp-w", "mp-h", "mp-lo", "mp-hi", "mp-warn", "mp-action"].forEach((id) => $(id).onchange = mpTake);
 $("mp-pct").onchange = () => { $("mp-pct").dataset.touched = "1"; mpTake(); };
 $("mp-cols").onchange = $("mp-rows").onchange = () => mpDraw();
+$("mp-on").onchange = () => $("mp-save").click();   // on or off at once
 $("mp-del").onclick = () => { MP.widgets.splice(mpSel, 1); mpSel = -1; mpDraw(); };
 $("mp-save").onclick = async () => {
   mpRead();
+  MP.enabled = $("mp-on").checked;
   MP.name = $("mp-name").value.trim() || "Custom page"; MP.cols = +$("mp-cols").value; MP.rows = +$("mp-rows").value;
   const bad = MP.widgets.filter((w) => w.kind === "button" ? !w.action : !mpType(w.field));
   const r = await api("/api/mypage", { page: MP });
   if (!r.ok) { $("mp-msg").textContent = r.error || "Couldn't save the page."; return; }
   MP = r.page; mpSel = -1; mpDraw();
-  $("mp-msg").textContent = bad.length ? `Sent. ${bad.length} widget${bad.length > 1 ? "s were" : " was"} left out: pick a reading (or a game action for a button).` : "Sent: it's on the panels as CUSTOM.";
+  $("mp-msg").textContent = bad.length ? `Sent. ${bad.length} widget${bad.length > 1 ? "s were" : " was"} left out: pick a reading (or a game action for a button).` : (MP.enabled ? "Sent: it's on the panels as CUSTOM." : "Saved. Turn on Show this page on the panels to put it there.");
 };
 $("mp-clear").onclick = async () => {
   if (!confirm("Remove your page from the panels? Its layout is cleared too.")) return;
-  const r = await api("/api/mypage", { page: { name: "", cols: 3, rows: 3, widgets: [], rev: MP.rev } });
+  const r = await api("/api/mypage", { page: { enabled: false, name: "", cols: 3, rows: 3, widgets: [], rev: MP.rev } });
   MP = r.page; mpSel = -1; $("mp-name").value = ""; mpDraw(); $("mp-msg").textContent = "Removed.";
 };
 

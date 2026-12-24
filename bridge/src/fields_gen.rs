@@ -1081,6 +1081,26 @@ pub mod id {
     pub const CPAGE_W14: u16 = 0x1B1E;
     /// Widget 16
     pub const CPAGE_W15: u16 = 0x1B1F;
+    /// Coming in to land: low (radar altitude under 300 m) and coming down, in a ship
+    pub const APPR_ON: u16 = 0x1B40;
+    /// The sink rate to aim for at this height, m/s (slower near the ground)
+    pub const APPR_TARGET_SINK: u16 = 0x1B41;
+    /// Seconds to the ground at the current sink rate
+    pub const APPR_TTI: u16 = 0x1B42;
+    /// Changes at each touchdown (the panels show its grade)
+    pub const LAND_SEQ: u16 = 0x1B43;
+    /// The last touchdown's grade: A, B, C or D
+    pub const LAND_GRADE: u16 = 0x1B44;
+    /// The last touchdown's sink rate, m/s
+    pub const LAND_SINK: u16 = 0x1B45;
+    /// What made the grade ("gear up", "fast", "smooth")
+    pub const LAND_NOTE: u16 = 0x1B46;
+    /// Recent landings, newest first: "where|sink|grade"
+    pub const LAND_LAST0: u16 = 0x1B47;
+    /// The one before
+    pub const LAND_LAST1: u16 = 0x1B48;
+    /// And the one before that
+    pub const LAND_LAST2: u16 = 0x1B49;
 }
 
 pub const FIELDS: &[(u16, &str, Ty)] = &[
@@ -1622,4 +1642,14 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1B1D, "cpage_w13", Ty::Str),
     (0x1B1E, "cpage_w14", Ty::Str),
     (0x1B1F, "cpage_w15", Ty::Str),
+    (0x1B40, "appr_on", Ty::Bool),
+    (0x1B41, "appr_target_sink", Ty::F32),
+    (0x1B42, "appr_tti", Ty::F32),
+    (0x1B43, "land_seq", Ty::I32),
+    (0x1B44, "land_grade", Ty::Str),
+    (0x1B45, "land_sink", Ty::F32),
+    (0x1B46, "land_note", Ty::Str),
+    (0x1B47, "land_last0", Ty::Str),
+    (0x1B48, "land_last1", Ty::Str),
+    (0x1B49, "land_last2", Ty::Str),
 ];

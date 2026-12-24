@@ -601,3 +601,15 @@
 0x1B1D  cpage_w13            str     Widget 14
 0x1B1E  cpage_w14            str     Widget 15
 0x1B1F  cpage_w15            str     Widget 16
+
+# --- 2.0: approach and landing guide ----------------------------------------------------------------
+0x1B40  appr_on              bool    Coming in to land: low (radar altitude under 300 m) and coming down, in a ship
+0x1B41  appr_target_sink     f32     The sink rate to aim for at this height, m/s (slower near the ground)
+0x1B42  appr_tti             f32     Seconds to the ground at the current sink rate
+0x1B43  land_seq             i32     Changes at each touchdown (the panels show its grade)
+0x1B44  land_grade           str     The last touchdown's grade: A, B, C or D
+0x1B45  land_sink            f32     The last touchdown's sink rate, m/s
+0x1B46  land_note            str     What made the grade ("gear up", "fast", "smooth")
+0x1B47  land_last0           str     Recent landings, newest first: "where|sink|grade"
+0x1B48  land_last1           str     The one before
+0x1B49  land_last2           str     And the one before that

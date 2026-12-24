@@ -544,6 +544,16 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_CPAGE_W13              0x1B1D  /* str: Widget 14 */
 #define VF_CPAGE_W14              0x1B1E  /* str: Widget 15 */
 #define VF_CPAGE_W15              0x1B1F  /* str: Widget 16 */
+#define VF_APPR_ON                0x1B40  /* bool: Coming in to land: low (radar altitude under 300 m) and coming down, in a ship */
+#define VF_APPR_TARGET_SINK       0x1B41  /* f32: The sink rate to aim for at this height, m/s (slower near the ground) */
+#define VF_APPR_TTI               0x1B42  /* f32: Seconds to the ground at the current sink rate */
+#define VF_LAND_SEQ               0x1B43  /* i32: Changes at each touchdown (the panels show its grade) */
+#define VF_LAND_GRADE             0x1B44  /* str: The last touchdown's grade: A, B, C or D */
+#define VF_LAND_SINK              0x1B45  /* f32: The last touchdown's sink rate, m/s */
+#define VF_LAND_NOTE              0x1B46  /* str: What made the grade ("gear up", "fast", "smooth") */
+#define VF_LAND_LAST0             0x1B47  /* str: Recent landings, newest first: "where|sink|grade" */
+#define VF_LAND_LAST1             0x1B48  /* str: The one before */
+#define VF_LAND_LAST2             0x1B49  /* str: And the one before that */
 
-#define VMFD_FIELD_COUNT 538
+#define VMFD_FIELD_COUNT 548
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

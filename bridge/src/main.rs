@@ -8,6 +8,7 @@
 mod body;
 mod coord;
 mod custompage;
+mod landing;
 mod demo;
 mod extras;
 mod fields_gen;
@@ -974,6 +975,7 @@ async fn main() -> Result<()> {
     // "Gear down below 400 meters": the height it waits for. "Launch missile": when to launch
     // (a moment after missile mode).
     let mut actions_logged = 0usize;
+    let mut landing = landing::Guide::new(&data_dir);
     let (mut gear_armed, mut missile_at): (Option<u32>, Option<std::time::Instant>) = (None, None);
     // "Stay alive": when the mouse was last nudged (None: off). "Panic mode": actions still to press, and when.
     let mut stay_alive: Option<std::time::Instant> = None;
@@ -1767,6 +1769,7 @@ async fn main() -> Result<()> {
             }
         }
         nav.tick(&live);
+        landing.tick(&live, now);
         {
             let vg_live = matches!(snap.get(fields_gen::id::VG_STATE), wire::Value::U8(3)) && matches!(snap.get(fields_gen::id::VG_SPOT_SRC), wire::Value::U8(1..=2));
             let maps = planet_maps.lock().expect("maps");
@@ -1962,6 +1965,7 @@ async fn main() -> Result<()> {
         let radio_on = radio::PLAYING.load(std::sync::atomic::Ordering::Relaxed);
         snap.put(fields_gen::id::RADIO_ON, wire::Value::Bool(radio_on));
         custompage::publish(&data_dir, &mut snap);
+        landing.publish(&live, &mut snap);
         snap.put(fields_gen::id::RADIO_WAVE_STYLE, wire::Value::U8(radio::wave_style()));
         snap.put(fields_gen::id::RADIO_EQ, radio::eq_now().map_or(wire::Value::Absent, wire::Value::Str));
         match radio::wave_now() {
