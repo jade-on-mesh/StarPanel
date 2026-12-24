@@ -493,6 +493,18 @@ pub mod id {
     pub const ROUTE5: u16 = 0x1010;
     /// Age of the newest price report, minutes
     pub const TRADE_AGE_MIN: u16 = 0x1011;
+    /// Commodity here (more rows)
+    pub const TRADE8: u16 = 0x1012;
+    /// Commodity here (more rows)
+    pub const TRADE9: u16 = 0x1013;
+    /// Commodity here (more rows)
+    pub const TRADE10: u16 = 0x1014;
+    /// Commodity here (more rows)
+    pub const TRADE11: u16 = 0x1015;
+    /// Commodity here (more rows)
+    pub const TRADE12: u16 = 0x1016;
+    /// Commodity here (more rows)
+    pub const TRADE13: u16 = 0x1017;
     /// 0 off, 1 recording, 2 playing back, 3 paused
     pub const REC_STATE: u16 = 0x1100;
     /// Playback position s (while recording: length so far)
@@ -1268,6 +1280,12 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x100F, "route4", Ty::Str),
     (0x1010, "route5", Ty::Str),
     (0x1011, "trade_age_min", Ty::I32),
+    (0x1012, "trade8", Ty::Str),
+    (0x1013, "trade9", Ty::Str),
+    (0x1014, "trade10", Ty::Str),
+    (0x1015, "trade11", Ty::Str),
+    (0x1016, "trade12", Ty::Str),
+    (0x1017, "trade13", Ty::Str),
     (0x1100, "rec_state", Ty::U8),
     (0x1101, "rec_pos_s", Ty::F32),
     (0x1102, "rec_len_s", Ty::F32),

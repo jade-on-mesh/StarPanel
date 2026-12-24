@@ -250,6 +250,12 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_ROUTE4                 0x100F  /* str: Run from here */
 #define VF_ROUTE5                 0x1010  /* str: Run from here */
 #define VF_TRADE_AGE_MIN          0x1011  /* i32: Age of the newest price report, minutes */
+#define VF_TRADE8                 0x1012  /* str: Commodity here (more rows) */
+#define VF_TRADE9                 0x1013  /* str: Commodity here (more rows) */
+#define VF_TRADE10                0x1014  /* str: Commodity here (more rows) */
+#define VF_TRADE11                0x1015  /* str: Commodity here (more rows) */
+#define VF_TRADE12                0x1016  /* str: Commodity here (more rows) */
+#define VF_TRADE13                0x1017  /* str: Commodity here (more rows) */
 #define VF_REC_STATE              0x1100  /* u8: 0 off, 1 recording, 2 playing back, 3 paused */
 #define VF_REC_POS_S              0x1101  /* f32: Playback position s (while recording: length so far) */
 #define VF_REC_LEN_S              0x1102  /* f32: Length of the flight played back */
@@ -515,5 +521,5 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_ITEM_PIC_REV           0x1A08  /* i32: The item's picture (picture kind 7) */
 #define VF_ITEM_SOURCE            0x1A09  /* str: Where the card's answer comes from ("Cornerstone Universal Item Finder", "UEX") */
 
-#define VMFD_FIELD_COUNT 508
+#define VMFD_FIELD_COUNT 514
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

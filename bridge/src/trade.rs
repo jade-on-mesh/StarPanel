@@ -130,7 +130,10 @@ impl TradeInfo {
         snap.put(id::TRADE_STATE, Value::U8(self.state));
         snap.put(id::TRADE_WHERE, Value::Str(self.terminal.clone()));
         snap.put(id::CARGO_SCU, cargo_scu.map_or(Value::Absent, Value::I32));
-        let rows = [id::TRADE0, id::TRADE1, id::TRADE2, id::TRADE3, id::TRADE4, id::TRADE5, id::TRADE6, id::TRADE7];
+        let rows = [
+            id::TRADE0, id::TRADE1, id::TRADE2, id::TRADE3, id::TRADE4, id::TRADE5, id::TRADE6, id::TRADE7,
+            id::TRADE8, id::TRADE9, id::TRADE10, id::TRADE11, id::TRADE12, id::TRADE13,
+        ];
         for (i, f) in rows.iter().enumerate() {
             snap.put(*f, self.rows.get(i).cloned().map_or(Value::Absent, Value::Str));
         }
@@ -211,21 +214,23 @@ fn text<'a>(v: &'a serde_json::Value, k: &str) -> &'a str {
     v.get(k).and_then(|x| x.as_str()).unwrap_or("")
 }
 
-/// Commodity rows from a commodities_prices answer: biggest trades first.
+/// Commodity rows from a commodities_prices answer: biggest trades first, every commodity the
+/// terminal buys or sells (out of stock too), up to 14.
 pub fn rows_from_prices(prices: &[serde_json::Value]) -> Vec<String> {
     let mut v: Vec<(f64, String)> = prices
         .iter()
         .map(|p| {
             let (buy, sell) = (num(p, "price_buy"), num(p, "price_sell"));
             let (stock, demand) = (num(p, "scu_buy"), num(p, "scu_sell"));
-            let weight = buy.max(sell) * (stock.max(demand) + 1.0).ln();
+            // Out of stock still counts: the terminal trades it (as the game's own list shows).
+            let weight = buy.max(sell) * ((stock.max(demand) + 1.0).ln() + 1.0);
             let name = crate::wire::truncate_utf8(text(p, "commodity_name"), 24).replace('|', "/");
             (weight, format!("{}|{:.0}|{:.0}|{:.0}|{:.0}", name, buy, sell, stock, demand))
         })
         .filter(|(w, _)| *w > 0.0)
         .collect();
     v.sort_by(|a, b| b.0.total_cmp(&a.0));
-    v.into_iter().take(8).map(|x| x.1).collect()
+    v.into_iter().take(14).map(|x| x.1).collect()
 }
 
 /// Route rows from a commodities_routes answer, ranked by profit for a hold of `scu`.

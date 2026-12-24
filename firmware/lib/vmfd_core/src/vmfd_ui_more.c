@@ -287,7 +287,7 @@ static struct {
     lv_obj_t *l_res_h, *l_res[4], *m_needs, *m_brief_h, *m_brief, *m_en_h, *m_en[3], *m_opens;
     lv_obj_t *op, *wp, *cpw, *r_box, *r_where, *r_head[4], *r_list[4], *r_none, *r_lhead, *r_loot;   // the resources, big
     // trade
-    lv_obj_t *tr_msg, *tr_where, *tr_age, *tr_cargo, *tr_rows[8][5], *tr_routes[6][3], *tr_body, *tr_rh, *tr_chain;
+    lv_obj_t *tr_msg, *tr_where, *tr_age, *tr_cargo, *tr_rows[14][5], *tr_routes[6][3], *tr_body, *tr_rh, *tr_chain;
     // wing
     lv_obj_t *w_msg, *w_state, *w_cards[6], *w_handle[6], *w_seen[6], *w_ship[6], *w_place[6], *w_bars[6], *w_hull[6], *w_shd[6],
         *w_bell[6], *w_pingall, *w_note;
@@ -1188,10 +1188,19 @@ static void build_trade(void) {
     // Prices are per SCU; stock is what it sells, wanted what it buys.
     static const int pc5[5] = {7, 3, 3, 3, 3};
     lv_obj_t *hr = grid_row(here, 5, pc5, NULL, T->dim);
-    static const char *h5[5] = {"Commodity", "Buy /SCU", "Sell /SCU", "Stock", "Wanted"};
+    static const char *h5[5] = {"Commodity", "Buy", "Sell", "Stock", "Wanted"};   // prices per SCU, stock in SCU
     for (int c = 0; c < 5; c++) ui_set_text(lv_obj_get_child(hr, c), ui_up(h5[c]));
-    int rows = g_h < 300 ? 4 : g_compact ? 5 : 8;
-    for (int i = 0; i < rows; i++) grid_row(here, 5, pc5, M.tr_rows[i], T->text);
+    // Every commodity the terminal trades (up to 14); the list scrolls when they don't all fit.
+    int rows = g_h < 300 ? 8 : 14;
+    lv_obj_t *list = ui_box(here);
+    lv_obj_set_width(list, LV_PCT(100));
+    lv_obj_set_flex_grow(list, 1);
+    lv_obj_set_height(list, 1);
+    lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(list, lv_obj_get_style_pad_row(here, 0), 0);
+    lv_obj_add_flag(list, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scroll_dir(list, LV_DIR_VER);
+    for (int i = 0; i < rows; i++) grid_row(list, 5, pc5, M.tr_rows[i], T->text);
     lv_obj_t *runs = panel(M.tr_body, "best runs", 1, false);
     static const int pc3[3] = {8, 3, 4};
     lv_obj_t *rh = M.tr_rh = grid_row(runs, 3, pc3, NULL, T->dim);
@@ -1245,10 +1254,12 @@ static void update_trade(void) {
     else snprintf(b, sizeof b, "--");
     ui_chip_set(M.tr_age, b, age > 720 ? SEV_CAUTION : SEV_NONE);
     if (st != 2) return;
-    for (int i = 0; i < 8 && M.tr_rows[i][0]; i++) {
+    for (int i = 0; i < 14 && M.tr_rows[i][0]; i++) {
         char f[FMAX][FLEN];
-        int n = split(vmfd_get_s((uint16_t)(VF_TRADE0 + i)), f);
-        if (n < 5) { for (int c = 0; c < 5; c++) ui_set_text(M.tr_rows[i][c], ""); continue; }
+        int n = split(vmfd_get_s((uint16_t)(i < 8 ? VF_TRADE0 + i : VF_TRADE8 + (i - 8))), f);
+        lv_obj_t *row = lv_obj_get_parent(M.tr_rows[i][0]);
+        if (n < 5) { for (int c = 0; c < 5; c++) ui_set_text(M.tr_rows[i][c], ""); lv_obj_add_flag(row, LV_OBJ_FLAG_HIDDEN); continue; }
+        lv_obj_remove_flag(row, LV_OBJ_FLAG_HIDDEN);
         ui_set_text(M.tr_rows[i][0], f[0]);
         price(b, sizeof b, f[1]); ui_set_text(M.tr_rows[i][1], b);
         price(b, sizeof b, f[2]); ui_set_text(M.tr_rows[i][2], b);

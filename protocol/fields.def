@@ -283,6 +283,12 @@
 0x100F  route4               str     Run from here
 0x1010  route5               str     Run from here
 0x1011  trade_age_min        i32     Age of the newest price report, minutes
+0x1012  trade8               str     Commodity here (more rows)
+0x1013  trade9               str     Commodity here (more rows)
+0x1014  trade10              str     Commodity here (more rows)
+0x1015  trade11              str     Commodity here (more rows)
+0x1016  trade12              str     Commodity here (more rows)
+0x1017  trade13              str     Commodity here (more rows)
 
 # --- flight recorder ----------------------------------------------------------------------------
 0x1100  rec_state            u8      0 off, 1 recording, 2 playing back, 3 paused
