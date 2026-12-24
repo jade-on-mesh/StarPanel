@@ -148,6 +148,7 @@ pub const FILLERS: &[&str] = &[
 ];
 
 /// Said after "remember that…" and "forget…".
+pub const DOING: &[&str] = &["On it.", "Right away.", "Done.", "You got it."];
 pub const NOTED: &[&str] = &["Noted.", "I'll remember that.", "Got it. Logged.", "Filed away.", "I won't forget."];
 pub const FORGOT: &[&str] = &["Forgotten.", "It's gone.", "Cleared from my memory.", "Done. I don't remember a thing."];
 

@@ -970,6 +970,9 @@ async fn main() -> Result<()> {
     let (mut radio_on_since, mut radio_page_shown): (Option<std::time::Instant>, bool) = (None, false);
     let mut director = (!args.no_situation).then(situation::Director::new);
     let (mut voice_state, mut voice_text, mut voice_seq) = (0u8, String::new(), 0i32);
+    // "Gear down below 400 meters": the height it waits for. "Launch missile": when to launch
+    // (a moment after missile mode).
+    let (mut gear_armed, mut missile_at): (Option<u32>, Option<std::time::Instant>) = (None, None);
     let mut demo_logged: f32 = -1.0;
 
     // Publish loop.
@@ -1330,6 +1333,8 @@ async fn main() -> Result<()> {
                 voice = voice::Voice::start(&args.wake, false, args.tts_voice.as_deref(), args.mic.as_deref(), &args.voice_engine, &paths::data_dir(), args.tts_volume).ok();
             }
         }
+        // Commands to carry out this time round: heard, or led to by a talk with the companion.
+        let mut todo: Vec<(&'static str, voice::Cmd, bool)> = Vec::new();
         if let Some(c) = &mut companion {
             c.poll_ptt();
             if companion::TEST.swap(false, std::sync::atomic::Ordering::Relaxed) {
@@ -1337,6 +1342,13 @@ async fn main() -> Result<()> {
             }
             while let Ok(o) = c.rx.try_recv() {
                 let text = match o {
+                    companion::Out::Command(t) => {
+                        match voice::command_by_text(&t, &args.wake) {
+                            Some((phrase, cmd)) => todo.push((phrase, cmd, true)),
+                            None => tracing::info!("voice companion: \"{t}\" isn't a command StarScreen knows"),
+                        }
+                        continue;
+                    }
                     companion::Out::WindowsSay(t) => t,
                     companion::Out::Local(companion::Local::Ask(q)) => voice::answer(q, &live),
                     // "Where am I?" in conversation: the companion tells you about the place.
@@ -1429,72 +1441,133 @@ async fn main() -> Result<()> {
                         if cmd == voice::Cmd::Resume {
                             continue; // already listening
                         }
-                        tracing::info!("voice: {phrase}");
-                        {
-                            let mut d = voice::DIAG.lock().expect("voice diag");
-                            d.cmd_seq = d.cmd_seq.wrapping_add(1);
-                            d.cmd = phrase.to_owned();
+                        todo.push((phrase, cmd, false));
+                    }
+                }
+            }
+            for (phrase, cmd, from_companion) in todo.drain(..) {
+                tracing::info!("voice: {phrase}");
+                {
+                    let mut d = voice::DIAG.lock().expect("voice diag");
+                    d.cmd_seq = d.cmd_seq.wrapping_add(1);
+                    d.cmd = phrase.to_owned();
+                }
+                voice_state = 3;
+                voice_text = phrase.to_owned();
+                voice_seq = voice_seq.wrapping_add(1);
+                {
+                match cmd {
+                    voice::Cmd::StopListening | voice::Cmd::Resume => {}
+                    voice::Cmd::Radio(0) => {
+                        // The companion has just said it's putting the radio on: no second line.
+                        if !from_companion {
+                            let line = crew::pick(&data_dir, "radio", radio::ANNOUNCE);
+                            match &companion {
+                                Some(c) => {
+                                    let _ = c.tx.send(companion::Req::Line(line));
+                                }
+                                None => v.say(line),
+                            }
                         }
-                        voice_state = 3;
-                        voice_text = phrase.to_owned();
-                        voice_seq = voice_seq.wrapping_add(1);
-                        match cmd {
-                            voice::Cmd::StopListening | voice::Cmd::Resume => {}
-                            voice::Cmd::Radio(0) => {
-                                let line = crew::pick(&data_dir, "radio", radio::ANNOUNCE);
-                                match &companion {
-                                    Some(c) => {
-                                        let _ = c.tx.send(companion::Req::Line(line));
-                                    }
-                                    None => v.say(line),
-                                }
-                                radio::play(&data_dir);
-                            }
-                            voice::Cmd::Radio(1) => radio::stop(),
-                            voice::Cmd::Radio(k) => {
-                                let vol = radio::nudge(&data_dir, k == 2);
-                                tracing::info!("radio: volume {vol}");
-                            }
-                            voice::Cmd::Page(p) => coord.lock().expect("coord").show_on_primary(p),
-                            voice::Cmd::BattleStations => {
-                                coord.lock().expect("coord").battle_stations();
-                                v.say("Battle stations.");
-                            }
-                            voice::Cmd::Status => v.say(&voice::status_report(&live)),
-                            voice::Cmd::Locate => nav.command(navigator::Cmd::Locate),
-                            // With the companion: the lore of the place, in its voice; without, the ship's directions.
-                            voice::Cmd::WhereAmI => match &companion {
+                        radio::play(&data_dir);
+                    }
+                    voice::Cmd::GearBelow(h) => {
+                        let line = if voice::already(&live, fields_gen::id::GEAR, true) {
+                            gear_armed = None;
+                            "The gear's already down.".to_owned()
+                        } else {
+                            gear_armed = Some(h);
+                            format!("Gear comes down below {} meters.", voice::height_words(h))
+                        };
+                        if !from_companion {
+                            match &companion {
                                 Some(c) => {
-                                    let (p, b, s) = here_names(&live);
-                                    let _ = c.tx.send(companion::Req::AboutHere(p, b, s));
+                                    let _ = c.tx.send(companion::Req::Say(line));
                                 }
-                                None => v.say(&navigator::spoken()),
-                            },
-                            voice::Cmd::Talk => match &companion {
-                                Some(c) => {
-                                    let _ = c.tx.send(companion::Req::Listen { ptt: false });
-                                }
-                                None => v.say("The voice companion isn't set up. Add your ElevenLabs key in the app."),
-                            },
-                            // The time in the companion's voice when there is one.
-                            voice::Cmd::Ask(q @ (voice::Question::Time | voice::Question::Date | voice::Question::LocalTime)) => match &companion {
-                                Some(c) => {
-                                    let _ = c.tx.send(companion::Req::Say(voice::answer(q, &live)));
-                                }
-                                None => v.say(&voice::answer(q, &live)),
-                            },
-                            voice::Cmd::Ask(q) => v.say(&voice::answer(q, &live)),
-                            voice::Cmd::Action { action, field, want } => {
-                                if want.is_some_and(|w| field != 0 && voice::already(&live, field, w)) {
-                                    continue;
-                                }
-                                let req = ActionRequest { panel: "voice".into(), action: action.to_owned(), hold_ms: 0, reply: Box::new(|_| {}) };
-                                let _ = act_tx.try_send(req);
+                                None => v.say(&line),
                             }
+                        }
+                    }
+                    voice::Cmd::LaunchMissile => {
+                        let req = ActionRequest { panel: "voice".into(), action: "v_set_missile_mode".into(), hold_ms: 0, reply: Box::new(|_| {}) };
+                        let _ = act_tx.try_send(req);
+                        missile_at = Some(now + Duration::from_millis(450));
+                    }
+                    voice::Cmd::Radio(1) => radio::stop(),
+                    voice::Cmd::Radio(k) => {
+                        let vol = radio::nudge(&data_dir, k == 2);
+                        tracing::info!("radio: volume {vol}");
+                    }
+                    voice::Cmd::Page(p) => coord.lock().expect("coord").show_on_primary(p),
+                    voice::Cmd::BattleStations => {
+                        coord.lock().expect("coord").battle_stations();
+                        v.say("Battle stations.");
+                    }
+                    voice::Cmd::Status => v.say(&voice::status_report(&live)),
+                    voice::Cmd::Locate => nav.command(navigator::Cmd::Locate),
+                    // With the companion: the lore of the place, in its voice; without, the ship's directions.
+                    voice::Cmd::WhereAmI => match &companion {
+                        Some(c) => {
+                            let (p, b, s) = here_names(&live);
+                            let _ = c.tx.send(companion::Req::AboutHere(p, b, s));
+                        }
+                        None => v.say(&navigator::spoken()),
+                    },
+                    voice::Cmd::Talk => match &companion {
+                        Some(c) => {
+                            let _ = c.tx.send(companion::Req::Listen { ptt: false });
+                        }
+                        None => v.say("The voice companion isn't set up. Add your ElevenLabs key in the app."),
+                    },
+                    // The time in the companion's voice when there is one.
+                    voice::Cmd::Ask(q @ (voice::Question::Time | voice::Question::Date | voice::Question::LocalTime)) => match &companion {
+                        Some(c) => {
+                            let _ = c.tx.send(companion::Req::Say(voice::answer(q, &live)));
+                        }
+                        None => v.say(&voice::answer(q, &live)),
+                    },
+                    voice::Cmd::Ask(q) => v.say(&voice::answer(q, &live)),
+                    voice::Cmd::Action { action, field, want } => {
+                        if want.is_some_and(|w| field != 0 && voice::already(&live, field, w)) {
+                            continue;
+                        }
+                        let req = ActionRequest { panel: "voice".into(), action: action.to_owned(), hold_ms: 0, reply: Box::new(|_| {}) };
+                        let _ = act_tx.try_send(req);
+                    }
+                }
+                }
+            }
+        }
+        // The armed gear: down once the ground is close enough (radar altitude), in a ship.
+        if let Some(h) = gear_armed {
+            let in_ship = matches!(live.get(fields_gen::id::VEH_PRESENT), wire::Value::Bool(true));
+            let alt = match live.get(fields_gen::id::RADAR_ALT) {
+                wire::Value::F32(a) if a.is_finite() && *a >= 0.0 => Some(*a),
+                _ => None,
+            };
+            if !in_ship || voice::already(&live, fields_gen::id::GEAR, true) {
+                gear_armed = None;
+            } else if alt.is_some_and(|a| a < h as f32) {
+                gear_armed = None;
+                tracing::info!("voice: below {h} m, gear down");
+                let req = ActionRequest { panel: "voice".into(), action: "v_toggle_landing_system".into(), hold_ms: 0, reply: Box::new(|_| {}) };
+                let _ = act_tx.try_send(req);
+                match &companion {
+                    Some(c) => {
+                        let _ = c.tx.send(companion::Req::Say("Gear down.".to_owned()));
+                    }
+                    None => {
+                        if let Some(v) = &mut voice {
+                            v.say("Gear down.");
                         }
                     }
                 }
             }
+        }
+        if missile_at.is_some_and(|t| now >= t) {
+            missile_at = None;
+            let req = ActionRequest { panel: "voice".into(), action: "v_weapon_launch_missile".into(), hold_ms: 250, reply: Box::new(|_| {}) };
+            let _ = act_tx.try_send(req);
         }
 
         // What the panels see: the live snapshot, or the flight being played back.

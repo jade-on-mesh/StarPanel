@@ -136,7 +136,9 @@ fn note_levels(pcm: &[i16], channels: usize, rate: u32, delay: Duration, bars: &
             let rms = (acc.all / acc.n as f64).sqrt() / 32768.0;
             // Music sits loud: a gentle curve so the quiet parts still move.
             let lvl = ((rms * 2.2).sqrt().min(1.0) * 63.0) as u8;
-            let bands = [band_level(acc.band[0], acc.n, 2.5), band_level(acc.band[1], acc.n, 4.0), band_level(acc.band[2], acc.n, 9.0)];
+            // Weighted alike, as the ear hears them (highs a little up: they're thin in music), so the
+            // lows lead on a kick and the highs only show through on hats and cymbals.
+            let bands = [band_level(acc.band[0], acc.n, 2.2), band_level(acc.band[1], acc.n, 2.2), band_level(acc.band[2], acc.n, 4.4)];
             let at = now + delay.saturating_sub(Duration::from_micros(((frames - f) as u64) * 1_000_000 / rate as u64));
             // Bars are numbered by when they're heard (25 ms steps since StarScreen started), so the
             // count only ever runs forward with the clock, across stops and starts: the panels

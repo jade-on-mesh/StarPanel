@@ -554,11 +554,19 @@ fn run_session_inner(
                             planet_sent[k] = t.rev;
                         }
                     }
-                    if bulk.len() < 4 {
-                        for _ in 0..12 {
-                            let Some(p) = planet_queue[k].pop_front() else { break };
-                            bulk.push_back(wire::frame(&p));
-                        }
+                }
+                // The picture with least left to send goes first: a cover of a few parts isn't
+                // kept waiting behind a big one (on a link that drops frames, a big picture can
+                // take minutes, and the cover never came).
+                let mut order: Vec<usize> = (0..8).filter(|&k| !planet_queue[k].is_empty()).collect();
+                order.sort_by_key(|&k| planet_queue[k].len());
+                for k in order {
+                    if bulk.len() >= 4 {
+                        break;
+                    }
+                    for _ in 0..12 {
+                        let Some(p) = planet_queue[k].pop_front() else { break };
+                        bulk.push_back(wire::frame(&p));
                     }
                 }
             }

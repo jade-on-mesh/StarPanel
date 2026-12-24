@@ -43,6 +43,10 @@ pub enum Cmd {
     Resume,
     /// The radio: 0 play, 1 stop, 2 louder, 3 quieter.
     Radio(u8),
+    /// Gear down once the ground is less than this many metres below.
+    GearBelow(u32),
+    /// Missile mode, then launch at what's locked.
+    LaunchMissile,
 }
 
 /// The acknowledgement sound when a command or the wake word is heard (22,050 Hz mono WAV).
@@ -178,7 +182,18 @@ pub fn phrases() -> Vec<(&'static str, Cmd)> {
         ("stop listening", StopListening),
         ("voice control off", StopListening),
         ("play the radio", Radio(0)),
+        ("radio on", Radio(0)),
+        ("turn the radio on", Radio(0)),
+        ("turn on the radio", Radio(0)),
         ("stop the radio", Radio(1)),
+        ("radio off", Radio(1)),
+        ("turn the radio off", Radio(1)),
+        ("turn off the radio", Radio(1)),
+        ("shut off the radio", Radio(1)),
+        ("shut the radio off", Radio(1)),
+        ("launch missile", LaunchMissile),
+        ("launch missiles", LaunchMissile),
+        ("fire missile", LaunchMissile),
         ("turn the radio up", Radio(2)),
         ("turn it up", Radio(2)),
         ("turn the radio down", Radio(3)),
@@ -191,6 +206,17 @@ pub fn phrases() -> Vec<(&'static str, Cmd)> {
     v.extend([
         ("gear down", a("v_toggle_landing_system", id::GEAR, Some(true))),
         ("gear up", a("v_toggle_landing_system", id::GEAR, Some(false))),
+        ("lower landing gear", a("v_toggle_landing_system", id::GEAR, Some(true))),
+        ("lower the landing gear", a("v_toggle_landing_system", id::GEAR, Some(true))),
+        ("landing gear down", a("v_toggle_landing_system", id::GEAR, Some(true))),
+        ("raise landing gear", a("v_toggle_landing_system", id::GEAR, Some(false))),
+        ("raise the landing gear", a("v_toggle_landing_system", id::GEAR, Some(false))),
+        ("landing gear up", a("v_toggle_landing_system", id::GEAR, Some(false))),
+        // The LOCK button on the panels: the guns' gimbals.
+        ("lock", a("v_weapon_gimbals_state_toggle", id::GIMBALS_LOCKED, Some(true))),
+        ("unlock", a("v_weapon_gimbals_state_toggle", id::GIMBALS_LOCKED, Some(false))),
+        ("lock gimbals", a("v_weapon_gimbals_state_toggle", id::GIMBALS_LOCKED, Some(true))),
+        ("unlock gimbals", a("v_weapon_gimbals_state_toggle", id::GIMBALS_LOCKED, Some(false))),
         ("lights on", a("v_lights", id::LIGHTS, Some(true))),
         ("lights off", a("v_lights", id::LIGHTS, Some(false))),
         ("open doors", a("v_toggle_all_doors", id::DOOR_OPEN, Some(true))),
@@ -222,6 +248,10 @@ pub fn phrases() -> Vec<(&'static str, Cmd)> {
         ("flight ready", a("v_flightready", 0, None)),
         ("ping", a("v_invoke_ping", 0, None)),
     ]);
+    // "Lower landing gear below four hundred meters": the gear comes down on the way down.
+    for (p, h) in GEAR_BELOW.iter() {
+        v.push((p.as_str(), GearBelow(*h)));
+    }
     // "Computer, vitals" works as well as "computer, show vitals".
     let short: Vec<(&'static str, Cmd)> = v.iter().filter_map(|(p, c)| p.strip_prefix("show ").map(|s| (s, c.clone()))).collect();
     for (p, c) in short {
@@ -230,6 +260,72 @@ pub fn phrases() -> Vec<(&'static str, Cmd)> {
         }
     }
     v
+}
+
+/// The heights "gear down below …" can be said with, and how they're said.
+const GEAR_HEIGHTS: [(u32, &str); 13] = [
+    (50, "fifty"), (100, "one hundred"), (200, "two hundred"), (300, "three hundred"), (400, "four hundred"),
+    (500, "five hundred"), (600, "six hundred"), (700, "seven hundred"), (800, "eight hundred"), (900, "nine hundred"),
+    (1000, "one thousand"), (1500, "fifteen hundred"), (2000, "two thousand"),
+];
+
+static GEAR_BELOW: std::sync::LazyLock<Vec<(String, u32)>> = std::sync::LazyLock::new(|| {
+    let mut v = Vec::new();
+    for (h, w) in GEAR_HEIGHTS {
+        // (Said the same either way, so "meters" stands for "metres" too.)
+        for lead in ["lower landing gear", "lower the landing gear", "gear down"] {
+            v.push((format!("{lead} below {w} meters"), h));
+        }
+    }
+    v
+});
+
+/// A height in words as the list above says it, for the spoken answer.
+pub fn height_words(h: u32) -> String {
+    GEAR_HEIGHTS.iter().find(|(x, _)| *x == h).map_or_else(|| h.to_string(), |(_, w)| (*w).to_owned())
+}
+
+/// Folds what was said or written to how the phrases are written: lower case, no punctuation,
+/// no wake word ("Computer, radio off." -> "radio off").
+fn fold(text: &str, wake: &str) -> String {
+    let t: String = text.to_lowercase().chars().map(|c| if c.is_alphanumeric() || c == '\'' { c } else { ' ' }).collect();
+    let t = t.split_whitespace().collect::<Vec<_>>().join(" ").replace("metres", "meters");
+    let w = wake.to_lowercase();
+    t.strip_prefix(&format!("{w} ")).map(str::to_owned).unwrap_or(t)
+}
+
+/// The command a sentence is, said to the companion or written by it: one of the phrases, or
+/// "gear down below <height> meters" with the height in digits ("below 400 m") too.
+pub fn command_by_text(text: &str, wake: &str) -> Option<(&'static str, Cmd)> {
+    let t = fold(text, wake);
+    if let Some(hit) = phrases().into_iter().find(|(p, _)| *p == t) {
+        return Some(hit);
+    }
+    // Digits: "lower the landing gear below 400 meters", "gear down below 250 m".
+    let gear = ["lower landing gear", "lower the landing gear", "gear down", "landing gear down", "lower gear", "drop the gear", "drop gear"];
+    let rest = gear.iter().find_map(|g| t.strip_prefix(g))?.trim().strip_prefix("below ")?.trim_start_matches("at ");
+    let mut it = rest.split_whitespace();
+    let n: u32 = it.next()?.parse().ok()?;
+    let unit = it.next().unwrap_or("meters");
+    if !matches!(unit, "m" | "meters" | "metres" | "meter" | "metre") || !(10..=5000).contains(&n) {
+        return None;
+    }
+    Some(("lower landing gear below a height", Cmd::GearBelow(n)))
+}
+
+/// The commands the companion may carry out when a conversation leads to one, one phrase per
+/// kind (no page shortcuts or listening controls).
+pub fn companion_commands() -> Vec<&'static str> {
+    let mut seen: Vec<Cmd> = Vec::new();
+    let mut out = Vec::new();
+    for (p, c) in phrases() {
+        let ok = matches!(c, Cmd::Radio(_) | Cmd::Action { .. } | Cmd::Page(_) | Cmd::BattleStations | Cmd::Locate | Cmd::LaunchMissile);
+        if ok && !seen.contains(&c) {
+            seen.push(c);
+            out.push(p);
+        }
+    }
+    out
 }
 
 /// Whether the ship is already in the wanted state for an action's field.
@@ -779,6 +875,26 @@ impl Drop for Voice {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn commands_said_or_written() {
+        assert_eq!(command_by_text("Computer, radio off.", "computer").map(|c| c.1), Some(Cmd::Radio(1)));
+        assert_eq!(command_by_text("Turn the radio on", "computer").map(|c| c.1), Some(Cmd::Radio(0)));
+        assert_eq!(command_by_text("shut off the radio", "computer").map(|c| c.1), Some(Cmd::Radio(1)));
+        assert_eq!(command_by_text("lower landing gear below four hundred meters", "computer").map(|c| c.1), Some(Cmd::GearBelow(400)));
+        assert_eq!(command_by_text("Lower the landing gear below 400 metres.", "computer").map(|c| c.1), Some(Cmd::GearBelow(400)));
+        assert_eq!(command_by_text("gear down below 250 m", "computer").map(|c| c.1), Some(Cmd::GearBelow(250)));
+        assert_eq!(command_by_text("launch missile", "computer").map(|c| c.1), Some(Cmd::LaunchMissile));
+        assert!(matches!(command_by_text("lock", "computer").map(|c| c.1), Some(Cmd::Action { action: "v_weapon_gimbals_state_toggle", .. })));
+        assert_eq!(command_by_text("tell me about the people's radio", "computer"), None);
+        assert!(companion_commands().contains(&"play the radio"));
+        assert!(!companion_commands().contains(&"stop listening"));
+        // Every phrase once.
+        let p = phrases();
+        for (i, (a, _)) in p.iter().enumerate() {
+            assert!(!p[..i].iter().any(|(b, _)| b == a), "{a} twice");
+        }
+    }
 
     #[test]
     fn the_acknowledgement_sound() {

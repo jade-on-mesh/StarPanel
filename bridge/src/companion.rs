@@ -197,6 +197,8 @@ pub enum Out {
     Local(Local),
     /// Say this with the Windows voice (a warning that couldn't be made in the ElevenLabs voice).
     WindowsSay(String),
+    /// Carry out a command the conversation led to (the words of one of the voice commands).
+    Command(String),
 }
 
 pub struct Companion {
@@ -365,6 +367,8 @@ fn about_here(cfg: &Config, data_dir: &std::path::Path, mem: &crate::crew::Memor
         set_state(3);
     }
     let (reply, audio) = job.join().map_err(|_| anyhow!("the reply was lost"))??;
+    // About the place: nothing to do (a command it wrote anyway isn't read out).
+    let (reply, _) = take_commands(&reply);
     log_line("ai", &reply);
     match audio {
         Some((pcm, rate)) => play_voice(cfg, &pcm, rate, stop)?,
@@ -499,6 +503,15 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, mem: &mut crate
         return Ok(None);
     }
     log_line("you", &text);
+    // A command said to the companion ("radio off", "gear down below 400 meters"): done at once.
+    if crate::voice::command_by_text(&text, "computer").is_some() {
+        let _ = out.send(Out::Command(text.clone()));
+        let line = crew::pick(data_dir, "doing", crew::DOING);
+        log_line("ai", line);
+        mem.push(text, line.to_owned());
+        mem.save(data_dir);
+        return cached(cfg, data_dir, line, stop).map(|_| None);
+    }
     // The time, from the clock: Standard Earth Time is UTC (no game data, no cloud brain needed).
     if let Some(with_date) = crew::time_ask(&text) {
         // "Local time": by the sun where you stand (worked out on this PC; nothing goes out but the words).
@@ -637,6 +650,13 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, mem: &mut crate
         set_state(3);
     }
     let (reply, audio) = job.join().map_err(|_| anyhow!("the reply was lost"))??;
+    // What the conversation led to ("yes" to music: the radio), done as it's said.
+    let (reply, cmds) = take_commands(&reply);
+    for c in cmds {
+        tracing::info!("voice companion: {c}");
+        let _ = out.send(Out::Command(c));
+    }
+    let reply = if reply.trim().is_empty() { crew::pick(data_dir, "doing", crew::DOING).to_owned() } else { reply };
     log_line("ai", &reply);
     match audio {
         Some((pcm, rate)) => play_voice(cfg, &pcm, rate, stop)?,
@@ -834,15 +854,53 @@ fn system_prompt(cfg: &Config, lore: &str, notes: &str) -> String {
          It's a conversation: now and then ask the pilot something back, about their flying, plans or \
          what they think, and when they've said all they want to (thanks, that's all, never mind), \
          close warmly without a question. {in_world} Your words are spoken aloud: answer in at most three short sentences, with no lists, markup \
-         or emoji. {facts} {setting} {ship} {clock}\n\n{notes}Ship's archive records:\n{lore}",
+         or emoji. {facts} {doing} {setting} {ship} {clock}\n\n{notes}Ship's archive records:\n{lore}",
         name = cfg.name,
         knows = if cfg.strict_lore { "" } else { " You know the 'verse: its systems, planets, factions, corporations, ships, history and news." },
         facts = if cfg.strict_lore { STRICT_FACTS } else { GUIDED_FACTS },
+        doing = doing_prompt(),
         in_world = IN_WORLD,
         clock = crate::crew::set_now(),
         setting = crate::lorebook::SETTING,
         lore = if lore.is_empty() { "(none found)" } else { lore }
     )
+}
+
+/// What the companion can do for the pilot, and how it says it's doing it.
+fn doing_prompt() -> String {
+    let list = crate::voice::companion_commands().join("; ");
+    format!(
+        "You can also work the ship and its systems. When the pilot asks for one of these, or says yes to one you \
+         offered (you offered music and they said yes: play the radio), do it: say in a few words that you are, and end \
+         your reply with the command in double curly brackets, copied exactly from this list, like {{{{do: play the radio}}}}. \
+         To put the landing gear down at a height, use {{{{do: lower landing gear below 400 meters}}}} with the height in \
+         digits. Never do one the pilot didn't ask for or agree to, and never more than two in a reply. The brackets are \
+         never read out. Commands: {list}."
+    )
+}
+
+/// Takes the {{do: …}} commands out of a reply: (what's said, the commands).
+pub(crate) fn take_commands(reply: &str) -> (String, Vec<String>) {
+    let mut said = String::new();
+    let mut cmds = Vec::new();
+    let mut rest = reply;
+    while let Some(a) = rest.find("{{") {
+        said.push_str(&rest[..a]);
+        let after = &rest[a + 2..];
+        let Some(b) = after.find("}}") else {
+            rest = "";
+            break;
+        };
+        let inner = after[..b].trim();
+        let inner = inner.strip_prefix("do:").or_else(|| inner.strip_prefix("do ")).unwrap_or(inner).trim();
+        if !inner.is_empty() && cmds.len() < 2 {
+            cmds.push(inner.to_owned());
+        }
+        rest = &after[b + 2..];
+    }
+    said.push_str(rest);
+    let said = said.split_whitespace().collect::<Vec<_>>().join(" ");
+    (said, cmds)
 }
 
 /// A last guard on what is spoken: out-of-world words that slipped through become in-world ones.
@@ -872,6 +930,9 @@ fn chat(cfg: &Config, text: &str, lore: &str, notes: &str, history: &[(String, S
     if !cfg.strict_lore {
         return Ok(reply);
     }
+    // The fact check leaves the commands alone: they're put back after it.
+    let (reply, cmds) = take_commands(&reply);
+    let tail: String = cmds.iter().map(|c| format!(" {{{{do: {c}}}}}")).collect();
     // What the reply may draw on: the records, its own instructions (the ship, the place, the
     // pilot's notes) and the conversation so far.
     let mut known = sys.clone();
@@ -883,7 +944,10 @@ fn chat(cfg: &Config, text: &str, lore: &str, notes: &str, history: &[(String, S
         known.push('\n');
         known.push_str(a);
     }
-    Ok(grounded(&reply, &known))
+    let said = grounded(&reply, &known);
+    // Only "the archive has nothing" left, but a command to do: just the command's short answer.
+    let said = if said == NOTHING_ON_IT && !cmds.is_empty() { String::new() } else { said };
+    Ok(format!("{said}{tail}"))
 }
 
 /// The fact check, done here rather than by asking the model again (no second wait): a sentence is
@@ -1231,6 +1295,9 @@ mod tests {
         assert_eq!(grounded("It was founded in 2790 [[founded in 2790]]. The Messer family built it. Hurston Dynamics runs it [[run by Hurston Dynamics since 2865]].", known), "Hurston Dynamics runs it.");
         assert_eq!(grounded("The Vanduul burned it in 2900.", known), "The archive has nothing on that.");
         assert_eq!(grounded("Sounds good to me, pilot!", known), "Sounds good to me, pilot!");
+        assert_eq!(take_commands("Coming right up. {{do: play the radio}}"), ("Coming right up.".to_owned(), vec!["play the radio".to_owned()]));
+        assert_eq!(take_commands("No commands here."), ("No commands here.".to_owned(), vec![]));
+        assert_eq!(take_commands("Gear's armed. {{ do: lower landing gear below 400 meters }}").1, vec!["lower landing gear below 400 meters".to_owned()]);
     }
 
     #[test]
