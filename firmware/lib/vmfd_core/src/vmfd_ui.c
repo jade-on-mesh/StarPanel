@@ -516,6 +516,106 @@ void ui_fit_all(lv_obj_t *root) {
     for (int i = 0; i < 3 && fit_rows(root); i++) lv_obj_update_layout(root);
 }
 
+// ---- Cut-off text: tap it to read it all ----------------------------------------------------------
+// Any line of text that's cut short with "..." can be tapped: the whole text then opens over that
+// side of the panel, wrapped, until it's tapped again (or after ten seconds). Done for the whole
+// panel at once through the touch screen's own events, so every page gets it, including text that
+// changes while the page is up. Buttons keep their own tap.
+
+static lv_obj_t *s_fulltext;
+static lv_timer_t *s_fulltext_timer;
+
+static void fulltext_close(void) {
+    if (s_fulltext_timer) { lv_timer_delete(s_fulltext_timer); s_fulltext_timer = NULL; }
+    if (s_fulltext) { lv_obj_delete_async(s_fulltext); s_fulltext = NULL; }
+}
+static void fulltext_close_cb(lv_event_t *e) { (void)e; fulltext_close(); }
+static void fulltext_timer_cb(lv_timer_t *t) { (void)t; s_fulltext_timer = NULL; fulltext_close(); }
+
+// The label under the point, deepest first (the top-most child wins).
+static lv_obj_t *label_at(lv_obj_t *o, const lv_point_t *p) {
+    for (int32_t i = (int32_t)lv_obj_get_child_count(o) - 1; i >= 0; i--) {
+        lv_obj_t *c = lv_obj_get_child(o, i);
+        if (lv_obj_has_flag(c, LV_OBJ_FLAG_HIDDEN)) continue;
+        lv_area_t a;
+        lv_obj_get_coords(c, &a);
+        if (!lv_area_is_point_on(&a, p, 0)) continue;
+        if (lv_obj_check_type(c, &lv_button_class)) return NULL;   // a button's text: the button's tap
+        if (lv_obj_check_type(c, &lv_label_class)) return c;
+        lv_obj_t *l = label_at(c, p);
+        if (l) return l;
+    }
+    return NULL;
+}
+
+// The label's whole text, if it doesn't fit on its line (NULL if it fits). Taking the dots off
+// gives LVGL's own copy of the text back; the dots go back on straight after.
+static const char *label_cut_text(lv_obj_t *l, char *buf, size_t n) {
+    lv_label_long_mode_t mode = lv_label_get_long_mode(l);
+    if (mode != LV_LABEL_LONG_DOT && mode != LV_LABEL_LONG_CLIP) return NULL;
+    lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
+    const char *t = lv_label_get_text(l);
+    snprintf(buf, n, "%s", t ? t : "");
+    lv_label_set_long_mode(l, mode);
+    if (!buf[0]) return NULL;
+    lv_point_t sz;
+    lv_text_get_size(&sz, buf, lv_obj_get_style_text_font(l, 0), lv_obj_get_style_text_letter_space(l, 0),
+                     lv_obj_get_style_text_line_space(l, 0), LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    return sz.x > lv_obj_get_content_width(l) + 1 ? buf : NULL;
+}
+
+static void fulltext_open(const char *text, int x) {
+    fulltext_close();
+    int w = g_w / 2, left = x < g_w / 2 ? 0 : g_w - w;
+    s_fulltext = ui_box(lv_layer_top());
+    lv_obj_add_flag(s_fulltext, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_pos(s_fulltext, left, 0);
+    lv_obj_set_size(s_fulltext, w, g_h);
+    lv_obj_set_style_bg_color(s_fulltext, C(T->bg), 0);
+    lv_obj_set_style_bg_opa(s_fulltext, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(s_fulltext, C(T->accent), 0);
+    lv_obj_set_style_border_width(s_fulltext, g_compact ? 2 : 3, 0);
+    lv_obj_set_style_radius(s_fulltext, T->radius, 0);
+    lv_obj_set_style_pad_all(s_fulltext, g_compact ? 8 : 16, 0);
+    lv_obj_set_style_pad_row(s_fulltext, g_compact ? 6 : 10, 0);
+    lv_obj_set_flex_flow(s_fulltext, LV_FLEX_FLOW_COLUMN);
+    lv_obj_add_flag(s_fulltext, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t *l = ui_label(s_fulltext, F.value, T->text, text);
+    lv_obj_set_width(l, LV_PCT(100));
+    lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
+    lv_obj_t *hint = ui_label(s_fulltext, F.small, T->dim, ui_up("Tap to close"));
+    (void)hint;
+    lv_obj_add_event_cb(s_fulltext, fulltext_close_cb, LV_EVENT_CLICKED, NULL);
+    s_fulltext_timer = lv_timer_create(fulltext_timer_cb, 10000, NULL);
+    lv_timer_set_repeat_count(s_fulltext_timer, 1);
+}
+
+static void fulltext_indev_cb(lv_event_t *e) {
+    lv_obj_t *act = (lv_obj_t *)lv_event_get_param(e);
+    if (!act || act == s_fulltext || s_fulltext) return;
+    if (lv_obj_check_type(act, &lv_button_class)) return;   // buttons do what they do
+    lv_indev_t *indev = (lv_indev_t *)lv_event_get_target(e);
+    lv_point_t p;
+    lv_indev_get_point(indev, &p);
+    lv_obj_t *l = label_at(act, &p);
+    if (!l) return;
+    static char buf[512];
+    const char *t = label_cut_text(l, buf, sizeof buf);
+    if (t) fulltext_open(t, p.x);
+}
+
+// Hooks every touch screen once (they may be made after the panel's first screen).
+static void fulltext_hook(void) {
+    static lv_indev_t *hooked[4];
+    for (lv_indev_t *d = lv_indev_get_next(NULL); d; d = lv_indev_get_next(d)) {
+        if (lv_indev_get_type(d) != LV_INDEV_TYPE_POINTER) continue;
+        bool done = false;
+        for (int i = 0; i < 4; i++) if (hooked[i] == d) done = true;
+        if (done) continue;
+        for (int i = 0; i < 4; i++) if (!hooked[i]) { hooked[i] = d; lv_indev_add_event_cb(d, fulltext_indev_cb, LV_EVENT_CLICKED, NULL); break; }
+    }
+}
+
 static void pick_fonts(void) {
     int sm = 14, lb = 14, bd = 16, vl = 24, bg = 40, hg = 48;
     if (g_compact) { sm = 12; lb = 12; bd = 14; vl = 20; bg = 28; hg = 32; }
@@ -6723,6 +6823,10 @@ static void threat_tick(void) {
 }
 
 void vmfd_ui_tick(void) {
+    {
+        static uint32_t last_hook;
+        if (vmfd_millis() - last_hook > 2000) { last_hook = vmfd_millis(); fulltext_hook(); }
+    }
     // The theme setting changed (here or from the app): tell the app.
     {
         static int told = -1;

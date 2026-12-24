@@ -411,7 +411,7 @@ int main(int argc, char **argv) {
     int drag[4] = {0}, dragging = 0;
     double rig_deg = -999;
     const char *rig_file = NULL;
-    const char *place_pic = NULL; int pic_w = 0, pic_h = 0, npts = 0, extra_frames = 0, after_frames = 0, seq_frames = 0, trip_mirror = 0; const char *holo_file = NULL; const char *body_file = NULL;
+    const char *place_pic = NULL; int pic_w = 0, pic_h = 0, npts = 0, extra_frames = 0, after_frames = 0, seq_frames = 0, trip_mirror = 0, tap_x = -1, tap_y = -1; const char *holo_file = NULL; const char *body_file = NULL;
     int fx_which = 0, effects = 0;
     const char *bridge_page = NULL;
     int vgqr = 0;
@@ -442,6 +442,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--after") && i + 1 < argc) after_frames = atoi(argv[++i]);   // frames (60 ms) after the late sets
         else if (!strcmp(argv[i], "--trip-mirror")) trip_mirror = 1;
         else if (!strcmp(argv[i], "--trip-centre")) trip_mirror = 2;
+        else if (!strcmp(argv[i], "--tap") && i + 2 < argc) { tap_x = atoi(argv[++i]); tap_y = atoi(argv[++i]); }
         else if (!strcmp(argv[i], "--body-points") && i + 1 < argc) body_file = argv[++i];
         else if (!strcmp(argv[i], "--role") && i + 1 < argc) {
             // the panel's role setting: 1 main panel, 2 side panel, 3 button box
@@ -749,6 +750,17 @@ int main(int argc, char **argv) {
                 write_ppm(path);
                 s_ptr_down = 0;
                 for (int k = 0; k < 3; k++) { s_now += 20; lv_indev_read(ptr); lv_timer_handler(); }
+                settle(4);
+            }
+            if (tap_x >= 0) {
+                // A real tap through a touch screen (so the panel's own touch hooks see it).
+                static lv_indev_t *tp;
+                if (!tp) { tp = lv_indev_create(); lv_indev_set_type(tp, LV_INDEV_TYPE_POINTER); lv_indev_set_read_cb(tp, ptr_read); }
+                s_now += 2100; vmfd_core_tick(); lv_timer_handler();
+                s_ptr_x = tap_x; s_ptr_y = tap_y; s_ptr_down = 1;
+                for (int k = 0; k < 3; k++) { s_now += 20; lv_indev_read(tp); lv_timer_handler(); }
+                s_ptr_down = 0;
+                for (int k = 0; k < 3; k++) { s_now += 20; lv_indev_read(tp); lv_timer_handler(); }
                 settle(4);
             }
             snprintf(path, sizeof path, "%s/%s%s_%s.ppm", out, prefix, strcmp(theme, "auto") ? vmfd_theme_code(ti) : "AUTO", gauge ? "GAUGE" : panel ? "PANEL" : pi >= 0 ? vmfd_ui_page_name(pi) : "CURRENT");

@@ -93,6 +93,7 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
   shows the loot of the place you're at ("Weapons (epic), Armour, Medical…"). All of it comes from
   the game's own loot tables, read once on your PC after each patch, with the game closed.
 - **"Voice control off"** works the same as "stop listening".
+- **Tap cut-off text to read it all.** Any text cut short with "…" opens in full over that side of the panel when you tap it; tap again to close.
 - **MENU on the page rail.** It takes PERF's place and opens the page menu; PERF moves below SET (scroll the rail down to reach it).
 - **A new centre layout for StarTrip.** One bar straight across the top that joins the side panels' bars into one line, the page name in a gap in the middle, the pages as tabs under it and the page's buttons in a band along the bottom. No name, clock or state on it: the side panels show those.
 - **A powered-off ship keeps the panels dark.** Sitting in a ship with its power off, the panels show only *Ship power off* (no pages behind it) until it powers up; tap a panel to power the ship on.
