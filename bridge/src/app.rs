@@ -1083,6 +1083,18 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 Err(e) => json_ok(&stream, &json!({"ok": false, "msg": format!("{e:#}")})),
             }
         }
+        // A voice tried before it's saved (the key and voice as they are in the form).
+        ("POST", "/api/companion/preview") => {
+            let key = body["eleven_key"].as_str().unwrap_or("").to_owned();
+            let voice = body["voice_id"].as_str().unwrap_or("").to_owned();
+            let effect = body["effect"].as_str().map(str::to_owned);
+            let dd = data_dir();
+            match std::thread::spawn(move || crate::companion::preview(&dd, &key, &voice, effect.as_deref())).join() {
+                Ok(Ok(())) => json_ok(&stream, &json!({"ok": true})),
+                Ok(Err(e)) => json_ok(&stream, &json!({"ok": false, "msg": format!("{e:#}")})),
+                Err(_) => json_ok(&stream, &json!({"ok": false, "msg": "the preview stopped"})),
+            }
+        }
         ("POST", "/api/companion/test") => {
             crate::companion::TEST.store(true, std::sync::atomic::Ordering::Relaxed);
             json_ok(&stream, &json!({"ok": true}))

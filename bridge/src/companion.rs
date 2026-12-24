@@ -758,6 +758,30 @@ fn cached(cfg: &Config, data_dir: &std::path::Path, text: &str, stop: &AtomicBoo
     play_voice(cfg, &pcm, RATE, stop)
 }
 
+/// Plays a voice before it's saved: a short line through the comms effect picked, made once per
+/// voice and kept on this PC (so trying it again costs nothing).
+pub fn preview(data_dir: &std::path::Path, key: &str, voice_id: &str, effect: Option<&str>) -> Result<()> {
+    let mut st = load_settings(data_dir);
+    if !key.trim().is_empty() {
+        st.eleven_key = key.trim().to_owned();
+    }
+    if st.eleven_key.trim().is_empty() {
+        bail!("Add your ElevenLabs API key first");
+    }
+    if voice_id.trim().is_empty() || !voice_id.chars().all(|c| c.is_ascii_alphanumeric()) {
+        bail!("Pick a voice first");
+    }
+    st.voice_id = voice_id.to_owned();
+    if let Some(e) = effect {
+        st.effect = e.to_owned();
+    }
+    // Only the voice is needed for this: no brain has to be set up yet.
+    st.brain = "local".into();
+    let cfg = st.config().ok_or_else(|| anyhow::anyhow!("Add your ElevenLabs API key first"))?;
+    let stop = AtomicBool::new(false);
+    cached(&cfg, data_dir, "Systems are green and the board is clear. Ready when you are, Captain.", &stop)
+}
+
 pub fn voices(key: &str) -> Result<Vec<(String, String)>> {
     let r: J = agent().get(&format!("{ELEVEN}/v1/voices")).set("xi-api-key", key).call().map_err(|e| api_err(e, "ElevenLabs voices"))?.into_json()?;
     Ok(r["voices"].as_array().map(|a| a.iter().filter_map(|v| Some((v["voice_id"].as_str()?.to_owned(), v["name"].as_str()?.to_owned()))).collect()).unwrap_or_default())
