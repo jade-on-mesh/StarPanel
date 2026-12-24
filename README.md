@@ -84,6 +84,10 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
+## New in 1.3.9
+
+- **The station's pictures first.** On the Radio page a picture The People's Radio (or any Shoutcast 2 station) sends for its stream now comes before album covers from Apple's search, and the station's own shows ("The People's Radio - SpaceWeather") show the station's picture or logo rather than a guess from Apple.
+
 ## New in 1.3.8
 
 - **A compass on Navigation.** Under ATC on panels with a column of buttons, in the lower right corner elsewhere (on StarTrip's centre panel, where you are moves to the middle). In a seat the card turns with the ship's heading; on foot it turns to the way you're walking, worked out from your positions (the game sends no facing on foot), and standing still it shows north up with an arrow to your destination. The destination is a marker on the ring.
@@ -100,7 +104,6 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
 - **"Voice control off"** works the same as "stop listening".
 - **Waveshare 7" on either port**: with its UART switch on UART 1, the port marked UART works as well as the one marked USB.
 - **Room on the CYDs.** Their firmware leaves out the two largest font sizes, which small screens never use: from 99% of their flash to 67%, with nothing taken away.
-- **The station's pictures first.** On the Radio page a picture The People's Radio (or any Shoutcast 2 station) sends for its stream now comes before album covers from Apple's search, and the station's own shows ("The People's Radio - SpaceWeather") show the station's picture or logo rather than a guess from Apple.
 - **Fixes**: directions to a destination you pick on a panel while VerseGuide gives your position; the radio's waveform after stopping and starting it; its cover art after leaving the Radio page or getting out of a seat; a Play button on the Radio page.
 
 ## New in 1.3.7
