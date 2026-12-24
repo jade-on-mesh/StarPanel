@@ -84,12 +84,9 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
-## Coming in 2.0 (on main, not released yet)
-
-- **Page designer.** Make a page of your own in the app (Page designer): up to 16 readouts, dials, bars, chips and buttons on a grid of up to 6 × 6, from any of the game's readings. It joins every panel's pages as CUSTOM and is drawn in each panel's own theme; change it and the panels follow at once.
-
 ## New in 1.3.10
 
+- **Page designer (a first look at 2.0).** Make a page of your own in the app (Page designer): up to 16 readouts, dials, bars, chips and buttons on a grid of up to 6 × 6, from any of the game's readings. It joins every panel's pages as CUSTOM and is drawn in each panel's own theme; change it and the panels follow at once.
 - **The radio's covers as the station shows them.** The Radio page asks The People's Radio's own web player what's playing and shows its picture for it (the news, the station's shows and the artists it has pictures of), then Apple's album covers as before.
 - **A waveform like a DJ deck's.** *Fine* under Options › Radio is now the last 4 seconds as one solid shape, lows, mids and highs drawn over each other, scaled so each beat stands out however loud the track is.
 - **A 32-band graphic equaliser.** A third choice under Options › Radio: 32 bands from 40 Hz to 16 kHz, worked out on your PC from what's playing, as segmented bars that rise at once and fall smoothly, with caps that hold the peaks.
