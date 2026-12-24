@@ -549,7 +549,7 @@ static lv_obj_t *label_at(lv_obj_t *o, const lv_point_t *p) {
         if (lv_obj_has_flag(c, LV_OBJ_FLAG_HIDDEN)) continue;
         lv_area_t a;
         lv_obj_get_coords(c, &a);
-        if (!lv_area_is_point_on(&a, p, 0)) continue;
+        if (p->x < a.x1 || p->x > a.x2 || p->y < a.y1 || p->y > a.y2) continue;
         if (lv_obj_check_type(c, &lv_button_class)) return NULL;   // a button's text: the button's tap
         if (lv_obj_check_type(c, &lv_label_class)) return c;
         lv_obj_t *l = label_at(c, p);
