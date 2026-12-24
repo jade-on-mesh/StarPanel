@@ -32,7 +32,7 @@ static struct {
     lv_obj_t *v_bars[4], *v_hr, *v_temp, *v_intox, *v_ext, *v_rad, *v_press, *v_grav, *v_breath, *v_arm, *v_cs;
     lv_obj_t *n_sys, *n_body, *n_place, *n_juris, *n_arm, *n_cs, *n_uec, *c_title, *c_giver, *c_obj, *c_prog, *c_time, *c_none;
     lv_obj_t *g_tape, *g_arrow, *g_instr, *g_to, *g_dist, *g_eta, *g_hdg, *g_msg, *g_steer, *g_st_title, *g_planet, *g_surf, *g_lat, *g_lon, *g_alt, *g_ltime, *g_sun,
-        *g_route, *g_src, *g_cs, *g_compass, *g_pic, *g_credit, *g_card, *g_zone, *g_here, *g_layer, *g_pois;
+        *g_route, *g_src, *g_cs, *g_compass, *g_pic, *g_credit, *g_card, *g_zone, *g_here, *g_layer, *g_pois, *g_rd;
     lv_obj_t *pk, *pk_title, *pk_cats[8], *pk_rows[8], *pk_name[8], *pk_dist[8], *pk_fav, *pk_layer, *pk_pois;
     lv_obj_t *p_fps, *p_frame, *p_gpu, *p_main, *p_render, *p_ping, *p_loss, *p_srv, *p_vram, *p_shard, *p_off, *p_region, *p_up, *p_cig;
     lv_obj_t *v_body, *v_inj, *qt_spare;
@@ -2679,6 +2679,11 @@ static void build_nav(void) {
     W.g_planet = ui_planet(bp, ps, 1);
     lv_obj_t *rd = ui_col(bp, g_compact ? 0 : 2);
     lv_obj_set_flex_grow(rd, 1);
+    // As tall as the panel, from the top: with more lines than fit, the extra ones go (see
+    // update_nav), never the latitude off the top or the buttons off the bottom.
+    lv_obj_set_height(rd, LV_PCT(100));
+    lv_obj_remove_flag(rd, LV_OBJ_FLAG_SCROLLABLE);
+    W.g_rd = rd;
     if (g_compact) {
         W.g_lat = nav_pair(rd, "lat", F.body);
         W.g_lon = nav_pair(rd, "lon", F.body);
@@ -2850,6 +2855,7 @@ static void update_nav(void) {
     }
     const char *sun = vmfd_get_s(VF_VG_SUN_LINE);
     ui_set_text(W.g_sun, on && sun ? ui_up(sun) : "");
+    show(W.g_sun, on && sun && *sun);
 
     const char *sys = vmfd_get_s(VF_LOC_SYSTEM), *body = vmfd_get_s(VF_LOC_BODY), *place = vmfd_get_s(VF_LOC_PLACE);
     const char *vb = vmfd_get_s(VF_VG_BODY);
@@ -2889,6 +2895,15 @@ static void update_nav(void) {
         if (o > 0 && o < sizeof h && h[o - 1] == '\n') h[o - 1] = 0;
         ui_set_text(W.g_here, h);
         show(W.g_here, h[0] != 0);
+        // More than the panel holds: the places line goes, then the sun's.
+        if (W.g_rd) {
+            lv_obj_update_layout(W.g_rd);
+            if (lv_obj_get_scroll_bottom(W.g_rd) > 0 && h[0]) {
+                show(W.g_here, false);
+                lv_obj_update_layout(W.g_rd);
+            }
+            if (lv_obj_get_scroll_bottom(W.g_rd) > 0) show(W.g_sun, false);
+        }
     }
     // The destination's card.
     {

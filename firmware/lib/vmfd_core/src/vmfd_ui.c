@@ -3797,7 +3797,7 @@ bool ui_trip_centred(void) { return trip_centred(); }
 // The page's buttons stand in a column at the side (not a row, as with Origin-style chrome or
 // the centred StarTrip panel).
 bool ui_actions_column(void) { return !(T->chrome == VT_CHROME_ORIGIN || T->chrome == VT_CHROME_STD) && !trip_centred(); }
-static int trip_band_h(void) { return g_compact ? 38 : 52; }
+static int trip_band_h(void) { return g_compact ? 32 : 42; }   // slim: the page above keeps its room
 static lv_obj_t *s_trip_bar2;   // centred: the top bar's right-hand part
 static int trip_side_w(void) { return g_compact ? 14 : 22; }
 
@@ -3935,6 +3935,7 @@ static void trip_band_after_page(void) {
         lv_obj_t *b = lv_obj_get_child(s_actions, i);
         lv_obj_set_size(b, w, h);
         lv_obj_set_style_radius(b, h / 2, 0);
+        lv_obj_set_style_text_font(b, g_compact ? F.small : F.label, 0);   // a size down, to fit the slim band
         if (w < (g_compact ? 80 : 120)) lv_obj_set_style_pad_hor(b, g_compact ? 3 : 5, 0);  // seven buttons: room for the names
     }
 }

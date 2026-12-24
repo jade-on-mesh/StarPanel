@@ -592,12 +592,18 @@ impl Navigator {
             let visited = self.mine.visited_set();
             let seen = on.iter().filter(|p| visited.contains(&p.id)).count();
             self.values.insert("count", Value::Str(format!("{}: {} places, {} visited", c.body.name, on.len(), seen)));
+            // The nearest named place, if it's near: not a raw file name ("location_org_a_meteorite_
+            // xs_003_closehub-029") nor one hundreds of kilometres off.
             let near = on
                 .iter()
+                .filter(|p| !raw_name(&p.name))
                 .map(|p| (p, nc::great_circle(h.lat, h.lon, p.lat, p.lon, h.radius_m).0))
-                .min_by(|a, b| a.1.total_cmp(&b.1));
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+                .filter(|(_, d)| *d <= 50_000.0);
             if let Some((p, d)) = near {
                 self.values.insert("near", Value::Str(format!("{}, {}", p.name, nc::fmt_dist(d))));
+            } else {
+                self.values.remove("near");
             }
             let qt = on
                 .iter()
@@ -1588,6 +1594,11 @@ pub fn local_time() -> String {
 }
 
 /// Distance along the surface between two points, m (radius `r`).
+/// A name straight from the game's files, not one for people ("location_org_a_meteorite_xs_003").
+pub(crate) fn raw_name(n: &str) -> bool {
+    n.contains('_') && !n.contains(' ')
+}
+
 fn great_circle_m(lat1: f64, lon1: f64, lat2: f64, lon2: f64, r: f64) -> f64 {
     let (p1, p2) = (lat1.to_radians(), lat2.to_radians());
     let (dp, dl) = (p2 - p1, (lon2 - lon1).to_radians());
