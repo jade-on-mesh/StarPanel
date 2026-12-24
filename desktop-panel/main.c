@@ -6,11 +6,14 @@
 //   StarScreen-Panel.exe [--name "Left MFD"] [--size 800x480] [--layout mfd|panel|gauge]
 //                        [--monitor N] [--fullscreen] [--pos X,Y] [--zoom 150]
 //                        [--cell L,T,W,H]   (a borderless part of the monitor, in percent: a monitor wall)
+//                        [--vr left|right|low|wrist-left|wrist-right] [--vr-size metres]
+//                        [--vr-pos x,y,z] [--vr-rot pitch,yaw,roll]   (a SteamVR overlay; no window)
 //
 // Settings (theme, page, place in a panel wall...) are kept per name in StarScreen's data folder.
 // Unofficial and independent; not endorsed or supported by Cloud Imperium Games.
 // The core first: Windows' headers also name an enumerator VT_BOOL.
 #define VT_BOOL VMFD_VT_BOOL
+#include "vr.h"
 #include "lvgl.h"
 #include "vmfd_core.h"
 #undef VT_BOOL
@@ -139,6 +142,7 @@ static void link_poll(void) {
 
 // ---- Screen and pointer ------------------------------------------------------------------------
 
+static bool s_vr_dirty;
 static void flush_cb(lv_display_t *disp, const lv_area_t *a, uint8_t *px) {
     // RGB565 strip into the 32-bit frame, dimmed by the brightness setting.
     int w = lv_area_get_width(a);
@@ -154,6 +158,7 @@ static void flush_cb(lv_display_t *disp, const lv_area_t *a, uint8_t *px) {
     }
     RECT r = {a->x1 * s_zoom / 100, a->y1 * s_zoom / 100, (a->x2 + 1) * s_zoom / 100 + 1, (a->y2 + 1) * s_zoom / 100 + 1};
     InvalidateRect(s_hwnd, &r, FALSE);
+    s_vr_dirty = true;
     lv_display_flush_ready(disp);
 }
 
@@ -222,6 +227,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
     int monitor = 0, px = CW_USEDEFAULT, py = CW_USEDEFAULT;
     bool fullscreen = false;
     int cell[4] = {-1, -1, -1, -1};
+    int vr_place = VR_OFF;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--name") && i + 1 < argc) snprintf(s_name, sizeof s_name, "%s", argv[++i]);
         else if (!strcmp(argv[i], "--size") && i + 1 < argc) sscanf(argv[++i], "%dx%d", &s_w, &s_h);
@@ -229,6 +235,10 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
         else if (!strcmp(argv[i], "--monitor") && i + 1 < argc) monitor = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--fullscreen")) fullscreen = true;
         else if (!strcmp(argv[i], "--pos") && i + 1 < argc) sscanf(argv[++i], "%d,%d", &px, &py);
+        else if (!strcmp(argv[i], "--vr") && i + 1 < argc) vr_place = vr_place_by_name(argv[++i]);
+        else if (!strcmp(argv[i], "--vr-size") && i + 1 < argc) vr_set_width((float)atof(argv[++i]));
+        else if (!strcmp(argv[i], "--vr-pos") && i + 1 < argc) { float x, y, z; if (sscanf(argv[++i], "%f,%f,%f", &x, &y, &z) == 3) vr_set_pos(x, y, z); }
+        else if (!strcmp(argv[i], "--vr-rot") && i + 1 < argc) { float p, y, r; if (sscanf(argv[++i], "%f,%f,%f", &p, &y, &r) == 3) vr_set_rot(p, y, r); }
         else if (!strcmp(argv[i], "--cell") && i + 1 < argc) sscanf(argv[++i], "%d,%d,%d,%d", &cell[0], &cell[1], &cell[2], &cell[3]);
         else if (!strcmp(argv[i], "--layout") && i + 1 < argc) {
             const char *l = argv[++i];
@@ -304,7 +314,8 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
         }
         OffsetRect(&wr, px == CW_USEDEFAULT ? 0 : px - wr.left, py == CW_USEDEFAULT ? 0 : py - wr.top);
     }
-    s_hwnd = CreateWindowExW(0, wc.lpszClassName, title, style | WS_VISIBLE, fullscreen || in_cell || px != CW_USEDEFAULT ? wr.left : CW_USEDEFAULT,
+    // In VR the panel is an overlay: its window stays hidden (it still takes the messages).
+    s_hwnd = CreateWindowExW(0, wc.lpszClassName, title, style | (vr_place ? 0 : WS_VISIBLE), fullscreen || in_cell || px != CW_USEDEFAULT ? wr.left : CW_USEDEFAULT,
                              fullscreen || in_cell || py != CW_USEDEFAULT ? wr.top : CW_USEDEFAULT, wr.right - wr.left, wr.bottom - wr.top, NULL, NULL, inst, NULL);
 
     s_fb = calloc((size_t)s_w * s_h, 4);
@@ -327,6 +338,13 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
     lv_indev_set_read_cb(ind, pointer_cb);
 
     vmfd_core_init(layout, s_w, s_h, s_name);
+    if (vr_place && !vr_start(vr_place, s_w, s_h, s_name)) {
+        // No SteamVR: say why, and show the panel as a window instead.
+        char msg[256];
+        snprintf(msg, sizeof msg, "%s.\n\nThe panel opens as a window instead.", vr_status());
+        MessageBoxA(NULL, msg, "StarScreen Panel: VR", MB_OK | MB_ICONINFORMATION);
+        ShowWindow(s_hwnd, SW_SHOW);
+    }
 
     MSG msg;
     for (;;) {
@@ -338,9 +356,16 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
         link_poll();
         vmfd_core_tick();
         lv_timer_handler();
+        if (vr_active()) {
+            bool moved;
+            if (!vr_poll(&s_px, &s_py, &s_down, &moved)) goto done;   // SteamVR closed
+            vr_frame(s_fb, s_vr_dirty);
+            s_vr_dirty = false;
+        }
         Sleep(5);
     }
 done:
+    vr_stop();
     if (s_sock != INVALID_SOCKET) closesocket(s_sock);
     WSACleanup();
     return 0;

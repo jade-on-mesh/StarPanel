@@ -922,6 +922,51 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             *WALL.lock().expect("wall") = opened;
             json_ok(&stream, &json!({"ok": true}))
         }
+        ("POST", "/api/vr_panels") => {
+            // SteamVR overlays: a panel in each chosen place, each starting on its page. Opening
+            // again replaces the set; an empty list closes them.
+            static VR: std::sync::Mutex<Vec<std::process::Child>> = std::sync::Mutex::new(Vec::new());
+            for mut c in VR.lock().expect("vr").drain(..) {
+                let _ = c.kill();
+            }
+            let empty = Vec::new();
+            let slots = body["slots"].as_array().unwrap_or(&empty);
+            if slots.is_empty() {
+                return json_ok(&stream, &json!({"ok": true}));
+            }
+            let exe = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join(if cfg!(windows) { "StarScreen-Panel.exe" } else { "starscreen-panel" })));
+            let Some(exe) = exe.filter(|e| e.exists()) else {
+                return json_ok(&stream, &json!({"ok": false, "msg": "StarScreen-Panel.exe isn't beside StarScreen: get it from the latest release"}));
+            };
+            let places = [("left", "VR Left"), ("right", "VR Right"), ("low", "VR Low"), ("wrist-left", "VR Left wrist"), ("wrist-right", "VR Right wrist")];
+            let mut opened = Vec::new();
+            for slot in slots.iter().take(5) {
+                let (Some(place), Some(page)) = (slot["place"].as_str(), slot["page"].as_str()) else { continue };
+                let Some((place, name)) = places.iter().find(|(p, _)| *p == place) else { continue };
+                let page = page.to_ascii_uppercase();
+                if page.is_empty() || page.len() > 6 || !page.chars().all(|c| c.is_ascii_alphanumeric()) {
+                    continue;
+                }
+                {
+                    let mut roles = crate::coord::EXTRA_ROLES.lock().expect("extra roles");
+                    let port = crate::coord::desk_port(name);
+                    roles.retain(|(p, _)| *p != port);
+                    roles.push((port, vec![page]));
+                }
+                let wrist = place.starts_with("wrist");
+                let size = slot["size"].as_f64().filter(|m| (0.08..=2.0).contains(m)).unwrap_or(if wrist { 0.16 } else { 0.32 });
+                let mut cmd = std::process::Command::new(&exe);
+                cmd.arg("--name").arg(name).arg("--vr").arg(place).arg("--vr-size").arg(format!("{size:.2}"));
+                // A wrist panel is small: drawn at a size that stays readable there.
+                cmd.arg("--size").arg(if wrist { "480x320" } else { "800x480" });
+                match cmd.spawn() {
+                    Ok(c) => opened.push(c),
+                    Err(e) => return json_ok(&stream, &json!({"ok": false, "msg": e.to_string()})),
+                }
+            }
+            *VR.lock().expect("vr") = opened;
+            json_ok(&stream, &json!({"ok": true}))
+        }
         ("POST", "/api/place") => {
             // Wall layout: where a panel sits. The panel saves it and reports it back.
             if let (Some(port), Some(place)) = (body["port"].as_str(), body["place"].as_u64()) {

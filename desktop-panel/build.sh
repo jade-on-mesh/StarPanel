@@ -13,7 +13,7 @@ if [ ! -d "$LVGL/src" ]; then
 fi
 mkdir -p build/obj
 CFLAGS="-O2 -DLV_CONF_INCLUDE_SIMPLE -DVMFD_DESKTOP -I../firmware/include -I$LVGL -I../firmware/lib/vmfd_core/src -Wno-format-truncation"
-SRCS="$(find "$LVGL/src" -name '*.c') $(ls ../firmware/lib/vmfd_core/src/*.c ../firmware/lib/vmfd_core/src/fonts/*.c) main.c"
+SRCS="$(find "$LVGL/src" -name '*.c') $(ls ../firmware/lib/vmfd_core/src/*.c ../firmware/lib/vmfd_core/src/fonts/*.c) main.c vr.c"
 OBJS=""
 pids=""
 for f in $SRCS; do

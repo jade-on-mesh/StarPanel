@@ -319,7 +319,18 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       </div>
       <div class="fields"><label>Monitor <input type="number" id="wall-mon" min="1" max="9" value="2"></label></div>
       <div class="row" style="gap:8px"><button class="btn" id="b-wall">Open on monitor 2</button><button class="btn ghost" id="b-wall-close">Close the wall</button><span id="wall-msg" class="dim"></span></div>
-      <p class="dim" style="margin-top:8px">In VR: each one is an ordinary window, so a desktop overlay app (OVR Toolkit, XSOverlay, Desktop+) can pin it beside your stick or on your wrist.</p>
+    </div>
+    <div class="card"><h2>Panels in VR</h2>
+      <p class="dim">Panels floating in your cockpit through SteamVR: beside your stick, low in front of you, or on a wrist. Point at one with a controller to touch it. No hardware needed.</p>
+      <div class="fields" id="vr-slots">
+        <label>Left of the stick <select data-vr="left"></select></label>
+        <label>Right of the stick <select data-vr="right"></select></label>
+        <label>Low in front <select data-vr="low"></select></label>
+        <label>Left wrist <select data-vr="wrist-left"></select></label>
+        <label>Right wrist <select data-vr="wrist-right"></select></label>
+      </div>
+      <div class="row" style="gap:8px"><button class="btn" id="b-vr">Open in VR</button><button class="btn ghost" id="b-vr-close">Close them</button><span id="vr-msg" class="dim"></span></div>
+      <p class="dim" style="margin-top:8px">SteamVR has to be running, and the game has to use SteamVR for VR: with a Pimax headset, set SteamVR as the OpenXR runtime (SteamVR Settings, OpenXR) or the panels won't show over the game. The places are measured from your seat: recentre in SteamVR if they're off. Wrist panels need that controller turned on. Each one is also an ordinary panel, so a desktop overlay app (OVR Toolkit, XSOverlay, Desktop+) works too.</p>
     </div>
     <div class="card"><h2>Crew note</h2>
       <p class="dim">With a crew seat set in Options (Wing), everyone on your crew sees this note on their WING page. Type a plan or a checklist.</p>
@@ -1133,6 +1144,30 @@ $("b-wall").onclick = async () => {
   $("wall-msg").className = r.ok ? "ok" : "warn";
 };
 $("b-wall-close").onclick = async () => { await api("/api/monitor_wall", { preset: "close" }); $("wall-msg").textContent = "Closed"; $("wall-msg").className = "dim"; };
+{
+  const VR_PAGES = [["", "Off"], ["NAV", "Navigation"], ["FLT", "Flight"], ["VIT", "Vitals"], ["SYS", "Power"], ["CMBT", "Combat"], ["SHIP", "Ship status"], ["QT", "Quantum"], ["WPN", "Weapons"], ["MSN", "Mission"], ["MAP", "Star map"], ["RADIO", "Radio"], ["TRADE", "Trade"]];
+  const VR_DEFAULT = { left: "NAV", right: "VIT", low: "", "wrist-left": "", "wrist-right": "" };
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem("vrSlots") || "{}") || {}; } catch (e) { saved = {}; }
+  document.querySelectorAll("[data-vr]").forEach((sel) => {
+    sel.innerHTML = VR_PAGES.map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
+    const k = sel.dataset.vr;
+    sel.value = k in saved ? saved[k] : VR_DEFAULT[k];
+    sel.onchange = () => {
+      const all = {};
+      document.querySelectorAll("[data-vr]").forEach((o) => all[o.dataset.vr] = o.value);
+      try { localStorage.setItem("vrSlots", JSON.stringify(all)); } catch (e) { /* not kept */ }
+    };
+  });
+}
+$("b-vr").onclick = async () => {
+  const slots = [...document.querySelectorAll("[data-vr]")].filter((s) => s.value).map((s) => ({ place: s.dataset.vr, page: s.value }));
+  if (!slots.length) { $("vr-msg").textContent = "Pick a page for at least one place"; $("vr-msg").className = "warn"; return; }
+  const r = await api("/api/vr_panels", { slots });
+  $("vr-msg").textContent = r.ok ? `Opened ${slots.length}` : (r.msg || "Couldn't open them");
+  $("vr-msg").className = r.ok ? "ok" : "warn";
+};
+$("b-vr-close").onclick = async () => { await api("/api/vr_panels", { slots: [] }); $("vr-msg").textContent = "Closed"; $("vr-msg").className = "dim"; };
 $("b-crew-note").onclick = async () => { await api("/api/crew", { note: $("crew-note").value }); $("b-crew-note").textContent = "Sent"; setTimeout(() => $("b-crew-note").textContent = "Send", 1500); };
 
 // ---- Logbook -----------------------------------------------------------------------------------
