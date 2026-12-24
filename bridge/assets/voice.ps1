@@ -275,13 +275,13 @@ public static class SpRec {
             rec.LoadGrammar(cmdOnly);
         }
         if (Calls.Length > 0) {
-            var cc = new System.Speech.Recognition.Choices();
-            foreach (var c in Calls) if (c.Length > 0) cc.Add(c);
-            var kb = new System.Speech.Recognition.GrammarBuilder();
-            kb.Culture = culture;
-            if (wake.Length > 0) kb.Append(wake, 0, 1);
-            kb.Append(cc);
-            callOnly = new System.Speech.Recognition.Grammar(kb);
+            var callChoices = new System.Speech.Recognition.Choices();
+            foreach (var callPhrase in Calls) if (callPhrase.Length > 0) callChoices.Add(callPhrase);
+            var callBuilder = new System.Speech.Recognition.GrammarBuilder();
+            callBuilder.Culture = culture;
+            if (wake.Length > 0) callBuilder.Append(wake, 0, 1);
+            callBuilder.Append(callChoices);
+            callOnly = new System.Speech.Recognition.Grammar(callBuilder);
             callOnly.Name = "call";
             rec.LoadGrammar(callOnly);
         }
@@ -324,9 +324,9 @@ public static class SpRec {
             if (g == "call") {
                 if (PausedFor.Length > 0) return;
                 CloseWindow();
-                string t = e.Result.Text;
-                if (wakeLower.Length > 0 && t.ToLowerInvariant().StartsWith(wakeLower + " ")) t = t.Substring(wakeLower.Length + 1);
-                Say("HEARD " + t + "|" + conf);
+                string calledText = e.Result.Text;
+                if (wakeLower.Length > 0 && calledText.ToLowerInvariant().StartsWith(wakeLower + " ")) calledText = calledText.Substring(wakeLower.Length + 1);
+                Say("HEARD " + calledText + "|" + conf);
                 return;
             }
             if (g == "cmd") { CloseWindow(); ChimeUnlessQuiet(e.Result.Text); Say("HEARD " + wakeText + " " + e.Result.Text + "|" + conf); return; }

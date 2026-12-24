@@ -952,7 +952,7 @@ impl Voice {
         };
         cmd.stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null());
+            .stderr(Stdio::piped());
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -962,6 +962,17 @@ impl Voice {
         *DIAG.lock().expect("voice diag") = Diag { running: true, listening: listen, ..Default::default() };
         let mut stdin = child.stdin.take().ok_or_else(|| anyhow::anyhow!("no stdin"))?;
         let stdout = child.stdout.take().ok_or_else(|| anyhow::anyhow!("no stdout"))?;
+        // What the helper complains about (a script that won't start says why here), into the log.
+        if let Some(err) = child.stderr.take() {
+            std::thread::spawn(move || {
+                for line in BufReader::new(err).lines().map_while(Result::ok).take(60) {
+                    let line = line.trim();
+                    if !line.is_empty() {
+                        tracing::warn!("voice helper: {line}");
+                    }
+                }
+            });
+        }
         let (tx, rx) = mpsc::channel();
         let vosk_tx = tx.clone();
         std::thread::spawn(move || {
