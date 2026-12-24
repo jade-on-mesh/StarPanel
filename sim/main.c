@@ -359,7 +359,7 @@ static void send_planet(uint8_t kind, uint16_t w16, uint16_t h16, const uint16_t
     free(data);
 }
 
-static int s_radio_beat, s_radio_beat_bands;   // --radio-beat N: N frames of made-up music on the radio's waveform
+static int s_radio_beat, s_radio_beat_bands, s_planet_test;   // --radio-beat N: N frames of made-up music on the radio's waveform
 static double beat_rms(int b) {
     // A kick every 19 bars (124 bpm), a hat between, a bed of music under them; mastered loud.
     int k = b % 19, h = (b + 9) % 19;
@@ -395,6 +395,41 @@ static void radio_beat(int frames) {
         apply_sets(two, s_radio_beat_bands ? 3 : 2, 1);
         settle(1);
     }
+}
+// --planet-test: a 120x120 picture (kind 6) sent with parts out of order and some lost, then
+// the lost ones again; prints whether the panel put it together.
+static int planet_test(void) {
+    enum { W = 120, H = 120 };
+    static uint8_t data[20 + W * H * 2];
+    memset(data, 0, sizeof data);
+    data[0] = W; data[2] = H;
+    for (size_t i = 20; i < sizeof data; i++) data[i] = (uint8_t)(i * 7);
+    int chunks = (int)((sizeof data + 479) / 480);
+    int32_t rev = 7;
+    char set[40];
+    sprintf(set, "1308=i:%d", rev);
+    const char *one[1] = {set};
+    apply_sets(one, 1, 0);
+    for (int pass = 0; pass < 2; pass++) {
+        for (int k = 0; k < chunks; k++) {
+            int c = (k * 37) % chunks;              // out of order
+            if (pass == 0 && c % 5 == 2) continue;  // lost on the first send
+            size_t off = (size_t)c * 480, n = sizeof data - off < 480 ? sizeof data - off : 480;
+            static uint8_t p[600], fr[700];
+            p[0] = 0x0D; p[1] = 6;
+            memcpy(p + 2, &rev, 4);
+            p[6] = (uint8_t)c; p[7] = (uint8_t)(c >> 8); p[8] = (uint8_t)chunks; p[9] = (uint8_t)(chunks >> 8);
+            memcpy(p + 10, data + off, n);
+            size_t fl = vmfd_frame_encode(p, 10 + n, fr, sizeof fr);
+            vmfd_core_rx(fr, fl);
+        }
+        vmfd_planet_t pl;
+        bool ok = vmfd_planet(6, &pl);
+        printf("pass %d: %s", pass, ok ? "whole" : "not yet");
+        if (ok) printf(" %dx%d, pixels %s", pl.w, pl.h, memcmp(pl.px, data + 20, W * H * 2) ? "WRONG" : "right");
+        printf("\n");
+    }
+    return 0;
 }
 static void settle(int frames) {
     for (int i = 0; i < frames; i++) {
@@ -478,6 +513,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--seq") && i + 1 < argc) seq_frames = atoi(argv[++i]);   // also N frames, one per 40 ms: _SEQnnn
         else if (!strcmp(argv[i], "--radio-beat") && i + 1 < argc) s_radio_beat = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--radio-bands")) s_radio_beat_bands = 1;
+        else if (!strcmp(argv[i], "--planet-test")) s_planet_test = 1;
         else if (!strcmp(argv[i], "--after") && i + 1 < argc) after_frames = atoi(argv[++i]);   // frames (60 ms) after the late sets
         else if (!strcmp(argv[i], "--trip-mirror")) trip_mirror = 1;
         else if (!strcmp(argv[i], "--trip-centre")) trip_mirror = 2;
@@ -654,6 +690,7 @@ int main(int argc, char **argv) {
         free(px);
     }
     apply_sets(sets, nsets, 0);
+    if (s_planet_test) return planet_test();
     vmfd_ui_set_dead(dead);
     if (0) {
     for (int k = 0; k < nsets; k++) {

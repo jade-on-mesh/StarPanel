@@ -409,11 +409,16 @@ static void apply_model(const uint8_t *p, size_t len) {
 #define VMFD_HOLO_MAX (40000 * 6)      // kind 4: the ship hologram's points (x, y, z, facing, light[, part] rows)
 #define VMFD_BODY_MAX (24000 * 6)      // kind 5: the on-foot body's points (the same rows, part = body part)
 #define VMFD_ART_MAXPX (200 * 200)     // kind 6: the radio's cover art; kind 7: an item's picture
+// The bridge cuts every picture into parts of this many bytes (the last one shorter).
+#define VMFD_PLANET_CHUNK 480
+#define VMFD_PLANET_PARTS 1024
 typedef struct {
     uint8_t *buf;     // header + pixels, as they arrive
     size_t cap, got;
     int32_t rev;
-    uint16_t next;
+    uint16_t next;    // parts still to come
+    uint16_t chunks;
+    uint8_t have[VMFD_PLANET_PARTS / 8];   // which parts have come (a part lost on a noisy line is filled in by the next send)
     vmfd_planet_t ready;
     uint8_t *ready_buf;
     int32_t refused;   // a picture with no room for it
@@ -433,11 +438,14 @@ static void apply_planet(const uint8_t *p, size_t len) {
     uint16_t chunk = (uint16_t)(p[6] | (p[7] << 8)), chunks = (uint16_t)(p[8] | (p[9] << 8));
     const uint8_t *d = p + 10;
     size_t n = len - 10;
-    if (chunk == 0) {
-        if (n < 20) return;
-        uint16_t w = (uint16_t)(d[0] | (d[1] << 8)), h = (uint16_t)(d[2] | (d[3] << 8));
-        if (w == 0 || h == 0 || (size_t)w * h > (p[1] == 2 ? VMFD_PLACE_MAXPX : p[1] == 3 ? VMFD_PTS_MAX : p[1] == 4 ? VMFD_HOLO_MAX : p[1] == 5 ? VMFD_BODY_MAX : p[1] >= 6 ? VMFD_ART_MAXPX : VMFD_PLANET_MAXPX)) return;
-        size_t need = 20 + (size_t)w * h * 2;
+    int kind = p[1];
+    size_t maxpx = kind == 2 ? VMFD_PLACE_MAXPX : kind == 3 ? VMFD_PTS_MAX : kind == 4 ? VMFD_HOLO_MAX : kind == 5 ? VMFD_BODY_MAX : kind >= 6 ? VMFD_ART_MAXPX : VMFD_PLANET_MAXPX;
+    if (chunks == 0 || chunks > VMFD_PLANET_PARTS || chunk >= chunks || n > VMFD_PLANET_CHUNK) return;
+    if (rev != s->rev || chunks != s->chunks || !s->buf) {
+        // A new picture: room for all its parts, whichever comes first. The parts come in any
+        // order and each goes in its place, so a resend only has to fill the gaps.
+        size_t need = (size_t)chunks * VMFD_PLANET_CHUNK;
+        if (need > 20 + maxpx * 2 + VMFD_PLANET_CHUNK) return;
         if (s->cap < need) {
             free(s->buf);
             s->buf = malloc(need);
@@ -445,18 +453,27 @@ static void apply_planet(const uint8_t *p, size_t len) {
         }
         if (!s->buf) { s->refused = rev; return; }   // no room: don't ask for it again
         s->rev = rev;
+        s->chunks = chunks;
+        s->next = chunks;
         s->got = 0;
-        s->next = 0;
+        memset(s->have, 0, sizeof s->have);
     }
-    if (!s->buf || rev != s->rev || chunk != s->next || s->got + n > s->cap) return;
-    memcpy(s->buf + s->got, d, n);
-    s->got += n;
-    s->next++;
-    if (s->next < chunks) return;
+    size_t at = (size_t)chunk * VMFD_PLANET_CHUNK;
+    if (at + n > s->cap || (chunk + 1 < chunks && n != VMFD_PLANET_CHUNK)) return;
+    if (s->have[chunk >> 3] & (1u << (chunk & 7))) return;
+    memcpy(s->buf + at, d, n);
+    s->have[chunk >> 3] |= (uint8_t)(1u << (chunk & 7));
+    if (chunk + 1 == chunks) s->got = at + n;   // the length: from the last part
+    if (--s->next > 0) return;
+    if (s->got < 20) { s->rev = 0; return; }
+    {
+        uint16_t w0 = (uint16_t)(s->buf[0] | (s->buf[1] << 8)), h0 = (uint16_t)(s->buf[2] | (s->buf[3] << 8));
+        if (w0 == 0 || h0 == 0 || (size_t)w0 * h0 > maxpx) { s->rev = 0; return; }
+    }
     // Whole: swap it in as the ready picture.
     uint8_t *b = s->buf;
     uint16_t w = (uint16_t)(b[0] | (b[1] << 8)), h = (uint16_t)(b[2] | (b[3] << 8));
-    if (s->got < 20 + (size_t)w * h * 2) return;
+    if (s->got < 20 + (size_t)w * h * 2) { s->rev = 0; s->chunks = 0; return; }
     float f[4];
     memcpy(f, b + 4, sizeof f);
     uint8_t *old = s->ready_buf;
@@ -474,6 +491,8 @@ static void apply_planet(const uint8_t *p, size_t len) {
     s->buf = old;
     s->cap = oldcap;
     s->got = 0;
+    s->rev = 0;
+    s->chunks = 0;
 #endif
 }
 
