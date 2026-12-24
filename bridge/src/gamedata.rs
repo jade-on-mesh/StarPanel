@@ -1593,6 +1593,10 @@ pub fn start(channel_dirs: Vec<PathBuf>, data_dir: PathBuf) {
             return;
         };
         *P4K.lock().expect("p4k") = Some(p4k.clone());
+        // Every action in the game's key bindings, sayable by its name in the options (once per build).
+        if let Some(key) = p4k_key(&p4k) {
+            crate::voicecat::load_game_actions(&data_dir, &p4k, &key);
+        }
         if let Some(gd) = cached(&data_dir, &p4k) {
             tracing::info!("game data: {} contracts with blueprints, {} rock types (cached)", gd.contracts.len(), gd.deposits.len());
             *GAME.lock().expect("game data") = Some(std::sync::Arc::new(gd));

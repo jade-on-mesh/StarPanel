@@ -1,0 +1,183 @@
+# StarScreen voice catalog: more ways to say things, on top of the built-in commands.
+# target | pattern ; pattern ...    (a|b) a choice, [x] optional, <n> a number (watches only)
+# Written for StarScreen. Every action named here is one StarScreen already uses.
+
+# ---- Landing gear, VTOL, landing --------------------------------------------------------------
+v_toggle_landing_system | [toggle] [the] (landing gear|gear|landing system|landing struts|undercarriage) ; (deploy|lower|drop|extend) [the] (landing gear|gear|landing struts|undercarriage|legs) ; (raise|retract|stow|pull up) [the] (landing gear|gear|landing struts|undercarriage|legs) ; (gear|landing gear|legs) (up|down|out|in) ; wheels (up|down)
+v_ifcs_vtol_on | (vtol|v tol|vertical thrusters|hover mode) (on|online) ; (engage|enable|activate|switch to) [the] (vtol|v tol|vertical thrusters|hover mode) ; prepare (vtol|hover mode) for (landing|takeoff|take off)
+v_ifcs_vtol_off | (vtol|v tol|vertical thrusters|hover mode) (off|offline) ; (disengage|disable|deactivate) [the] (vtol|v tol|vertical thrusters|hover mode) ; (back to|switch to) (normal|forward) flight
+v_vtol_toggle | toggle [the] (vtol|v tol|vertical thrusters|hover mode)
+v_atc_request | (request|ask for|call for) (landing|docking|departure|takeoff|take off|launch) [clearance|permission] ; (call|contact|hail) (atc|air traffic control|the tower|traffic control|landing control|docking control) ; (request|ask) (a|for a) (pad|hangar|landing pad) ; (open|give me) (atc|air traffic control)
+v_toggle_docking_request | (request|start|begin) docking ; dock (with|at) (the|that) (station|port|ship) ; (docking|dock) (mode|request)
+seq:v_flightready,v_atc_request@4000 | (take off|takeoff|lift off|liftoff|launch|depart) ; (get|make) [the] ship ready for (launch|takeoff|take off|departure) ; prepare [the ship] for (launch|takeoff|take off|departure) ; (ready|prep) (the ship|for launch|for takeoff) ; let's (get going|head out|get out of here)
+seq:v_power_toggle,v_exit@1500/900 | (i'm|i am) (leaving|getting off) the ship ; (power down|shut down|shut everything down) and (get out|get up|leave|disembark) ; (i'm|i am) (heading|going) out ; emergency (exit|egress)
+
+# ---- Flight systems (IFCS) ----------------------------------------------------------------------
+v_ifcs_vector_decoupling_toggle | (decouple|decoupled|uncouple|recouple|couple|re couple) ; (decoupled|coupled|decoupling|coupling) [mode] (on|off) ; (toggle|switch) (decoupled|coupled|decoupling|coupling) [mode] ; flight assist (on|off|toggle) ; (go|switch to) (decoupled|coupled) [mode]
+v_ifcs_toggle_esp | [toggle] (esp|e s p|enhanced stick precision|precision targeting assist) [on|off] ; (enable|disable|engage|disengage) (esp|e s p)
+v_ifcs_toggle_gforce_safety | [toggle] (g safe|g safety|g force safety|gee safety|g limiter|g force limiter) [on|off] ; (enable|disable|engage|disengage) (g safe|g safety|g force safety|g limiter)
+v_ifcs_proximity_assist_toggle | [toggle] (proximity assist|prox assist|collision assist|proximity alert) [on|off] ; (enable|disable) (proximity assist|prox assist|collision assist)
+v_ifcs_gravity_compensation_toggle | [toggle] (gravity compensation|grav comp|gravity comp|gravity assist) [on|off] ; (enable|disable) (gravity compensation|grav comp|gravity comp)
+v_ifcs_stability_toggle | [toggle] (stability assist|stability|auto level|auto leveling) [on|off] ; (enable|disable) (stability assist|auto level)
+v_ifcs_wind_compensation_toggle | [toggle] (wind compensation|wind comp|wind assist|crosswind assist) [on|off] ; (enable|disable) (wind compensation|wind comp)
+v_ifcs_core_toggle | [toggle] (flight computer|ifcs|i f c s|flight control system|flight controls) [on|off]
+v_ifcs_command_toggle | [toggle] (command mode|flight command mode|ifcs command)
+v_ifcs_reset_gmeter_max | reset (the|my) (g meter|g force meter|peak g|max g) ; (clear|zero) (the|my) (peak g|max g)
+v_ifcs_speed_limiter_on | (speed limiter|limiter) (on|online) ; (engage|enable|activate|turn on|switch on) [the] (speed limiter|limiter)
+v_ifcs_speed_limiter_off | (speed limiter|limiter) (off|offline) ; (disengage|disable|deactivate|turn off|switch off|remove) [the] (speed limiter|limiter) ; (no|lift the) speed limit
+v_ifcs_speed_limiter_toggle | toggle [the] (speed limiter|limiter)
+v_ifcs_speed_limiter_up | (raise|increase|bump up) [the] (speed limit|speed limiter|limiter) ; (speed limit|limiter) up ; (faster|a bit faster) limit
+v_ifcs_speed_limiter_down | (lower|decrease|bring down|drop) [the] (speed limit|speed limiter|limiter) ; (speed limit|limiter) down ; (slower|a bit slower) limit
+v_ifcs_throttle_set_normal | (normal|standard|regular) throttle [mode] ; throttle (mode|to) (normal|standard)
+v_ifcs_throttle_set_sticky | (sticky|cruise|hold) throttle [mode] ; throttle (mode|to) (sticky|cruise|hold) ; (hold|keep) (the|my) throttle
+v_flight_advanced_hud_toggle | [toggle] [the] (advanced hud|advanced h u d|holographic hud|advanced display|helmet hud) [on|off] ; (show|hide|open|close) [the] (advanced hud|advanced h u d|holographic hud)
+
+# ---- Power ---------------------------------------------------------------------------------------
+v_flightready | (flight|ship) ready ; (get|make) (flight|ship) ready ; (power up|start up|spin up|fire up|wake up|bring up) [the] (ship|engines|systems|reactor) ; (all systems|everything) (on|online|go) ; (let's|time to) (fly|go) ; (start|run) (the|a) (preflight|startup|start up) [sequence|check]
+v_power_toggle | (toggle|cycle) [the] (ship's|ship) power ; (power|shut) (down|off) [the] (ship|everything|all systems) ; (cut|kill) (all|the) power ; (ship|main) power (off|on|toggle) ; (go|run) dark
+v_power_toggle_shields | [toggle] (shields|shield generator|shield generators|deflectors|shield power) (on|off|online|offline) ; (raise|lower|drop|bring up|power up|power down|enable|disable) [the] (shields|deflectors|shield generators) ; shields (up|down) ; (toggle|cycle) [the] (shields|deflectors)
+v_power_toggle_weapons | [toggle] (weapons|guns|weapon power|weapon systems) (on|off|online|offline|hot|cold) ; (arm|disarm|power up|power down|enable|disable) [the] (weapons|guns|weapon systems) ; weapons (hot|cold|free|safe) ; (toggle|cycle) [the] (weapons|guns)
+v_power_toggle_thrusters | [toggle] (engines|thrusters|engine power|drives|main engines) (on|off|online|offline) ; (kill|cut|start|light|power up|power down|enable|disable) [the] (engines|thrusters|main engines) ; engines (on|off|up|down) ; (toggle|cycle) [the] (engines|thrusters)
+v_engineering_assignment_engine_increase | (more|increase|add|boost|raise) power (to|for) [the] (engines|thrusters|drives) ; (engines|thrusters) (up|more power)
+v_engineering_assignment_engine_decrease | (less|decrease|reduce|lower|cut) power (to|for) [the] (engines|thrusters|drives) ; (engines|thrusters) (down|less power)
+v_engineering_assignment_engine_max | (max|maximum|full|all) power (to|for) [the] (engines|thrusters|drives) ; (max|maximize) [the] (engines|thrusters) ; (everything|all) (to|in) [the] (engines|thrusters)
+v_engineering_assignment_engine_min | (min|minimum) power (to|for) [the] (engines|thrusters|drives) ; (minimize|starve) [the] (engines|thrusters)
+v_engineering_assignment_shields_increase | (more|increase|add|boost|raise) power (to|for) [the] (shields|deflectors) ; (shields|deflectors) (up power|more power)
+v_engineering_assignment_shields_decrease | (less|decrease|reduce|lower|cut) power (to|for) [the] (shields|deflectors)
+v_engineering_assignment_shields_max | (max|maximum|full|all) power (to|for) [the] (shields|deflectors) ; (max|maximize) [the] (shields|deflectors) ; (everything|all) (to|in) [the] (shields|deflectors)
+v_engineering_assignment_shields_min | (min|minimum) power (to|for) [the] (shields|deflectors) ; (minimize|starve) [the] (shields|deflectors)
+v_engineering_assignment_weapons_increase | (more|increase|add|boost|raise) power (to|for) [the] (weapons|guns) ; (weapons|guns) (more power)
+v_engineering_assignment_weapons_decrease | (less|decrease|reduce|lower|cut) power (to|for) [the] (weapons|guns)
+v_engineering_assignment_weapons_max | (max|maximum|full|all) power (to|for) [the] (weapons|guns) ; (max|maximize) [the] (weapons|guns) ; (everything|all) (to|in) [the] (weapons|guns)
+v_engineering_assignment_weapons_min | (min|minimum) power (to|for) [the] (weapons|guns) ; (minimize|starve) [the] (weapons|guns)
+v_engineering_assignment_reset | (balance|equalize|even out|reset|normalize|level) [the] power [distribution|split|triangle] ; (reset|balance) [the] (power|power split|power triangle) ; power (balanced|even|reset)
+
+# ---- Weapons, missiles, countermeasures ----------------------------------------------------------
+v_set_guns_mode | (guns|gun|weapons|combat|fighting) mode ; (switch|go|change) to (guns|gun|weapons|combat) [mode] ; (ready|arm) [the] guns ; guns (up|out|ready)
+v_set_missile_mode | (missile|missiles|torpedo|torpedoes) mode ; (switch|go|change) to (missiles|missile mode|torpedoes) ; (ready|arm|prepare) [the] (missiles|torpedoes) ; missiles (ready|up|armed)
+v_weapon_launch_missile | (fire|launch|loose|send) [a|the] (missile|missiles|torpedo|torpedoes) ; (missile|missiles|torpedo) (away|out|launch) ; fox (two|three) ; (send it|let it fly)
+v_weapon_launch_decoy | (fire|launch|drop|deploy|pop|release) [a|some|the] (decoy|decoys|flare|flares) ; (decoy|decoys|flare|flares) (out|away|now) ; (flare|flares) (them|it)
+v_weapon_launch_noise | (fire|launch|drop|deploy|pop|release) [a|some|the] (noise|chaff|noise field|jammer|jamming) ; (noise|chaff) (out|away|now) ; (jam them|jam it|throw noise)
+v_weapon_gimbals_state_toggle | [toggle] [the] (gimbals|gimbal|gimbal lock|gun gimbals) ; (lock|unlock|free|fix|release) [the] (gimbals|gimbal|guns) ; (gimbals|gimbal) (locked|unlocked|free|fixed|on|off) ; (fixed|gimbaled|gimballed) (guns|weapons|mode)
+v_weapon_staggered_fire_toggle | [toggle] (staggered|combined|alternating|linked) fire ; (switch to|use) (staggered|combined|alternating|linked) fire ; (stagger|link) (the|my) guns ; fire (sequence|mode) toggle
+v_weapon_pip_toggle_lead_lag | (lead|lag) pips ; (pips|pip) to (lead|lag) ; (toggle|switch) (lead|lag) [pips|pip]
+v_weapon_pip_fade_toggle | [toggle] (pip fading|fading pips|pip fade)
+v_weapon_pip_prec_line_toggle | [toggle] (precision lines|precision line|aim lines)
+v_jettison_volatile_cargo | (jettison|dump|eject|drop|vent) [the] (volatile|dangerous|unstable|hot) cargo ; (jettison|dump) [the] (volatiles|quantanium|explosive cargo)
+
+# ---- Targeting, scanning, comms -----------------------------------------------------------------
+v_target_under_reticle | (target|select|lock) [the] (one|ship|thing|target|contact) (ahead|in front|under the reticle|in my sights|i'm looking at) ; (target|lock) (that|this|him|her|them|it) ; (pick up|grab) [that] target
+v_target_unlock | (unlock|clear|drop|release|deselect|lose) [the|my] (target|lock|selection) ; (target|lock) (off|clear|released) ; (break|drop) (the|my) lock
+v_target_cycle_hostile_fwd | (next|cycle|find|nearest|another) (hostile|hostiles|enemy|enemies|bandit|bandits|threat|threats|attacker|tango) ; (target|select) [the] (next|nearest) (hostile|enemy|bandit|threat|attacker) ; who's (shooting|firing) at (us|me)
+v_target_hail | (hail|call|contact|ping|open a channel to|open comms with|message) (the|that|my) (target|ship|contact) ; (open|hailing) (a channel|frequencies|hailing frequencies) ; (hail|call) (them|him|her|it)
+v_invoke_ping | (ping|radar ping|sonar ping|active ping|send a ping|send ping|pulse) ; (one|a single) ping [only] ; (ping|scan) the area ; (light|sweep) (them|the area) up
+v_scanning_trigger_scan | (scan|start scan|run a scan|deep scan|detailed scan|scan that|scan it|scan the target|analyze|analyse) ; (scan|analyze|analyse) (that|this|it|the target|the object|the rock|the wreck)
+v_inc_scan_focus_level | (narrow|tighten|focus) [the] (scanner|scan|scan beam|focus) ; (scanner|scan) (zoom in|focus in|narrower|tighter)
+v_dec_scan_focus_level | (widen|broaden|open|relax) [the] (scanner|scan|scan beam|focus) ; (scanner|scan) (zoom out|focus out|wider|broader)
+v_starmap | (open|show|bring up|display|close|hide) [the] (star map|starmap|map|nav map|navigation map|system map|galaxy map) ; (where can we go|plot a course|set a course)
+
+# ---- Modes ---------------------------------------------------------------------------------------
+v_master_mode_set_nav | (nav|navigation|n a v|cruise) mode ; (switch|go|change) to (nav|navigation|n a v) [mode] ; (stow|put away) [the] (weapons|guns) and cruise
+v_master_mode_set_scm | (scm|s c m|combat|space combat|space combat maneuvering) mode ; (switch|go|change) to (scm|s c m|combat|space combat) [mode]
+v_master_mode_cycle | (next|cycle|switch|change) master mode ; (toggle|cycle|swap) (nav and scm|scm and nav|nav|scm)
+v_set_flight_mode | (flight|flying|plain flight|normal) mode ; (switch|go|change) to (flight|normal) [mode] ; (no|clear) (mode|operator mode)
+v_set_scan_mode | (scan|scanning|scanner|radar) mode ; (switch|go|change) to (scan|scanning|scanner) [mode] ; (open|ready|enable) [the] scanner
+v_set_mining_mode | (mining|miner|extraction) mode ; (switch|go|change) to (mining|extraction) [mode] ; (ready|deploy|open) [the] mining (laser|head|arm) ; (let's|time to) mine
+v_set_salvage_mode | (salvage|salvaging|scraping) mode ; (switch|go|change) to (salvage|salvaging|scraping) [mode] ; (ready|deploy|open) [the] (salvage|scraper) (heads|arm|beam) ; (let's|time to) (salvage|scrape)
+v_set_quantum_mode | (prepare|get ready|stand by) (to|for) (jump|quantum|quantum travel|warp|the jump) ; (spool|charge|warm up|prime) [the] (quantum|quantum drive|jump drive|drive) ; quantum (mode|ready|standby) ; (switch|go) to quantum [mode]
+hold:v_toggle_qdrive_engagement:1500 | (engage|initiate|start) [the] (quantum drive|quantum|qt|quantum travel) ; (go|hit it|punch it) quantum ; (make the|commence the) (jump|quantum jump) now
+
+# ---- Mining and salvage --------------------------------------------------------------------------
+v_toggle_mining_laser_type | (switch|swap|change|toggle) [the] (mining laser|laser|beam) [type|mode] ; (fracture|extraction|extract) (mode|beam|laser) ; (switch|go) to (fracture|extraction|extract)
+v_mining_use_consumable1 | (use|fire|activate|apply) [the] (first|1st|number one|module one|slot one) (module|consumable|booster|gadget) ; (module|consumable|booster|slot) one
+v_mining_use_consumable2 | (use|fire|activate|apply) [the] (second|2nd|number two|module two|slot two) (module|consumable|booster|gadget) ; (module|consumable|booster|slot) two
+v_mining_use_consumable3 | (use|fire|activate|apply) [the] (third|3rd|number three|module three|slot three) (module|consumable|booster|gadget) ; (module|consumable|booster|slot) three
+v_salvage_toggle_gimbal_mode | [toggle] [the] salvage (gimbal|gimbals) [on|off|mode] ; (lock|unlock|free) [the] salvage (gimbal|gimbals|heads)
+v_salvage_reset_gimbal | (reset|recentre|recenter|center|centre|straighten) [the] salvage (gimbal|gimbals|heads|arm)
+v_salvage_focus_left | (focus|select|use) [the] left (head|salvage head|scraper)
+v_salvage_focus_right | (focus|select|use) [the] right (head|salvage head|scraper)
+v_salvage_focus_all_heads | (focus|select|use) (all|both) [the] (heads|salvage heads|scrapers)
+v_salvage_cycle_modifiers_focused | (cycle|switch|change|next) [the] salvage (modifier|modifiers) ; (next|switch) (scraper|salvage) (mode|modifier)
+v_salvage_increase_beam_spacing | (widen|spread|increase) [the] (beam|beams|salvage beam|head) (spacing|spread|gap) ; (beams|heads) (wider|apart)
+v_salvage_decrease_beam_spacing | (narrow|tighten|decrease) [the] (beam|beams|salvage beam|head) (spacing|spread|gap) ; (beams|heads) (narrower|together|closer)
+
+# ---- Ship ----------------------------------------------------------------------------------------
+v_lights | [toggle] [the] (lights|headlights|head lights|running lights|exterior lights|external lights|landing lights|spotlights|floodlights) [on|off] ; (lights|headlights) (on|off|up|out) ; (turn|switch|flip) (on|off) [the] (lights|headlights) ; (light|lights) (it up|them up) ; (go|run) (dark|lights out)
+v_light_amplification_on | (night vision|light amp|light amplification|low light|n v g|nvg) (on|online) ; (enable|activate|turn on|switch on) [the] (night vision|light amp|light amplification|low light mode)
+v_light_amplification_off | (night vision|light amp|light amplification|low light|n v g|nvg) (off|offline) ; (disable|deactivate|turn off|switch off) [the] (night vision|light amp|light amplification|low light mode)
+v_light_amplification_toggle | toggle [the] (night vision|light amp|light amplification|low light mode)
+v_toggle_all_doors | [toggle] (all|the) (doors|hatches|ramps|doors and ramps) ; (open|close|shut) (all|the|every) (doors|hatches|ramps|doors and ramps) ; (open|close) (her|it) up ; (ramp|ramps|doors|hatches) (up|down|open|closed|shut)
+v_toggle_all_doorlocks | [toggle] (all|the) (door|doors|hatch|hatches) (locks|lock) ; (lock|unlock|secure|seal) (all|the|every) (doors|hatches|ship) ; (lock|unlock|secure|seal) (her|it) up ; batten down the hatches
+v_transform_cycle | (cycle|transform|switch|change) [the] (wings|wing position|ship mode|configuration|stance|mode) ; (transform|reconfigure) [the ship]
+v_transform_deploy | (deploy|extend|open|spread|unfold) [the] (wings|transform|arms|cargo arm|spindle) ; (wings|arms) (out|open|down)
+v_transform_retract | (retract|stow|fold|close|tuck) [the] (wings|transform|arms|cargo arm|spindle) ; (wings|arms) (in|up|closed|folded)
+hold:v_exit:900 | (exit|leave|get out of|climb out of|vacate) [the|my] (seat|chair|pilot seat|cockpit|turret|bed) ; (get|stand) up ; (unbuckle|unstrap) [me] ; (i'm|i am) getting up
+hold:v_exit:2500 | (emergency|quick) (eject|exit|bail out) ; (eject|bail out|punch out|bail) [bail|eject] ; (eject|bail) (eject|bail) (eject|bail)
+
+# ---- StarScreen pages ----------------------------------------------------------------------------
+page:FLT | (show|open|switch to|go to|bring up|display) [the] (flight|flying|flight data|pilot) (page|screen|display|panel) ; flight (page|screen|display)
+page:NAV | (show|open|switch to|go to|bring up|display) [the] (navigation|nav|course|route|position) (page|screen|display|panel) ; (navigation|nav) (page|screen|display) ; where are we
+page:SHIP | (show|open|switch to|go to|bring up|display) [the] (ship|self status|status|hologram|damage|ship status) (page|screen|display|panel) ; (self status|ship status) [page|screen]
+page:CMBT | (show|open|switch to|go to|bring up|display) [the] (combat|fight|battle|weapons|target) (page|screen|display|panel) ; (combat|battle) (page|screen|display)
+page:SYS | (show|open|switch to|go to|bring up|display) [the] (systems|power|engineering|power management|resources) (page|screen|display|panel) ; (systems|power) (page|screen|display)
+page:QT | (show|open|switch to|go to|bring up|display) [the] (quantum|jump|travel) (page|screen|display|panel) ; quantum (page|screen|display)
+page:VIT | (show|open|switch to|go to|bring up|display) [the] (vitals|health|body|medical|suit|me) (page|screen|display|panel) ; (vitals|health|medical) (page|screen|display) ; how am i doing
+page:MSN | (show|open|switch to|go to|bring up|display) [the] (mission|missions|contract|contracts|job|jobs) (page|screen|display|panel) ; (mission|contract) (page|screen|display)
+page:TRADE | (show|open|switch to|go to|bring up|display) [the] (trade|trading|cargo|commodities|market|prices) (page|screen|display|panel) ; (trade|market|trading) (page|screen|display)
+page:MAP | (show|open|switch to|go to|bring up|display) [the] (map|planet|globe|surface|location) (page|screen|display|panel)
+page:RADIO | (show|open|switch to|go to|bring up|display) [the] (radio|music|station|player) (page|screen|display|panel) ; (radio|music) (page|screen|display)
+page:WING | (show|open|switch to|go to|bring up|display) [the] (wing|wingmen|squad|team|fleet|org|party|group) (page|screen|display|panel)
+page:OPS | (show|open|switch to|go to|bring up|display) [the] (operations|ops|mining|salvage|industry|work) (page|screen|display|panel)
+page:SET | (show|open|switch to|go to|bring up|display) [the] (settings|options|setup|config|configuration) (page|screen|display|panel) ; (panel|screen) settings
+page:CUSTOM | (show|open|switch to|go to|bring up|display) [my|the] (custom|own|personal|designed) (page|screen|display|panel) ; my page
+
+# ---- Automatic commands (watches) ----------------------------------------------------------------
+watch:gear_up_above | (gear|landing gear|the gear) up (above|after|past|over|at) <n> (meters|meter|m) ; (raise|retract|stow) [the] [landing] gear (above|after|past|over|at) <n> (meters|meter|m) ; gear up (above|after|past|over) <n> (kilometers|kilometer|km)
+watch:gear_up_above | (gear|landing gear) up (after takeoff|after take off|once we're up|when we're up|when we climb|on the way up) ; (raise|retract) [the] [landing] gear (after takeoff|after take off|once we're up)
+watch:gear_on_approach | (gear|landing gear|the gear) down on (approach|the approach|landing|the way down|every approach|final) ; (auto|automatic) (gear|landing gear) [on] ; (lower|drop|deploy) [the] [landing] gear (on approach|when we come in|when we land|on the way down)
+watch:gear_on_approach | (gear|landing gear) down (on approach|when we come in) (below|under) <n> (meters|meter|m) ; (lower|drop|deploy) [the] [landing] gear on approach (below|under) <n> (meters|meter|m)
+watch:vtol_below | (vtol|v tol|hover mode|vertical thrusters) (on|) (below|under) <n> (meters|meter|m) ; (auto|automatic) (vtol|v tol|hover mode) (below|under) <n> (meters|meter|m)
+watch:vtol_below | (auto|automatic) (vtol|v tol|hover mode) ; (vtol|v tol|hover mode) (near|close to) the ground
+watch:lights_after_dark | (lights|headlights) on (after dark|at night|when it's dark|when it gets dark|in the dark) ; (auto|automatic) (lights|headlights) ; (turn on|switch on) [the] (lights|headlights) (after dark|at night|when it's dark)
+watch:shields_if_hit | (shields|shield) up if (we're|we are|we get|i'm|i get) (hit|shot|attacked|fired on|under fire) ; (raise|bring up|power up) [the] shields if (we're|we get|i'm|i get) (hit|shot|attacked|fired on) ; (auto|automatic) shields
+watch:countermeasures_on_lock | (countermeasures|flares|decoys|chaff) (on|when|if) (missile lock|a missile lock|locked|we're locked|a missile|missiles|incoming) ; (auto|automatic) (countermeasures|flares|decoys|chaff) ; (pop|drop|fire) (flares|countermeasures|decoys) (on|if|when) (lock|locked|a missile comes|missiles come)
+watch:weapons_hot_outside | weapons (hot|on|up|armed) (outside|when we leave|on leaving|after leaving|out of) [the] (armistice|armistice zone|green zone|safe zone|no fire zone) ; (auto|automatic) weapons (hot|on)
+watch:weapons_cold_inside | weapons (cold|off|down|safe) (inside|in|when we enter|on entering) [the|an] (armistice|armistice zone|armistice zones|green zone|safe zone|no fire zone) ; (auto|automatic) weapons (cold|off|safe)
+watch:doors_on_takeoff | (close|shut) [the] (doors|ramps|hatches) (on takeoff|on take off|when we take off|when we lift off|after takeoff|once we're up) ; (auto|automatic) (doors|door close)
+watch:lock_on_leaving | (lock|secure) [the] (doors|ship|hatches) (when|after|once) (i leave|i get out|i'm out|i walk away) ; (lock up|lock it up|lock her up) when i (leave|go|get out) ; (auto|automatic) (lock|locks|door lock)
+watch:flight_ready_on_seat | flight ready when i (sit down|take the seat|get in|climb in|sit) ; (auto|automatic) (flight ready|startup|start up|power up) ; (power up|start up) when i (sit down|get in|take the seat)
+watch:power_down_after_landing | (power down|engines off|shut down) after (landing|we land|touchdown|touching down) ; (auto|automatic) (shutdown|shut down|power down|engines off) ; (power down|engines off|shut down) <n> seconds after (landing|we land|touchdown)
+watch:jump_when_spooled | (jump|engage|go) when (spooled|ready|the drive is ready|it's spooled|we're spooled|charged) ; (jump|engage) as soon as (it's|the drive is|we're) (spooled|ready|charged) ; (auto|automatic) jump
+watch:radio_off_in_combat | (radio|music) off (in|during|for) (combat|a fight|fights|battle|fighting) ; (pause|mute|stop) the (radio|music) (in|during|when we're in) (combat|a fight|fights|battle) ; (quiet|silence) (in|during) combat
+watch:record_fights | (record|log|film|capture) (fights|every fight|combat|battles|dogfights) ; (auto|automatic) (record|recording|recorder) ; (start|turn on) the recorder (in|when there's|for) (a fight|combat|fights)
+watch:wake_on_arrival | (wake me|tell me|let me know|ping me|call me|alert me) (on arrival|when we arrive|when we get there|when we land|when the jump ends|when we're there) ; (arrival|landing) (alert|alarm|call|notice)
+watch:fuel_warning | (warn|tell|alert) me at <n> (percent|%) fuel ; (warn|tell|alert) me when fuel (is|gets|drops to|hits|falls to) <n> (percent|%) ; fuel (warning|alarm|alert) at <n> (percent|%) ; (low fuel|fuel) (warning|alarm|alert|callout)
+watch:fuel_warning | (warn|tell|alert) me (when|if) (we're|we are|i'm|i am|fuel is|fuel's|fuel gets) (low|low on fuel|running low|running out|getting low)
+watch:target_within | (tell|warn|alert) me when the target (is|gets|comes) (inside|within|closer than|under) <n> (meters|meter|m|kilometers|kilometer|km|k|clicks|click) ; (call|callout) (the|a) target at <n> (meters|meter|m|kilometers|kilometer|km|k|clicks|click) ; target (callout|alert|warning) at <n> (meters|meter|m|kilometers|kilometer|km|k|clicks|click)
+watch:target_within | (tell|warn|alert) me when the target (is close|gets close|is in range|comes into range) ; (range|target) (callout|alert)
+watch:contract_reminder | (remind|warn|tell) me <n> minutes before the (contract|mission|job|deadline) (ends|runs out|expires|is up|is due) ; (contract|mission|deadline) reminder at <n> minutes ; (remind|warn) me <n> minutes before the deadline
+watch:contract_reminder | (remind|warn) me before the (contract|mission|job|deadline) (ends|runs out|expires) ; (contract|mission|deadline) (reminder|alarm|alert)
+watch:oxygen_warning | (warn|tell|alert) me (when|if) (my oxygen|oxygen|my air|air|o2|o two) (is|gets|runs|goes) (low|out|short) ; (oxygen|air|o2|o two) (warning|alarm|alert|callout) ; (low oxygen|low air) (warning|alarm|alert)
+
+unwatch:all | (cancel|stop|end|clear|drop|forget) (all|every|the) (watches|automations|automatic commands|auto commands|standing orders|orders) ; (all|every) (watches|automations|standing orders) off ; (stand down|belay) (all|everything|all orders)
+unwatch:gear_up_above | (cancel|stop|forget|belay) [the] (gear up|auto gear up|gear up order)
+unwatch:gear_on_approach | (cancel|stop|forget|belay) [the] (auto gear|gear down on approach|automatic gear|approach gear)
+unwatch:vtol_below | (cancel|stop|forget|belay) [the] (auto vtol|automatic vtol|auto hover)
+unwatch:lights_after_dark | (cancel|stop|forget|belay) [the] (auto lights|automatic lights|lights after dark|night lights)
+unwatch:shields_if_hit | (cancel|stop|forget|belay) [the] (auto shields|automatic shields|shields if hit)
+unwatch:countermeasures_on_lock | (cancel|stop|forget|belay) [the] (auto countermeasures|automatic countermeasures|auto flares|automatic flares)
+unwatch:weapons_hot_outside | (cancel|stop|forget|belay) [the] (auto weapons hot|weapons hot outside|automatic weapons hot)
+unwatch:weapons_cold_inside | (cancel|stop|forget|belay) [the] (auto weapons cold|weapons cold inside|automatic weapons cold)
+unwatch:doors_on_takeoff | (cancel|stop|forget|belay) [the] (auto doors|automatic doors|doors on takeoff)
+unwatch:lock_on_leaving | (cancel|stop|forget|belay) [the] (auto lock|automatic lock|lock on leaving|auto locks)
+unwatch:flight_ready_on_seat | (cancel|stop|forget|belay) [the] (auto startup|auto start up|automatic flight ready|auto flight ready)
+unwatch:power_down_after_landing | (cancel|stop|forget|belay) [the] (auto shutdown|auto shut down|automatic power down|auto power down)
+unwatch:jump_when_spooled | (cancel|stop|forget|belay) [the] (auto jump|automatic jump|jump when spooled)
+unwatch:radio_off_in_combat | (cancel|stop|forget|belay) [the] (combat radio|radio off in combat|auto radio)
+unwatch:record_fights | (cancel|stop|forget|belay) [the] (auto record|automatic recording|fight recording|recording fights)
+unwatch:wake_on_arrival | (cancel|stop|forget|belay) [the] (arrival alert|wake up call|arrival call|wake on arrival)
+unwatch:fuel_warning | (cancel|stop|forget|belay) [the] (fuel warning|fuel alarm|fuel alert|low fuel warning)
+unwatch:target_within | (cancel|stop|forget|belay) [the] (target callout|range callout|target alert|range alert)
+unwatch:contract_reminder | (cancel|stop|forget|belay) [the] (contract reminder|mission reminder|deadline reminder)
+unwatch:oxygen_warning | (cancel|stop|forget|belay) [the] (oxygen warning|air warning|oxygen alarm|o2 warning)
+watches | (what are you|what're you) (watching|watching for|keeping an eye on) ; (list|read|tell me) [the|my] (watches|automations|standing orders|automatic commands) ; (any|what) (watches|automations|standing orders) [are] (on|active|running) ; what's (armed|on watch)

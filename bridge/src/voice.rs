@@ -58,6 +58,16 @@ pub enum Cmd {
     AbortJump,
     /// The whole jump: quantum mode if it isn't on, the drive spooled, then engage held (B).
     Jump,
+    /// Arm an automatic command (watches.rs) with its number (0: the usual one).
+    Watch(crate::watches::Watch, u32),
+    /// End an automatic command (None: all of them).
+    Unwatch(Option<crate::watches::Watch>),
+    /// Say what's being watched.
+    ListWatches,
+    /// Press several actions: (action, ms after the one before, hold ms).
+    Seq(&'static [(&'static str, u16, u16)]),
+    /// Say something back.
+    Say(&'static str),
 }
 
 /// The acknowledgement sound when a command or the wake word is heard (22,050 Hz mono WAV).
@@ -136,7 +146,34 @@ pub fn list_mics() -> Vec<String> {
 }
 
 /// Every phrase the recogniser listens for (after the wake word).
+/// What the recognisers listen for: every built-in phrase, the plainest ways of saying each
+/// catalog command and the game's actions (every catalog phrase still works said to the
+/// companion or typed).
+pub fn grammar_phrases() -> Vec<(&'static str, Cmd)> {
+    phrases_with(true)
+}
+
 pub fn phrases() -> Vec<(&'static str, Cmd)> {
+    phrases_with(false)
+}
+
+/// The full list every call would rebuild otherwise: kept once built (the game's actions can
+/// arrive later, so rebuilt when their count changes).
+fn phrases_with(grammar: bool) -> Vec<(&'static str, Cmd)> {
+    static CACHE: std::sync::Mutex<[Option<(usize, Vec<(&'static str, Cmd)>)>; 2]> = std::sync::Mutex::new([None, None]);
+    let n = crate::voicecat::game_phrases_len();
+    let k = usize::from(grammar);
+    if let Some((m, v)) = &CACHE.lock().expect("phrases")[k] {
+        if *m == n {
+            return v.clone();
+        }
+    }
+    let v = build_phrases(grammar);
+    CACHE.lock().expect("phrases")[k] = Some((n, v.clone()));
+    v
+}
+
+fn build_phrases(grammar: bool) -> Vec<(&'static str, Cmd)> {
     use Cmd::*;
     let mut v: Vec<(&'static str, Cmd)> = vec![
         ("locate", Locate),
@@ -286,6 +323,23 @@ pub fn phrases() -> Vec<(&'static str, Cmd)> {
     for (p, h) in GEAR_BELOW.iter() {
         v.push((p.as_str(), GearBelow(*h)));
     }
+    // The catalog (assets/voice_catalog.txt), its numbered watches, then the game's own actions
+    // by the names its options show: each phrase only once, the built-in meaning first.
+    {
+        let mut have: std::collections::HashSet<&'static str> = v.iter().map(|(p, _)| *p).collect();
+        let cat = crate::voicecat::catalog();
+        let from = if grammar { &cat.grammar } else { &cat.phrases };
+        for (p, c) in from.iter().chain(crate::voicecat::numbered_phrases().iter()) {
+            if have.insert(p) {
+                v.push((p, c.clone()));
+            }
+        }
+        for (p, c) in crate::voicecat::game_phrases() {
+            if have.insert(p) {
+                v.push((p, c));
+            }
+        }
+    }
     // "Computer, vitals" works as well as "computer, show vitals".
     let short: Vec<(&'static str, Cmd)> = v.iter().filter_map(|(p, c)| p.strip_prefix("show ").map(|s| (s, c.clone()))).collect();
     for (p, c) in short {
@@ -352,6 +406,10 @@ pub fn command_by_text(text: &str, wake: &str) -> Option<(&'static str, Cmd)> {
     if let Some(hit) = phrases().into_iter().find(|(p, _)| *p == t) {
         return Some(hit);
     }
+    // A numbered watch said with any number ("gear up above 250 meters").
+    if let Some(c) = crate::voicecat::numbered(&t) {
+        return Some(("an automatic command", c));
+    }
     // Digits: "lower the landing gear below 400 meters", "gear down below 250 m".
     let gear = ["lower landing gear", "lower the landing gear", "gear down", "landing gear down", "lower gear", "drop the gear", "drop gear"];
     let rest = gear.iter().find_map(|g| t.strip_prefix(g))?.trim().strip_prefix("below ")?.trim_start_matches("at ");
@@ -362,6 +420,26 @@ pub fn command_by_text(text: &str, wake: &str) -> Option<(&'static str, Cmd)> {
         return None;
     }
     Some(("lower landing gear below a height", Cmd::GearBelow(n)))
+}
+
+/// One or more commands in a sentence: the whole of it, or its parts joined by "and" / "then"
+/// ("prepare for launch and gear up at one hundred meters"). Every part has to be a command,
+/// so a sentence that only mentions one isn't acted on.
+pub fn commands_by_text(text: &str, wake: &str) -> Vec<(&'static str, Cmd)> {
+    if let Some(c) = command_by_text(text, wake) {
+        return vec![c];
+    }
+    let t = fold(text, wake);
+    let mut s = t.clone();
+    for sep in [" and then ", " then ", " and also ", " and ", " also ", " after that "] {
+        s = s.replace(sep, "|");
+    }
+    let parts: Vec<&str> = s.split('|').map(str::trim).filter(|p| !p.is_empty()).collect();
+    if parts.len() < 2 || parts.len() > 4 {
+        return Vec::new();
+    }
+    let found: Vec<(&'static str, Cmd)> = parts.iter().filter_map(|p| command_by_text(p, wake)).collect();
+    if found.len() == parts.len() { found } else { Vec::new() }
 }
 
 /// The commands the companion may carry out when a conversation leads to one, one phrase per
@@ -825,7 +903,7 @@ impl Voice {
                 }
             }
         });
-        let list = phrases();
+        let list = grammar_phrases();
         if let Some(v) = voice_name {
             writeln!(stdin, "VOICE {v}")?;
         }

@@ -9,6 +9,8 @@ mod body;
 mod coord;
 mod custompage;
 mod usertheme;
+mod voicecat;
+mod watches;
 mod orglogo;
 mod landing;
 mod demo;
@@ -987,6 +989,8 @@ async fn main() -> Result<()> {
     // "Jump": waiting for the quantum drive to spool before holding engage, until this time.
     let mut jump_until: Option<std::time::Instant> = None;
     let mut later: std::collections::VecDeque<(std::time::Instant, &'static str, u16)> = std::collections::VecDeque::new();
+    // Automatic voice commands ("gear up above fifty meters", "shields up if we're hit").
+    let mut watches = watches::Watches::new();
     let mut demo_logged: f32 = -1.0;
 
     // Publish loop.
@@ -1373,9 +1377,12 @@ async fn main() -> Result<()> {
             while let Ok(o) = c.rx.try_recv() {
                 let text = match o {
                     companion::Out::Command(t) => {
-                        match voice::command_by_text(&t, &args.wake) {
-                            Some((phrase, cmd)) => todo.push((phrase, cmd, true)),
-                            None => tracing::info!("voice companion: \"{t}\" isn't a command StarScreen knows"),
+                        let found = voice::commands_by_text(&t, &args.wake);
+                        if found.is_empty() {
+                            tracing::info!("voice companion: \"{t}\" isn't a command StarScreen knows");
+                        }
+                        for (phrase, cmd) in found {
+                            todo.push((phrase, cmd, true));
                         }
                         continue;
                     }
@@ -1535,6 +1542,52 @@ async fn main() -> Result<()> {
                         let req = ActionRequest { panel: "voice".into(), action: action.into(), hold_ms: ms, reply: Box::new(|_| {}) };
                         let _ = act_tx.try_send(req);
                     }
+                    voice::Cmd::Seq(steps) => {
+                        later.clear();
+                        let mut at = now;
+                        for &(action, after, hold) in steps {
+                            at += Duration::from_millis(u64::from(after));
+                            later.push_back((at, action, hold));
+                        }
+                    }
+                    voice::Cmd::Watch(w, n) => {
+                        let mut line = watches.arm(w, n);
+                        if w.combat() {
+                            line.push_str(" Say cancel to stop it.");
+                        }
+                        if !from_companion {
+                            match &companion {
+                                Some(c) => {
+                                    let _ = c.tx.send(companion::Req::Say(line));
+                                }
+                                None => v.say(&line),
+                            }
+                        }
+                    }
+                    voice::Cmd::Unwatch(w) => {
+                        let line = watches.cancel(w);
+                        match &companion {
+                            Some(c) => {
+                                let _ = c.tx.send(companion::Req::Say(line));
+                            }
+                            None => v.say(&line),
+                        }
+                    }
+                    voice::Cmd::ListWatches => {
+                        let line = watches.describe();
+                        match &companion {
+                            Some(c) => {
+                                let _ = c.tx.send(companion::Req::Say(line));
+                            }
+                            None => v.say(&line),
+                        }
+                    }
+                    voice::Cmd::Say(text) => match &companion {
+                        Some(c) => {
+                            let _ = c.tx.send(companion::Req::Say(text.to_owned()));
+                        }
+                        None => v.say(text),
+                    },
                     voice::Cmd::Jump => {
                         // Quantum mode first if the drive isn't spooling or spooled yet, then engage
                         // is held (B) once it's spooled (or after 15 s, when it's tried anyway).
@@ -1650,6 +1703,33 @@ async fn main() -> Result<()> {
                             v.say("Gear down.");
                         }
                     }
+                }
+            }
+        }
+        // The automatic commands: what they press, say or switch.
+        {
+            let now_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
+            for fx in watches.tick(&live, now, now_ms) {
+                match fx {
+                    watches::Fx::Press(action, hold) => {
+                        tracing::info!("watch: {action}");
+                        let req = ActionRequest { panel: "voice".into(), action: action.into(), hold_ms: hold.min(u32::from(u16::MAX)) as u16, reply: Box::new(|_| {}) };
+                        let _ = act_tx.try_send(req);
+                    }
+                    watches::Fx::Say(line) => match &companion {
+                        Some(c) => {
+                            let _ = c.tx.send(companion::Req::Say(line));
+                        }
+                        None => {
+                            if let Some(v) = &mut voice {
+                                v.say(&line);
+                            }
+                        }
+                    },
+                    watches::Fx::Radio(0) => radio::play(&data_dir),
+                    watches::Fx::Radio(_) => radio::stop(),
+                    watches::Fx::StayAliveOff => stay_alive = None,
+                    watches::Fx::RecordStart => rec.command(6, 0, 0.0),
                 }
             }
         }

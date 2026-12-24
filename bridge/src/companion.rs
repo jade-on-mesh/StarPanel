@@ -504,7 +504,7 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, mem: &mut crate
     }
     log_line("you", &text);
     // A command said to the companion ("radio off", "gear down below 400 meters"): done at once.
-    if crate::voice::command_by_text(&text, "computer").is_some() {
+    if !crate::voice::commands_by_text(&text, "computer").is_empty() {
         let _ = out.send(Out::Command(text.clone()));
         let line = crew::pick(data_dir, "doing", crew::DOING);
         log_line("ai", line);
