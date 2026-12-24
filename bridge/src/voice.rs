@@ -47,6 +47,11 @@ pub enum Cmd {
     GearBelow(u32),
     /// Missile mode, then launch at what's locked.
     LaunchMissile,
+    /// Keep the character from being logged out for idling (timelapses): a tiny mouse nudge
+    /// every few minutes while on.
+    StayAlive(bool),
+    /// Under attack: three decoys and three noise, one after the other.
+    Panic,
 }
 
 /// The acknowledgement sound when a command or the wake word is heard (22,050 Hz mono WAV).
@@ -253,6 +258,9 @@ pub fn phrases() -> Vec<(&'static str, Cmd)> {
         (&["flight ready", "get us ready to fly", "prepare for flight", "prep the ship"], a("v_flightready", 0, None)),
         (&["ping", "scan the area", "radar ping"], a("v_invoke_ping", 0, None)),
         (&["fox two", "missile away"], LaunchMissile),
+        (&["stay alive", "keep me alive", "stay alive on", "keep alive", "don't log me out", "anti idle on"], StayAlive(true)),
+        (&["cancel stay alive", "stay alive off", "stop staying alive", "keep alive off", "anti idle off", "i'm back"], StayAlive(false)),
+        (&["panic mode", "panic", "dump countermeasures", "dump everything", "break lock"], Panic),
         (&["play some music", "put some music on", "music on"], Radio(0)),
         (&["stop the music", "music off"], Radio(1)),
         (&["radio louder", "music louder"], Radio(2)),
@@ -353,7 +361,7 @@ pub fn companion_commands() -> Vec<&'static str> {
     let mut seen: Vec<Cmd> = Vec::new();
     let mut out = Vec::new();
     for (p, c) in phrases() {
-        let ok = matches!(c, Cmd::Radio(_) | Cmd::Action { .. } | Cmd::Page(_) | Cmd::BattleStations | Cmd::Locate | Cmd::LaunchMissile);
+        let ok = matches!(c, Cmd::Radio(_) | Cmd::Action { .. } | Cmd::Page(_) | Cmd::BattleStations | Cmd::Locate | Cmd::LaunchMissile | Cmd::StayAlive(_) | Cmd::Panic);
         if ok && !seen.contains(&c) {
             seen.push(c);
             out.push(p);
@@ -925,6 +933,10 @@ mod tests {
         assert!(matches!(command_by_text("gimbal", "computer").map(|c| c.1), Some(Cmd::Action { action: "v_weapon_gimbals_state_toggle", want: Some(true), .. })));
         assert!(matches!(command_by_text("Could you raise the shields for me, please?", "computer").map(|c| c.1), Some(Cmd::Action { action: "v_power_toggle_shields", want: Some(true), .. })));
         assert_eq!(command_by_text("please play some music", "computer").map(|c| c.1), Some(Cmd::Radio(0)));
+        assert_eq!(command_by_text("Stay alive.", "computer").map(|c| c.1), Some(Cmd::StayAlive(true)));
+        assert_eq!(command_by_text("cancel stay alive", "computer").map(|c| c.1), Some(Cmd::StayAlive(false)));
+        assert_eq!(command_by_text("I'm back", "computer").map(|c| c.1), Some(Cmd::StayAlive(false)));
+        assert_eq!(command_by_text("panic mode", "computer").map(|c| c.1), Some(Cmd::Panic));
         assert_eq!(command_by_text("tell me about the people's radio", "computer"), None);
         assert!(companion_commands().contains(&"play the radio"));
         assert!(!companion_commands().contains(&"stop listening"));

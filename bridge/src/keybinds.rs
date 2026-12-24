@@ -181,6 +181,12 @@ pub fn press_action(action: &str, hold_ms: u32) -> anyhow::Result<String> {
     Ok(input)
 }
 
+/// A one-pixel mouse move and back, for the game (only while it's the window in front, so
+/// nothing else is touched). Ok(false) when the game isn't in front.
+pub fn nudge_mouse() -> anyhow::Result<bool> {
+    send::nudge()
+}
+
 #[cfg(windows)]
 mod send {
     use std::time::Duration;
@@ -200,6 +206,27 @@ mod send {
             SendInput(1, &input, std::mem::size_of::<INPUT>() as i32);
         }
         std::thread::sleep(Duration::from_millis(30));
+    }
+
+    pub fn nudge() -> anyhow::Result<bool> {
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::{INPUT_MOUSE, MOUSEEVENTF_MOVE, MOUSEINPUT};
+        let title: Vec<u16> = "Star Citizen".encode_utf16().chain(std::iter::once(0)).collect();
+        unsafe {
+            let game = FindWindowW(std::ptr::null(), title.as_ptr());
+            if game.is_null() {
+                anyhow::bail!("the game's window isn't open");
+            }
+            if GetForegroundWindow() != game {
+                return Ok(false);
+            }
+            for dx in [1i32, -1] {
+                let mi = MOUSEINPUT { dx, dy: 0, mouseData: 0, dwFlags: MOUSEEVENTF_MOVE, time: 0, dwExtraInfo: 0 };
+                let input = INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi } };
+                SendInput(1, &input, std::mem::size_of::<INPUT>() as i32);
+                std::thread::sleep(Duration::from_millis(60));
+            }
+        }
+        Ok(true)
     }
 
     pub fn combo(vks: &[i32], hold_ms: u32) -> anyhow::Result<()> {
@@ -232,6 +259,9 @@ mod send {
 
 #[cfg(not(windows))]
 mod send {
+    pub fn nudge() -> anyhow::Result<bool> {
+        anyhow::bail!("moving the mouse for the game works on Windows only")
+    }
     pub fn combo(_vks: &[i32], _hold_ms: u32) -> anyhow::Result<()> {
         anyhow::bail!("pressing the game's keys works on Windows only")
     }

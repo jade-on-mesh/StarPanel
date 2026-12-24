@@ -974,6 +974,9 @@ async fn main() -> Result<()> {
     // (a moment after missile mode).
     let mut actions_logged = 0usize;
     let (mut gear_armed, mut missile_at): (Option<u32>, Option<std::time::Instant>) = (None, None);
+    // "Stay alive": when the mouse was last nudged (None: off). "Panic mode": actions still to press, and when.
+    let mut stay_alive: Option<std::time::Instant> = None;
+    let mut later: std::collections::VecDeque<(std::time::Instant, &'static str)> = std::collections::VecDeque::new();
     let mut demo_logged: f32 = -1.0;
 
     // Publish loop.
@@ -1505,6 +1508,27 @@ async fn main() -> Result<()> {
                             }
                         }
                     }
+                    voice::Cmd::StayAlive(on) => {
+                        stay_alive = on.then(|| now);
+                        let line = if on { "Staying alive. I'll keep you from timing out." } else { "Welcome back. Stay alive is off." };
+                        tracing::info!("voice: stay alive {}", if on { "on" } else { "off" });
+                        if !from_companion {
+                            match &companion {
+                                Some(c) => {
+                                    let _ = c.tx.send(companion::Req::Say(line.to_owned()));
+                                }
+                                None => v.say(line),
+                            }
+                        }
+                    }
+                    voice::Cmd::Panic => {
+                        // Decoy, noise, decoy, noise…: a quarter second apart, so each is its own press.
+                        later.clear();
+                        for k in 0..6u64 {
+                            let action = if k % 2 == 0 { "v_weapon_launch_decoy" } else { "v_weapon_launch_noise" };
+                            later.push_back((now + Duration::from_millis(250 * k), action));
+                        }
+                    }
                     voice::Cmd::LaunchMissile => {
                         let req = ActionRequest { panel: "voice".into(), action: "v_set_missile_mode".into(), hold_ms: 0, reply: Box::new(|_| {}) };
                         let _ = act_tx.try_send(req);
@@ -1579,6 +1603,25 @@ async fn main() -> Result<()> {
                         }
                     }
                 }
+            }
+        }
+        while later.front().is_some_and(|(t, _)| now >= *t) {
+            if let Some((_, action)) = later.pop_front() {
+                let req = ActionRequest { panel: "voice".into(), action: action.into(), hold_ms: 0, reply: Box::new(|_| {}) };
+                let _ = act_tx.try_send(req);
+            }
+        }
+        if let Some(t) = stay_alive {
+            // Every three minutes; off when the game has gone.
+            if is_game && matches!(status, ConnectionStatus::Disconnected { .. }) && game_gone_since.is_some_and(|g| now.duration_since(g) > Duration::from_secs(60)) {
+                stay_alive = None;
+            } else if now.duration_since(t) >= Duration::from_secs(180) {
+                stay_alive = Some(now);
+                std::thread::spawn(|| match keybinds::nudge_mouse() {
+                    Ok(true) => tracing::debug!("stay alive: mouse nudged"),
+                    Ok(false) => tracing::info!("stay alive: the game isn't the window in front, so the mouse was left alone"),
+                    Err(e) => tracing::info!("stay alive: {e}"),
+                });
             }
         }
         if missile_at.is_some_and(|t| now >= t) {
