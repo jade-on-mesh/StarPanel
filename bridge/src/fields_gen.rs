@@ -1111,6 +1111,12 @@ pub mod id {
     pub const UTHEME_STYLE: u16 = 0x1B63;
     /// Changes whenever the theme does
     pub const UTHEME_REV: u16 = 0x1B64;
+    /// The boot logo (picture kind 8, RGB565A8; absent: none)
+    pub const UTHEME_LOGO_REV: u16 = 0x1B65;
+    /// The logo (or the words below) fades in at power-up: bit 0 on your theme, bit 1 on every theme
+    pub const UTHEME_BOOT: u16 = 0x1B66;
+    /// Shown under the logo, or alone on panels that take no pictures (your org's name)
+    pub const UTHEME_BOOT_TEXT: u16 = 0x1B67;
 }
 
 pub const FIELDS: &[(u16, &str, Ty)] = &[
@@ -1667,4 +1673,7 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1B62, "utheme_c2", Ty::Str),
     (0x1B63, "utheme_style", Ty::Str),
     (0x1B64, "utheme_rev", Ty::I32),
+    (0x1B65, "utheme_logo_rev", Ty::I32),
+    (0x1B66, "utheme_boot", Ty::I32),
+    (0x1B67, "utheme_boot_text", Ty::Str),
 ];

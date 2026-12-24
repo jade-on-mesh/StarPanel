@@ -376,6 +376,27 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <h2 style="margin-top:14px">Readability</h2>
       <ul id="ut-problems" class="dim"></ul>
     </div>
+    <div class="card"><h2>Boot logo</h2>
+      <p class="dim">An org's logo that fades in when a ship powers up. Logos are always see-through: a picture without transparency of its own has its background taken out.</p>
+      <div class="row" style="align-items:flex-start;gap:20px;flex-wrap:wrap">
+        <div id="ut-logo-box" class="thnone" style="width:160px;height:160px;border-radius:8px;border:1px solid var(--line);background-image:linear-gradient(45deg,var(--line) 25%,transparent 25%,transparent 75%,var(--line) 75%),linear-gradient(45deg,var(--line) 25%,transparent 25%,transparent 75%,var(--line) 75%);background-size:16px 16px;background-position:0 0,8px 8px;display:flex;align-items:center;justify-content:center"><span class="dim">No logo</span></div>
+        <div style="flex:1;min-width:280px">
+          <div class="fields" style="grid-template-columns:minmax(0,2fr) auto;align-items:end">
+            <label>Your RSI handle <input type="text" id="ut-rsi" maxlength="60" placeholder="JadeStarwatcher" autocomplete="off"><span class="dim">Takes the logo of the Main organization on your RSI citizen page.</span></label>
+            <button class="btn" id="ut-rsi-go">Get my org's logo</button>
+          </div>
+          <div class="row" style="margin-top:8px"><button class="btn ghost" id="ut-logo-up">Upload a logo</button><input type="file" id="ut-logo-file" accept="image/png,image/jpeg,image/webp" hidden><button class="btn ghost" id="ut-logo-del">Remove the logo</button><button class="btn ghost" id="ut-logo-cols">Colours from the logo</button></div>
+          <div class="fields" style="grid-template-columns:1fr">
+            <label>Words under it <input type="text" id="ut-boot-text" maxlength="40" placeholder="Your org's name"><span class="dim">Shown alone on panels that take no pictures (the CYDs).</span></label>
+          </div>
+          <div class="ut-checks">
+            <label><input type="checkbox" id="ut-boot-mine"> On my theme's power-up</label>
+            <label><input type="checkbox" id="ut-boot-all"> On every theme's power-up (the makers' too)</label>
+          </div>
+          <span id="ut-logo-msg" class="dim"></span>
+        </div>
+      </div>
+    </div>
     <div class="card"><h2>Shape and type</h2>
       <div class="fields" style="grid-template-columns:repeat(3,minmax(0,1fr))">
         <label>Frames <select id="ut-frame"></select></label>
@@ -838,6 +859,7 @@ function utProblems() { return UT_PAIRS.filter(([f, b]) => utCon(UT[f], UT[b]) <
 async function loadMyTheme() {
   const r = await api("/api/mytheme");
   UTL = r; UT = Object.assign({}, r.blank, r.theme || {});
+  utLogo(r.logo); utBoot(r.boot || {});
   const fill = (id, l) => $(id).innerHTML = l.map((o) => `<option value="${o.v}">${esc(o.name)}</option>`).join("");
   fill("ut-frame", r.frames); fill("ut-gauge", r.gauges); fill("ut-font", r.fonts); fill("ut-chrome", r.chromes); fill("ut-shape", r.shapes);
   $("ut-fine").innerHTML = UT_COLS.map(([k, n]) => `<label data-k="${k}">${esc(n)} <input type="color" id="ut-c-${k}"></label>`).join("");
@@ -901,6 +923,80 @@ $("ut-start").onchange = () => {
   if (v === "dark") Object.assign(UT, { bg: "#0A0F14", accent: "#7CC4FF", text: "#EEF2F6", dim: "#A8B8C8", warning: "#FF6A6A" });
   if (v === "light") Object.assign(UT, { bg: "#F2F4F7", accent: "#1F4E8C", text: "#101820", dim: "#46566A", warning: "#B3261E" });
   if (v) { utDerive(); utShow(); }
+};
+
+// The boot logo: shown on a checkerboard so its see-through parts show.
+let UTB = {};
+function utLogo(uri) {
+  UTL.logo = uri || null;
+  $("ut-logo-box").innerHTML = uri ? `<img src="${uri}" alt="Your boot logo" style="max-width:150px;max-height:150px">` : `<span class="dim">No logo</span>`;
+  $("ut-logo-del").disabled = $("ut-logo-cols").disabled = !uri;
+}
+function utBoot(b) {
+  UTB = b; $("ut-rsi").value = b.rsi_handle || ""; $("ut-boot-text").value = b.text || "";
+  $("ut-boot-mine").checked = !!b.on_mine; $("ut-boot-all").checked = !!b.on_all;
+}
+async function utBootSave() {
+  const r = await api("/api/mytheme/boot", { on_mine: $("ut-boot-mine").checked, on_all: $("ut-boot-all").checked, text: $("ut-boot-text").value, rsi_handle: $("ut-rsi").value.trim() });
+  if (r.ok) utBoot(r.boot);
+}
+["ut-boot-mine", "ut-boot-all"].forEach((id) => $(id).onchange = async () => { await utBootSave(); $("ut-logo-msg").textContent = UTL.logo || $("ut-boot-text").value ? "Saved: the next power-up shows it." : "Saved. Add a logo or some words to show."; });
+$("ut-boot-text").onchange = utBootSave;
+$("ut-rsi-go").onclick = async () => {
+  const h = $("ut-rsi").value.trim();
+  if (!/^[A-Za-z0-9_-]{1,60}$/.test(h)) { $("ut-logo-msg").textContent = "An RSI handle is letters, numbers, - and _."; return; }
+  $("ut-logo-msg").textContent = "Looking up " + h + " on the RSI site…"; $("ut-rsi-go").disabled = true;
+  const r = await api("/api/mytheme/rsi", { handle: h });
+  $("ut-rsi-go").disabled = false;
+  if (!r.ok) { $("ut-logo-msg").textContent = "Couldn't get it: " + r.error; return; }
+  utLogo(r.logo); utBoot(r.boot);
+  $("ut-logo-msg").textContent = `${r.name} (${r.sid})'s logo. Turn on where it should show below.`;
+};
+$("ut-logo-up").onclick = () => $("ut-logo-file").click();
+$("ut-logo-file").onchange = async () => {
+  const f = $("ut-logo-file").files[0]; $("ut-logo-file").value = "";
+  if (!f) return;
+  if (f.size > 1000000) { $("ut-logo-msg").textContent = "That picture is over 1 MB: a smaller one, please."; return; }
+  const res = await fetch("/api/mytheme/logo", { method: "POST", headers: { "x-key": KEY, "content-type": "application/octet-stream" }, body: await f.arrayBuffer() });
+  const r = await res.json();
+  if (!r.ok) { $("ut-logo-msg").textContent = "Couldn't use it: " + r.error; return; }
+  utLogo(r.logo); $("ut-logo-msg").textContent = `Logo ready (${r.w} × ${r.h}). Turn on where it should show below.`;
+};
+$("ut-logo-del").onclick = async () => {
+  const res = await fetch("/api/mytheme/logo", { method: "POST", headers: { "x-key": KEY, "content-type": "application/octet-stream" }, body: new Uint8Array(0) });
+  await res.json(); utLogo(null); $("ut-logo-msg").textContent = "Removed.";
+};
+// Colours from the logo: its most-used colours (by opaque pixels, in coarse bins) become the
+// accent and the ground; text and the rest follow, then everything is made readable.
+$("ut-logo-cols").onclick = async () => {
+  if (!UTL.logo) return;
+  const img = new Image(); img.src = UTL.logo; await img.decode();
+  const c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight;
+  const g = c.getContext("2d"); g.drawImage(img, 0, 0);
+  const d = g.getImageData(0, 0, c.width, c.height).data, bins = new Map();
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] < 200) continue;
+    const k = (d[i] >> 4) << 8 | (d[i + 1] >> 4) << 4 | (d[i + 2] >> 4), e = bins.get(k) || [0, 0, 0, 0];
+    e[0]++; e[1] += d[i]; e[2] += d[i + 1]; e[3] += d[i + 2]; bins.set(k, e);
+  }
+  const cols = [...bins.values()].sort((a, b) => b[0] - a[0]).slice(0, 12).map((e) => [e[1] / e[0], e[2] / e[0], e[3] / e[0], e[0]]);
+  if (!cols.length) { $("ut-logo-msg").textContent = "The logo has no solid colours to take."; return; }
+  const sat = ([r, gg, b]) => { const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b); return mx ? (mx - mn) / mx : 0; };
+  // The accent: the most-used colour with some colour in it (else the most-used of all).
+  const accent = cols.find((x) => sat(x) > 0.3 && Math.max(x[0], x[1], x[2]) > 90) || cols[0];
+  const hex = (x) => utHex([x[0], x[1], x[2]]);
+  const darkest = cols.reduce((a, b) => utLum(hex(b)) < utLum(hex(a)) ? b : a);
+  const light = UT.light;
+  // The ground: the logo's darkest colour, taken nearly to black (or white, for a light theme).
+  UT.accent = hex(accent);
+  UT.bg = light ? utMix(hex(accent), "#FFFFFF", 0.93) : utMix(hex(darkest), "#000000", 0.82);
+  UT.text = light ? utMix(hex(accent), "#000000", 0.85) : utMix(hex(accent), "#FFFFFF", 0.88);
+  UT.dim = utMix(UT.text, UT.bg, 0.3);
+  // The alarm stays an alarm: red unless the accent is red, then a hot orange.
+  const ah = (() => { const [r, gg, b] = accent; return r > gg * 1.4 && r > b * 1.4; })();
+  UT.warning = ah ? (light ? "#B34700" : "#FF8C3A") : (light ? "#B3261E" : "#FF6A6A");
+  utDerive(); utShow();
+  $("ut-logo-msg").textContent = "Colours taken from the logo and made readable. Save to send them to the panels.";
 };
 $("ut-save").onclick = async () => {
   UT.name = $("ut-name").value.trim() || "My theme";

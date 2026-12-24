@@ -10,6 +10,10 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+/// Picture kinds: 0 globe, 1 close-up, 2 where you are, 3 places, 4 hologram, 5 body, 6 cover,
+/// 7 an item, 8 your theme's boot logo.
+pub const PICS: usize = 9;
+
 use tokio::sync::{mpsc, watch};
 
 use crate::fields_gen::FIELDS;
@@ -75,14 +79,14 @@ pub struct Published {
     /// The player is dead: a panel that joins now shows KIA too.
     pub dead: bool,
     /// Pictures of the body the player is on, from their PlanetFab maps: the globe and the close-up.
-    pub planet: [Option<Arc<crate::planet::PlanetTex>>; 8],
+    pub planet: [Option<Arc<crate::planet::PlanetTex>>; PICS],
     /// Where the ship's moving parts are now (rev of the outline they belong to, transforms).
     pub parts: Option<Arc<(i32, Vec<[i16; 7]>)>>,
 }
 
 impl Published {
     pub fn initial() -> Self {
-        Self { snap: Arc::new(Snapshot::empty()), link: LinkState::NoGame, event_seq: 0, events: Vec::new(), model: None, target: None, dead: false, planet: [None, None, None, None, None, None, None, None], parts: None }
+        Self { snap: Arc::new(Snapshot::empty()), link: LinkState::NoGame, event_seq: 0, events: Vec::new(), model: None, target: None, dead: false, planet: Default::default(), parts: None }
     }
 }
 
@@ -292,8 +296,8 @@ fn run_session_inner(
     let mut target_sent: i32 = 0;
     let mut wants_models = true;
     // Planet pictures go out a few chunks per pass, so state messages keep flowing meanwhile.
-    let mut planet_sent: [i32; 8] = [0; 8];
-    let mut planet_queue: [std::collections::VecDeque<Vec<u8>>; 8] = Default::default();
+    let mut planet_sent: [i32; PICS] = [0; PICS];
+    let mut planet_queue: [std::collections::VecDeque<Vec<u8>>; PICS] = Default::default();
     // Models and pictures, framed, waiting to go out at a pace the panel can take (see BULK_PER_TICK).
     let mut bulk: std::collections::VecDeque<Vec<u8>> = std::collections::VecDeque::new();
     let mut last_bulk = Instant::now();
@@ -362,7 +366,7 @@ fn run_session_inner(
                     maps_sent = 0;
                     parts_sent = None;
                     target_sent = 0;
-                    planet_sent = [0; 8];
+                    planet_sent = [0; PICS];
                     planet_queue.iter_mut().for_each(|q| q.clear());
                     bulk.clear();
                     last_sent.iter_mut().for_each(|v| *v = None);
@@ -399,7 +403,7 @@ fn run_session_inner(
                     maps_sent = 0;
                     parts_sent = None;
                     target_sent = 0;
-                    planet_sent = [0; 8];
+                    planet_sent = [0; PICS];
                     planet_queue.iter_mut().for_each(|q| q.clear());
                 }
                 Some(FromPanel::Cmd(wire::PanelCmd::Theme(t))) => {
@@ -547,7 +551,7 @@ fn run_session_inner(
                 }
             }
             if wants_models {
-                for k in 0..8 {
+                for k in 0..PICS {
                     if let Some(t) = &pubd.planet[k] {
                         if t.rev != planet_sent[k] {
                             planet_queue[k] = crate::planet::payloads(t).into();
@@ -558,7 +562,7 @@ fn run_session_inner(
                 // The picture with least left to send goes first: a cover of a few parts isn't
                 // kept waiting behind a big one (on a link that drops frames, a big picture can
                 // take minutes, and the cover never came).
-                let mut order: Vec<usize> = (0..8).filter(|&k| !planet_queue[k].is_empty()).collect();
+                let mut order: Vec<usize> = (0..PICS).filter(|&k| !planet_queue[k].is_empty()).collect();
                 order.sort_by_key(|&k| planet_queue[k].len());
                 for k in order {
                     if bulk.len() >= 4 {

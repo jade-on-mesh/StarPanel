@@ -14,7 +14,7 @@
 #include "vmfd_ui_int.h"
 #include "vmfd_line.h"
 
-enum { BOOT_CRT, BOOT_SWEEP, BOOT_TEXT, BOOT_HOLO, BOOT_LCARS };
+enum { BOOT_CRT, BOOT_SWEEP, BOOT_TEXT, BOOT_HOLO, BOOT_LCARS, BOOT_LOGO };
 enum { TR_NONE, TR_CHEVRON, TR_ROLL, TR_SHUTTER, TR_IRIS, TR_FADE, TR_LCARS };
 enum { M_IDLE, M_BOOT, M_EMP, M_OFF, M_TRANS, M_FLASH, M_SPLASH, M_TUNNEL };
 
@@ -41,9 +41,16 @@ static const fx_style_t STYLES[] = {
 };
 
 static fx_style_t style(void) {
-    for (size_t i = 0; i < sizeof STYLES / sizeof STYLES[0]; i++)
-        if (!strcmp(STYLES[i].code, T->code)) return STYLES[i];
+    // The boot logo (set in the app's Theme designer): bit 0 on your own theme, bit 1 on every
+    // theme. A maker's theme keeps its own power-up unless there's a logo or words to show.
+    int boot = vmfd_i(VF_UTHEME_BOOT, 0);
+    bool mine = !strcmp(T->code, "USER");
+    const char *words = vmfd_get_s(VF_UTHEME_BOOT_TEXT);
+    bool logo = (boot & (mine ? 1 : 2)) && (mine || vmfd_planet(8, NULL) || (words && *words));
     fx_style_t d = {"", VMFD_PROF_DEFAULT, BOOT_SWEEP, TR_FADE};
+    for (size_t i = 0; i < sizeof STYLES / sizeof STYLES[0]; i++)
+        if (!strcmp(STYLES[i].code, T->code)) { d = STYLES[i]; break; }
+    if (logo) d.boot = BOOT_LOGO;
     return d;
 }
 
@@ -134,6 +141,8 @@ static void outside_octagon(lv_layer_t *layer, const lv_area_t *a, float rx, flo
     tri(layer, r, b, r - c, b, r, b - c, col, LV_OPA_COVER);
 }
 
+static float ease(float p);
+
 static void draw_boot(lv_layer_t *layer, float p) {
     lv_area_t s = {0, 0, g_w - 1, g_h - 1};
     int w = g_w, h = g_h, cx = w / 2, cy = h / 2;
@@ -193,6 +202,44 @@ static void draw_boot(lv_layer_t *layer, float p) {
                 int y = (int)(q * h);
                 fill(layer, 0, y, w - 1, h - 1, black, LV_OPA_COVER);
                 fill(layer, 0, y - 2, w - 1, y, glow, LV_OPA_COVER);
+            }
+            break;
+        }
+        case BOOT_LOGO: {
+            // The logo (see-through: RGB565A8) fades in on the theme's ground, holds, then the whole
+            // veil fades away to the page.
+            float veil = p < 0.75f ? 1 : 1 - ease((p - 0.75f) / 0.25f);
+            float in = p < 0.08f ? 0 : p < 0.45f ? ease((p - 0.08f) / 0.37f) : 1;
+            fill(layer, 0, 0, w - 1, h - 1, T->bg, (lv_opa_t)(255 * veil));
+            lv_opa_t o = (lv_opa_t)(255 * veil * in);
+            const char *cap = vmfd_get_s(VF_UTHEME_BOOT_TEXT);
+            if (!cap || !*cap) cap = T->name;
+            const lv_font_t *cf = g_compact ? F.label : F.value;
+            int lh = lv_font_get_line_height(cf);
+            vmfd_planet_t pp;
+            if (vmfd_planet(8, &pp) && pp.w > 0 && pp.h > 0 && pp.w <= w && pp.h + lh + 12 <= h) {
+                static lv_image_dsc_t dsc;
+                memset(&dsc, 0, sizeof dsc);
+                dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
+                dsc.header.cf = LV_COLOR_FORMAT_RGB565A8;
+                dsc.header.w = (uint32_t)pp.w;
+                dsc.header.h = (uint32_t)pp.h;
+                dsc.header.stride = (uint32_t)pp.w * 2;
+                dsc.data = (const uint8_t *)pp.px;
+                dsc.data_size = (uint32_t)pp.w * pp.h * 3;
+                lv_draw_image_dsc_t d;
+                lv_draw_image_dsc_init(&d);
+                d.src = &dsc;
+                d.opa = o;
+                int top = cy - (pp.h + 12 + lh) / 2;
+                lv_area_t a = {cx - pp.w / 2, top, cx - pp.w / 2 + pp.w - 1, top + pp.h - 1};
+                if (o > LV_OPA_MIN) lv_draw_image(layer, &d, &a);
+                lv_area_t tb = {0, top + pp.h + 12, w - 1, top + pp.h + 12 + lh};
+                if (o > LV_OPA_MIN) text_centered(layer, &tb, ui_up(cap), T->accent, o, cf);
+            } else {
+                // No picture (the CYDs take none): the name alone, larger.
+                lv_area_t tb = {0, 0, w - 1, h - 1};
+                if (o > LV_OPA_MIN) text_centered(layer, &tb, ui_up(cap), T->accent, o, F.big);
             }
             break;
         }
@@ -1200,7 +1247,7 @@ void fx_boot(void) {
     if (s_mode == M_SPLASH || s_mode == M_TUNNEL) return;
     if (!fx_on()) { vmfd_audio_play(VMFD_SND_BOOT); return; }
     boot_text();
-    static const uint16_t dur[5] = {1500, 1100, 2000, 1500, 1500};
+    static const uint16_t dur[6] = {1500, 1100, 2000, 1500, 1500, 3000};
     set_mode(M_BOOT, dur[style().boot]);
     vmfd_audio_play(VMFD_SND_BOOT);
 }

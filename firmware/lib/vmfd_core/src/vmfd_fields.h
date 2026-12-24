@@ -559,6 +559,9 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_UTHEME_C2              0x1B62  /* str: More colours: accent2,ok,caution,on_caution,warning,on_warning,lamp_off,lamp_off_text,bg2 (bg2 000000: flat) */
 #define VF_UTHEME_STYLE           0x1B63  /* str: "frame,gauge,radius,border,flags,font,chrome,shape" */
 #define VF_UTHEME_REV             0x1B64  /* i32: Changes whenever the theme does */
+#define VF_UTHEME_LOGO_REV        0x1B65  /* i32: The boot logo (picture kind 8, RGB565A8; absent: none) */
+#define VF_UTHEME_BOOT            0x1B66  /* i32: The logo (or the words below) fades in at power-up: bit 0 on your theme, bit 1 on every theme */
+#define VF_UTHEME_BOOT_TEXT       0x1B67  /* str: Shown under the logo, or alone on panels that take no pictures (your org's name) */
 
-#define VMFD_FIELD_COUNT 553
+#define VMFD_FIELD_COUNT 556
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

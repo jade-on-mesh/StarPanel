@@ -555,4 +555,7 @@ const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT] = {
     {0x1B62, "utheme_c2", 6},
     {0x1B63, "utheme_style", 6},
     {0x1B64, "utheme_rev", 3},
+    {0x1B65, "utheme_logo_rev", 3},
+    {0x1B66, "utheme_boot", 3},
+    {0x1B67, "utheme_boot_text", 6},
 };

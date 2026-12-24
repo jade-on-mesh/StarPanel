@@ -9,6 +9,7 @@ mod body;
 mod coord;
 mod custompage;
 mod usertheme;
+mod orglogo;
 mod landing;
 mod demo;
 mod extras;
@@ -1972,6 +1973,7 @@ async fn main() -> Result<()> {
         snap.put(fields_gen::id::RADIO_ON, wire::Value::Bool(radio_on));
         custompage::publish(&data_dir, &mut snap);
         usertheme::publish(&data_dir, &mut snap);
+        published.planet[8] = orglogo::publish(&data_dir, &mut snap);
         if args.landing_guide {
             landing.publish(&live, &mut snap);
         }

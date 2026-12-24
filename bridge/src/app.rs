@@ -984,10 +984,45 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             let t = crate::usertheme::current(&data_dir());
             let list = |l: &[(u8, &str)]| l.iter().map(|(v, n)| json!({"v": v, "name": n})).collect::<Vec<_>>();
             use crate::usertheme as u;
+            let logo = crate::orglogo::current(&data_dir()).map(|l| png_uri(&crate::orglogo::png(&l)));
             json_ok(&stream, &json!({
-                "theme": t, "saved": t.is_some(), "blank": u::Theme::default(),
+                "theme": t, "saved": t.is_some(), "blank": u::Theme::default(), "logo": logo, "boot": crate::orglogo::boot(&data_dir()),
                 "frames": list(u::FRAMES), "gauges": list(u::GAUGES), "fonts": list(u::FONTS), "chromes": list(u::CHROMES), "shapes": list(u::SHAPES),
             }))
+        }
+        // The boot logo: a picture's bytes as they are (empty: remove it).
+        ("POST", "/api/mytheme/logo") => {
+            if req.body.is_empty() {
+                crate::orglogo::delete(&data_dir());
+                return json_ok(&stream, &json!({"ok": true}));
+            }
+            match crate::orglogo::save(&data_dir(), &req.body) {
+                Ok(l) => json_ok(&stream, &json!({"ok": true, "logo": png_uri(&crate::orglogo::png(&l)), "w": l.w, "h": l.h})),
+                Err(e) => json_ok(&stream, &json!({"ok": false, "error": format!("{e:#}")})),
+            }
+        }
+        // When the logo shows: on your theme's power-up, on every theme's, and the words under it.
+        ("POST", "/api/mytheme/boot") => {
+            let b: crate::orglogo::Boot = serde_json::from_value(body.clone()).unwrap_or_default();
+            let b = crate::orglogo::save_boot(&data_dir(), b)?;
+            json_ok(&stream, &json!({"ok": true, "boot": b}))
+        }
+        // The main organization's logo from an RSI citizen page.
+        ("POST", "/api/mytheme/rsi") => {
+            let handle = body["handle"].as_str().unwrap_or("").trim().to_owned();
+            match crate::orglogo::from_rsi(&data_dir(), &handle) {
+                Ok((o, l)) => {
+                    // The org's name under the logo, unless something else was written there.
+                    let mut b = crate::orglogo::boot(&data_dir());
+                    b.rsi_handle = handle.clone();
+                    if b.text.is_empty() {
+                        b.text = o.name.clone();
+                    }
+                    let b = crate::orglogo::save_boot(&data_dir(), b)?;
+                    json_ok(&stream, &json!({"ok": true, "name": o.name, "sid": o.sid, "logo": png_uri(&crate::orglogo::png(&l)), "boot": b}))
+                }
+                Err(e) => json_ok(&stream, &json!({"ok": false, "error": format!("{e:#}")})),
+            }
         }
         ("POST", "/api/mytheme") => {
             if body["delete"].as_bool() == Some(true) {

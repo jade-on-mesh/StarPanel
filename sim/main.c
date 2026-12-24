@@ -338,8 +338,10 @@ static void ptr_read(lv_indev_t *in, lv_indev_data_t *d) {
 
 // A PLANET message (0x0D) as the bridge sends it: kind, rev 1, 480-byte chunks of a 20-byte
 // header and w×h 16-bit values.
-static void send_planet(uint8_t kind, uint16_t w16, uint16_t h16, const uint16_t *px) {
-    size_t npx = (size_t)w16 * h16, total = 20 + npx * 2;
+static void send_planet_n(uint8_t kind, uint16_t w16, uint16_t h16, const uint16_t *px, size_t nwords);
+static void send_planet(uint8_t kind, uint16_t w16, uint16_t h16, const uint16_t *px) { send_planet_n(kind, w16, h16, px, (size_t)w16 * h16); }
+static void send_planet_n(uint8_t kind, uint16_t w16, uint16_t h16, const uint16_t *px, size_t nwords) {
+    size_t npx = nwords, total = 20 + npx * 2;
     uint8_t *data = calloc(1, total);
     memcpy(data, &w16, 2); memcpy(data + 2, &h16, 2);
     if (px) memcpy(data + 20, px, npx * 2);
@@ -498,7 +500,7 @@ int main(int argc, char **argv) {
     int drag[4] = {0}, dragging = 0;
     double rig_deg = -999;
     const char *rig_file = NULL;
-    const char *place_pic = NULL; int pic_w = 0, pic_h = 0, npts = 0, extra_frames = 0, after_frames = 0, seq_frames = 0, trip_mirror = 0, tap_x = -1, tap_y = -1; const char *holo_file = NULL; const char *body_file = NULL;
+    const char *place_pic = NULL; int pic_w = 0, pic_h = 0, npts = 0, extra_frames = 0, after_frames = 0, seq_frames = 0, trip_mirror = 0, tap_x = -1, tap_y = -1; const char *holo_file = NULL; const char *body_file = NULL; const char *logo_file = NULL;
     int fx_which = 0, effects = 0;
     const char *bridge_page = NULL;
     int vgqr = 0;
@@ -542,6 +544,7 @@ int main(int argc, char **argv) {
             s_settings.reserved[4] = (uint8_t)atoi(argv[++i]);
             s_have_settings = true;
         }   // the on-foot body's points: 6 rows of u16 (the bridge's picture kind 5)
+        else if (!strcmp(argv[i], "--logo") && i + 1 < argc) logo_file = argv[++i];   // the boot logo as the bridge packs it (orglogo dump_for_the_simulator); add --set 0x1B65=i:1 --set 0x1B66=i:3
         else if (!strcmp(argv[i], "--holo-points") && i + 1 < argc) holo_file = argv[++i];   // a ship's hologram points (the bridge's .holoN.bin); add --set 0x01F1=i:1   // StarTrip with the elbow on the right
         else if (!strcmp(argv[i], "--place-pic") && i + 3 < argc) { place_pic = argv[++i]; pic_w = atoi(argv[++i]); pic_h = atoi(argv[++i]); }
         else if (!strcmp(argv[i], "--check")) check_only = 1;
@@ -608,6 +611,18 @@ int main(int argc, char **argv) {
         if (f) { size_t got = fread(px, 2, (size_t)pic_w * pic_h, f); (void)got; fclose(f); }
         send_planet(2, (uint16_t)pic_w, (uint16_t)pic_h, px);
         free(px);
+    }
+    if (logo_file) {
+        FILE *f = fopen(logo_file, "rb");
+        uint16_t wh[2];
+        if (f && fread(wh, 2, 2, f) == 2) {
+            size_t n = (size_t)wh[0] * wh[1], words = n + (n + 1) / 2;
+            uint16_t *px = calloc(words, 2);
+            size_t got = fread(px, 2, words, f); (void)got;
+            send_planet_n(8, wh[0], wh[1], px, words);
+            free(px);
+        }
+        if (f) fclose(f);
     }
     if (holo_file) {
         FILE *f = fopen(holo_file, "rb");
