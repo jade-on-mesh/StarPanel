@@ -1865,7 +1865,8 @@ async fn main() -> Result<()> {
         radio::DUCK.store(companion::STATUS.lock().expect("companion").state == 4, std::sync::atomic::Ordering::Relaxed);
         let radio_on = radio::PLAYING.load(std::sync::atomic::Ordering::Relaxed);
         snap.put(fields_gen::id::RADIO_ON, wire::Value::Bool(radio_on));
-        snap.put(fields_gen::id::RADIO_WAVE_STYLE, wire::Value::U8(radio::WAVE_FINE.load(std::sync::atomic::Ordering::Relaxed) as u8));
+        snap.put(fields_gen::id::RADIO_WAVE_STYLE, wire::Value::U8(radio::wave_style()));
+        snap.put(fields_gen::id::RADIO_EQ, radio::eq_now().map_or(wire::Value::Absent, wire::Value::Str));
         match radio::wave_now() {
             Some((ms, w, bands)) => {
                 snap.put(fields_gen::id::RADIO_WAVE, wire::Value::Str(w));

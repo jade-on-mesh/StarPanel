@@ -62,6 +62,13 @@ impl Default for Settings {
 
 /// The waveform style for the panels (from radio.json): true for the fine one.
 pub static WAVE_FINE: AtomicBool = AtomicBool::new(false);
+/// The equaliser instead of a waveform (radio.json's wave "eq").
+pub static WAVE_EQ: AtomicBool = AtomicBool::new(false);
+
+/// The panels' style number for the radio page: 0 bars, 1 fine, 2 the 32-band equaliser.
+pub fn wave_style() -> u8 {
+    if WAVE_EQ.load(Ordering::Relaxed) { 2 } else { WAVE_FINE.load(Ordering::Relaxed) as u8 }
+}
 
 fn settings_file(data_dir: &Path) -> PathBuf {
     data_dir.join("radio.json")
@@ -70,6 +77,7 @@ fn settings_file(data_dir: &Path) -> PathBuf {
 pub fn load(data_dir: &Path) -> Settings {
     let s = load_file(data_dir);
     WAVE_FINE.store(s.wave == "fine", Ordering::Relaxed);
+    WAVE_EQ.store(s.wave == "eq", Ordering::Relaxed);
     s
 }
 
@@ -81,6 +89,7 @@ fn load_file(data_dir: &Path) -> Settings {
 
 pub fn save(data_dir: &Path, s: &Settings) -> Result<()> {
     WAVE_FINE.store(s.wave == "fine", Ordering::Relaxed);
+    WAVE_EQ.store(s.wave == "eq", Ordering::Relaxed);
     std::fs::create_dir_all(data_dir)?;
     std::fs::write(settings_file(data_dir), serde_json::to_vec_pretty(s)?)?;
     Ok(())
@@ -104,6 +113,10 @@ pub static STATION: Mutex<String> = Mutex::new(String::new());
 /// The radio's sound in 25 ms bars, each with when it reaches the speakers: (bar, level 0-63,
 /// low/mid/high levels 0-63, at).
 static LEVELS: Mutex<VecDeque<(u64, u8, [u8; 3], Instant)>> = Mutex::new(VecDeque::new());
+/// The 32 equaliser bands (0-63) of each bar, by bar number, while the equaliser is shown.
+static EQ: Mutex<VecDeque<(u64, [u8; EQ_BANDS])>> = Mutex::new(VecDeque::new());
+pub const EQ_BANDS: usize = 32;
+const FFT_N: usize = 1024;
 const BAR_SAMPLES_MS: u64 = 25;
 static WAVE_EPOCH: std::sync::LazyLock<Instant> = std::sync::LazyLock::new(Instant::now);
 
@@ -116,6 +129,76 @@ struct Acc {
     band: [f64; 3],
     lp_lo: f64,
     lp_hi: f64,
+    /// The last FFT_N samples (mono), for the equaliser.
+    hist: Vec<f32>,
+    hist_at: usize,
+}
+
+/// An in-place radix-2 FFT (re, im), n a power of two.
+fn fft(re: &mut [f32], im: &mut [f32]) {
+    let n = re.len();
+    let mut j = 0;
+    for i in 1..n {
+        let mut bit = n >> 1;
+        while j & bit != 0 {
+            j ^= bit;
+            bit >>= 1;
+        }
+        j |= bit;
+        if i < j {
+            re.swap(i, j);
+            im.swap(i, j);
+        }
+    }
+    let mut len = 2;
+    while len <= n {
+        let ang = -2.0 * std::f32::consts::PI / len as f32;
+        let (wr, wi) = (ang.cos(), ang.sin());
+        for i in (0..n).step_by(len) {
+            let (mut cr, mut ci) = (1.0f32, 0.0f32);
+            for k in 0..len / 2 {
+                let (a, b) = (i + k, i + k + len / 2);
+                let (tr, ti) = (re[b] * cr - im[b] * ci, re[b] * ci + im[b] * cr);
+                re[b] = re[a] - tr;
+                im[b] = im[a] - ti;
+                re[a] += tr;
+                im[a] += ti;
+                let nc = cr * wr - ci * wi;
+                ci = cr * wi + ci * wr;
+                cr = nc;
+            }
+        }
+        len <<= 1;
+    }
+}
+
+/// The 32 bands of the last FFT_N samples: log-spaced from 40 Hz to 16 kHz, each in dB from -54
+/// (nothing) to 0 (full scale) as 0-63.
+fn eq_bands(hist: &[f32], at: usize, rate: u32) -> [u8; EQ_BANDS] {
+    let n = FFT_N;
+    let mut re = vec![0f32; n];
+    let mut im = vec![0f32; n];
+    for i in 0..n {
+        let w = 0.5 - 0.5 * (2.0 * std::f32::consts::PI * i as f32 / (n - 1) as f32).cos();
+        re[i] = hist[(at + i) % n] / 32768.0 * w;
+    }
+    fft(&mut re, &mut im);
+    let bin_hz = rate as f32 / n as f32;
+    let mut out = [0u8; EQ_BANDS];
+    let (lo, hi) = (40f32, 16000f32.min(rate as f32 / 2.0 - bin_hz));
+    for (k, o) in out.iter_mut().enumerate() {
+        let f0 = lo * (hi / lo).powf(k as f32 / EQ_BANDS as f32);
+        let f1 = lo * (hi / lo).powf((k + 1) as f32 / EQ_BANDS as f32);
+        let (b0, b1) = ((f0 / bin_hz) as usize, ((f1 / bin_hz) as usize).max((f0 / bin_hz) as usize + 1));
+        let mut p = 0f32;
+        for b in b0.max(1)..b1.min(n / 2) {
+            p += re[b] * re[b] + im[b] * im[b];
+        }
+        // A full-scale sine in one band reads 0 dB (the window halves its height; n/4 its sum).
+        let db = 10.0 * (p / ((n as f32 / 4.0) * (n as f32 / 4.0)) + 1e-12).log10();
+        *o = (((db + 54.0) / 54.0).clamp(0.0, 1.0) * 63.0) as u8;
+    }
+    out
 }
 
 /// A band's level for the panels: square-rooted like the main level, `k` evening out how loud
@@ -141,6 +224,12 @@ fn note_levels(pcm: &[i16], channels: usize, rate: u32, delay: Duration, bars: &
         let v = pcm[f * ch] as f64;
         // Both channels for the bands (mono), the first for the level as before.
         let m = pcm[f * ch..f * ch + ch].iter().map(|&x| x as f64).sum::<f64>() / ch as f64;
+        if acc.hist.len() != FFT_N {
+            acc.hist = vec![0.0; FFT_N];
+            acc.hist_at = 0;
+        }
+        acc.hist[acc.hist_at] = m as f32;
+        acc.hist_at = (acc.hist_at + 1) % FFT_N;
         acc.lp_lo += a_lo * (m - acc.lp_lo);
         acc.lp_hi += a_hi * (m - acc.lp_hi);
         let (lo, mid, hi) = (acc.lp_lo, acc.lp_hi - acc.lp_lo, m - acc.lp_hi);
@@ -162,6 +251,13 @@ fn note_levels(pcm: &[i16], channels: usize, rate: u32, delay: Duration, bars: &
             // keep the timeline they set at the first bar, and a radio started again showed none.
             let b = (at.saturating_duration_since(*WAVE_EPOCH).as_millis() as u64 / BAR_SAMPLES_MS).max(*bars);
             q.push_back((b, lvl, bands, at));
+            if WAVE_EQ.load(Ordering::Relaxed) {
+                let mut e = EQ.lock().expect("radio eq");
+                e.push_back((b, eq_bands(&acc.hist, acc.hist_at, rate)));
+                while e.len() > 400 {
+                    e.pop_front();
+                }
+            }
             *bars = b + 1;
             acc.n = 0;
             acc.all = 0.0;
@@ -187,6 +283,22 @@ pub fn wave_now() -> Option<(i32, String, String)> {
     let levels: String = q.iter().skip(at).take(48).map(|(_, l, _, _)| (b'0' + l.min(&63)) as char).collect();
     let bands: String = q.iter().skip(at).take(18).flat_map(|(_, _, b, _)| b.map(|x| (b'0' + x.min(63)) as char)).collect();
     Some((ms as i32, format!("{bar},{levels}"), format!("{bar},{bands}")))
+}
+
+/// For the panels: the 32 equaliser bands at the speakers now ('0'-'o' each), when shown.
+pub fn eq_now() -> Option<String> {
+    if !PLAYING.load(Ordering::Relaxed) || !WAVE_EQ.load(Ordering::Relaxed) {
+        return None;
+    }
+    let now = Instant::now();
+    let bar = {
+        let q = LEVELS.lock().ok()?;
+        let at = q.iter().rposition(|(_, _, _, t)| *t <= now)?;
+        q[at].0
+    };
+    let e = EQ.lock().ok()?;
+    let (_, v) = e.iter().rev().find(|(b, _)| *b <= bar)?;
+    Some(v.iter().map(|x| (b'0' + x.min(&63)) as char).collect())
 }
 
 /// The cover art for the track playing (picture kind 6), when found.
@@ -250,7 +362,12 @@ fn decode_art(bytes: &[u8]) -> Option<crate::planet::PlanetTex> {
             out[y * ART_SIZE + x] = px[(y0 + y * side / ART_SIZE) * w + x0 + x * side / ART_SIZE];
         }
     }
-    let rev = ART_REV.fetch_add(1, Ordering::Relaxed) as i32 + 1;
+    // Numbered on from the clock, not from 1: a panel that kept a cover from before StarScreen
+    // restarted must never take a new cover's number for the old one (it showed the wrong cover).
+    static BASE: std::sync::LazyLock<u64> = std::sync::LazyLock::new(|| {
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_secs() % 1_000_000_000)
+    });
+    let rev = (*BASE + ART_REV.fetch_add(1, Ordering::Relaxed) + 1) as i32;
     Some(crate::planet::PlanetTex { kind: 6, rev, w: ART_SIZE as u16, h: ART_SIZE as u16, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: std::sync::Arc::new(out) })
 }
 
@@ -635,6 +752,18 @@ mod tests {
             }
             stop();
             std::thread::sleep(Duration::from_secs(2));
+        }
+    }
+
+    #[test]
+    fn equaliser_finds_the_tone() {
+        let rate = 44100u32;
+        for (hz, want) in [(100.0f64, 0..8usize), (1000.0, 12..20), (8000.0, 24..30)] {
+            let hist: Vec<f32> = (0..FFT_N).map(|i| (16000.0 * (2.0 * std::f64::consts::PI * hz * i as f64 / rate as f64).sin()) as f32).collect();
+            let e = eq_bands(&hist, 0, rate);
+            let top = (0..EQ_BANDS).max_by_key(|&k| e[k]).unwrap();
+            assert!(want.contains(&top), "{hz} Hz peaked in band {top}: {e:?}");
+            assert!(e[top] > 50, "{e:?}");
         }
     }
 

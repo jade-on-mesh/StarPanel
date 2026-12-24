@@ -605,10 +605,12 @@ pub mod id {
     pub const RADIO_STATION: u16 = 0x130B;
     /// The rest of a track title too long for radio_title
     pub const RADIO_TITLE2: u16 = 0x130C;
-    /// The radio page's waveform: 0 bars, 1 fine (like a DJ deck: the last 4 s, lows, mids and highs)
+    /// The radio page's waveform: 0 bars, 1 fine (like a DJ deck: the last 4 s, lows, mids and highs), 2 a 32-band graphic equaliser
     pub const RADIO_WAVE_STYLE: u16 = 0x130D;
     /// For the fine waveform: "<first bar>,<low mid high>..." for the next 18 bars (each '0' to 'o')
     pub const RADIO_WAVE_BANDS: u16 = 0x130E;
+    /// The radio's 32-band equaliser at the speakers now: 32 levels '0' to 'o', 40 Hz to 16 kHz (style 2)
+    pub const RADIO_EQ: u16 = 0x130F;
     /// 0 not checked, 1 checking, 2 up to date, 3 update available, 4 downloading, 5 installing, 6 failed
     pub const UPD_STATE: u16 = 0x1400;
     /// Newest release, e.g. 0.2.1
@@ -1346,6 +1348,7 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x130C, "radio_title2", Ty::Str),
     (0x130D, "radio_wave_style", Ty::U8),
     (0x130E, "radio_wave_bands", Ty::Str),
+    (0x130F, "radio_eq", Ty::Str),
     (0x1400, "upd_state", Ty::U8),
     (0x1401, "upd_latest", Ty::Str),
     (0x1402, "upd_bridge", Ty::Str),

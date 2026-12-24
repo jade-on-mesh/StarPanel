@@ -1804,8 +1804,61 @@ static void rd_wave_cb(lv_event_t *e) {
     d.bg_color = C(T->line);
     d.bg_opa = LV_OPA_40;
     lv_area_t axis = {a.x1, (a.y1 + a.y2) / 2, a.x2, (a.y1 + a.y2) / 2};
-    lv_draw_rect(layer, &d, &axis);
+    if (vmfd_i(VF_RADIO_WAVE_STYLE, 0) != 2) lv_draw_rect(layer, &d, &axis);   // the equaliser has no middle line
     int mid = (a.y1 + a.y2) / 2, half = h / 2 - 2;
+    if (vmfd_i(VF_RADIO_WAVE_STYLE, 0) == 2) {
+        // A 32-band graphic equaliser, 40 Hz to 16 kHz: segmented bars that rise at once and fall
+        // smoothly, each with a cap that holds its peak a moment and then drops.
+        enum { NE = 32 };
+        static float shown[NE], peak[NE];
+        static uint32_t peak_at[NE], last;
+        uint32_t now = vmfd_millis();
+        float dt = last ? (float)(uint32_t)(now - last) / 1000.0f : 0;
+        if (dt > 0.2f) dt = 0.2f;
+        last = now;
+        const char *eq = vmfd_get_s(VF_RADIO_EQ);
+        bool on = vmfd_b(VF_RADIO_ON);
+        for (int k = 0; k < NE; k++) {
+            float want = (on && eq && (int)strlen(eq) > k) ? (float)((eq[k] - '0') & 63) / 63.0f : 0;
+            if (want > shown[k]) shown[k] = want;
+            else shown[k] -= (shown[k] - want) * (1 - expf(-dt * 9.0f)) + dt * 0.15f;
+            if (shown[k] < 0) shown[k] = 0;
+            if (shown[k] >= peak[k]) { peak[k] = shown[k]; peak_at[k] = now; }
+            else if ((uint32_t)(now - peak_at[k]) > 600) peak[k] -= dt * 0.6f;
+            if (peak[k] < shown[k]) peak[k] = shown[k];
+        }
+        int gap = w / NE > 6 ? 2 : 1;
+        int bw = (w - gap * (NE - 1)) / NE;
+        if (bw < 1) bw = 1;
+        int x0 = a.x1 + (w - (bw * NE + gap * (NE - 1))) / 2;
+        int segs = h / 7 < 8 ? 8 : h / 7 > 24 ? 24 : h / 7;
+        int sh = h / segs;
+        int sgap = sh > 4 ? 1 : 0;
+        d.radius = 0;
+        for (int k = 0; k < NE; k++) {
+            int x = x0 + k * (bw + gap);
+            int lit = (int)(shown[k] * segs + 0.5f);
+            for (int g = 0; g < segs; g++) {
+                int y2 = a.y2 - g * sh, y1 = y2 - sh + 1 + sgap;
+                float frac = (float)g / (float)segs;
+                bool hot = frac >= 0.75f;
+                d.bg_color = C(hot ? T->accent2 : T->accent);
+                d.bg_opa = g < lit ? LV_OPA_COVER : LV_OPA_10;
+                lv_area_t r = {x, y1, x + bw - 1, y2};
+                lv_draw_rect(layer, &d, &r);
+            }
+            int pg = (int)(peak[k] * segs + 0.5f) - 1;
+            if (pg >= 0 && pg >= lit - 1) {
+                // The cap: a thin bar along the top of the peak's segment.
+                int top = a.y2 - pg * sh - sh + 1 + sgap, ch = sh > 5 ? sh / 3 : 2;
+                d.bg_color = C(T->text);
+                d.bg_opa = LV_OPA_COVER;
+                lv_area_t cap = {x, top, x + bw - 1, top + ch - 1};
+                lv_draw_rect(layer, &d, &cap);
+            }
+        }
+        return;
+    }
     if (vmfd_i(VF_RADIO_WAVE_STYLE, 0) == 1) {
         // Fine, like a DJ deck's waveform: the last 4 s (160 bars of 25 ms) as one solid shape
         // mirrored about the middle, in three layers from the outside in. The levels come

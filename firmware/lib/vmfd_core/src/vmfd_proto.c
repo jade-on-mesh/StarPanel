@@ -826,6 +826,10 @@ static void handle_payload_(const uint8_t *p, size_t len) {
                 memset(s_slots, 0, sizeof s_slots);
                 s_generation++;
             }
+            // A bridge (re)starting numbers its pictures afresh: a picture kept from before could
+            // carry the number of a new one and show in its place (a cover from an earlier song).
+            vmfd_planet_forget();
+            for (int k = 0; k < 8; k++) { s_planet[k].rev = 0; s_planet[k].chunks = 0; }
             s_welcomed = true;
             {
                 // Once per boot: ask the bridge to check GitHub unless it did lately.

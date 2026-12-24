@@ -980,7 +980,7 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 r.volume = v.min(100) as u8;
             }
             if let Some(v) = body["wave"].as_str() {
-                r.wave = if v == "fine" { "fine".into() } else { "bars".into() };
+                r.wave = match v { "fine" | "eq" => v.into(), _ => "bars".into() };
             }
             crate::radio::save(&data_dir(), &r)?;
             crate::radio::VOLUME.store(r.volume, std::sync::atomic::Ordering::Relaxed);

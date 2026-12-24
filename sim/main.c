@@ -391,8 +391,23 @@ static void radio_beat(int frames) {
             for (int j = 0; j < 3; j++) { double l = sqrt(e[j] * 1.5); if (l > 1) l = 1; *r++ = (char)('0' + (int)(l * 63)); }
         }
         *r = 0;
-        const char *two[3] = {item, ms, bands};
-        apply_sets(two, s_radio_beat_bands ? 3 : 2, 1);
+        // The equaliser: a spectrum falling off to the highs, the kick in the lows, the hat up high.
+        char eq[64], *e = eq;
+        e += sprintf(e, "@130F=s:");
+        {
+            int k = bar % 19, h = (bar + 9) % 19;
+            for (int j = 0; j < 32; j++) {
+                double v = 0.75 - j * 0.012 + 0.08 * sin(bar * 0.3 + j);
+                if (j < 6) v += 0.25 * exp(-k / 3.0);
+                if (j > 22) v += 0.3 * exp(-h / 1.5) - 0.1;
+                if (v < 0) v = 0;
+                if (v > 1) v = 1;
+                *e++ = (char)('0' + (int)(v * 63));
+            }
+            *e = 0;
+        }
+        const char *two[4] = {item, ms, bands, eq};
+        apply_sets(two, s_radio_beat_bands ? 4 : 2, 1);
         settle(1);
     }
 }
