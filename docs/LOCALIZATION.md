@@ -22,10 +22,21 @@ can be converted with a three-line script if a translation team prefers to work 
 | `bridge/src/app.rs` | embeds every language file into the served page and saves the panel language |
 | `tools/check_web_i18n.py` | validates dictionaries, key parity, placeholders, markup and key usage |
 | `tools/check_web_scripts.mjs` | `node --check` on every script block + `t()`/`tn()`/fallback runtime smoke test |
+| `docs/GAME_GLOSSARY.ru.md` | Russian game glossary checked against `global.ini` (documentation only) |
 
 The bridge wraps the files into one `<script id="i18n-data" type="application/json">` block in the
 served page, so there is no build step and no extra request. Nothing in `LICENSE`, `LEGAL.md` or
 `THIRD_PARTY_NOTICES.md` was changed.
+
+## Game glossary
+
+The Russian catalog's in-game terms are checked against the game's own localization: English
+`global.ini` from the game install → Russian VERSiKit `global.ini`, matched by identical key
+(94,907 shared keys). The source paths, coverage and the compact English term → Russian
+`global.ini` → applied keys table are in [GAME_GLOSSARY.ru.md](GAME_GLOSSARY.ru.md). Those two
+game files are not copied into the repository and are not read at runtime; the glossary is
+documentation only. The last pass updated 36 `ru.json` strings (19 glossary entries) — see
+`git log` for the commit.
 
 ## Language file format
 
@@ -102,7 +113,7 @@ No other code changes are needed. The language list in both switchers is built f
 ## Current coverage
 
 Counts from `python tools/check_web_i18n.py`: **646 keys** in `en.json` and `ru.json` (41.7 KB /
-63.8 KB, UTF-8). `app.html` tags **429 nodes** — 372 `data-i18n`, 17 `data-i18n-html`,
+64.3 KB, UTF-8). `app.html` tags **429 nodes** — 372 `data-i18n`, 17 `data-i18n-html`,
 32 placeholders, 7 `aria-label`, 1 `alt` (409 distinct keys) — and the scripts use **249 keys**
 through 242 `t()`/`tn()` calls and lookup tables (12 keys are used both ways). All keys are
 present in both languages, no key is unknown or unused, placeholders and `_html` markup match;
