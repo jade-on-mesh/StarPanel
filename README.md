@@ -84,6 +84,10 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
+## Coming in 2.0 (on main, not released yet)
+
+- **Approach and landing guide.** Coming in to land (under 300 m and coming down), a card comes up over the Flight and Navigation pages: a height tape with your ship on it, your sink rate against the one to aim for at that height (slower near the ground), the time to the ground, and the gear (red if it's still up below 60 m). At touchdown it grades the landing from how fast you came down (A under 1.5 m/s, B under 3, C under 5, D faster or with the gear up) and keeps the last 20 in landings.json. The game doesn't say where the pad is, so there's no glide slope to a pad.
+
 ## New in 1.3.10
 
 - **Page designer (a first look at 2.0).** Make a page of your own in the app (Page designer) and turn it on: up to 16 readouts, dials, bars, chips and buttons on a grid of up to 6 × 6, from any of the game's readings. It joins every panel's pages as CUSTOM and is drawn in each panel's own theme; change it and the panels follow at once.

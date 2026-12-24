@@ -6666,6 +6666,7 @@ void ui_rebuild(void) {
     if (T->flags & VT_FLAG_SCAN) scanlines(scr);
     build_overlays();
     fx_build(g_layout == VMFD_LAYOUT_MFD ? s_content : NULL);
+    land_build(g_layout == VMFD_LAYOUT_MFD ? s_content : NULL);
     ui_fit_all(scr);
     ui_fit_all(lv_layer_top());
 }
@@ -6936,6 +6937,7 @@ void vmfd_ui_tick(void) {
     threat_tick();
     geiger_tick();
     more_tick();
+    land_tick(s_page);
     item_tick();
     ui_updates_tick();
     auto_page();

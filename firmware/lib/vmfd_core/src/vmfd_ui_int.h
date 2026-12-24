@@ -121,6 +121,8 @@ bool ui_mine_present(void);         // your own page (2.0): one is made in the a
 const char *ui_mine_title(void);
 void ui_mine_build(lv_obj_t *content, lv_obj_t *rail);
 void ui_mine_update(void);
+void land_build(lv_obj_t *content);   // the approach and landing card (2.0)
+void land_tick(int page);
 int32_t ui_lamp_state(uint16_t field);
 void ui_show_page_later(int page);
 void ui_save_settings(void);
