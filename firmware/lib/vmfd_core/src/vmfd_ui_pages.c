@@ -2675,8 +2675,13 @@ static void build_nav(void) {
     lv_obj_set_flex_align(bp, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_update_layout(col);
     int ps = lv_obj_get_content_height(bp) - 2;
-    int pw = lv_obj_get_content_width(bp) / 2;
+    // Measured before the location card joins the row: this card gets two thirds of it then.
+    int bw = lv_obj_get_content_width(bp) * 2 / 3;
+    int pw = bw / 2;
     if (ps > pw) ps = pw;
+    // Room beside it for the latitude column, however tall the panel is (a narrow window).
+    int beside = g_compact ? 70 : 120;
+    if (ps > bw - beside - gap) ps = bw - beside - gap;
     if (ps < 40) ps = 40;
     W.g_planet = ui_planet(bp, ps, 1);
     lv_obj_t *rd = ui_col(bp, g_compact ? 0 : 2);

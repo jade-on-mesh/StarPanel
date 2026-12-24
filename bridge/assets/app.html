@@ -140,6 +140,11 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
 .ut-pv .bar { height: 0.55em; margin-top: 0.3em; }
 .ut-pv .strip { grid-column: 1 / 4; flex-direction: row; align-items: stretch; gap: 1.5%; padding: 0; background: none !important; border: 0 !important; }
 .ut-pv .strip .k { flex: 1; }
+.wallpick{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0 12px}
+.wallopt{display:flex;flex-direction:column;gap:6px;align-items:center;padding:8px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--text);font:inherit;cursor:pointer}
+.wallopt.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.wallmini{display:grid;grid-template-columns:repeat(4,22px);grid-template-rows:repeat(2,22px);gap:3px;width:97px}
+.wallmini i{font-style:normal;font-size:9px;font-weight:600;display:flex;align-items:center;justify-content:center;border-radius:3px;background:var(--card2,rgba(127,127,127,.18));color:var(--text);border:1px solid var(--line)}
 </style>
 </head>
 <body>
@@ -303,6 +308,18 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       </div>
       <label class="sw"><input type="checkbox" id="dp-full"><span><b>Fill that monitor</b><span class="dim">For a small screen used only for StarScreen. Press Esc in it to close.</span></span></label>
       <div class="row" style="gap:8px"><button class="btn" id="b-dp">Open a panel window</button><span id="dp-msg" class="dim"></span></div>
+    </div>
+    <div class="card"><h2>Monitor wall</h2>
+      <p class="dim">Turn a spare monitor into a cockpit: panel windows fill it edge to edge, each starting on its own page. They work like any panel: touch or click to change pages. Press Esc in one to close it.</p>
+      <div class="wallpick" role="radiogroup" aria-label="Wall layout">
+        <button class="wallopt on" data-wall="cockpit" role="radio" aria-checked="true"><span class="wallmini"><i style="grid-area:1/1/3/3">NAV</i><i style="grid-area:1/3/2/4">VIT</i><i style="grid-area:1/4/2/5">PWR</i><i style="grid-area:2/3/3/5">CMBT</i></span><b>Full cockpit</b></button>
+        <button class="wallopt" data-wall="four" role="radio" aria-checked="false"><span class="wallmini"><i style="grid-area:1/1/2/3">FLT</i><i style="grid-area:1/3/2/5">NAV</i><i style="grid-area:2/1/3/3">PWR</i><i style="grid-area:2/3/3/5">SHIP</i></span><b>Four MFDs</b></button>
+        <button class="wallopt" data-wall="two" role="radio" aria-checked="false"><span class="wallmini"><i style="grid-area:1/1/3/3">FLT</i><i style="grid-area:1/3/3/5">NAV</i></span><b>Two MFDs</b></button>
+        <button class="wallopt" data-wall="nav" role="radio" aria-checked="false"><span class="wallmini"><i style="grid-area:1/1/3/5">NAV</i></span><b>One big NAV</b></button>
+      </div>
+      <div class="fields"><label>Monitor <input type="number" id="wall-mon" min="1" max="9" value="2"></label></div>
+      <div class="row" style="gap:8px"><button class="btn" id="b-wall">Open on monitor 2</button><button class="btn ghost" id="b-wall-close">Close the wall</button><span id="wall-msg" class="dim"></span></div>
+      <p class="dim" style="margin-top:8px">In VR: each one is an ordinary window, so a desktop overlay app (OVR Toolkit, XSOverlay, Desktop+) can pin it beside your stick or on your wrist.</p>
     </div>
     <div class="card"><h2>Crew note</h2>
       <p class="dim">With a crew seat set in Options (Wing), everyone on your crew sees this note on their WING page. Type a plan or a checklist.</p>
@@ -1103,6 +1120,19 @@ $("b-dp").onclick = async () => {
   $("dp-msg").textContent = r.ok ? "Opened" : (r.msg || "Couldn't open it");
   $("dp-msg").className = r.ok ? "ok" : "warn";
 };
+let WALL_PRESET = "cockpit";
+document.querySelectorAll(".wallopt").forEach((b) => b.onclick = () => {
+  WALL_PRESET = b.dataset.wall;
+  document.querySelectorAll(".wallopt").forEach((o) => { o.classList.toggle("on", o === b); o.setAttribute("aria-checked", o === b ? "true" : "false"); });
+});
+const wallLabel = () => { $("b-wall").textContent = `Open on monitor ${+$("wall-mon").value || 1}`; };
+$("wall-mon").oninput = wallLabel;
+$("b-wall").onclick = async () => {
+  const r = await api("/api/monitor_wall", { preset: WALL_PRESET, monitor: +$("wall-mon").value || 0 });
+  $("wall-msg").textContent = r.ok ? "Opened" : (r.msg || "Couldn't open it");
+  $("wall-msg").className = r.ok ? "ok" : "warn";
+};
+$("b-wall-close").onclick = async () => { await api("/api/monitor_wall", { preset: "close" }); $("wall-msg").textContent = "Closed"; $("wall-msg").className = "dim"; };
 $("b-crew-note").onclick = async () => { await api("/api/crew", { note: $("crew-note").value }); $("b-crew-note").textContent = "Sent"; setTimeout(() => $("b-crew-note").textContent = "Send", 1500); };
 
 // ---- Logbook -----------------------------------------------------------------------------------

@@ -882,6 +882,46 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 Err(e) => json_ok(&stream, &json!({"ok": false, "msg": e.to_string()})),
             }
         }
+        ("POST", "/api/monitor_wall") => {
+            // A monitor wall: panel windows filling a monitor, each starting on its own page.
+            // Opening one closes the wall opened before; "close" just closes it.
+            static WALL: std::sync::Mutex<Vec<std::process::Child>> = std::sync::Mutex::new(Vec::new());
+            for mut c in WALL.lock().expect("wall").drain(..) {
+                let _ = c.kill();
+            }
+            let preset = body["preset"].as_str().unwrap_or("");
+            if preset == "close" {
+                return json_ok(&stream, &json!({"ok": true}));
+            }
+            let Some(cells) = crate::coord::wall_preset(preset) else {
+                return json_ok(&stream, &json!({"ok": false, "msg": "unknown layout"}));
+            };
+            let exe = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join(if cfg!(windows) { "StarScreen-Panel.exe" } else { "starscreen-panel" })));
+            let Some(exe) = exe.filter(|e| e.exists()) else {
+                return json_ok(&stream, &json!({"ok": false, "msg": "StarScreen-Panel.exe isn't beside StarScreen: get it from the latest release"}));
+            };
+            let monitor = body["monitor"].as_u64().filter(|m| *m > 0 && *m < 16).unwrap_or(0);
+            let mut opened = Vec::new();
+            for (name, page, l, t, w, h) in cells {
+                {
+                    let mut roles = crate::coord::EXTRA_ROLES.lock().expect("extra roles");
+                    let port = crate::coord::desk_port(name);
+                    roles.retain(|(p, _)| *p != port);
+                    roles.push((port, vec![(*page).to_owned()]));
+                }
+                let mut cmd = std::process::Command::new(&exe);
+                cmd.arg("--name").arg(name).arg("--cell").arg(format!("{l},{t},{w},{h}"));
+                if monitor > 0 {
+                    cmd.arg("--monitor").arg(monitor.to_string());
+                }
+                match cmd.spawn() {
+                    Ok(c) => opened.push(c),
+                    Err(e) => return json_ok(&stream, &json!({"ok": false, "msg": e.to_string()})),
+                }
+            }
+            *WALL.lock().expect("wall") = opened;
+            json_ok(&stream, &json!({"ok": true}))
+        }
         ("POST", "/api/place") => {
             // Wall layout: where a panel sits. The panel saves it and reports it back.
             if let (Some(port), Some(place)) = (body["port"].as_str(), body["place"].as_u64()) {

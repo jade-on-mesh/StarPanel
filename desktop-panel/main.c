@@ -5,6 +5,7 @@
 //
 //   StarScreen-Panel.exe [--name "Left MFD"] [--size 800x480] [--layout mfd|panel|gauge]
 //                        [--monitor N] [--fullscreen] [--pos X,Y] [--zoom 150]
+//                        [--cell L,T,W,H]   (a borderless part of the monitor, in percent: a monitor wall)
 //
 // Settings (theme, page, place in a panel wall...) are kept per name in StarScreen's data folder.
 // Unofficial and independent; not endorsed or supported by Cloud Imperium Games.
@@ -220,6 +221,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
     vmfd_layout_t layout = VMFD_LAYOUT_MFD;
     int monitor = 0, px = CW_USEDEFAULT, py = CW_USEDEFAULT;
     bool fullscreen = false;
+    int cell[4] = {-1, -1, -1, -1};
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--name") && i + 1 < argc) snprintf(s_name, sizeof s_name, "%s", argv[++i]);
         else if (!strcmp(argv[i], "--size") && i + 1 < argc) sscanf(argv[++i], "%dx%d", &s_w, &s_h);
@@ -227,10 +229,34 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
         else if (!strcmp(argv[i], "--monitor") && i + 1 < argc) monitor = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--fullscreen")) fullscreen = true;
         else if (!strcmp(argv[i], "--pos") && i + 1 < argc) sscanf(argv[++i], "%d,%d", &px, &py);
+        else if (!strcmp(argv[i], "--cell") && i + 1 < argc) sscanf(argv[++i], "%d,%d,%d,%d", &cell[0], &cell[1], &cell[2], &cell[3]);
         else if (!strcmp(argv[i], "--layout") && i + 1 < argc) {
             const char *l = argv[++i];
             layout = !strcmp(l, "gauge") ? VMFD_LAYOUT_GAUGE : !strcmp(l, "panel") ? VMFD_LAYOUT_PANEL : VMFD_LAYOUT_MFD;
         }
+    }
+    // A monitor wall cell: its share of the monitor, drawn at a size the pages are made for (about
+    // 480 tall) and scaled up to fill it.
+    RECT cell_r = {0};
+    bool in_cell = cell[2] > 0 && cell[3] > 0;
+    if (in_cell) {
+        mon_find_t cf = {monitor, 0, {0}, false};
+        if (monitor > 0) EnumDisplayMonitors(NULL, NULL, mon_cb, (LPARAM)&cf);
+        RECT m = cf.found ? cf.r : (RECT){0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)};
+        int mw = m.right - m.left, mh = m.bottom - m.top, gap = 4;
+        cell_r.left = m.left + mw * cell[0] / 100 + gap / 2;
+        cell_r.top = m.top + mh * cell[1] / 100 + gap / 2;
+        cell_r.right = m.left + mw * (cell[0] + cell[2]) / 100 - gap / 2;
+        cell_r.bottom = m.top + mh * (cell[1] + cell[3]) / 100 - gap / 2;
+        int cw = cell_r.right - cell_r.left, ch = cell_r.bottom - cell_r.top;
+        // At least 600 wide to lay out in (a narrow cell draws a little smaller instead of cramped).
+        int zh = ch * 100 / 480, zw = cw * 100 / 600;
+        int zoom = zh < zw ? zh : zw;
+        if (zoom < 60) zoom = 60;
+        if (zoom > 400) zoom = 400;
+        s_zoom = zoom;
+        s_w = cw * 100 / zoom;
+        s_h = ch * 100 / zoom;
     }
     if (s_w < 240) s_w = 240;
     if (s_h < 200) s_h = 200;
@@ -263,7 +289,10 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
     RECT wr = {0, 0, s_w * s_zoom / 100, s_h * s_zoom / 100};
     mon_find_t mf = {monitor, 0, {0}, false};
     if (monitor > 0) EnumDisplayMonitors(NULL, NULL, mon_cb, (LPARAM)&mf);
-    if (fullscreen) {
+    if (in_cell) {
+        style = WS_POPUP;
+        wr = cell_r;
+    } else if (fullscreen) {
         style = WS_POPUP;
         RECT r = mf.found ? mf.r : (RECT){0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)};
         wr = r;
@@ -275,8 +304,8 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
         }
         OffsetRect(&wr, px == CW_USEDEFAULT ? 0 : px - wr.left, py == CW_USEDEFAULT ? 0 : py - wr.top);
     }
-    s_hwnd = CreateWindowExW(0, wc.lpszClassName, title, style | WS_VISIBLE, fullscreen || px != CW_USEDEFAULT ? wr.left : CW_USEDEFAULT,
-                             fullscreen || py != CW_USEDEFAULT ? wr.top : CW_USEDEFAULT, wr.right - wr.left, wr.bottom - wr.top, NULL, NULL, inst, NULL);
+    s_hwnd = CreateWindowExW(0, wc.lpszClassName, title, style | WS_VISIBLE, fullscreen || in_cell || px != CW_USEDEFAULT ? wr.left : CW_USEDEFAULT,
+                             fullscreen || in_cell || py != CW_USEDEFAULT ? wr.top : CW_USEDEFAULT, wr.right - wr.left, wr.bottom - wr.top, NULL, NULL, inst, NULL);
 
     s_fb = calloc((size_t)s_w * s_h, 4);
     s_bmi.bmiHeader.biSize = sizeof s_bmi.bmiHeader;
