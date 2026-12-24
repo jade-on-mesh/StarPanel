@@ -84,6 +84,14 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
+## New in 1.3.10
+
+- **The radio's covers as the station shows them.** The Radio page asks The People's Radio's own web player what's playing and shows its picture for it (the news, the station's shows and the artists it has pictures of), then Apple's album covers as before.
+- **A waveform like a DJ deck's.** *Fine* under Options › Radio is now the last 4 seconds as one solid shape, lows, mids and highs drawn over each other, scaled so each beat stands out however loud the track is.
+- **More voice commands.** "Radio on", "turn the radio on", "radio off", "turn the radio off", "shut off the radio"; "lower landing gear below four hundred meters" (fifty to two thousand) puts the gear down once the ground is that close; "launch missile"; "lock" and "unlock" (the guns' gimbals, as the LOCK button).
+- **The companion acts on what you talk about.** Say a command to it in conversation, or say yes when it offers something ("Want some music?" "Yes."), and it does it: the radio, the gear, the lights, pages and the other commands.
+- **Covers on panels with a noisy link.** A small picture (the cover) no longer waits behind a big one (the body model) that a link dropping frames could take minutes to finish.
+
 ## New in 1.3.9
 
 - **The station's pictures first.** On the Radio page a picture The People's Radio (or any Shoutcast 2 station) sends for its stream now comes before album covers from Apple's search, and the station's own shows ("The People's Radio - SpaceWeather") show the station's picture or logo rather than a guess from Apple.
@@ -632,8 +640,9 @@ your PC's sound output or the speaker of a panel that has one (CrowPanel 3.5", C
 *turn the radio down*. The companion announces it ("Now playing The People's Radio."), the radio
 dips while the companion talks, and the panels show each new track. While it plays, a **RADIO**
 page joins the panels' pages and comes up on one of them: the station, the track, its cover (the one
-the station sends for the track on a Shoutcast 2 server, else the station's own picture for the
-stream, else the album's from Apple's public search by artist and title, else the station's logo) and the music's waveform in
+the station's web player shows for the track (The People's Radio's, from its StreamingPulse player),
+else the one the station sends for the track on a Shoutcast 2 server, else the station's own picture
+for the stream, else the album's from Apple's public search by artist and title, else the station's logo) and the music's waveform in
 step with the speakers, with Stop and volume buttons. StarScreen decodes the stream
 (Shoutcast or Icecast MP3) on your PC; a panel gets it as 16 kHz audio over its link. Any other
 MP3 station's address can go in the **Station** box.

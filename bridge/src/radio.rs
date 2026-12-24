@@ -18,6 +18,10 @@ use std::time::{Duration, Instant};
 pub const DEFAULT_URL: &str = "https://us1.streamingpulse.com/ssl/7058";
 pub const DEFAULT_NAME: &str = "The People's Radio of Levski";
 pub const DEFAULT_LOGO: &str = "https://thepeoplesradio.space/touch-ipad-ret.png";
+/// The station's web player (an AIO radio player): it says what's playing with the station's own
+/// picture for it ("tmp/images/the.people.s.radio.news.jpg"), the one its listeners see.
+pub const DEFAULT_PLAYER: &str = "https://us7.streamingpulse.com/4232/";
+pub const DEFAULT_PLAYER_CHANNEL: &str = "TPR";
 /// Samples a second of the panel stream, and per AUDIO message (25 ms).
 pub const PANEL_RATE: u32 = 16000;
 const PANEL_FRAME: usize = 400;
@@ -35,11 +39,24 @@ pub struct Settings {
     /// The panels' waveform: "bars" (big bars, the last second or so) or "fine" (thin lines,
     /// zoomed out over the last few seconds).
     pub wave: String,
+    /// The station's web player, for its pictures of each track (empty: none). Used only with
+    /// the stream it was set for.
+    pub player: String,
+    pub player_channel: String,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { url: DEFAULT_URL.into(), name: DEFAULT_NAME.into(), logo: DEFAULT_LOGO.into(), output: "windows".into(), volume: 60, wave: "bars".into() }
+        Settings {
+            url: DEFAULT_URL.into(),
+            name: DEFAULT_NAME.into(),
+            logo: DEFAULT_LOGO.into(),
+            output: "windows".into(),
+            volume: 60,
+            wave: "bars".into(),
+            player: DEFAULT_PLAYER.into(),
+            player_channel: DEFAULT_PLAYER_CHANNEL.into(),
+        }
     }
 }
 
@@ -249,6 +266,26 @@ pub fn dnas_base(url: &str) -> Option<String> {
     hostport.contains(':').then(|| format!("http://{hostport}"))
 }
 
+/// The station's web player's picture for the track playing: its "image" when the artist and
+/// title are the ones playing and it isn't the player's stand-in (default.jpg).
+fn player_art(agent: &ureq::Agent, player: &str, channel: &str, title: &str) -> Option<crate::planet::PlanetTex> {
+    let base = if player.ends_with('/') { player.to_owned() } else { format!("{player}/") };
+    let r: serde_json::Value = agent.get(&base).query("c", channel).call().ok()?.into_json().ok()?;
+    let url = player_image(&r, title)?;
+    picture(agent, &format!("{base}{url}"))
+}
+
+/// The image path the player's answer gives for `title` ("Artist - Title"), if it's a real one.
+fn player_image(r: &serde_json::Value, title: &str) -> Option<String> {
+    let (artist, track) = (r["artist"].as_str()?, r["title"].as_str()?);
+    if words(&format!("{artist} - {track}")) != words(title) {
+        return None;
+    }
+    let img = r["image"].as_str()?.trim_start_matches('/');
+    let file = img.rsplit('/').next().unwrap_or(img);
+    (!img.is_empty() && !img.starts_with("http") && !file.starts_with("default.")).then(|| img.to_owned())
+}
+
 /// The cover the station itself sends for the track playing (Shoutcast 2's /playingart), if any.
 fn station_art(agent: &ureq::Agent, base: &str, which: &str) -> Option<crate::planet::PlanetTex> {
     let r = agent.get(&format!("{base}/{which}")).query("sid", "1").call().ok()?;
@@ -265,19 +302,23 @@ fn station_art(agent: &ureq::Agent, base: &str, which: &str) -> Option<crate::pl
 
 /// Finds the art for each new title (in the background): the station's own cover for the track,
 /// else the station's picture for the stream, else the album's from Apple's search, else the logo.
-fn art_for(title: String, logo: String, url: String) {
+fn art_for(title: String, s: &Settings) {
+    let (logo, url) = (s.logo.clone(), s.url.clone());
+    // The web player goes with the stream it was set for (the default station's, unless changed).
+    let player = (!s.player.is_empty() && (s.url == DEFAULT_URL || s.player != DEFAULT_PLAYER)).then(|| (s.player.clone(), s.player_channel.clone()));
     std::thread::spawn(move || {
         let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(8)).timeout_read(Duration::from_secs(15)).build();
         let base = dnas_base(&url);
-        // The station's cover can come a moment after the title: look twice.
+        // The station's own picture for the track: its web player's, else the stream server's.
+        // Both can come a moment after the title (the player looks every few seconds): look three times.
         let mut pic = None;
-        if let Some(b) = &base {
-            for wait in [1500u64, 6000] {
+        if player.is_some() || base.is_some() {
+            for wait in [1500u64, 6000, 8000] {
                 std::thread::sleep(Duration::from_millis(wait));
                 if *TITLE.lock().expect("radio") != title {
                     return;
                 }
-                pic = station_art(&agent, b, "playingart");
+                pic = player.as_ref().and_then(|(p, c)| player_art(&agent, p, c, &title)).or_else(|| base.as_ref().and_then(|b| station_art(&agent, b, "playingart")));
                 if pic.is_some() {
                     break;
                 }
@@ -470,7 +511,7 @@ fn stream(s: &Settings, run: u64) -> Result<()> {
     if s.logo.is_empty() {
         *ART.lock().expect("radio art") = None;
     } else if ART.lock().expect("radio art").is_none() {
-        art_for(String::new(), s.logo.clone(), s.url.clone());
+        art_for(String::new(), &s);
     }
     LEVELS.lock().expect("radio levels").clear();
     let (mut bars, mut acc) = (0u64, Acc::default());
@@ -498,7 +539,7 @@ fn stream(s: &Settings, run: u64) -> Result<()> {
             }
             if *TITLE.lock().expect("radio") != t {
                 *TITLE.lock().expect("radio") = t.clone();
-                art_for(t, s.logo.clone(), s.url.clone());
+                art_for(t, &s);
             }
         }
         // Decode while there's enough for the decoder to see whole frames.
@@ -643,6 +684,15 @@ mod tests {
         assert_eq!(dnas_base("https://us1.streamingpulse.com/ssl/7058").as_deref(), Some("http://us1.streamingpulse.com:7058"));
         assert_eq!(dnas_base("http://radio.example:8000/stream").as_deref(), Some("http://radio.example:8000"));
         assert_eq!(dnas_base("https://radio.example/live.mp3"), None);
+    }
+
+    #[test]
+    fn the_players_own_picture() {
+        let r = serde_json::json!({"artist": "The People's Radio News", "title": "NewsBrief - Levski Rejects Relocation", "image": "tmp/images/the.people.s.radio.news.jpg"});
+        assert_eq!(player_image(&r, "The People's Radio News - NewsBrief - Levski Rejects Relocation").as_deref(), Some("tmp/images/the.people.s.radio.news.jpg"));
+        assert_eq!(player_image(&r, "Someone Else - Another Song"), None);
+        let d = serde_json::json!({"artist": "We Are Magonia", "title": "From Outer Space, With Love", "image": "tmp/images/default.jpg"});
+        assert_eq!(player_image(&d, "We Are Magonia - From Outer Space, With Love"), None);
     }
 
     #[test]
