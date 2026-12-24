@@ -56,6 +56,8 @@ pub enum Cmd {
     Hold { action: &'static str, ms: u16 },
     /// Abort a jump: engines and ship off, a second, then flight ready.
     AbortJump,
+    /// The whole jump: quantum mode if it isn't on, the drive spooled, then engage held (B).
+    Jump,
 }
 
 /// The acknowledgement sound when a command or the wake word is heard (22,050 Hz mono WAV).
@@ -239,8 +241,8 @@ pub fn phrases() -> Vec<(&'static str, Cmd)> {
         (&["weapons off", "weapons cold", "disarm weapons", "safe the weapons", "guns cold"], a("v_power_toggle_weapons", id::PWR_WEAPONS, Some(false))),
         (&["nav mode", "navigation mode", "switch to nav", "switch to nav mode"], a("v_master_mode_set_nav", 0, None)),
         (&["combat mode", "s c m mode", "switch to combat", "switch to combat mode"], a("v_master_mode_set_scm", 0, None)),
-        (&["jump", "quantum mode", "quantum drive mode", "prepare for quantum", "ready the quantum drive", "spool quantum", "prepare to jump", "get ready to jump"], a("v_set_quantum_mode", 0, None)),
-        (&["engage jump", "engage", "engage quantum", "engage quantum drive", "punch it", "jump now", "make the jump"], Hold { action: "v_toggle_qdrive_engagement", ms: 1500 }),
+        (&["quantum mode", "quantum drive mode", "prepare for quantum", "ready the quantum drive", "spool quantum", "prepare to jump", "get ready to jump"], a("v_set_quantum_mode", 0, None)),
+        (&["jump", "engage", "engage jump", "engage quantum", "engage quantum drive", "punch it", "jump now", "make the jump"], Jump),
         (&["exit seat", "exit the seat", "leave the seat", "get up", "get out of the seat", "stand up"], Hold { action: "v_exit", ms: 900 }),
         (&["abort jump", "abort quantum", "abort the jump", "cancel jump", "cancel the jump"], AbortJump),
         (&["missile mode", "missiles ready", "ready missiles", "arm missiles"], a("v_set_missile_mode", 0, None)),
@@ -368,7 +370,7 @@ pub fn companion_commands() -> Vec<&'static str> {
     let mut seen: Vec<Cmd> = Vec::new();
     let mut out = Vec::new();
     for (p, c) in phrases() {
-        let ok = matches!(c, Cmd::Radio(_) | Cmd::Action { .. } | Cmd::Page(_) | Cmd::BattleStations | Cmd::Locate | Cmd::LaunchMissile | Cmd::StayAlive(_) | Cmd::Panic | Cmd::Hold { .. } | Cmd::AbortJump);
+        let ok = matches!(c, Cmd::Radio(_) | Cmd::Action { .. } | Cmd::Page(_) | Cmd::BattleStations | Cmd::Locate | Cmd::LaunchMissile | Cmd::StayAlive(_) | Cmd::Panic | Cmd::Hold { .. } | Cmd::AbortJump | Cmd::Jump);
         if ok && !seen.contains(&c) {
             seen.push(c);
             out.push(p);
@@ -975,9 +977,10 @@ mod tests {
         assert_eq!(command_by_text("cancel stay alive", "computer").map(|c| c.1), Some(Cmd::StayAlive(false)));
         assert_eq!(command_by_text("I'm back", "computer").map(|c| c.1), Some(Cmd::StayAlive(false)));
         assert_eq!(command_by_text("panic mode", "computer").map(|c| c.1), Some(Cmd::Panic));
-        assert!(matches!(command_by_text("jump", "computer").map(|c| c.1), Some(Cmd::Action { action: "v_set_quantum_mode", .. })));
-        assert!(matches!(command_by_text("engage", "computer").map(|c| c.1), Some(Cmd::Hold { action: "v_toggle_qdrive_engagement", .. })));
-        assert!(matches!(command_by_text("Engage jump", "computer").map(|c| c.1), Some(Cmd::Hold { action: "v_toggle_qdrive_engagement", .. })));
+        for p in ["jump", "engage", "Engage jump"] {
+            assert_eq!(command_by_text(p, "computer").map(|c| c.1), Some(Cmd::Jump), "{p}");
+        }
+        assert!(matches!(command_by_text("prepare to jump", "computer").map(|c| c.1), Some(Cmd::Action { action: "v_set_quantum_mode", .. })));
         assert!(matches!(command_by_text("exit seat", "computer").map(|c| c.1), Some(Cmd::Hold { action: "v_exit", .. })));
         assert_eq!(command_by_text("abort jump", "computer").map(|c| c.1), Some(Cmd::AbortJump));
         assert_eq!(command_by_text("tell me about the people's radio", "computer"), None);

@@ -304,7 +304,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
   </section>
   <section id="mypage" class="hide">
     <h1>Page designer</h1>
-    <p class="lead">Make a page of your own from any of the game's readings. It joins every panel's pages as MINE, drawn in each panel's theme. Pick an empty square to put something there; pick a widget to change it.</p>
+    <p class="lead">Make a page of your own from any of the game's readings. It joins every panel's pages as CUSTOM, drawn in each panel's theme. Pick an empty square to put something there; pick a widget to change it.</p>
     <div class="card"><h2>Your page</h2>
       <div class="fields" style="grid-template-columns:minmax(0,3fr) minmax(0,1fr) minmax(0,1fr)">
         <label>Name <input type="text" id="mp-name" maxlength="40" placeholder="Flight deck"></label>
@@ -704,12 +704,12 @@ $("mp-cols").onchange = $("mp-rows").onchange = () => mpDraw();
 $("mp-del").onclick = () => { MP.widgets.splice(mpSel, 1); mpSel = -1; mpDraw(); };
 $("mp-save").onclick = async () => {
   mpRead();
-  MP.name = $("mp-name").value.trim() || "My page"; MP.cols = +$("mp-cols").value; MP.rows = +$("mp-rows").value;
+  MP.name = $("mp-name").value.trim() || "Custom page"; MP.cols = +$("mp-cols").value; MP.rows = +$("mp-rows").value;
   const bad = MP.widgets.filter((w) => w.kind === "button" ? !w.action : !mpType(w.field));
   const r = await api("/api/mypage", { page: MP });
   if (!r.ok) { $("mp-msg").textContent = r.error || "Couldn't save the page."; return; }
   MP = r.page; mpSel = -1; mpDraw();
-  $("mp-msg").textContent = bad.length ? `Sent. ${bad.length} widget${bad.length > 1 ? "s were" : " was"} left out: pick a reading (or a game action for a button).` : "Sent: it's on the panels as MINE.";
+  $("mp-msg").textContent = bad.length ? `Sent. ${bad.length} widget${bad.length > 1 ? "s were" : " was"} left out: pick a reading (or a game action for a button).` : "Sent: it's on the panels as CUSTOM.";
 };
 $("mp-clear").onclick = async () => {
   if (!confirm("Remove your page from the panels? Its layout is cleared too.")) return;

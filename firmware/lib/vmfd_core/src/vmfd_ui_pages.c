@@ -9,10 +9,10 @@
 #include "vmfd_line.h"
 
 const char *const PAGE_NAMES[PG_COUNT] = {"FLT", "SHIP", "CMBT", "SYS", "QT", "WPN", "IFCS", "OPS", "VIT", "NAV", "MAP",
-                                          "MSN", "RES", "TRADE", "WING", "LOG", "PERF", "RADIO", "MINE", "SET"};
+                                          "MSN", "RES", "TRADE", "WING", "LOG", "PERF", "RADIO", "CUSTOM", "SET"};
 const char *const PAGE_TITLES[PG_COUNT] = {"Flight", "Self status", "Combat", "Power management", "Quantum", "Weapon config",
                                            "Configuration", "Operator mode", "Vitals", "Navigation", "Star map", "Mission",
-                                           "Resources", "Trade", "Wing", "Flight recorder", "Diagnostics", "Radio", "My page", "Settings"};
+                                           "Resources", "Trade", "Wing", "Flight recorder", "Diagnostics", "Radio", "Custom page", "Settings"};
 
 // Widget handles for the page on screen. Reset on every build.
 static struct {

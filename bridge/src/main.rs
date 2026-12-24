@@ -977,6 +977,8 @@ async fn main() -> Result<()> {
     let (mut gear_armed, mut missile_at): (Option<u32>, Option<std::time::Instant>) = (None, None);
     // "Stay alive": when the mouse was last nudged (None: off). "Panic mode": actions still to press, and when.
     let mut stay_alive: Option<std::time::Instant> = None;
+    // "Jump": waiting for the quantum drive to spool before holding engage, until this time.
+    let mut jump_until: Option<std::time::Instant> = None;
     let mut later: std::collections::VecDeque<(std::time::Instant, &'static str, u16)> = std::collections::VecDeque::new();
     let mut demo_logged: f32 = -1.0;
 
@@ -1526,7 +1528,26 @@ async fn main() -> Result<()> {
                         let req = ActionRequest { panel: "voice".into(), action: action.into(), hold_ms: ms, reply: Box::new(|_| {}) };
                         let _ = act_tx.try_send(req);
                     }
+                    voice::Cmd::Jump => {
+                        // Quantum mode first if the drive isn't spooling or spooled yet, then engage
+                        // is held (B) once it's spooled (or after 15 s, when it's tried anyway).
+                        let spool = match live.get(fields_gen::id::QT_SPOOL) {
+                            wire::Value::F32(v) => *v,
+                            _ => 0.0,
+                        };
+                        let state = match live.get(fields_gen::id::QT_STATE) {
+                            wire::Value::U8(v) => *v,
+                            _ => 0,
+                        };
+                        if spool <= 0.0 && state <= 1 {
+                            let req = ActionRequest { panel: "voice".into(), action: "v_set_quantum_mode".into(), hold_ms: 0, reply: Box::new(|_| {}) };
+                            let _ = act_tx.try_send(req);
+                        }
+                        jump_until = Some(now + Duration::from_secs(15));
+                        tracing::info!("voice: jump (spool {spool:.2})");
+                    }
                     voice::Cmd::AbortJump => {
+                        jump_until = None;
                         // Engines off, then the ship (only what's on: these are toggles), a second,
                         // then flight ready brings it all back.
                         later.clear();
@@ -1642,6 +1663,18 @@ async fn main() -> Result<()> {
                     Ok(false) => tracing::info!("stay alive: the game isn't the window in front, so the mouse was left alone"),
                     Err(e) => tracing::info!("stay alive: {e}"),
                 });
+            }
+        }
+        if let Some(until) = jump_until {
+            let spool = match live.get(fields_gen::id::QT_SPOOL) {
+                wire::Value::F32(v) => *v,
+                _ => 0.0,
+            };
+            if spool >= 0.99 || now >= until {
+                jump_until = None;
+                tracing::info!("voice: engaging the quantum drive (spool {spool:.2})");
+                let req = ActionRequest { panel: "voice".into(), action: "v_toggle_qdrive_engagement".into(), hold_ms: 1500, reply: Box::new(|_| {}) };
+                let _ = act_tx.try_send(req);
             }
         }
         if missile_at.is_some_and(|t| now >= t) {

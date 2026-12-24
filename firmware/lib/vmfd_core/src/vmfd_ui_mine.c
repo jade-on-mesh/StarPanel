@@ -39,7 +39,7 @@ bool ui_mine_present(void) {
 
 const char *ui_mine_title(void) {
     const char *n = vmfd_get_s(VF_CPAGE_NAME);
-    return n && *n ? n : "My page";
+    return n && *n ? n : "Custom page";
 }
 
 static uint8_t field_type(uint16_t id) {
