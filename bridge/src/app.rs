@@ -963,7 +963,7 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             let r = crate::radio::load(&data_dir());
             let playing = crate::radio::PLAYING.load(std::sync::atomic::Ordering::Relaxed);
             json_ok(&stream, &json!({
-                "url": r.url, "name": r.name, "output": r.output, "volume": r.volume, "playing": playing,
+                "url": r.url, "name": r.name, "output": r.output, "volume": r.volume, "wave": r.wave, "playing": playing,
                 "title": crate::radio::TITLE.lock().expect("radio").clone(), "error": crate::radio::ERROR.lock().expect("radio").clone(),
             }))
         }
@@ -978,6 +978,9 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             }
             if let Some(v) = body["volume"].as_u64() {
                 r.volume = v.min(100) as u8;
+            }
+            if let Some(v) = body["wave"].as_str() {
+                r.wave = if v == "fine" { "fine".into() } else { "bars".into() };
             }
             crate::radio::save(&data_dir(), &r)?;
             crate::radio::VOLUME.store(r.volume, std::sync::atomic::Ordering::Relaxed);

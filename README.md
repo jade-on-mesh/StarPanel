@@ -96,6 +96,8 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
 - **Every commodity a terminal trades.** The Trade page lists up to 14, out-of-stock ones included (as the game's own list shows them), scrolling when they don't all fit.
 - **A compass on Navigation.** Under ATC on panels with a column of buttons, in the lower right corner elsewhere (on StarTrip's centre panel, where you are moves to the middle). In a seat the card turns with the ship's heading; on foot it turns to the way you're walking, worked out from your positions (the game sends no facing on foot), and standing still it shows north up with an arrow to your destination. The destination is a marker on the ring.
 - **Less cut-off text.** A line cut short with "…" wraps onto a second line wherever its column has room; headings switch to a short form when the long one doesn't fit ("Wanted" → "Want"); and any text still cut short opens in full over that side of the panel when you tap it.
+- **Two radio waveforms.** Pick *Bars* (as before) or *Fine*, thin lines zoomed out over the last few seconds with a bright centre line, under Options › Radio. A waveform that stalled with its newest part flat now catches up by itself.
+- **Room on the CYDs.** Their firmware leaves out the two largest font sizes, which small screens never use: from 99% of their flash to 67%, with nothing taken away.
 - **Quiet while the radio plays**: a companion setting that holds its quiet-time remarks while the radio is on.
 - **Waveshare 7" on either port**: with its UART switch on UART 1, the port marked UART works as well as the one marked USB.
 - **MENU on the page rail.** It takes PERF's place and opens the page menu; PERF moves below SET (scroll the rail down to reach it).

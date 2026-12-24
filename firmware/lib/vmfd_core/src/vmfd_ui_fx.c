@@ -943,7 +943,13 @@ static void full_draw_cb(lv_event_t *e) {
 // The bridge sends the levels ahead of time with how far the speakers are into the reply; the
 // panel keeps its own clock against that position (the earliest it implies: links only delay),
 // so the bars move with the voice however the link jitters.
+// The radio's fine waveform shows the last few seconds, so the rings hold 256 bars (6.4 s) where
+// there's memory for it; the CYDs keep 64.
+#ifdef VMFD_LV_BUILTIN_MEM
 #define WRING 64
+#else
+#define WRING 256
+#endif
 typedef struct {
     uint8_t ring[WRING];
     int32_t seq, top;
@@ -971,7 +977,12 @@ static bool wb_feed(wavebuf_t *w, const char *str, int32_t ms, int32_t seq, uint
     }
     if (ms > 0) {
         uint32_t cand = now - (uint32_t)ms;
-        if (!w->anchored || (int32_t)(cand - w->anchor) < 0) w->anchor = cand;
+        // The earliest position the bridge implies (links only delay). But if the panel's clock
+        // has got well past the newest bar it has while new bars keep coming, one early reading
+        // put it ahead: it goes by the latest instead (else the newest part stayed flat).
+        int32_t here = (int32_t)((now - w->anchor) / 25);
+        bool ahead = w->anchored && w->top >= 0 && here > w->top + 6;
+        if (!w->anchored || (int32_t)(cand - w->anchor) < 0 || ahead) w->anchor = cand;
         w->anchored = true;
     }
     if (strcmp(str, w->prev)) {

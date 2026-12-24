@@ -957,6 +957,7 @@ async fn main() -> Result<()> {
     };
     // The voice companion (ElevenLabs voice, your choice of brain); settings from the app.
     let data_dir = paths::data_dir();
+    let _ = radio::load(&data_dir);   // the panels' waveform style, the volume
     let mut companion = companion::load_settings(&data_dir).config().map(|c| companion::Companion::start(c, data_dir.clone()));
     if companion.is_some() && voice.is_none() {
         // Answers about your own game are said by the Windows voice, so start it to speak.
@@ -1774,6 +1775,7 @@ async fn main() -> Result<()> {
         radio::DUCK.store(companion::STATUS.lock().expect("companion").state == 4, std::sync::atomic::Ordering::Relaxed);
         let radio_on = radio::PLAYING.load(std::sync::atomic::Ordering::Relaxed);
         snap.put(fields_gen::id::RADIO_ON, wire::Value::Bool(radio_on));
+        snap.put(fields_gen::id::RADIO_WAVE_STYLE, wire::Value::U8(radio::WAVE_FINE.load(std::sync::atomic::Ordering::Relaxed) as u8));
         match radio::wave_now() {
             Some((ms, w)) => {
                 snap.put(fields_gen::id::RADIO_WAVE, wire::Value::Str(w));

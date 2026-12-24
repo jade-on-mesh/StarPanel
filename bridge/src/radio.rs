@@ -32,25 +32,38 @@ pub struct Settings {
     /// "windows" (this PC's sound output) or "panel" (the speaker of a panel that has one).
     pub output: String,
     pub volume: u8,
+    /// The panels' waveform: "bars" (big bars, the last second or so) or "fine" (thin lines,
+    /// zoomed out over the last few seconds).
+    pub wave: String,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { url: DEFAULT_URL.into(), name: DEFAULT_NAME.into(), logo: DEFAULT_LOGO.into(), output: "windows".into(), volume: 60 }
+        Settings { url: DEFAULT_URL.into(), name: DEFAULT_NAME.into(), logo: DEFAULT_LOGO.into(), output: "windows".into(), volume: 60, wave: "bars".into() }
     }
 }
+
+/// The waveform style for the panels (from radio.json): true for the fine one.
+pub static WAVE_FINE: AtomicBool = AtomicBool::new(false);
 
 fn settings_file(data_dir: &Path) -> PathBuf {
     data_dir.join("radio.json")
 }
 
 pub fn load(data_dir: &Path) -> Settings {
+    let s = load_file(data_dir);
+    WAVE_FINE.store(s.wave == "fine", Ordering::Relaxed);
+    s
+}
+
+fn load_file(data_dir: &Path) -> Settings {
     let s: Settings = std::fs::read(settings_file(data_dir)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     VOLUME.store(s.volume.min(100), Ordering::Relaxed);
     s
 }
 
 pub fn save(data_dir: &Path, s: &Settings) -> Result<()> {
+    WAVE_FINE.store(s.wave == "fine", Ordering::Relaxed);
     std::fs::create_dir_all(data_dir)?;
     std::fs::write(settings_file(data_dir), serde_json::to_vec_pretty(s)?)?;
     Ok(())

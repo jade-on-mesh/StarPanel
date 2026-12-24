@@ -605,6 +605,8 @@ pub mod id {
     pub const RADIO_STATION: u16 = 0x130B;
     /// The rest of a track title too long for radio_title
     pub const RADIO_TITLE2: u16 = 0x130C;
+    /// The radio page's waveform: 0 bars, 1 fine (zoomed out: thin lines over the last few seconds)
+    pub const RADIO_WAVE_STYLE: u16 = 0x130D;
     /// 0 not checked, 1 checking, 2 up to date, 3 update available, 4 downloading, 5 installing, 6 failed
     pub const UPD_STATE: u16 = 0x1400;
     /// Newest release, e.g. 0.2.1
@@ -1340,6 +1342,7 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x130A, "radio_wave_ms", Ty::I32),
     (0x130B, "radio_station", Ty::Str),
     (0x130C, "radio_title2", Ty::Str),
+    (0x130D, "radio_wave_style", Ty::U8),
     (0x1400, "upd_state", Ty::U8),
     (0x1401, "upd_latest", Ty::Str),
     (0x1402, "upd_bridge", Ty::Str),

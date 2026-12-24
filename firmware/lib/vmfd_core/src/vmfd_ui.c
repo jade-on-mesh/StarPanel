@@ -190,6 +190,16 @@ LV_FONT_DECLARE(vmfd_wide_40)
 LV_FONT_DECLARE(vmfd_barlow_c_48)
 LV_FONT_DECLARE(vmfd_wide_48)
 
+// Boards with little flash (the CYDs, all small screens) leave out the 40 and 48 px sizes, which
+// take a third of the firmware and that a small screen never asks for: they get the 32.
+#ifdef VMFD_SMALL_FONTS
+#define F40(n) (&n##_32)
+#define F48(n) (&n##_32)
+#else
+#define F40(n) (&n##_40)
+#define F48(n) (&n##_48)
+#endif
+
 static const lv_font_t *font_size(int px) {
     if (T && T->font == VT_FONT_BARLOW_CI) {
         switch (px) {
@@ -200,78 +210,78 @@ static const lv_font_t *font_size(int px) {
             case 24: return &vmfd_barlow_ci_24;
             case 28: return &vmfd_barlow_ci_28;
             case 32: return &vmfd_barlow_ci_32;
-            case 40: return &vmfd_barlow_ci_40;
-            default: return &vmfd_barlow_ci_48;
+            case 40: return F40(vmfd_barlow_ci);
+            default: return F48(vmfd_barlow_ci);
         }
     }
     if (T && T->font == VT_FONT_BARLOW_C) {
         switch (px) {
             case 12: return &vmfd_barlow_c_12; case 14: return &vmfd_barlow_c_14; case 16: return &vmfd_barlow_c_16;
             case 20: return &vmfd_barlow_c_20; case 24: return &vmfd_barlow_c_24; case 28: return &vmfd_barlow_c_28;
-            case 32: return &vmfd_barlow_c_32; case 40: return &vmfd_barlow_c_40; default: return &vmfd_barlow_c_48;
+            case 32: return &vmfd_barlow_c_32; case 40: return F40(vmfd_barlow_c); default: return F48(vmfd_barlow_c);
         }
     }
     if (T && T->font == VT_FONT_ORB && !(g_compact && px < 20)) {
         switch (px) {
             case 12: return &vmfd_orb_12; case 14: return &vmfd_orb_14; case 16: return &vmfd_orb_16;
             case 20: return &vmfd_orb_20; case 24: return &vmfd_orb_24; case 28: return &vmfd_orb_28;
-            case 32: return &vmfd_orb_32; case 40: return &vmfd_orb_40; default: return &vmfd_orb_48;
+            case 32: return &vmfd_orb_32; case 40: return F40(vmfd_orb); default: return F48(vmfd_orb);
         }
     }
     if (T && T->font == VT_FONT_EXOI) {
         switch (px) {
             case 12: return &vmfd_exoi_12; case 14: return &vmfd_exoi_14; case 16: return &vmfd_exoi_16;
             case 20: return &vmfd_exoi_20; case 24: return &vmfd_exoi_24; case 28: return &vmfd_exoi_28;
-            case 32: return &vmfd_exoi_32; case 40: return &vmfd_exoi_40; default: return &vmfd_exoi_48;
+            case 32: return &vmfd_exoi_32; case 40: return F40(vmfd_exoi); default: return F48(vmfd_exoi);
         }
     }
     if (T && T->font == VT_FONT_EXO) {
         switch (px) {
             case 12: return &vmfd_exo_12; case 14: return &vmfd_exo_14; case 16: return &vmfd_exo_16;
             case 20: return &vmfd_exo_20; case 24: return &vmfd_exo_24; case 28: return &vmfd_exo_28;
-            case 32: return &vmfd_exo_32; case 40: return &vmfd_exo_40; default: return &vmfd_exo_48;
+            case 32: return &vmfd_exo_32; case 40: return F40(vmfd_exo); default: return F48(vmfd_exo);
         }
     }
     if (T && T->font == VT_FONT_ANT) {
         switch (px) {
             case 12: return &vmfd_ant_12; case 14: return &vmfd_ant_14; case 16: return &vmfd_ant_16;
             case 20: return &vmfd_ant_20; case 24: return &vmfd_ant_24; case 28: return &vmfd_ant_28;
-            case 32: return &vmfd_ant_32; case 40: return &vmfd_ant_40; default: return &vmfd_ant_48;
+            case 32: return &vmfd_ant_32; case 40: return F40(vmfd_ant); default: return F48(vmfd_ant);
         }
     }
     if (T && T->font == VT_FONT_TIT) {
         switch (px) {
             case 12: return &vmfd_tit_12; case 14: return &vmfd_tit_14; case 16: return &vmfd_tit_16;
             case 20: return &vmfd_tit_20; case 24: return &vmfd_tit_24; case 28: return &vmfd_tit_28;
-            case 32: return &vmfd_tit_32; case 40: return &vmfd_tit_40; default: return &vmfd_tit_48;
+            case 32: return &vmfd_tit_32; case 40: return F40(vmfd_tit); default: return F48(vmfd_tit);
         }
     }
     if (T && T->font == VT_FONT_SOFIA) {
         switch (px) {
             case 12: return &vmfd_sofia_12; case 14: return &vmfd_sofia_14; case 16: return &vmfd_sofia_16;
             case 20: return &vmfd_sofia_20; case 24: return &vmfd_sofia_24; case 28: return &vmfd_sofia_28;
-            case 32: return &vmfd_sofia_32; case 40: return &vmfd_sofia_40; default: return &vmfd_sofia_48;
+            case 32: return &vmfd_sofia_32; case 40: return F40(vmfd_sofia); default: return F48(vmfd_sofia);
         }
     }
     if (T && T->font == VT_FONT_KODE) {
         switch (px) {
             case 12: return &vmfd_kode_12; case 14: return &vmfd_kode_14; case 16: return &vmfd_kode_16;
             case 20: return &vmfd_kode_20; case 24: return &vmfd_kode_24; case 28: return &vmfd_kode_28;
-            case 32: return &vmfd_kode_32; case 40: return &vmfd_kode_40; default: return &vmfd_kode_48;
+            case 32: return &vmfd_kode_32; case 40: return F40(vmfd_kode); default: return F48(vmfd_kode);
         }
     }
     if (T && T->font == VT_FONT_MONO) {
         switch (px) {
             case 12: return &vmfd_mono_12; case 14: return &vmfd_mono_14; case 16: return &vmfd_mono_16;
             case 20: return &vmfd_mono_20; case 24: return &vmfd_mono_24; case 28: return &vmfd_mono_28;
-            case 32: return &vmfd_mono_32; case 40: return &vmfd_mono_40; default: return &vmfd_mono_48;
+            case 32: return &vmfd_mono_32; case 40: return F40(vmfd_mono); default: return F48(vmfd_mono);
         }
     }
     if (T && T->font == VT_FONT_CP) {
         switch (px) {
             case 12: return &vmfd_cp_12; case 14: return &vmfd_cp_14; case 16: return &vmfd_cp_16;
             case 20: return &vmfd_cp_20; case 24: return &vmfd_cp_24; case 28: return &vmfd_cp_28;
-            case 32: return &vmfd_cp_32; case 40: return &vmfd_cp_40; default: return &vmfd_cp_48;
+            case 32: return &vmfd_cp_32; case 40: return F40(vmfd_cp); default: return F48(vmfd_cp);
         }
     }
     // Michroma is very wide: on the small screens the small text drops to the condensed face and
@@ -280,7 +290,7 @@ static const lv_font_t *font_size(int px) {
         switch (px) {
             case 12: return &vmfd_wide_12; case 14: return &vmfd_wide_14; case 16: return &vmfd_wide_16;
             case 20: return &vmfd_wide_20; case 24: return &vmfd_wide_24; case 28: return &vmfd_wide_28;
-            case 32: return &vmfd_wide_32; case 40: return &vmfd_wide_40; default: return &vmfd_wide_48;
+            case 32: return &vmfd_wide_32; case 40: return F40(vmfd_wide); default: return F48(vmfd_wide);
         }
     }
     // Audiowide is wide too, and steps down the same way.
@@ -288,7 +298,7 @@ static const lv_font_t *font_size(int px) {
         switch (px) {
             case 12: return &vmfd_aw_12; case 14: return &vmfd_aw_14; case 16: return &vmfd_aw_16;
             case 20: return &vmfd_aw_20; case 24: return &vmfd_aw_24; case 28: return &vmfd_aw_28;
-            case 32: return &vmfd_aw_32; case 40: return &vmfd_aw_40; default: return &vmfd_aw_48;
+            case 32: return &vmfd_aw_32; case 40: return F40(vmfd_aw); default: return F48(vmfd_aw);
         }
     }
     if (T && (T->font == VT_FONT_SQ || T->font == VT_FONT_WIDE || T->font == VT_FONT_ORB || T->font == VT_FONT_AW)) {
@@ -300,8 +310,8 @@ static const lv_font_t *font_size(int px) {
             case 24: return &vmfd_sq_24;
             case 28: return &vmfd_sq_28;
             case 32: return &vmfd_sq_32;
-            case 40: return &vmfd_sq_40;
-            default: return &vmfd_sq_48;
+            case 40: return F40(vmfd_sq);
+            default: return F48(vmfd_sq);
         }
     }
     switch (px) {
@@ -312,8 +322,8 @@ static const lv_font_t *font_size(int px) {
         case 24: return &lv_font_montserrat_24;
         case 28: return &lv_font_montserrat_28;
         case 32: return &lv_font_montserrat_32;
-        case 40: return &lv_font_montserrat_40;
-        default: return &lv_font_montserrat_48;
+        case 40: return F40(lv_font_montserrat);
+        default: return F48(lv_font_montserrat);
     }
 }
 

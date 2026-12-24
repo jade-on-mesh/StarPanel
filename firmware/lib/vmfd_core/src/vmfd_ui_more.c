@@ -1805,9 +1805,38 @@ static void rd_wave_cb(lv_event_t *e) {
     d.bg_opa = LV_OPA_40;
     lv_area_t axis = {a.x1, (a.y1 + a.y2) / 2, a.x2, (a.y1 + a.y2) / 2};
     lv_draw_rect(layer, &d, &axis);
+    int mid = (a.y1 + a.y2) / 2, half = h / 2 - 2;
+    if (vmfd_i(VF_RADIO_WAVE_STYLE, 0) == 1) {
+        // Fine: a thin line for each 25 ms, the last few seconds across, mirrored about a bright
+        // centre line; brighter where it's loud and as it comes in.
+        int n = w / 2;
+        float lv;
+        if (!fx_radio_level(0, &lv)) return;
+        for (int i = 0; i < n; i++) {
+            if (!fx_radio_level((float)(n - 1 - i), &lv)) return;
+            int bh = (int)(lv * half);
+            if (bh < 1) bh = 1;
+            float fresh = (float)i / (float)n;
+            d.bg_color = C(T->accent);
+            d.bg_opa = (lv_opa_t)(LV_OPA_COVER * (0.25f + 0.45f * fresh + 0.3f * lv));
+            d.radius = 0;
+            int x = a.x1 + i * 2;
+            lv_area_t r = {x, mid - bh, x, mid + bh};
+            lv_draw_rect(layer, &d, &r);
+        }
+        // The glow along the middle.
+        d.bg_color = C(T->accent);
+        d.bg_opa = LV_OPA_30;
+        lv_area_t g = {a.x1, mid - 3, a.x2, mid + 3};
+        lv_draw_rect(layer, &d, &g);
+        d.bg_color = C(T->text);
+        d.bg_opa = LV_OPA_80;
+        lv_area_t c = {a.x1, mid - 1, a.x2, mid};
+        lv_draw_rect(layer, &d, &c);
+        return;
+    }
     int bw = w / 90 < 2 ? 2 : w / 90, gap = bw > 3 ? bw / 2 : 1;
     int n = w / (bw + gap);
-    int mid = (a.y1 + a.y2) / 2, half = h / 2 - 2;
     // Newest on the right, the last few seconds scrolling left; brighter as it comes in.
     for (int i = 0; i < n; i++) {
         float ago = (float)(n - 1 - i) * 0.5f, lv;

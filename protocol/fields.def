@@ -345,6 +345,7 @@
 0x130A  radio_wave_ms        i32     Where the speakers are in the radio's bars, in ms (bar = ms / 25)
 0x130B  radio_station        str     The station's name
 0x130C  radio_title2         str     The rest of a track title too long for radio_title
+0x130D  radio_wave_style     u8      The radio page's waveform: 0 bars, 1 fine (zoomed out: thin lines over the last few seconds)
 
 # --- updates: new releases on GitHub for the bridge and panel firmware -------------------------
 0x1400  upd_state            u8      0 not checked, 1 checking, 2 up to date, 3 update available, 4 downloading, 5 installing, 6 failed
