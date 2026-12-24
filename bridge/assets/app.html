@@ -178,7 +178,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <div id="tcfg-rows"></div>
       <p id="tcfg-msg" class="dim"></p>
     </div>
-    <div class="card"><h2>Panels</h2>
+    <div class="card"><div class="row"><h2 class="grow">Panels</h2><button class="btn hide" id="b-ua3">Update all</button></div>
       <table><thead><tr><th>Panel</th><th>Port</th><th>Firmware</th><th></th></tr></thead><tbody id="panels"></tbody></table>
       <p id="no-panels" class="dim">No panels connected. Plug one in, or flash a new one.</p>
       <div class="hide pjob" id="pjob-home" style="margin-top:12px"><div class="row" style="gap:10px"><b class="pj-title grow">Updating</b><span class="pj-pct dim"></span></div><div class="bar" style="margin-top:6px"><div class="pj-bar"></div></div><p class="pj-msg dim" style="margin:6px 0 0"></p></div>
@@ -1434,6 +1434,10 @@ function uaShow(u, flashing) {
   const n = panels.length + (bridge ? 1 : 0);
   $("ua-card").classList.toggle("hide", !UA && !UA_LAST && n < 2);
   $("b-ua2").classList.toggle("hide", !!UA || n < 2);
+  // On Status, beside the panels: whenever two or more things are behind (a running update shows its progress on Updates).
+  $("b-ua3").classList.toggle("hide", n < 2 && !UA);
+  $("b-ua3").disabled = !!UA || flashing;
+  $("b-ua3").textContent = UA ? "Updating all…" : `Update all to ${u.latest}`;
   $("b-ua").disabled = !!UA || flashing || n === 0;
   if (!UA) $("ua-line").textContent = n ? `${panels.length} panel${panels.length === 1 ? "" : "s"}${bridge ? " and the bridge" : ""} to ${u.latest}, one at a time${bridge ? "; the bridge goes last and restarts by itself" : ""}.` : "Everything is up to date.";
   const log = UA ? UA.log : UA_LAST || [];
@@ -1452,6 +1456,7 @@ async function uaStart() {
 }
 $("b-ua").onclick = uaStart;
 $("b-ua2").onclick = uaStart;
+$("b-ua3").onclick = uaStart;
 let uaBusy = false;
 async function uaStep(u) {
   if (!UA || uaBusy) return;
