@@ -3670,6 +3670,31 @@ static lv_obj_t *trip_rail_block(lv_obj_t *parent, int i, bool selected, int h) 
     return b;
 }
 
+static void picker_open_cb(lv_event_t *e);
+
+// The rail's MENU block: opens the page menu (every page by its full name).
+static lv_obj_t *rail_menu_block(lv_obj_t *parent, int h) {
+    if (T->frame != VT_FRAME_ELBOW) {
+        lv_obj_t *b = ui_nav_btn(parent, "MENU", picker_open_cb, NULL, false);
+        if (h > 0) lv_obj_set_height(b, h);
+        return b;
+    }
+    lv_obj_t *b = lv_button_create(parent);
+    lv_obj_remove_style_all(b);
+    lv_obj_set_size(b, LV_PCT(100), h);
+    lv_obj_set_style_bg_color(b, C(0xFFCC99), 0);
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(b, C(0xFFFFFF), LV_STATE_PRESSED);
+    bool m = trip_mirrored();
+    if (m) lv_obj_set_style_pad_left(b, g_compact ? 4 : 6, 0);
+    else lv_obj_set_style_pad_right(b, g_compact ? 4 : 6, 0);
+    lv_obj_set_style_pad_bottom(b, 1, 0);
+    lv_obj_t *l = ui_label(b, F.label, 0x000000, "MENU");
+    lv_obj_align(l, m ? LV_ALIGN_BOTTOM_LEFT : LV_ALIGN_BOTTOM_RIGHT, 0, 0);
+    lv_obj_add_event_cb(b, picker_open_cb, LV_EVENT_CLICKED, NULL);
+    return b;
+}
+
 static void build_rail(void) {
     if (!s_rail) return;
     lv_obj_clean(s_rail);
@@ -3677,8 +3702,18 @@ static void build_rail(void) {
     // hit, and the rail scrolls past that (keeping the page shown in view).
     lv_obj_update_layout(s_rail);
     int gap = lv_obj_get_style_pad_row(s_rail, 0);
-    int list[PG_COUNT], n = page_list(list);
-    int h = (lv_obj_get_content_height(s_rail) - gap * (n - 1)) / n;
+    // MENU takes PERF's place and PERF moves to the end, below SET: the blocks are sized for the
+    // rest, so PERF sits past the bottom and the rail scrolls to it. (-1 is the MENU block.)
+    int pages[PG_COUNT], np = page_list(pages);
+    int list[PG_COUNT + 1], n = 0;
+    bool perf = false;
+    for (int k = 0; k < np; k++) {
+        if (pages[k] == PG_PERF) { list[n++] = -1; perf = true; }
+        else list[n++] = pages[k];
+    }
+    if (perf) list[n++] = PG_PERF; else list[n++] = -1;
+    int shown = perf ? n - 1 : n;
+    int h = (lv_obj_get_content_height(s_rail) - gap * (shown - 1)) / shown;
     int min_h = g_compact ? 24 : 22;
     if (h < min_h) h = min_h;
     lv_obj_t *sel = NULL;
@@ -3687,13 +3722,15 @@ static void build_rail(void) {
         if (T->frame == VT_FRAME_ELBOW && trip_centred()) {
             // A row of tabs: they share the width, down to a size a finger can hit, then scroll.
             int gapc = lv_obj_get_style_pad_column(s_rail, 0);
-            int w = (lv_obj_get_content_width(s_rail) - gapc * (n - 1)) / n;
+            int w = (lv_obj_get_content_width(s_rail) - gapc * (shown - 1)) / shown;
             if (w < (g_compact ? 44 : 60)) w = g_compact ? 44 : 60;
+            if (i < 0) { lv_obj_set_width(rail_menu_block(s_rail, lv_obj_get_content_height(s_rail)), w); continue; }
             lv_obj_t *b = trip_rail_block(s_rail, i, i == s_page, lv_obj_get_content_height(s_rail));
             lv_obj_set_width(b, w);
             if (i == s_page) sel = b;
             continue;
         }
+        if (i < 0) { rail_menu_block(s_rail, T->frame == VT_FRAME_ELBOW ? (h > 44 ? 44 : h) : (h < (g_compact ? 30 : 40) ? h : 0)); continue; }
         if (T->frame == VT_FRAME_ELBOW) {
             lv_obj_t *b = trip_rail_block(s_rail, i, i == s_page, h > 44 ? 44 : h);
             if (i == s_page) sel = b;
