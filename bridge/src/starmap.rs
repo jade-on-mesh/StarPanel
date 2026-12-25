@@ -281,7 +281,7 @@ pub fn parse_pois(j: &J) -> Vec<Poi> {
                 kind: text(&o["Type"]),
                 subtype: text(&o["POI_Subtype"]),
                 lat: num(&o["Latitude"]).unwrap_or(la),
-                lon: num(&o["Longitude"]).unwrap_or(lo),
+                lon: num(&o["Longitude"]).map(navcore::from_starmap_lon).unwrap_or(lo),
                 height_m: num(&o["Height"]).unwrap_or(0.0),
                 local_km,
                 qt_marker: num(&o["QTMarker"]).map(|x| x as i8).unwrap_or(-1),

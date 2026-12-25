@@ -5,7 +5,9 @@
 //! and turn about their own +Z axis: one turn every `rot_hours`, starting from `rot_adj` degrees at
 //! 2020-01-01 00:00 UTC (the convention StarMap's data and the community tools use). Positions on a
 //! body (StarMap's locations) are in kilometres in the body's turning frame. Latitude is up from the
-//! equator toward +Z; longitude is atan2(y, x) − 180°, so it runs −180..180 as the game shows it.
+//! equator toward +Z; longitude is atan2(y, x), −180..180, as VerseGuide, PlanetFab's maps and
+//! VerseTime count it. StarMap's own longitudes start on the other side of the body (180° away):
+//! `from_starmap_lon` turns them into ours.
 
 use std::f64::consts::PI;
 
@@ -93,13 +95,22 @@ pub fn latlon(local_km: V3) -> (f64, f64, f64) {
         return (0.0, 0.0, 0.0);
     }
     let lat = deg((local_km[2] / r).clamp(-1.0, 1.0).asin());
-    let lon360 = deg(local_km[1].atan2(local_km[0])).rem_euclid(360.0);
-    (lat, lon360 - 180.0, r)
+    (lat, wrap_lon(deg(local_km[1].atan2(local_km[0]))), r)
+}
+
+/// A longitude brought into −180..180.
+pub fn wrap_lon(lon: f64) -> f64 {
+    (lon + 180.0).rem_euclid(360.0) - 180.0
+}
+
+/// StarMap's longitude for a place as ours (and VerseGuide's and PlanetFab's): half a turn away.
+pub fn from_starmap_lon(lon: f64) -> f64 {
+    wrap_lon(lon + 180.0)
 }
 
 /// A point `r_km` from the centre at (lat, lon), in the turning frame.
 pub fn local_km(lat: f64, lon: f64, r_km: f64) -> V3 {
-    let l = rad(lon + 180.0);
+    let l = rad(lon);
     let p = rad(lat);
     [r_km * p.cos() * l.cos(), r_km * p.cos() * l.sin(), r_km * p.sin()]
 }
@@ -316,13 +327,41 @@ mod tests {
 
     #[test]
     fn starmaps_own_example_place() {
-        // Sand Cave #001 on Daymar: (94.70, −48.92, 275.46) km is 68.85°N 152.68°, 295.36 km out.
+        // Sand Cave #001 on Daymar: (94.70, −48.92, 275.46) km is 68.85°N 152.68° on StarMap, 295.36 km out.
         let (lat, lon, r) = latlon([94.703698105, -48.91564279, 275.455950373]);
         assert!((lat - 68.84554752).abs() < 1e-4, "{lat}");
-        assert!((lon - 152.68308162).abs() < 1e-4, "{lon}");
+        assert!((lon - from_starmap_lon(152.68308162)).abs() < 1e-4, "{lon}");
         assert!((r - 295.36).abs() < 0.01, "{r}");
         let back = local_km(lat, lon, r);
         assert!(dist(back, [94.703698105, -48.91564279, 275.455950373]) < 1e-6);
+    }
+
+    /// A /showlocation on Nyx I on 2026-12-25 that VerseGuide read as 47.43°, −101.55°, day, sunset
+    /// in 23 min. With longitudes counted from the other side the panel showed 02:28, at night.
+    #[test]
+    fn agrees_with_verseguide_on_nyx_i() {
+        let b = Body {
+            name: "Nyx I".into(),
+            system: "Nyx".into(),
+            kind: "Planet".into(),
+            pos: [6469339219.763, -3794425469.167, 0.0],
+            rot_hours: 2.48,
+            rot_adj: 117.37874734,
+            radius_m: 1_000_000.0,
+            om_radius_m: 1_439_593.0,
+            grid_radius_m: 2_000_000.0,
+        };
+        let star = [0.0, 0.0, 0.0];
+        let t = 1_798_228_641.0; // 19:57:21 UTC
+        let (lat, lon, _) = latlon(to_local_km(&b, [6468664030.662, -3794467925.878, 736433.135], t));
+        assert!((lat - 47.43).abs() < 0.01, "{lat}");
+        assert!((lon + 101.55).abs() < 0.1, "{lon}");
+        // From VerseGuide's own latitude and longitude, as when it gives the position.
+        let s = sun(&b, star, 47.4279, -101.5519, t).unwrap();
+        assert!(s.day);
+        assert!((s.set_in_s.unwrap() / 60.0 - 23.0).abs() < 1.5, "{:?}", s.set_in_s);
+        let (h, _) = local_clock(&b, star, 47.4279, -101.5519, t).unwrap();
+        assert_eq!(h, 14);
     }
 
     #[test]

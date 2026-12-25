@@ -1597,13 +1597,13 @@ mod tests {
         let daymar = data.container("Daymar").unwrap().body.clone();
         let t = 1_766_000_000.0;
         // 300 m up, about 4 km south-west of the derelict outpost (a degree is 5.1 km on Daymar).
-        let pos = nc::to_system_m(&daymar, nc::local_km(48.4, 129.5, 295.3), t);
+        let pos = nc::to_system_m(&daymar, nc::local_km(48.4, nc::from_starmap_lon(129.5), 295.3), t);
         // take_fix writes the track; keep that out of the user's folder in tests.
         std::env::set_var("STARSCREEN_DATA_DIR", std::env::temp_dir().join("starscreen-nav-test"));
         n.take_fix(Fix { pos, at: t, seq: 1 }, &data, None);
         let h = n.here.clone().unwrap();
         assert_eq!(h.body.as_deref(), Some("Daymar"));
-        assert!((h.lat - 48.4).abs() < 1e-6 && (h.lon - 129.5).abs() < 1e-6, "{} {}", h.lat, h.lon);
+        assert!((h.lat - 48.4).abs() < 1e-6 && (h.lon - nc::from_starmap_lon(129.5)).abs() < 1e-6, "{} {}", h.lat, h.lon);
         assert!((h.alt_m - 300.0).abs() < 0.5, "{}", h.alt_m);
         n.dest = Some(Target::Poi(107));
         let live = Snapshot::empty();
