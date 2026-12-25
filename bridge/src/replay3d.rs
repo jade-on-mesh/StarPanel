@@ -1,0 +1,280 @@
+//! The 3D flight replay: a recorded flight (recorder.rs) turned into a track the app draws in 3D,
+//! with what the panels showed at each moment. The game doesn't send a position, so the track is
+//! rebuilt from what it does send: speed and heading give the way over the ground, altitude (or
+//! radar altitude, or the climb rate when neither is known) the height. Quantum jumps aren't drawn
+//! as distance: the track breaks there and picks up where you arrive.
+
+use std::path::{Path, PathBuf};
+
+use anyhow::{bail, Result};
+use serde::Serialize;
+
+use crate::fields_gen::id;
+use crate::recorder::Playback;
+use crate::snapshot::Snapshot;
+use crate::wire::Value;
+
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct Sample {
+    /// Seconds from the start.
+    pub t: f32,
+    /// East, north, up in metres (rebuilt).
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+    pub speed: f32,
+    pub heading: f32,
+    pub shield: Option<f32>,
+    pub hull: Option<f32>,
+    pub g: f32,
+    /// Quantum travel under way.
+    pub quantum: bool,
+    pub landed: bool,
+    pub missile: bool,
+    /// The track starts again here (after a jump).
+    pub gap: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Event {
+    pub t: f32,
+    /// "takeoff", "landing", "quantum", "combat", "death".
+    pub kind: &'static str,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Replay {
+    pub ship: String,
+    pub len_s: f32,
+    pub samples: Vec<Sample>,
+    pub events: Vec<Event>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Listed {
+    pub file: String,
+    pub ship: String,
+    pub when: String,
+    pub len_s: f32,
+}
+
+/// The recorded flights, newest first.
+pub fn list(dir: &Path) -> Vec<Listed> {
+    let mut v: Vec<(std::time::SystemTime, Listed)> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.path().extension().is_some_and(|x| x == "vmfr"))
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let stem = name.trim_end_matches(".vmfr");
+            let (stamp, ship) = stem.split_once(' ').unwrap_or((stem, ""));
+            let when = chrono::NaiveDateTime::parse_from_str(stamp, "%Y%m%d-%H%M%S").map(|d| d.format("%b %-d, %H:%M").to_string()).unwrap_or_else(|_| stamp.to_owned());
+            let stats: Option<serde_json::Value> = std::fs::read(e.path().with_extension("json")).ok().and_then(|b| serde_json::from_slice(&b).ok());
+            let len_s = stats.as_ref().and_then(|s| s["dur_s"].as_f64()).unwrap_or(0.0) as f32;
+            Some((e.metadata().ok()?.modified().ok()?, Listed { file: name.clone(), ship: ship.replace('_', " "), when, len_s }))
+        })
+        .collect();
+    v.sort_by(|a, b| b.0.cmp(&a.0));
+    v.into_iter().map(|(_, l)| l).take(50).collect()
+}
+
+/// A flight file by name, only from the flights folder.
+pub fn path_of(dir: &Path, file: &str) -> Result<PathBuf> {
+    if file.is_empty() || file.contains(['/', '\\']) || file.contains("..") || !file.ends_with(".vmfr") {
+        bail!("not a flight");
+    }
+    let p = dir.join(file);
+    if !p.is_file() {
+        bail!("that flight isn't there any more");
+    }
+    Ok(p)
+}
+
+fn f(s: &Snapshot, i: u16) -> Option<f32> {
+    match s.get(i) {
+        // The game marks "no value" with a huge number (f32::MAX); nothing in a flight is that big.
+        Value::F32(v) if v.is_finite() && v.abs() < 1.0e9 => Some(*v),
+        _ => None,
+    }
+}
+
+fn u8v(s: &Snapshot, i: u16) -> Option<u8> {
+    match s.get(i) {
+        Value::U8(v) => Some(*v),
+        _ => None,
+    }
+}
+
+fn i32v(s: &Snapshot, i: u16) -> Option<i32> {
+    match s.get(i) {
+        Value::I32(v) => Some(*v),
+        _ => None,
+    }
+}
+
+pub fn load(path: &Path) -> Result<Replay> {
+    let mut p = Playback::load(path)?;
+    let len = p.len_s;
+    // At most about 3000 samples, at least two a second.
+    let step = (len / 3000.0).max(0.5);
+    let ship = path.file_stem().map(|s| s.to_string_lossy().split_once(' ').map(|(_, n)| n.replace('_', " ")).unwrap_or_default()).unwrap_or_default();
+    let mut samples = Vec::new();
+    let mut events = Vec::new();
+    let (mut x, mut y, mut z) = (0.0f32, 0.0f32, 0.0f32);
+    let mut heading = 0.0f32;
+    let mut prev: Option<(bool, bool, i32, i32)> = None; // landed, quantum, hits, deaths
+    let mut last_hit_t = -1000.0f32;
+    let mut gap = false;
+    let mut t = 0.0f32;
+    p.paused = false;
+    p.seek(0.0);
+    loop {
+        let s = p.advance(if t == 0.0 { 0.0 } else { step }).clone();
+        let speed = f(&s, id::SPEED).unwrap_or(0.0).abs();
+        if let Some(h) = f(&s, id::HEADING) {
+            heading = h;
+        }
+        let vsi = f(&s, id::VSI).unwrap_or(0.0);
+        let quantum = u8v(&s, id::QT_STATE) == Some(4);
+        let landed = matches!(s.get(id::LANDED), Value::Bool(true));
+        if quantum {
+            gap = true;
+        } else if t > 0.0 {
+            let horiz = (speed * speed - vsi * vsi).max(0.0).sqrt();
+            let a = heading.to_radians();
+            x += horiz * a.sin() * step;
+            y += horiz * a.cos() * step;
+            // Radar altitude isn't used: it sticks at a few tens of metres in space.
+            z = f(&s, id::ALTITUDE).unwrap_or(z + vsi * step);
+        }
+        let hits = i32v(&s, id::HIT_SEQ).unwrap_or(0);
+        let deaths = i32v(&s, id::DEATHS).unwrap_or(0);
+        if let Some((pl, pq, ph, pd)) = prev {
+            if pl && !landed {
+                events.push(Event { t, kind: "takeoff", text: "Take-off".into() });
+            }
+            if !pl && landed {
+                events.push(Event { t, kind: "landing", text: "Landed".into() });
+            }
+            if !pq && quantum {
+                events.push(Event { t, kind: "quantum", text: "Quantum jump".into() });
+            }
+            if hits > ph {
+                if t - last_hit_t > 60.0 {
+                    events.push(Event { t, kind: "combat", text: "Under fire".into() });
+                }
+                last_hit_t = t;
+            }
+            if deaths > pd {
+                events.push(Event { t, kind: "death", text: "Killed".into() });
+            }
+        }
+        prev = Some((landed, quantum, hits, deaths));
+        samples.push(Sample {
+            t,
+            x,
+            y,
+            z,
+            speed,
+            heading,
+            shield: f(&s, id::SHIELD_LEVEL),
+            hull: f(&s, id::HULL),
+            g: f(&s, id::G_CUR).unwrap_or(0.0),
+            quantum,
+            landed,
+            missile: matches!(u8v(&s, id::ANN_MISL), Some(3..=6)),
+            gap: !quantum && std::mem::take(&mut gap),
+        });
+        if t >= len {
+            break;
+        }
+        t = (t + step).min(len);
+    }
+    separate_legs(&mut samples);
+    // A flight that ended with the hull gone.
+    if samples.last().and_then(|s| s.hull).is_some_and(|h| h <= 0.001) && !events.iter().any(|e| e.kind == "death") {
+        events.push(Event { t: len, kind: "death", text: "Ship lost".into() });
+    }
+    Ok(Replay { ship, len_s: len, samples, events })
+}
+
+/// A quantum jump ends somewhere else entirely, so the leg after it is set beside the one before
+/// (joined by a dashed line on the page) rather than drawn over it.
+fn separate_legs(samples: &mut [Sample]) {
+    fn xspan(s: &[Sample]) -> (f32, f32) {
+        s.iter().fold((f32::MAX, f32::MIN), |(lo, hi), p| (lo.min(p.x), hi.max(p.x)))
+    }
+    let mut edges: Vec<usize> = vec![0];
+    edges.extend((1..samples.len()).filter(|&i| samples[i].gap));
+    if edges.len() == 1 {
+        return;
+    }
+    edges.push(samples.len());
+    let (lo, hi) = xspan(&samples[..edges[1]]);
+    let mut right = hi;
+    let mut widest = hi - lo;
+    let mut end_y = samples[edges[1] - 1].y;
+    for w in edges.windows(2).skip(1) {
+        let (a, b) = (w[0], w[1]);
+        let (x0, x1) = xspan(&samples[a..b]);
+        widest = widest.max(x1 - x0).max(2000.0);
+        let dx = right + widest * 0.25 - x0;
+        let dy = end_y - samples[a].y;
+        for p in &mut samples[a..b] {
+            p.x += dx;
+            p.y += dy;
+        }
+        right = x1 + dx;
+        end_y = samples[b - 1].y;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(x: f32, y: f32, gap: bool) -> Sample {
+        Sample { t: 0.0, x, y, z: 0.0, speed: 0.0, heading: 0.0, shield: None, hull: None, g: 0.0, quantum: false, landed: false, missile: false, gap }
+    }
+
+    #[test]
+    fn legs_after_a_jump_sit_beside() {
+        let mut v = vec![at(0.0, 0.0, false), at(0.0, 5000.0, false), at(0.0, 0.0, true), at(0.0, 5000.0, false)];
+        separate_legs(&mut v);
+        assert!(v[2].x > v[1].x + 100.0, "{:?}", v[2]);
+        assert_eq!(v[2].y, v[1].y);
+        assert_eq!(v[3].y - v[2].y, 5000.0);
+    }
+
+    #[test]
+    #[ignore]
+    fn real_flight() {
+        let p = std::path::PathBuf::from(std::env::var("FLIGHT").unwrap());
+        let r = load(&p).unwrap();
+        if let Ok(out) = std::env::var("REPLAY_OUT") {
+            std::fs::write(out, serde_json::to_string(&r).unwrap()).unwrap();
+        }
+        let (mut mx, mut my, mut mz) = (0f32, 0f32, 0f32);
+        for s in &r.samples {
+            mx = mx.max(s.x.abs());
+            my = my.max(s.y.abs());
+            mz = mz.max(s.z.abs());
+        }
+        println!("{} {:.0}s {} samples, extent {mx:.0} {my:.0} {mz:.0} m", r.ship, r.len_s, r.samples.len());
+        for e in &r.events {
+            println!("  {:.0}s {} {}", e.t, e.kind, e.text);
+        }
+        let top = r.samples.iter().map(|s| s.speed).fold(0f32, f32::max);
+        println!("top speed {top:.0}, gaps {}", r.samples.iter().filter(|s| s.gap).count());
+    }
+
+    #[test]
+    fn only_flight_files() {
+        let d = std::env::temp_dir();
+        assert!(path_of(&d, "../x.vmfr").is_err());
+        assert!(path_of(&d, "a/b.vmfr").is_err());
+        assert!(path_of(&d, "notes.txt").is_err());
+    }
+}

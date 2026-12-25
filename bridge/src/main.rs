@@ -30,6 +30,7 @@ mod lights;
 mod ticker;
 mod shaker;
 mod sounds;
+mod replay3d;
 mod combat;
 mod debrief;
 mod sessions;

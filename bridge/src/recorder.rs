@@ -270,8 +270,24 @@ impl Playback {
         let mut r = Reader::new(&rest[nl + 1..]);
         let mut frames = Vec::new();
         let mut keyframes = Vec::new();
+        // Recordings from before frames were timed by the PC's clock can have their times jump
+        // back and stick at 0 (the game's clock jumped). Those frames are spaced at the flight's
+        // own average rate so the whole flight still plays.
+        let (mut raw_prev, mut fixed, mut stuck) = (0u32, 0u32, false);
         while !r.at_end() {
-            let Some(t_ms) = r.u32() else { break };
+            let Some(raw) = r.u32() else { break };
+            if raw < raw_prev {
+                stuck = true;
+            }
+            let step = if raw >= raw_prev && !(stuck && raw == raw_prev) {
+                raw - raw_prev
+            } else {
+                let avg = if frames.is_empty() { 50 } else { fixed / frames.len().max(1) as u32 };
+                avg.clamp(20, 1000)
+            };
+            raw_prev = raw;
+            fixed = fixed.saturating_add(step);
+            let t_ms = fixed;
             let Some(n) = r.u16() else { break };
             let mut entries = Vec::with_capacity((n & 0x7fff) as usize);
             let mut ok = true;
@@ -494,11 +510,11 @@ impl Recorder {
         if self.dir.is_none() {
             return;
         }
+        // Frames are timed by this PC's own clock: the game's can jump back (a server change),
+        // which once left every later frame of a flight at 0 s. The game's time still dates the
+        // flight (start()).
         let epoch = *self.epoch.get_or_insert(now);
-        let now = match s.get(id::GAME_TIME_MS) {
-            Value::I64(v) if *v > 0 => *v,
-            _ => now.duration_since(epoch).as_millis() as i64,
-        };
+        let now = now.duration_since(epoch).as_millis() as i64;
         let flying = sb(s, id::VEH_PRESENT) && matches!(s.get(id::GAME_STATE), Value::U8(3));
         if flying {
             self.absent_since = None;
@@ -634,6 +650,23 @@ mod tests {
                 println!("t{k} plants {} eng {} wpn {} cool {} life {} grav {} sens {} sgen {} semit {} veh {} loco {}", f(id::PWR_PLANTS), f(id::PWR_ENGINES), f(id::PWR_WEAPONS), f(id::PWR_COOLERS), f(id::PWR_LIFE), f(id::PWR_GRAVITY), f(id::PWR_SENSORS), f(id::PWR_SHIELD_GEN), f(id::PWR_SHIELD_EMIT), f(id::VEH_PRESENT), f(id::LOCOMOTION));
             }
         }
+    }
+
+    #[test]
+    fn clock_jumping_back_still_plays() {
+        // Frames at 0, 100, 200 ms, then the game's clock jumped back and stuck at 0.
+        let mut b = b"VMFR1\n{\"ship\":\"X\"}\n".to_vec();
+        for t in [0u32, 100, 200, 0, 0, 0] {
+            b.extend(t.to_le_bytes());
+            b.extend(0u16.to_le_bytes());
+        }
+        let dir = std::env::temp_dir().join(format!("ss-clock-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("x.vmfr");
+        std::fs::write(&path, b).unwrap();
+        let p = Playback::load(&path).unwrap();
+        assert!((0.3..0.6).contains(&p.len_s), "{}", p.len_s);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     fn flying(speed: f32, t_ms: i64) -> Snapshot {

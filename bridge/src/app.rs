@@ -1013,6 +1013,16 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 Err(e) => json_ok(&stream, &json!({"ok": false, "msg": format!("{e}")})),
             }
         }
+        ("GET", "/api/replay/list") => {
+            json_ok(&stream, &json!({"ok": true, "flights": crate::replay3d::list(&crate::recorder::default_dir())}))
+        }
+        ("GET", "/api/replay") => {
+            let file = url_decode(&req.param("f").unwrap_or_default());
+            match crate::replay3d::path_of(&crate::recorder::default_dir(), &file).and_then(|p| crate::replay3d::load(&p)) {
+                Ok(r) => json_ok(&stream, &json!({"ok": true, "replay": r})),
+                Err(e) => json_ok(&stream, &json!({"ok": false, "msg": format!("{e:#}")})),
+            }
+        }
         ("GET", "/api/ticker") => {
             let c = crate::ticker::CONFIG.lock().expect("ticker").clone();
             let m = crate::ticker::MARKET.lock().expect("market").as_ref().map(|(t, l)| (t.elapsed().as_secs() / 60, l.clone()));

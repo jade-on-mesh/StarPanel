@@ -81,6 +81,14 @@ button.pill:disabled { cursor: default; background: transparent; color: var(--di
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 12px; }
 .stats .card { margin: 0; }
 .stats b { display: block; font-size: 24px; }
+#rp-cv { display: block; width: 100%; height: 380px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); cursor: grab; touch-action: none; margin-top: 8px; }
+#rp-cv:active { cursor: grabbing; }
+.rp-tl { position: relative; padding-top: 14px; margin-top: 6px; }
+.rp-tl input { width: 100%; }
+#rp-marks { position: absolute; left: 8px; right: 8px; top: 0; height: 14px; }
+#rp-marks button { position: absolute; transform: translateX(-50%); top: 0; width: 14px; height: 14px; padding: 0; border: 0; border-radius: 50%; font: 700 9px/14px system-ui, sans-serif; color: #fff; cursor: pointer; }
+.rp-read { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 8px; }
+.rp-read span b { color: var(--text); margin-left: 4px; }
 .chart { display: flex; align-items: flex-end; gap: 6px; height: 160px; border-bottom: 1px solid var(--line); }
 .chart div { flex: 1; background: var(--accent); border-radius: 3px 3px 0 0; min-height: 2px; }
 .grid2 { display: flex; flex-wrap: wrap; gap: 12px; }
@@ -549,6 +557,19 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
     <div class="card"><h2 data-i18n="card.instructor">Flight instructor</h2>
       <p class="dim">Drills graded from telemetry while you fly, out of 100; each one comes up as a card on your panels. Landings: how gently you touch down, the gear down by 60 m, the approach from 300 m. Quantum alignment: how quickly you go from aligning to travelling. Evasion: in a fight of 20 seconds or more, how few hits a minute you take and how much hull you keep. (The game doesn't say where pads are, so lining up isn't graded.)</p>
       <div id="ins-list"></div></div>
+    <div class="card" id="rp-card"><h2 data-i18n="card.replay">Flight replay</h2>
+      <p class="dim" data-i18n="rp.note">Watch a recorded flight again in 3D. The game doesn't send your position, so the track is rebuilt from your speed, heading and climb rate: its shape is close, not exact. A quantum jump shows as a dashed line, with the leg after it set beside the one before. Drag to turn it, scroll to zoom.</p>
+      <div class="row"><label for="rp-sel" class="dim" data-i18n="rp.flight">Flight</label><select id="rp-sel" class="grow"></select><span id="rp-msg" class="dim" aria-live="polite"></span></div>
+      <p id="rp-none" class="dim hide" data-i18n="rp.none">No recorded flights yet: they're saved while you fly with StarScreen running.</p>
+      <div id="rp-box" class="hide">
+        <canvas id="rp-cv" role="img" aria-label="3D track of the flight" data-i18n-aria-label="rp.canvas"></canvas>
+        <div class="rp-tl"><div id="rp-marks"></div><input type="range" id="rp-t" min="0" max="1" step="0.1" value="0" aria-label="Time" data-i18n-aria-label="rp.time"></div>
+        <div class="row"><button class="btn" id="rp-play" data-i18n="rp.play">Play</button>
+          <label for="rp-spd" class="dim" data-i18n="rp.speed">Speed</label><select id="rp-spd" style="width:auto"><option value="1">1×</option><option value="4">4×</option><option value="16" selected>16×</option><option value="60">60×</option></select>
+          <span class="grow"></span><button class="btn ghost" id="rp-rec" data-i18n="rp.export">Export clip</button></div>
+        <div class="rp-read" id="rp-read"></div>
+      </div>
+    </div>
     <div class="card"><h2 data-i18n="lb.earnings">Earnings per session</h2><div class="chart" id="lb-chart" role="img" aria-label="Earnings per session"></div></div>
     <div class="grid2">
       <div class="card"><h2 data-i18n="lb.bests">Personal bests</h2><table><tbody id="lb-bests"></tbody></table></div>
@@ -1030,7 +1051,7 @@ function show(tab) {
   document.querySelectorAll("main > section").forEach((s) => s.classList.toggle("hide", s.id !== tab));
   document.querySelectorAll("nav button").forEach((b) => b.setAttribute("aria-current", b.dataset.tab === tab ? "page" : "false"));
   if (tab === "flash") scan();
-  if (tab === "logbook") { loadLogbook(); insLoad(); }
+  if (tab === "logbook") { loadLogbook(); insLoad(); rpList(); }
   if (tab === "themes") loadThemes();
   if (tab === "mypage") loadMyPage();
   if (tab === "mytheme") loadMyTheme();
@@ -1684,6 +1705,202 @@ async function loadLogbook() {
     .map(([k, v]) => `<tr><td class="dim">${k}</td><td>${esc(v)}</td></tr>`).join("");
   $("lb-rows").innerHTML = ss.slice(-10).reverse().map((s) => `<tr><td>${esc(new Date(s.start * 1000).toLocaleString(locale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }))}</td><td>${esc(s.ships || "-")}${s.what ? " · " + esc(s.what) : ""}</td><td>${fmtK(s.earned || 0)}</td><td>${fmtDur(s.secs || 0)}</td><td>${esc(s.server || "-")}</td></tr>`).join("");
 }
+
+// ---- Flight replay -----------------------------------------------------------------------------
+const RP = { r: null, yaw: -0.6, pitch: 0.8, zoom: 1, t: 0, playing: false, last: 0, rec: null, list: [], box: null, drag: null };
+const RP_EV = { takeoff: ["T", "#11795B"], landing: ["L", "#11795B"], quantum: ["Q", "#6B4FBF"], combat: ["C", "#C2410C"], death: ["✕", "#9B1C1C"] };
+const RP_RAMP = ["#2F6FD6", "#0E9F8A", "#D08A00", "#D2382C"];
+function rpRamp(f) {
+  f = Math.max(0, Math.min(1, f || 0)) * 3;
+  const i = Math.min(2, Math.floor(f)), k = f - i, a = RP_RAMP[i], b = RP_RAMP[i + 1];
+  const m = (o) => { const x = parseInt(a.substr(o, 2), 16), y = parseInt(b.substr(o, 2), 16); return Math.round(x + (y - x) * k); };
+  return `rgb(${m(1)},${m(3)},${m(5)})`;
+}
+const rpClock = (s) => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, "0"); return h ? `${h}:${String(m).padStart(2, "0")}:${x}` : `${m}:${x}`; };
+async function rpList() {
+  let r;
+  try { r = await api("/api/replay/list"); } catch (e) { return; }
+  RP.list = r.flights || [];
+  $("rp-none").classList.toggle("hide", RP.list.length > 0);
+  if (!RP.list.length) $("rp-box").classList.add("hide");
+  const cur = $("rp-sel").value;
+  $("rp-sel").innerHTML = RP.list.map((f) => `<option value="${esc(f.file)}">${esc(f.when)} · ${esc(f.ship)}${f.len_s ? " · " + esc(rpClock(f.len_s)) : ""}</option>`).join("");
+  if (cur && RP.list.some((f) => f.file === cur)) $("rp-sel").value = cur;
+  if (!RP.r && RP.list.length) rpLoad($("rp-sel").value);
+}
+async function rpLoad(file) {
+  rpPause();
+  $("rp-msg").textContent = t("rp.loading");
+  let r;
+  try { r = await api("/api/replay?f=" + encodeURIComponent(file)); } catch (e) { r = { ok: false, msg: String(e) }; }
+  if (!r.ok) { $("rp-msg").textContent = r.msg || ""; $("rp-msg").className = "warn"; return; }
+  $("rp-msg").textContent = ""; $("rp-msg").className = "dim";
+  const R = RP.r = r.replay, ss = R.samples;
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity, top = 1;
+  for (const s of ss) { x0 = Math.min(x0, s.x); x1 = Math.max(x1, s.x); y0 = Math.min(y0, s.y); y1 = Math.max(y1, s.y); z0 = Math.min(z0, s.z); z1 = Math.max(z1, s.z); top = Math.max(top, s.speed); }
+  const span = Math.max(x1 - x0, y1 - y0, 50), zr = z1 - z0;
+  // Height is usually tiny next to tens of km of track, so it's stretched until it shows.
+  const zs = zr > 0.5 ? Math.max(1, Math.min(50, Math.round(0.3 * span / zr))) : 1;
+  RP.box = { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, span, z0, zr, zs, top };
+  RP.t = 0; RP.zoom = 1;
+  $("rp-t").max = String(R.len_s || 1); $("rp-t").value = "0";
+  $("rp-marks").innerHTML = (R.events || []).map((e, i) => { const [l, c] = RP_EV[e.kind] || ["•", "#4A5C7A"]; return `<button type="button" data-i="${i}" title="${esc(rpClock(e.t))} ${esc(e.text)}" aria-label="${esc(rpClock(e.t))} ${esc(e.text)}" style="left:${(100 * e.t / (R.len_s || 1)).toFixed(2)}%;background:${c}">${l}</button>`; }).join("");
+  $("rp-box").classList.remove("hide");
+  rpDraw();
+}
+function rpAt(tm) {
+  const ss = RP.r.samples;
+  let lo = 0, hi = ss.length - 1;
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (ss[mid].t <= tm) lo = mid; else hi = mid - 1; }
+  const a = ss[lo], b = ss[lo + 1];
+  if (!b || b.gap || a.quantum || b.t <= a.t) return { i: lo, s: a, x: a.x, y: a.y, z: a.z, speed: a.speed };
+  const k = Math.max(0, Math.min(1, (tm - a.t) / (b.t - a.t)));
+  return { i: lo, s: a, x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k, speed: a.speed + (b.speed - a.speed) * k };
+}
+function rpDraw() {
+  const cv = $("rp-cv"), R = RP.r, B = RP.box;
+  if (!R || !B || $("rp-box").classList.contains("hide")) return;
+  const dpr = window.devicePixelRatio || 1;
+  if (!RP.rec) {
+    const w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr);
+    if (w && (cv.width !== w || cv.height !== h)) { cv.width = w; cv.height = h; }
+  }
+  const W = cv.width, H = cv.height, g = cv.getContext("2d"), css = getComputedStyle(document.documentElement);
+  const col = (n) => css.getPropertyValue(n).trim();
+  const k = Math.min(W, H) * 0.42 * RP.zoom, cy = Math.cos(RP.yaw), sy = Math.sin(RP.yaw), cp = Math.cos(RP.pitch), sp = Math.sin(RP.pitch);
+  const P = (x, y, z) => {
+    const X = (x - B.cx) / B.span, Y = (y - B.cy) / B.span, Z = ((z - B.z0) - B.zr / 2) * B.zs / B.span;
+    const rx = X * cy - Y * sy, ry = X * sy + Y * cy;
+    return [W / 2 + rx * k, H / 2 - (ry * sp + Z * cp) * k];
+  };
+  const floor = B.z0;
+  g.fillStyle = col("--bg"); g.fillRect(0, 0, W, H);
+  // Ground grid under the lowest point of the flight.
+  g.strokeStyle = col("--line"); g.lineWidth = dpr;
+  g.beginPath();
+  for (let i = -5; i <= 5; i++) {
+    const v = B.span * i / 10 * 1.2;
+    let a = P(B.cx + v, B.cy - B.span * 0.6, floor), b = P(B.cx + v, B.cy + B.span * 0.6, floor); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]);
+    a = P(B.cx - B.span * 0.6, B.cy + v, floor); b = P(B.cx + B.span * 0.6, B.cy + v, floor); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]);
+  }
+  g.stroke();
+  const ss = R.samples, now = rpAt(RP.t);
+  const linked = (a, b) => !b.gap && !a.quantum && !b.quantum;
+  // Shadow on the ground.
+  g.strokeStyle = col("--line"); g.lineWidth = 2 * dpr; g.beginPath();
+  for (let i = 0; i + 1 < ss.length; i++) { if (!linked(ss[i], ss[i + 1])) continue; const a = P(ss[i].x, ss[i].y, floor), b = P(ss[i + 1].x, ss[i + 1].y, floor); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); }
+  g.stroke();
+  // The track, coloured by speed; the part still to come is faint.
+  g.lineCap = "round"; g.lineWidth = 2.5 * dpr;
+  for (let i = 0; i + 1 < ss.length; i++) {
+    if (!linked(ss[i], ss[i + 1])) continue;
+    const a = P(ss[i].x, ss[i].y, ss[i].z), b = P(ss[i + 1].x, ss[i + 1].y, ss[i + 1].z);
+    g.globalAlpha = i < now.i ? 1 : 0.28; g.strokeStyle = rpRamp(ss[i].speed / B.top);
+    g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
+  }
+  g.globalAlpha = 1;
+  // Quantum jumps: a dashed line from where the jump began to where the next leg starts.
+  g.strokeStyle = RP_EV.quantum[1]; g.lineWidth = 1.5 * dpr; g.setLineDash([6 * dpr, 5 * dpr]); g.beginPath();
+  for (let i = 1, from = null; i < ss.length; i++) {
+    if (ss[i].quantum && !ss[i - 1].quantum) from = ss[i - 1];
+    if (ss[i].gap && from) { const a = P(from.x, from.y, from.z), b = P(ss[i].x, ss[i].y, ss[i].z); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); from = null; }
+  }
+  g.stroke(); g.setLineDash([]);
+  // Events on the track.
+  g.font = `700 ${Math.round(9 * dpr)}px system-ui, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
+  for (const e of R.events || []) {
+    const p = rpAt(e.t), q = P(p.x, p.y, p.z), [l, c] = RP_EV[e.kind] || ["•", "#4A5C7A"];
+    g.fillStyle = c; g.beginPath(); g.arc(q[0], q[1], 7 * dpr, 0, 7); g.fill();
+    g.fillStyle = "#fff"; g.fillText(l, q[0], q[1] + 0.5);
+  }
+  // The ship: a pointer along its heading, and a drop line to the ground.
+  const m = P(now.x, now.y, now.z), gnd = P(now.x, now.y, floor);
+  g.strokeStyle = col("--dim"); g.lineWidth = dpr; g.setLineDash([3 * dpr, 3 * dpr]); g.beginPath(); g.moveTo(m[0], m[1]); g.lineTo(gnd[0], gnd[1]); g.stroke(); g.setLineDash([]);
+  const hr = (now.s.heading || 0) * Math.PI / 180, ahead = P(now.x + Math.sin(hr) * B.span * 0.04 / RP.zoom, now.y + Math.cos(hr) * B.span * 0.04 / RP.zoom, now.z);
+  let dx = ahead[0] - m[0], dy = ahead[1] - m[1]; const dl = Math.hypot(dx, dy) || 1; dx /= dl; dy /= dl;
+  const L = 13 * dpr;
+  g.fillStyle = col("--text"); g.strokeStyle = col("--bg"); g.lineWidth = 2 * dpr;
+  g.beginPath(); g.moveTo(m[0] + dx * L, m[1] + dy * L); g.lineTo(m[0] - dx * L * 0.6 - dy * L * 0.55, m[1] - dy * L * 0.6 + dx * L * 0.55); g.lineTo(m[0] - dx * L * 0.3, m[1] - dy * L * 0.3); g.lineTo(m[0] - dx * L * 0.6 + dy * L * 0.55, m[1] - dy * L * 0.6 - dx * L * 0.55); g.closePath();
+  g.stroke(); g.fill();
+  // Labels drawn into the picture so an exported clip carries them.
+  const fs = Math.round(12 * dpr), pad = 10 * dpr;
+  g.textAlign = "left"; g.textBaseline = "top";
+  g.font = `700 ${Math.round(14 * dpr)}px system-ui, sans-serif`; g.fillStyle = col("--text"); g.fillText(R.ship || "", pad, pad);
+  g.font = `${fs}px system-ui, sans-serif`; g.fillStyle = col("--dim");
+  g.fillText(`${rpClock(RP.t)} / ${rpClock(R.len_s)}   ${Math.round(now.speed)} m/s${now.s.quantum ? "   " + t("rp.quantum") : ""}`, pad, pad + 20 * dpr);
+  // Speed key.
+  const kw = 120 * dpr, ky = H - pad - 8 * dpr, grad = g.createLinearGradient(pad, 0, pad + kw, 0);
+  RP_RAMP.forEach((c, i) => grad.addColorStop(i / 3, c));
+  g.fillStyle = grad; g.fillRect(pad, ky, kw, 6 * dpr);
+  g.fillStyle = col("--dim"); g.textBaseline = "bottom";
+  g.fillText(t("rp.key_slow"), pad, ky - 3 * dpr);
+  g.textAlign = "right"; g.fillText(`${t("rp.key_fast")} ${Math.round(B.top)} m/s`, pad + kw + 60 * dpr, ky - 3 * dpr);
+  if (B.zs > 1) { g.fillText(t("rp.stretch", { n: B.zs }), W - pad, H - pad); }
+  rpRead(now);
+}
+function rpRead(now) {
+  const s = now.s, pc = (v) => v == null ? "-" : Math.round(v * 100) + "%";
+  const items = [[t("rp.time"), rpClock(RP.t)], [t("rp.spd"), Math.round(now.speed) + " m/s"], [t("rp.shield"), pc(s.shield)], [t("rp.hull"), pc(s.hull)], [t("rp.g"), (s.g || 0).toFixed(1)]];
+  let flags = "";
+  if (s.quantum) flags += ` <span class="ok">${esc(t("rp.quantum"))}</span>`;
+  if (s.landed) flags += ` <span class="dim">${esc(t("rp.landed"))}</span>`;
+  if (s.missile) flags += ` <span class="warn">${esc(t("rp.missile"))}</span>`;
+  $("rp-read").innerHTML = items.map(([a, b]) => `<span class="dim">${esc(a)}<b>${esc(b)}</b></span>`).join("") + flags;
+  $("rp-t").value = String(RP.t);
+}
+function rpTick(ts) {
+  if (!RP.playing || !RP.r) return;
+  const dt = RP.last ? (ts - RP.last) / 1000 : 0; RP.last = ts;
+  RP.t = Math.min(RP.r.len_s, RP.t + dt * Number($("rp-spd").value || 16));
+  rpDraw();
+  if (RP.t >= RP.r.len_s) { rpPause(); if (RP.rec) RP.rec.stop(); return; }
+  requestAnimationFrame(rpTick);
+}
+function rpPlay() {
+  if (!RP.r) return;
+  if (RP.t >= RP.r.len_s) RP.t = 0;
+  RP.playing = true; RP.last = 0; $("rp-play").textContent = t("rp.pause");
+  requestAnimationFrame(rpTick);
+}
+function rpPause() { RP.playing = false; $("rp-play").textContent = t("rp.play"); }
+$("rp-sel").onchange = () => rpLoad($("rp-sel").value);
+$("rp-play").onclick = () => RP.playing ? rpPause() : rpPlay();
+$("rp-t").oninput = () => { RP.t = Number($("rp-t").value); rpDraw(); };
+$("rp-marks").onclick = (ev) => { const b = ev.target.closest("button"); if (!b || !RP.r) return; RP.t = Math.max(0, RP.r.events[Number(b.dataset.i)].t - 5); rpDraw(); };
+{
+  const cv = $("rp-cv");
+  cv.addEventListener("pointerdown", (e) => { RP.drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener("pointermove", (e) => {
+    if (!RP.drag) return;
+    RP.yaw += (e.clientX - RP.drag[0]) * 0.01; RP.pitch = Math.max(0.05, Math.min(1.55, RP.pitch + (e.clientY - RP.drag[1]) * 0.01));
+    RP.drag = [e.clientX, e.clientY]; if (!RP.playing) rpDraw();
+  });
+  cv.addEventListener("pointerup", () => { RP.drag = null; });
+  cv.addEventListener("pointercancel", () => { RP.drag = null; });
+  cv.addEventListener("wheel", (e) => { e.preventDefault(); RP.zoom = Math.max(0.3, Math.min(40, RP.zoom * Math.exp(-e.deltaY * 0.0015))); if (!RP.playing) rpDraw(); }, { passive: false });
+  window.addEventListener("resize", () => { if (!RP.playing) rpDraw(); });
+}
+$("rp-rec").onclick = () => {
+  if (RP.rec) { RP.rec.stop(); return; }
+  const cv = $("rp-cv");
+  if (!cv.captureStream || !window.MediaRecorder) { $("rp-msg").textContent = t("rp.no_rec"); $("rp-msg").className = "warn"; return; }
+  const type = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"].find((x) => MediaRecorder.isTypeSupported(x)) || "";
+  const rec = new MediaRecorder(cv.captureStream(30), type ? { mimeType: type, videoBitsPerSecond: 6000000 } : {});
+  const parts = [];
+  rec.ondataavailable = (e) => { if (e.data && e.data.size) parts.push(e.data); };
+  rec.onstop = () => {
+    RP.rec = null; $("rp-rec").textContent = t("rp.export"); rpPause();
+    const name = ((RP.r && RP.r.ship) || "flight").replace(/[^A-Za-z0-9 _.-]/g, "").trim() + " replay.webm";
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob(parts, { type: "video/webm" })); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    $("rp-msg").textContent = t("rp.saved", { name }); $("rp-msg").className = "ok";
+  };
+  RP.rec = rec; rec.start(1000);
+  $("rp-rec").textContent = t("rp.stop");
+  rpPlay();
+};
 
 let voskPoll = 0;
 async function voskRefresh() {
