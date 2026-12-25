@@ -706,6 +706,9 @@ talk key, and **Save**. Windows only for listening and speaking.
   jump points, founding...) and two more in part; articles are kept a month. The
   [Star Citizen Wiki](https://starcitizen.tools) (CC BY-SA) fills in what the Galactapedia doesn't
   cover. It answers in character in a sentence or three. The conversation shows in the app.
+- **Speakers:** pick where the companion's voice plays (Options › Voice companion › *Speakers*): your
+  speakers, a headset or any other output, with *Test* to hear which is which. If the one you picked
+  is unplugged, the default plays it.
 - **Your own game stays home.** Questions about your ship and session (fuel, arrival, who is
   shooting, where you are, status, best contract, trade run, this rock, servers) are caught before
   anything is sent and answered on your PC by the Windows voice. The brain gets your words and the

@@ -8,6 +8,19 @@ use std::time::Duration;
 /// How loud played sound is, 0-100 (the ElevenLabs voice's volume setting).
 pub static VOLUME: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(100);
 
+/// The speakers the companion's voice plays on: a name from `list_outputs` (empty: the system's
+/// default). Matched loosely, so a device that's been renamed by Windows still works.
+pub static OUTPUT: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+fn output() -> Option<String> {
+    OUTPUT.lock().ok().map(|o| o.trim().to_owned()).filter(|o| !o.is_empty())
+}
+
+/// The sound outputs the companion can play on (Windows' wave outputs; PulseAudio/PipeWire sinks).
+pub fn list_outputs() -> Vec<String> {
+    imp::list_outputs()
+}
+
 /// The companion's voice as it plays, for the panels' waveform: a level per 25 ms bar, and the
 /// moment the first sample left the speakers (from the sound card's own play position).
 pub struct Shown {
@@ -96,7 +109,13 @@ mod imp {
         unsafe {
             let mut h: HWAVEOUT = std::ptr::null_mut();
             let f = fmt(rate);
-            let r = waveOutOpen(&mut h, WAVE_MAPPER, &f, 0, 0, CALLBACK_NULL);
+            // A chosen output goes through the wave mapper (WAVE_MAPPED), which converts to its own
+            // format; if it's gone (unplugged), the default speakers.
+            let dev = out_device(super::output().as_deref());
+            let mut r = waveOutOpen(&mut h, dev, &f, 0, 0, CALLBACK_NULL | if dev != WAVE_MAPPER { 0x0004 } else { 0 });
+            if r != 0 && dev != WAVE_MAPPER {
+                r = waveOutOpen(&mut h, WAVE_MAPPER, &f, 0, 0, CALLBACK_NULL);
+            }
             if r != 0 {
                 bail!("can't open the speakers (wave error {r})");
             }
@@ -197,6 +216,46 @@ mod imp {
                 waveOutClose(self.h);
             }
         }
+    }
+
+    fn out_name(id: u32) -> Option<String> {
+        unsafe {
+            let mut caps: WAVEOUTCAPSW = std::mem::zeroed();
+            if waveOutGetDevCapsW(id as usize, &mut caps, std::mem::size_of::<WAVEOUTCAPSW>() as u32) != 0 {
+                return None;
+            }
+            let pname = caps.szPname;
+            Some(String::from_utf16_lossy(&pname).trim_end_matches('\0').trim().to_owned()).filter(|n| !n.is_empty())
+        }
+    }
+
+    /// Windows' sound outputs, by the names the wave API gives (cut at 31 characters).
+    pub fn list_outputs() -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for id in 0..unsafe { waveOutGetNumDevs() } {
+            if let Some(n) = out_name(id) {
+                if !out.contains(&n) {
+                    out.push(n);
+                }
+            }
+        }
+        out
+    }
+
+    /// The output whose name matches `want` (case ignored), else the Windows default.
+    fn out_device(want: Option<&str>) -> u32 {
+        let Some(want) = want.map(|w| w.trim().to_lowercase()).filter(|w| !w.is_empty()) else { return WAVE_MAPPER };
+        let n = unsafe { waveOutGetNumDevs() };
+        // An exact name first, then one containing it (or cut short from it).
+        for exact in [true, false] {
+            for id in 0..n {
+                let Some(name) = out_name(id).map(|s| s.to_lowercase()) else { continue };
+                if (exact && name == want) || (!exact && (name.contains(&want) || want.starts_with(&name))) {
+                    return id;
+                }
+            }
+        }
+        WAVE_MAPPER
     }
 
     /// The input device whose name contains `want` (case ignored), else the Windows default.
@@ -334,11 +393,24 @@ mod imp {
         }
     }
 
+    /// PulseAudio/PipeWire sinks, by name.
+    pub fn list_outputs() -> Vec<String> {
+        match Command::new("pactl").args(["list", "short", "sinks"]).output() {
+            Ok(o) => String::from_utf8_lossy(&o.stdout).lines().filter_map(|l| l.split('\t').nth(1)).map(str::to_owned).collect(),
+            Err(_) => Vec::new(),
+        }
+    }
+
     pub fn play(samples: &[i16], rate: u32, stop: &AtomicBool) -> Result<()> {
         use std::io::Write;
         let r = rate.to_string();
+        let dev = super::output().map(|d| format!("--device={d}"));
+        let mut pacat = vec!["--playback", "--raw", "--format=s16le", "--channels=1", "--rate", &r];
+        if let Some(d) = dev.as_deref() {
+            pacat.push(d);
+        }
         let tries: [(&str, Vec<&str>); 2] = [
-            ("pacat", vec!["--playback", "--raw", "--format=s16le", "--channels=1", "--rate", &r]),
+            ("pacat", pacat),
             ("aplay", vec!["-q", "-f", "S16_LE", "-c", "1", "-r", &r, "-t", "raw"]),
         ];
         for (prog, args) in tries {

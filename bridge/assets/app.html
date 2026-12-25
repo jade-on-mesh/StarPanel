@@ -775,6 +775,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       </div>
       <label class="cp-b cp-builtin sw"><input type="checkbox" id="cp-lgpu"><span><b>Run the model on the graphics card</b><span class="dim">Much quicker answers, but it takes graphics memory from the game (about the model's size). Off: it runs on the processor, at low priority so the game comes first.</span></span></label>
       <div class="fields hide" id="cp-ldev-row"><label>Graphics card <select id="cp-ldev"></select><span class="dim">This PC has more than one. Pick the one that runs the model; a second card keeps it off the game's.</span></label></div>
+      <div class="fields"><label for="cp-out"><span data-i18n="cp.output">Speakers</span> <span class="row" style="gap:8px;align-items:center"><select id="cp-out" style="flex:1"><option value="" data-i18n="cp.output.default">System default</option></select><button class="btn ghost" id="cp-out-test" type="button" data-i18n="cp.output.test">Test</button></span><span class="dim" data-i18n="cp.output.note">Where the companion's voice plays: your speakers, a headset or another output. If it's unplugged, the default plays it.</span></label></div>
       <div class="fields"><label for="cp-vol"><span data-i18n="cp.volume">Volume</span> <span class="row" style="gap:8px;align-items:center"><input type="range" id="cp-vol" min="0" max="100" step="5" style="flex:1"><span id="cp-vol-t" class="dim" style="min-width:3em">100%</span></span></label></div>
       <label class="sw"><input type="checkbox" id="cp-warn"><span><b data-i18n="cp.warnings">Warnings in this voice</b><span class="dim" data-i18n="cp.warnings.note">The fixed cockpit warnings ("Shields down.", "Incoming missile.") are made once in your ElevenLabs voice and kept on this PC. No game numbers are sent; anything else is said by Windows.</span></span></label>
       <label class="sw"><input type="checkbox" id="cp-react"><span><b data-i18n="cp.reacts">Reacts to what happens</b><span class="dim" data-i18n="cp.reacts.note">A word in character when you power up, jump, arrive, land, take off, score a kill, take a new contract or go down. The lines are fixed text, made once in your voice and kept on this PC: nothing from the game is sent.</span></span></label>
@@ -2269,6 +2270,20 @@ async function refresh() {
   if (atEnd) lt.scrollTop = lt.scrollHeight;
 }
 
+async function loadOutputs(current) {
+  const sel = $("cp-out");
+  if (!sel) return;
+  while (sel.options.length > 1) sel.remove(1);
+  const add = (v) => { const o = document.createElement("option"); o.value = v; o.textContent = v; sel.appendChild(o); };
+  if (current) add(current);  // keep the saved choice even if it's unplugged right now
+  sel.value = current;
+  try {
+    const r = await api("/api/outputs");
+    for (const m of r.outputs || []) if (m !== current) add(m);
+    sel.value = current;
+  } catch (e) { /* keep the default */ }
+}
+
 async function loadMics(current) {
   const sel = $("mic-select");
   if (!sel) return;
@@ -3038,7 +3053,7 @@ async function cpLoad(full) {
     $("cp-brain").value = c.brain || "claude";
     $("cp-agent").value = c.agent_id || ""; $("cp-cmodel").value = c.claude_model || "";
     $("cp-base").value = c.openai_base || ""; $("cp-omodel").value = c.openai_model || "";
-    $("cp-ptt").value = c.ptt || ""; $("cp-name").value = c.name || ""; $("cp-warn").checked = !!c.warnings; $("cp-react").checked = c.reactions !== false; $("cp-chat").checked = c.chatter !== false; $("cp-strict").checked = !!c.strict_lore; $("cp-quietradio").checked = !!c.quiet_radio; $("cp-fx").value = c.effect || ""; $("cp-vol").value = c.volume ?? 100; $("cp-vol-t").textContent = $("cp-vol").value + "%";
+    $("cp-ptt").value = c.ptt || ""; $("cp-name").value = c.name || ""; $("cp-warn").checked = !!c.warnings; $("cp-react").checked = c.reactions !== false; $("cp-chat").checked = c.chatter !== false; $("cp-strict").checked = !!c.strict_lore; $("cp-quietradio").checked = !!c.quiet_radio; $("cp-fx").value = c.effect || ""; $("cp-vol").value = c.volume ?? 100; $("cp-vol-t").textContent = $("cp-vol").value + "%"; loadOutputs(c.output || "");
     $("cp-offline").checked = !!c.offline_voice;
     await llmLoad();
     if (c.builtin_model) $("cp-lmodel").value = c.builtin_model;
@@ -3092,7 +3107,7 @@ $("cp-save").onclick = async () => {
   const r = await api("/api/companion", {
     eleven_key: $("cp-ekey").value, claude_key: $("cp-ckey").value, openai_key: $("cp-okey").value,
     voice_id: $("cp-voice").value, brain: $("cp-brain").value, agent_id: $("cp-agent").value, claude_model: $("cp-cmodel").value,
-    openai_base: $("cp-base").value, openai_model: $("cp-omodel").value, ptt: $("cp-ptt").value, name: $("cp-name").value, warnings: $("cp-warn").checked, volume: Number($("cp-vol").value),
+    openai_base: $("cp-base").value, openai_model: $("cp-omodel").value, ptt: $("cp-ptt").value, name: $("cp-name").value, warnings: $("cp-warn").checked, volume: Number($("cp-vol").value), output: $("cp-out").value,
     reactions: $("cp-react").checked, chatter: $("cp-chat").checked, strict_lore: $("cp-strict").checked, quiet_radio: $("cp-quietradio").checked, effect: $("cp-fx").value,
     offline_voice: $("cp-offline").checked, local_voice: $("cp-lvoice").value, local_ears: $("cp-lears").value, builtin_model: $("cp-lmodel").value, builtin_gpu: $("cp-lgpu").checked, builtin_device: $("cp-ldev").value,
   });
@@ -3135,6 +3150,8 @@ setInterval(() => { if (!$("options").classList.contains("hide")) cpLoad(false);
 document.addEventListener("change", (e) => { if (e.target && e.target.id === "v-engine") voskRefresh(); });
 document.addEventListener("input", (e) => { if (e.target && e.target.id === "cp-vol") $("cp-vol-t").textContent = e.target.value + "%"; });
 // The volume takes effect when you let go of the slider, without Save.
+document.addEventListener("change", (e) => { if (e.target && e.target.id === "cp-out") api("/api/companion", { output: e.target.value }).catch(() => {}); });
+document.addEventListener("click", (e) => { if (e.target && e.target.id === "cp-out-test") api("/api/outputtest", { output: $("cp-out").value }).catch(() => {}); });
 document.addEventListener("change", (e) => { if (e.target && e.target.id === "cp-vol") api("/api/companion", { volume: Number(e.target.value) }).catch(() => {}); });
 document.addEventListener("click", async (e) => {
   const target = e.target;

@@ -1446,6 +1446,9 @@ pub struct Settings {
     pub quiet_radio: bool,
     /// "", "radio" or "helmet".
     pub effect: String,
+    /// The speakers the voice plays on (a name from voiceaudio::list_outputs; empty: the default).
+    #[serde(default)]
+    pub output: String,
     /// The model StarScreen downloads and runs (brain "builtin"): "small", "medium" or "large".
     #[serde(default)]
     pub builtin_model: String,
@@ -1541,6 +1544,7 @@ pub fn settings_file(data_dir: &std::path::Path) -> PathBuf {
 pub fn load_settings(data_dir: &std::path::Path) -> Settings {
     let s: Settings = std::fs::read(settings_file(data_dir)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     voiceaudio::VOLUME.store(s.volume.unwrap_or(100).min(100), std::sync::atomic::Ordering::Relaxed);
+    *voiceaudio::OUTPUT.lock().expect("output") = s.output.clone();
     s
 }
 

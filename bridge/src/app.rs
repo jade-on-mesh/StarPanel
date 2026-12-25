@@ -1251,7 +1251,7 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 "windows": cfg!(windows),
                 "has_eleven_key": !c.eleven_key.is_empty(), "has_claude_key": !c.claude_key.is_empty(), "has_openai_key": !c.openai_key.is_empty(),
                 "voice_id": c.voice_id, "brain": c.brain, "agent_id": c.agent_id, "claude_model": c.claude_model,
-                "openai_base": c.openai_base, "openai_model": c.openai_model, "ptt": c.ptt, "name": c.name, "warnings": c.warnings, "volume": c.volume.unwrap_or(100),
+                "openai_base": c.openai_base, "openai_model": c.openai_model, "ptt": c.ptt, "name": c.name, "warnings": c.warnings, "volume": c.volume.unwrap_or(100), "output": c.output,
                 "reactions": c.reactions.unwrap_or(true), "chatter": c.chatter.unwrap_or(true), "strict_lore": c.strict_lore, "quiet_radio": c.quiet_radio, "effect": c.effect,
                 "builtin_model": c.builtin_model, "builtin_gpu": c.builtin_gpu, "builtin_device": c.builtin_device, "offline_voice": c.offline_voice, "local_voice": c.local_voice, "local_ears": c.local_ears,
                 "ready": c.config().is_some(), "state": st.state, "error": st.error, "log": st.log,
@@ -1306,10 +1306,14 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 if let Some(v) = body["volume"].as_u64() {
                     c.volume = Some(v.min(100) as u8);
                 }
+                if let Some(v) = body["output"].as_str() {
+                    c.output = v.chars().filter(|c| !c.is_control()).take(120).collect::<String>().trim().to_owned();
+                }
             }
             crate::companion::save_settings(&data_dir(), &c)?;
             // The volume at once (the reload below takes a moment, and only when the voice is set up).
             crate::voiceaudio::VOLUME.store(c.volume.unwrap_or(100).min(100), std::sync::atomic::Ordering::Relaxed);
+            *crate::voiceaudio::OUTPUT.lock().expect("output") = c.output.clone();
             crate::companion::RELOAD.store(true, std::sync::atomic::Ordering::Relaxed);
             json_ok(&stream, &json!({"ok": true, "ready": c.config().is_some()}))
         }
@@ -1561,6 +1565,21 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             });
             let level = ((peak as f32 / 32767.0).sqrt() * 100.0).round() as i32;
             json_ok(&stream, &json!({"ok": r.is_ok(), "error": r.err().map(|e| format!("{e:#}")), "samples": samples, "peak": peak, "level": level}))
+        }
+        ("GET", "/api/outputs") => json_ok(&stream, &json!({"outputs": crate::voiceaudio::list_outputs()})),
+        ("POST", "/api/outputtest") => {
+            // A short tone on the chosen speakers, so you can hear which they are.
+            let v: serde_json::Value = serde_json::from_slice(&req.body).unwrap_or_default();
+            let want = v["output"].as_str().unwrap_or("").trim().to_owned();
+            let before = std::mem::replace(&mut *crate::voiceaudio::OUTPUT.lock().expect("output"), want);
+            let tone: Vec<i16> = (0..9600).map(|i| {
+                let t = i as f32 / 16000.0;
+                let fade = (i.min(9600 - i) as f32 / 800.0).min(1.0);
+                ((t * 660.0 * std::f32::consts::TAU).sin() * 9000.0 * fade) as i16
+            }).collect();
+            let r = crate::voiceaudio::play(&tone, 16000, &std::sync::atomic::AtomicBool::new(false));
+            *crate::voiceaudio::OUTPUT.lock().expect("output") = before;
+            json_ok(&stream, &json!({"ok": r.is_ok(), "error": r.err().map(|e| format!("{e:#}"))}))
         }
         ("GET", "/api/mics") => {
             // Listing starts PowerShell (a second or two): only when the Options page asks.
