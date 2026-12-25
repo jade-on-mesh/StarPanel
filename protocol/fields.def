@@ -455,6 +455,7 @@
 0x164B  ticker_panels        u8      How many 64x32 panels are chained (1..4)
 0x164C  ticker_speed         u8      Scroll speed, 1 slow .. 5 fast
 0x164D  ticker_bright        u8      Brightness 5..100 %
+0x164E  ticker_style         u8      0 scroll (big line, a second smaller line below), 1 flip (one whole item at a time)
 
 # --- refinery orders (entered in the app; done ones from Game.log too) and the rock signature helper --
 0x1700  ref_n                u8      Refinery orders listed (0..4)

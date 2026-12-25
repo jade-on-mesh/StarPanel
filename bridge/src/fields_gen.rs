@@ -809,6 +809,8 @@ pub mod id {
     pub const TICKER_SPEED: u16 = 0x164C;
     /// Brightness 5..100 %
     pub const TICKER_BRIGHT: u16 = 0x164D;
+    /// 0 scroll (big line, a second smaller line below), 1 flip (one whole item at a time)
+    pub const TICKER_STYLE: u16 = 0x164E;
     /// Refinery orders listed (0..4)
     pub const REF_N: u16 = 0x1700;
     /// Refinery order: "station|ores|seconds left" (seconds -1: ready)
@@ -1570,6 +1572,7 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x164B, "ticker_panels", Ty::U8),
     (0x164C, "ticker_speed", Ty::U8),
     (0x164D, "ticker_bright", Ty::U8),
+    (0x164E, "ticker_style", Ty::U8),
     (0x1700, "ref_n", Ty::U8),
     (0x1701, "ref0", Ty::Str),
     (0x1702, "ref1", Ty::Str),

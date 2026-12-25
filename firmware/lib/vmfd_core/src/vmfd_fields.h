@@ -408,6 +408,7 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_TICKER_PANELS          0x164B  /* u8: How many 64x32 panels are chained (1..4) */
 #define VF_TICKER_SPEED           0x164C  /* u8: Scroll speed, 1 slow .. 5 fast */
 #define VF_TICKER_BRIGHT          0x164D  /* u8: Brightness 5..100 % */
+#define VF_TICKER_STYLE           0x164E  /* u8: 0 scroll (big line, a second smaller line below), 1 flip (one whole item at a time) */
 #define VF_REF_N                  0x1700  /* u8: Refinery orders listed (0..4) */
 #define VF_REF0                   0x1701  /* str: Refinery order: "station|ores|seconds left" (seconds -1: ready) */
 #define VF_REF1                   0x1702  /* str: Refinery order */
@@ -587,5 +588,5 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_UTHEME_BOOT            0x1B66  /* i32: The logo (or the words below) fades in at power-up: bit 0 on your theme, bit 1 on every theme */
 #define VF_UTHEME_BOOT_TEXT       0x1B67  /* str: Shown under the logo, or alone on panels that take no pictures (your org's name) */
 
-#define VMFD_FIELD_COUNT 580
+#define VMFD_FIELD_COUNT 581
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

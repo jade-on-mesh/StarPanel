@@ -35,6 +35,13 @@ pub struct Config {
     /// 5..100 %.
     #[serde(default = "forty")]
     pub brightness: u8,
+    /// "scroll" (a big line and a smaller one below) or "flip" (one whole item at a time).
+    #[serde(default = "scroll")]
+    pub style: String,
+}
+
+fn scroll() -> String {
+    "scroll".into()
 }
 
 fn default_codes() -> Vec<String> {
@@ -52,7 +59,7 @@ fn forty() -> u8 {
 
 impl Default for Config {
     fn default() -> Self {
-        Config { codes: default_codes(), panels: 1, speed: 3, brightness: 40 }
+        Config { codes: default_codes(), panels: 1, speed: 3, brightness: 40, style: scroll() }
     }
 }
 
@@ -185,6 +192,7 @@ impl Ticker {
         snap.put(id::TICKER_PANELS, Value::U8(c.panels.clamp(1, 4)));
         snap.put(id::TICKER_SPEED, Value::U8(c.speed.clamp(1, 5)));
         snap.put(id::TICKER_BRIGHT, Value::U8(c.brightness.clamp(5, 100)));
+        snap.put(id::TICKER_STYLE, Value::U8(u8::from(c.style == "flip")));
         let m = MARKET.lock().expect("market");
         let day = today();
         let list: Vec<String> = match m.as_ref() {

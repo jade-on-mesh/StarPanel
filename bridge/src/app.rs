@@ -944,6 +944,9 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                     c.panels = c.panels.clamp(1, 4);
                     c.speed = c.speed.clamp(1, 5);
                     c.brightness = c.brightness.clamp(5, 100);
+                    if c.style != "flip" {
+                        c.style = "scroll".into();
+                    }
                     match crate::ticker::save(&crate::paths::data_dir(), &c) {
                         Ok(()) => json_ok(&stream, &json!({"ok": true})),
                         Err(e) => json_ok(&stream, &json!({"ok": false, "msg": format!("{e:#}")})),

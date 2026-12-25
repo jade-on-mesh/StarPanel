@@ -52,7 +52,7 @@ extern "C" void vmfd_ui_on_page(const char *n) { (void)n; }
 extern "C" void vmfd_ui_on_page_auto(const char *n, const char *w) { (void)n; (void)w; }
 
 static const uint16_t SUBS[] = {VF_TICKER_1, VF_TICKER_2, VF_TICKER_3, VF_TICKER_4, VF_TICKER_5, VF_TICKER_6, VF_TICKER_7,
-                                VF_TICKER_8, VF_TICKER_9, VF_TICKER_10, VF_TICKER_AGE, VF_TICKER_PANELS, VF_TICKER_SPEED, VF_TICKER_BRIGHT};
+                                VF_TICKER_8, VF_TICKER_9, VF_TICKER_10, VF_TICKER_AGE, VF_TICKER_PANELS, VF_TICKER_SPEED, VF_TICKER_BRIGHT, VF_TICKER_STYLE};
 extern "C" const uint16_t *vmfd_ui_subscriptions(vmfd_layout_t layout, int *count) {
     (void)layout;
     *count = (int)(sizeof SUBS / sizeof SUBS[0]);
@@ -137,43 +137,128 @@ static bool make_item(const char *s, Item *it, int scale) {
 
 static int s_scroll;
 static uint32_t s_last_step;
+static int s_flip;              // the item on show in flip mode
+static uint32_t s_flip_at;      // when it came up
+static int s_flip_prev = -1;    // the one sliding away
+
+static const uint16_t ITEM_F[] = {VF_TICKER_1, VF_TICKER_2, VF_TICKER_3, VF_TICKER_4, VF_TICKER_5,
+                                  VF_TICKER_6, VF_TICKER_7, VF_TICKER_8, VF_TICKER_9, VF_TICKER_10};
+
+static int load_items(Item *items, int scale) {
+    int n = 0;
+    for (int i = 0; i < 10; i++)
+        if (make_item(vmfd_get_s(ITEM_F[i]), &items[n], scale)) n++;
+    return n;
+}
+
+static void age_text(char *out, size_t n, bool short_form) {
+    int age = vmfd_i(VF_TICKER_AGE, -1);
+    if (age < 0) snprintf(out, n, "UEX");
+    else if (short_form) snprintf(out, n, age < 60 ? "UEX %dM" : "UEX %dH", age < 60 ? age : age / 60);
+    else snprintf(out, n, age < 60 ? "UEX AVG SELL %dM AGO" : "UEX AVG SELL %dH AGO", age < 60 ? age : age / 60);
+}
+
+// One part of an item at (x, y).
+static int part(int x, int y, const Part &p, int scale) {
+    text(x, y, p.t, scale, p.r, p.g, p.b);
+    return text_w(p.t, scale);
+}
+
+// A row of items scrolling past at height y, `off` pixels along; the end runs into the start.
+static void scroll_row(Item *items, int n, int y, int scale, int off) {
+    int W = TICKER_W * s_panels, total = 0;
+    for (int i = 0; i < n; i++) total += items[i].w;
+    if (total <= 0) return;
+    off %= total;
+    int x = -off;
+    for (int rep = 0; rep < 3 && x < W; rep++)
+        for (int i = 0; i < n && x < W; i++) {
+            int px = x;
+            for (int k = 0; k < items[i].n; k++) px += part(px, y, items[i].p[k], scale) + 4 * scale;
+            x += items[i].w;
+        }
+}
+
+// Flip mode: one whole item, laid out for the width (dy slides it up or down).
+static void flip_item(const Item &big, const Item &small, int dy) {
+    int W = TICKER_W * s_panels;
+    char age[24];
+    const Part *code = &big.p[0], *price = &big.p[1];
+    const Part *chg = big.n > 2 ? &big.p[2] : nullptr;
+    int wc = text_w(code->t, 2), wp = text_w(price->t, 2), wg = chg ? text_w(chg->t, 2) : 0;
+    if (wc + wp + wg + (chg ? 16 : 8) <= W) {
+        // Everything big on one line (four panels), where it comes from below.
+        int x = (W - (wc + wp + wg + (chg ? 16 : 8))) / 2;
+        x += part(x, 3 + dy, *code, 2) + 8;
+        x += part(x, 3 + dy, *price, 2) + 8;
+        if (chg) part(x, 3 + dy, *chg, 2);
+        age_text(age, sizeof age, text_w("UEX AVG SELL 99M AGO", 1) > W);
+        text((W - text_w(age, 1)) / 2, 23 + dy, age, 1, 90, 120, 140);
+    } else if (wc + wp + 8 <= W) {
+        // Code and price big; below, the change and how old the prices are.
+        int x = (W - (wc + wp + 8)) / 2;
+        x += part(x, 3 + dy, *code, 2) + 8;
+        part(x, 3 + dy, *price, 2);
+        age_text(age, sizeof age, true);
+        int wcs = chg ? text_w(small.p[2].t, 1) : 0, wa = text_w(age, 1);
+        int bx = (W - (wcs + (chg ? 12 : 0) + wa)) / 2;
+        if (chg) bx += part(bx, 23 + dy, small.p[2], 1) + 12;
+        text(bx, 23 + dy, age, 1, 90, 120, 140);
+    } else {
+        // One panel: code and change small on top, the price big below.
+        part(1, 1 + dy, small.p[0], 1);
+        if (chg) part(W - text_w(small.p[2].t, 1), 1 + dy, small.p[2], 1);
+        part((W - wp) / 2 + 1, 11 + dy, *price, 2);
+    }
+}
 
 static void draw(void) {
     int W = TICKER_W * s_panels;
-    const int scale = 2;
-    static const uint16_t F[] = {VF_TICKER_1, VF_TICKER_2, VF_TICKER_3, VF_TICKER_4, VF_TICKER_5,
-                                 VF_TICKER_6, VF_TICKER_7, VF_TICKER_8, VF_TICKER_9, VF_TICKER_10};
-    Item items[10];
-    int n = 0, total = 0;
-    for (int i = 0; i < 10; i++)
-        if (make_item(vmfd_get_s(F[i]), &items[n], scale)) total += items[n++].w;
+    Item big[10], small[10];
+    int n = load_items(big, 2);
+    load_items(small, 1);
     s_m->clearScreen();
     if (!n) {
         const char *m = vmfd_proto_welcomed() ? "WAITING FOR UEX" : "STARSCREEN";
         text((W - text_w(m, 1)) / 2, 8, m, 1, 120, 200, 220);
         const char *h = vmfd_proto_welcomed() ? "MARKET PRICES" : "PLUG INTO THE PC";
         text((W - text_w(h, 1)) / 2, 19, h, 1, 80, 110, 130);
+        s_m->flipDMABuffer();
+        return;
+    }
+    if (vmfd_i(VF_TICKER_STYLE, 0) == 1) {
+        // Flip: each item for a few seconds, then the next slides up.
+        int sp = vmfd_i(VF_TICKER_SPEED, 3);
+        static const uint32_t HOLD[6] = {0, 9000, 7000, 5000, 4000, 3000};
+        uint32_t now = millis(), hold = HOLD[sp < 1 ? 1 : sp > 5 ? 5 : sp];
+        if (now - s_flip_at >= hold) {
+            s_flip_prev = s_flip % n;
+            s_flip = (s_flip + 1) % n;
+            s_flip_at = now;
+        }
+        s_flip %= n;
+        uint32_t t = now - s_flip_at;
+        if (t < 350 && s_flip_prev >= 0 && s_flip_prev < n) {
+            int dy = (int)(t * 32 / 350);
+            flip_item(big[s_flip_prev], small[s_flip_prev], -dy);
+            flip_item(big[s_flip], small[s_flip], 32 - dy);
+        } else {
+            flip_item(big[s_flip], small[s_flip], 0);
+        }
     } else {
-        if (s_scroll >= total) s_scroll -= total;
-        // The row of items, drawn twice so the end runs into the start.
-        int x = -s_scroll;
-        for (int rep = 0; rep < 2 && x < W; rep++)
-            for (int i = 0; i < n && x < W; i++) {
-                int px = x;
-                for (int k = 0; k < items[i].n; k++) {
-                    text(px, 3, items[i].p[k].t, scale, items[i].p[k].r, items[i].p[k].g, items[i].p[k].b);
-                    px += text_w(items[i].p[k].t, scale) + 4 * scale;
-                }
-                x += items[i].w;
-            }
-        // Below: where the prices come from and how old they are.
-        char foot[32];
-        int age = vmfd_i(VF_TICKER_AGE, -1);
-        if (age < 0) snprintf(foot, sizeof foot, "UEX");
-        else if (age < 60) snprintf(foot, sizeof foot, "UEX AVG SELL %dM AGO", age);
-        else snprintf(foot, sizeof foot, "UEX AVG SELL %dH AGO", age / 60);
-        if (text_w(foot, 1) > W) snprintf(foot, sizeof foot, age < 0 ? "UEX" : (age < 60 ? "UEX %dM" : "UEX %dH"), age < 60 ? age : age / 60);
-        text((W - text_w(foot, 1)) / 2, 23, foot, 1, 90, 120, 140);
+        // Scroll: the first half of the list big; the rest, and how old the prices are, small below.
+        int top = n <= 3 ? n : (n + 1) / 2;
+        scroll_row(big, top, 3, 2, s_scroll);
+        Item low[11];
+        int m = 0;
+        for (int i = top; i < n; i++) low[m++] = small[i];
+        Item &a = low[m++];
+        a.n = 1;
+        age_text(a.p[0].t, sizeof a.p[0].t, true);
+        a.p[0].r = 90; a.p[0].g = 120; a.p[0].b = 140;
+        a.w = text_w(a.p[0].t, 1) + 12;
+        if (m == 1) text((W - text_w(a.p[0].t, 1)) / 2, 23, a.p[0].t, 1, 90, 120, 140);
+        else scroll_row(low, m, 23, 1, s_scroll);
     }
     s_m->flipDMABuffer();
 }
@@ -233,6 +318,7 @@ void loop() {
     if (sp > 5) sp = 5;
     uint32_t step_ms = 1000 / (uint32_t)(25 + (sp - 1) * 16);
     uint32_t now = millis();
+    if (vmfd_i(VF_TICKER_STYLE, 0) == 1) step_ms = 33;   // flip: smooth slides, no scrolling
     if (now - s_last_step >= step_ms) {
         s_last_step = now;
         s_scroll++;

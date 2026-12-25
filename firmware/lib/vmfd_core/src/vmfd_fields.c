@@ -404,6 +404,7 @@ const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT] = {
     {0x164B, "ticker_panels", 2},
     {0x164C, "ticker_speed", 2},
     {0x164D, "ticker_bright", 2},
+    {0x164E, "ticker_style", 2},
     {0x1700, "ref_n", 2},
     {0x1701, "ref0", 6},
     {0x1702, "ref1", 6},
