@@ -814,7 +814,14 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, mem: &mut crate
     let job = {
         let (cfg, text, hist, notes, stop, dd) = (cfg.clone(), text.clone(), mem.history.clone(), crate::crew::about(mem, data_dir, cfg.brain_is_local()), stop.clone(), data_dir.to_path_buf());
         std::thread::spawn(move || -> Result<(String, Option<(Vec<i16>, u32)>)> {
-            let lore = lore_for(&dd, &text);
+            let mut lore = lore_for(&dd, &text);
+            // Every time, a few more corners of the 'verse to think with; more to pick from when asked.
+            let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(7);
+            if crate::lorebook::asks_her_opinion(&text) || hist.last().is_some_and(|(u, _)| crate::lorebook::asks_her_opinion(u)) {
+                lore = format!("{lore}{PICK_MARK}\n{}", crate::lorebook::verse_digest(seed, 10));
+            } else {
+                lore = format!("{lore}{}", crate::lorebook::verse_digest(seed, 3));
+            }
             match &cfg.brain {
                 Brain::Agent { agent_id } => agent_turn(&cfg, agent_id, &text, &lore, &notes, &hist, &stop).map(|(t, p, r)| (t, Some((p, r)))),
                 _ => chat(&cfg, &text, &lore, &notes, &hist).map(|t| (in_world(&t), None)),
@@ -1058,6 +1065,24 @@ const STRICT_FACTS: &str = "Every fact you give about the 'verse (places, people
      ten of them, in double square brackets, like: Lorville is the capital of Hurston [[Lorville is the capital]]. The \
      brackets are never read out.";
 
+/// When the pilot asks what she'd do, like or pick.
+const HER_OPINION: &str = "The pilot is asking what YOU would do, like or pick. Answer as yourself, with a real \
+     choice and your reason: name the place, ship or thing, never turn the question back or ask what they think \
+     instead. Then you can ask what they'd pick.";
+/// In the records when the pilot asks what she'd pick.
+const PICK_MARK: &str = "[The pilot asks what you'd pick]";
+/// Who she is: a mind of her own, always.
+const HER_MIND: &str = "You have a mind of your own: tastes, opinions, curiosity and a sense of humour. You have \
+     favourite places, ships, foods and stories in the 'verse, you have views on its history, its factions and its \
+     news, and you think about what the pilot does. Draw on everything you know of the 'verse, connect what you \
+     know, and say what you think and why. Give real answers, with a little reasoning; never dodge with a question \
+     or hand it back to the pilot. Opinions are yours to hold and can differ from the pilot's.";
+/// For a brain on this PC, which also sees the ship and the pilot's logbook.
+const HER_EYE: &str = "You see how the ship stands and what the pilot has been doing lately (below): have thoughts \
+     about it, like a crewmate would. Notice what they do well, tease them gently about a crash, suggest where to \
+     go or what to try next, and tie it to what you know of the 'verse. Only mention the ship or their flying when \
+     it fits the conversation.";
+
 fn system_prompt(cfg: &Config, lore: &str, notes: &str) -> String {
     // Only a model on this PC hears how the ship stands; a cloud brain is told it can't see.
     let ship = if cfg.brain_is_local() {
@@ -1067,14 +1092,17 @@ fn system_prompt(cfg: &Config, lore: &str, notes: &str) -> String {
         "You can't see the ship's systems: for fuel, damage or position, tell the pilot to ask the ship's computer.".to_owned()
     };
     format!(
-        "You are {name}, an AI companion aboard the pilot's ship.{knows} Stay in character and talk like a friendly crewmate. \
+        "You are {name}, an AI companion aboard the pilot's ship.{knows} {mind}{eye} Stay in character and talk like a friendly crewmate. \
          It's a conversation: now and then ask the pilot something back, about their flying, plans or \
          what they think, and when they've said all they want to (thanks, that's all, never mind), \
          close warmly without a question. {in_world} Your words are spoken aloud: answer in at most three short sentences, with no lists, markup \
-         or emoji. {facts} {doing} {setting} {ship} {clock}\n\n{notes}Ship's archive records:\n{lore}",
+         or emoji. {facts}{opinion} {doing} {setting} {ship} {clock}\n\n{notes}Ship's archive records:\n{lore}",
         name = cfg.name,
         knows = if cfg.strict_lore { "" } else { " You know the 'verse: its systems, planets, factions, corporations, ships, history and news." },
         facts = if cfg.strict_lore { STRICT_FACTS } else { GUIDED_FACTS },
+        opinion = if lore.contains(PICK_MARK) { format!(" {HER_OPINION}") } else { String::new() },
+        mind = HER_MIND,
+        eye = if cfg.brain_is_local() { format!(" {HER_EYE}") } else { String::new() },
         doing = doing_prompt(),
         in_world = IN_WORLD,
         clock = crate::crew::set_now(),
@@ -1164,7 +1192,11 @@ fn chat(cfg: &Config, text: &str, lore: &str, notes: &str, history: &[(String, S
         known.push('\n');
         known.push_str(a);
     }
-    let said = grounded(&reply, &known);
+    // Her own thoughts ("I'd go to Terra", "I love the Banu markets") may name any place, ship or
+    // thing the archive knows, not only tonight's records; a made-up name still doesn't pass, and a
+    // plain statement of fact still has to come from the records.
+    let wide = format!("{known}\n{}", crate::lorebook::vocabulary());
+    let said = grounded_with(&reply, &known, &wide);
     // Only "the archive has nothing" left, but a command to do: just the command's short answer.
     let said = if said == NOTHING_ON_IT && !cmds.is_empty() { String::new() } else { said };
     Ok(format!("{said}{tail}"))
@@ -1177,7 +1209,22 @@ fn chat(cfg: &Config, text: &str, lore: &str, notes: &str, history: &[(String, S
 const NOTHING_ON_IT: &str = "The archive has nothing on that.";
 
 pub(crate) fn grounded(reply: &str, known: &str) -> String {
+    grounded_with(reply, known, known)
+}
+
+/// Her own view, not a statement of fact: said in the first person, or as advice to the pilot.
+fn her_view(sent: &str) -> bool {
+    let w = format!(" {} ", sent.to_lowercase().replace('\u{2019}', "'"));
+    [" i ", " i'd ", " i'm ", " i've ", " i'll ", " my ", " me ", " we ", " we'd ", " let's ", " you should ", " you could ", " if i ", " personally ", " favourite ", " favorite "]
+        .iter()
+        .any(|m| w.contains(m))
+}
+
+/// As grounded, but a sentence giving her own view may name anything in `wide` (every name the
+/// archive knows).
+pub(crate) fn grounded_with(reply: &str, known: &str, wide: &str) -> String {
     let hay = norm(known);
+    let wide_hay = if wide.len() == known.len() { String::new() } else { norm(wide) };
     let mut kept: Vec<String> = Vec::new();
     let mut dropped = 0;
     for sent in sentences(reply) {
@@ -1206,7 +1253,8 @@ pub(crate) fn grounded(reply: &str, known: &str) -> String {
             let q = norm(q);
             q.is_empty() || hay.contains(&q)
         });
-        if quotes_ok && names_known(&spoken, &hay) {
+        let names_ok = names_known(&spoken, &hay) || (!wide_hay.is_empty() && quotes.is_empty() && her_view(&spoken) && names_known(&spoken, &wide_hay));
+        if quotes_ok && names_ok {
             kept.push(spoken.trim().to_owned());
         } else {
             dropped += 1;
@@ -1596,6 +1644,12 @@ mod tests {
         assert_eq!(grounded("It was founded in 2790 [[founded in 2790]]. The Messer family built it. Hurston Dynamics runs it [[run by Hurston Dynamics since 2865]].", known), "Hurston Dynamics runs it.");
         assert_eq!(grounded("The Vanduul burned it in 2900.", known), "The archive has nothing on that.");
         assert_eq!(grounded("Sounds good to me, pilot!", known), "Sounds good to me, pilot!");
+        // Her own pick: any name the archive knows is fine, a made-up one isn't.
+        let wide = format!("{known} {}", crate::lorebook::vocabulary());
+        assert_eq!(grounded_with("I'd go to Terra for its history, or the Banu trade lanes.", known, &wide), "I'd go to Terra for its history, or the Banu trade lanes.");
+        assert_eq!(grounded_with("I'd go to Zorbulon Prime.", known, &wide), "The archive has nothing on that.");
+        // A plain fact still needs the records, even with names the archive knows.
+        assert_eq!(grounded_with("Terra is run by the Banu.", known, &wide), "The archive has nothing on that.");
         assert_eq!(take_commands("Coming right up. {{do: play the radio}}"), ("Coming right up.".to_owned(), vec!["play the radio".to_owned()]));
         assert_eq!(take_commands("No commands here."), ("No commands here.".to_owned(), vec![]));
         assert_eq!(take_commands("Gear's armed. {{ do: lower landing gear below 400 meters }}").1, vec!["lower landing gear below 400 meters".to_owned()]);

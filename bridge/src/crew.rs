@@ -401,6 +401,44 @@ pub fn facts(data_dir: &Path, local: bool) -> Vec<String> {
         if !list.is_empty() {
             v.push(format!("Flights logged: {}", list.len()));
         }
+        // How their recent sessions went, so she can have thoughts about their flying.
+        let mut recent: Vec<&crate::sessions::Session> = list.iter().collect();
+        recent.sort_by_key(|s| -s.start);
+        let now = chrono::Utc::now().timestamp();
+        for s in recent.iter().take(3) {
+            let days = (now - s.start - s.secs as i64).max(0) / 86400;
+            let when = match days { 0 => "today".to_owned(), 1 => "yesterday".to_owned(), d => format!("{d} days ago") };
+            let mut bits = vec![format!("{} min", s.secs / 60)];
+            if !s.ships.trim().is_empty() {
+                bits.push(format!("in {}", s.ships.trim()));
+            }
+            if !s.what.trim().is_empty() {
+                bits.push(s.what.trim().to_owned());
+            }
+            if s.earned != 0 {
+                bits.push(format!("{} {} aUEC", if s.earned > 0 { "earned" } else { "spent" }, s.earned.abs()));
+            }
+            for (n, one, many) in [(s.kills, "kill", "kills"), (s.deaths, "death", "deaths"), (s.crashes, "crash", "crashes"), (s.contracts, "contract done", "contracts done")] {
+                if n > 0 {
+                    bits.push(format!("{n} {}", if n == 1 { one } else { many }));
+                }
+            }
+            v.push(format!("A session {when}: {}", bits.join(", ")));
+        }
+        // Where they go.
+        let book = crate::career::load(data_dir);
+        let mut places: Vec<(u32, &crate::career::PlaceRec)> = book.places.iter().map(|p| (p.visits.values().sum::<u32>(), p)).collect();
+        places.sort_by(|a, b| b.0.cmp(&a.0));
+        let most: Vec<String> = places.iter().take(5).map(|(n, p)| format!("{} ({n})", crate::career::pretty(&p.name))).collect();
+        if !most.is_empty() {
+            v.push(format!("Places visited most: {}", most.join(", ")));
+        }
+        let mut last: Vec<&crate::career::PlaceRec> = book.places.iter().collect();
+        last.sort_by_key(|p| -p.last_ms);
+        let latest: Vec<String> = last.iter().take(3).map(|p| crate::career::pretty(&p.name)).collect();
+        if !latest.is_empty() {
+            v.push(format!("Places visited lately: {}", latest.join(", ")));
+        }
     }
     v
 }

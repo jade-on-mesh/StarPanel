@@ -109,6 +109,86 @@ pub fn for_question(question: &str) -> String {
     out
 }
 
+/// Whether the pilot is asking what the companion itself would do, likes or picks ("where would you
+/// go?", "what's your favourite ship?", "if you could live anywhere…"): she answers as herself then,
+/// from everything she knows of the 'verse, instead of turning the question back.
+pub fn asks_her_opinion(question: &str) -> bool {
+    let q = format!(" {} ", words(&question.replace('\u{2019}', "'")).join(" "));
+    const ASKS: &[&str] = &[
+        " would you ", " you would ", " you'd ", " would u ", " your favorite ", " your favourite ", " if you could ",
+        " do you like ", " do you prefer ", " you rather ", " you pick ", " your pick ", " what about you ", " and you ",
+        " you prefer ", " you like best ", " do you want ", " you want to ", " where do you ", " your dream ", " you choose ",
+        " you recommend ", " do you think we should ", " your choice ",
+    ];
+    ASKS.iter().any(|a| q.contains(a))
+}
+
+/// A broad look at the 'verse for an answer about what she'd do: a varied handful of systems and
+/// places from the Comm-Link notes (a different handful each time), so she has real places to pick from.
+pub fn verse_digest(seed: u64, count: usize) -> String {
+    let systems: Vec<String> = SYSTEM_STARS.lines().skip(1).filter_map(|l| fields(l).into_iter().next()).map(|n| n.trim_matches('*').to_lowercase()).filter(|n| !n.is_empty()).collect();
+    let mut picks: Vec<(String, String)> = Vec::new();
+    for line in COMMLINKS.lines().skip(1) {
+        let f = fields(line);
+        if f.len() < 3 {
+            continue;
+        }
+        let keys: Vec<&str> = f[0].split('|').map(str::trim).collect();
+        // A system's own note ("nyx|nyx system").
+        if f[1].contains("Galactic Guide") && keys.iter().any(|k| systems.iter().any(|s| k == s || *k == format!("{s} system"))) {
+            picks.push((f[1].clone(), f[2].clone()));
+        }
+    }
+    picks.sort();
+    picks.dedup_by(|a, b| a.1 == b.1);
+    if picks.is_empty() {
+        return String::new();
+    }
+    // A cheap shuffle by the seed: a different handful each time.
+    let mut out = String::new();
+    let mut x = (seed ^ 0x9E37_79B9_7F4A_7C15).wrapping_mul(0xBF58_476D_1CE4_E5B9) | 1;
+    let mut taken = std::collections::BTreeSet::new();
+    for _ in 0..40 {
+        if taken.len() >= count {
+            break;
+        }
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        let i = (x % picks.len() as u64) as usize;
+        if taken.insert(i) {
+            let (src, note) = &picks[i];
+            let short: String = note.chars().take(260).collect();
+            out += &format!("[Lore notes: {src}] {short}\n");
+        }
+    }
+    let names: Vec<String> = SYSTEM_STARS.lines().skip(1).filter_map(|l| fields(l).into_iter().next()).map(|n| n.trim_matches('*').to_owned()).filter(|n| !n.is_empty()).collect();
+    format!("[The 'verse at a glance] Known systems: {}.\n{out}", names.join(", "))
+}
+
+/// Every name the archive knows (note names, systems, ships), for checking that a place or thing
+/// she names in an opinion is real.
+pub fn vocabulary() -> String {
+    let mut v = String::new();
+    for src in [NOTES, COMMLINKS] {
+        for line in src.lines().skip(1) {
+            if let Some(k) = fields(line).into_iter().next() {
+                v += " ";
+                v += &k.replace('|', " ");
+            }
+        }
+    }
+    for src in [SYSTEM_STARS, SHIP_YEARS] {
+        for line in src.lines().skip(1) {
+            if let Some(k) = fields(line).into_iter().next() {
+                v += " ";
+                v += k.trim_matches('*');
+            }
+        }
+    }
+    v
+}
+
 /// The notes whose names the question says, best (most specific name) first, at most four.
 fn notes_for(q: &[String]) -> String {
     let mut hits: Vec<(usize, usize, String)> = Vec::new();
@@ -318,5 +398,21 @@ mod tests {
         assert!(c.contains("-05-") && c.contains("[This Month in History piece]"), "{c}");
         assert!(timeline_for("what happened in the 2070s", 1).contains("Childress"));
         assert!(timeline_for("how are you", 1).is_empty());
+    }
+
+    #[test]
+    fn her_opinion() {
+        for q in ["I was thinking, where would you go on a trip?", "No, that's why I was asking you where you would go.", "What's your favourite ship?", "If you could live anywhere, where?", "Where\u{2019}d you go? I mean, where you'd go."] {
+            assert!(asks_her_opinion(q), "{q}");
+        }
+        for q in ["Tell me about Anthony Tanaka.", "Play the radio.", "Where is Lorville?", "How much fuel do we have?"] {
+            assert!(!asks_her_opinion(q), "{q}");
+        }
+        let a = verse_digest(42, 10);
+        let b = verse_digest(43, 10);
+        assert!(a.starts_with("[The 'verse at a glance] Known systems:") && a.contains("Nyx") && a.contains("Galactic Guide"), "{a}");
+        assert_ne!(a, b, "a different handful each time");
+        let v = vocabulary();
+        assert!(v.contains("terra") && v.contains("Banu") || v.contains("banu"), "Banu and Terra are known names");
     }
 }
