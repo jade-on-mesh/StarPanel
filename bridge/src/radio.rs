@@ -499,7 +499,22 @@ const REQUEST_URL: &str = "https://thepeoplesradio.space/peoples_embed/StationOp
 /// Sends a song request to The People's Radio under the player's name; returns what the station
 /// answered, cleaned up to say aloud.
 pub fn request(song: &str, user: &str) -> Result<String> {
+    // Short enough to say.
+    request_full(song, user).map(|r| if r.chars().count() > 200 { format!("{}…", r.chars().take(200).collect::<String>()) } else { r })
+}
+
+fn request_full(song: &str, user: &str) -> Result<String> {
     let first = request_once(song, user)?;
+    // Just an artist: the station lists some of their songs. Ask for one of those, and only a
+    // song (not a fun fact, a station ID or an advert).
+    let choices = song_choices(&first);
+    if !choices.is_empty() {
+        let pick = &choices[(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0) as usize) % choices.len()];
+        return request_once(pick, user);
+    }
+    if first.to_lowercase().starts_with("ambiguous") {
+        return Ok(format!("The People's Radio found nothing but station extras for {}; try a song title.", song.trim()));
+    }
     if !not_found(&first) {
         return Ok(first);
     }
@@ -511,6 +526,27 @@ pub fn request(song: &str, user: &str) -> Result<String> {
         }
     }
     Ok(format!("The People's Radio couldn't find {}.", song.trim()))
+}
+
+/// The songs in the station's "Ambiguous input. Did you mean one of the following? A -OR- B -OR- C"
+/// answer, leaving out what isn't music.
+fn song_choices(reply: &str) -> Vec<String> {
+    let Some(i) = reply.find("Did you mean") else { return Vec::new() };
+    let rest = &reply[i..];
+    let Some(q) = rest.find('?') else { return Vec::new() };
+    rest[q + 1..]
+        .split("-OR-")
+        .map(|c| c.trim().trim_end_matches(['.', '?']).trim().to_owned())
+        .filter(|c| !c.is_empty() && is_song(c))
+        .collect()
+}
+
+/// Not a song: the station's own spots.
+fn is_song(title: &str) -> bool {
+    let t = title.to_lowercase();
+    !["fun fact", "station id", "commercial", "advert", "promo", "news", "jingle", "sweeper", "deep dive", "hottest mix", "interview", "shout out", "shoutout"]
+        .iter()
+        .any(|w| t.contains(w))
 }
 
 fn not_found(reply: &str) -> bool {
@@ -625,7 +661,7 @@ fn clean_reply(body: &str) -> String {
     if out.is_empty() || out.contains("Error Connecting To WebProxy Service") {
         "Request sent to The People's Radio.".into()
     } else {
-        out.chars().take(200).collect()
+        out.chars().take(1500).collect()
     }
 }
 
@@ -882,6 +918,14 @@ pub const ANNOUNCE: &[&str] = &[
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn picks_songs_from_the_stations_choices() {
+        let r = "Ambiguous input. Did you mean one of the following? The Prodigy - Spitfire (Sj Ocean Tribute Remix) -OR- The Prodigy - Artist Fun Fact -OR- The Prodigy - Voodoo People (Jet Remix)";
+        let c = super::song_choices(r);
+        assert_eq!(c, vec!["The Prodigy - Spitfire (Sj Ocean Tribute Remix)", "The Prodigy - Voodoo People (Jet Remix)"]);
+        assert!(super::song_choices("Song queued: X").is_empty());
+    }
+
     #[test]
     fn splits_run_together_names() {
         let t = super::split_tries("subfocus");
