@@ -284,6 +284,7 @@ fn run_session_inner(
     let mut last_state = Instant::now();
     // Sounds: 0 sends the pack choice once the panel is up; previews from before it connected stay unplayed.
     let mut sound_gen: u32 = 0;
+    let mut a11y_gen: u32 = 0;
     let mut preview_seq: u32 = crate::sounds::PREVIEW.lock().expect("sounds preview").0;
     let mut last_ping = Instant::now();
     let mut last_rx = Instant::now();
@@ -477,6 +478,14 @@ fn run_session_inner(
             let c = crate::sounds::CONFIG.lock().expect("sounds").clone();
             out.extend(wire::frame(&wire::setting(3, crate::sounds::pack_value(&c))));
             out.extend(wire::frame(&wire::setting(5, u8::from(c.pack_alarm))));
+        }
+        // Accessibility: the bits and the scanning step, on connecting and when they change.
+        let g = crate::a11y::GEN.load(std::sync::atomic::Ordering::SeqCst);
+        if g != a11y_gen {
+            a11y_gen = g;
+            let c = crate::a11y::CONFIG.lock().expect("a11y").clone();
+            out.extend(wire::frame(&wire::setting(7, c.scan_tenths.clamp(5, 50))));
+            out.extend(wire::frame(&wire::setting(6, c.bits())));
         }
         let (pseq, pval) = *crate::sounds::PREVIEW.lock().expect("sounds preview");
         if pseq != preview_seq {

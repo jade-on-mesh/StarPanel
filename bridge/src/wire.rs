@@ -465,6 +465,8 @@ pub enum PanelCmd {
     Place(u8),
     /// The panel's theme setting (0 AUTO, else the index + 1).
     Theme(u8),
+    /// Read aloud: the text of a readout held on the panel (Accessibility).
+    Speak(String),
 }
 
 pub mod cmd {
@@ -480,6 +482,7 @@ pub mod cmd {
     pub const CREW: u8 = 10;
     pub const PLACE: u8 = 11;
     pub const THEME: u8 = 12;
+    pub const SPEAK: u8 = 13;
 }
 
 /// A setting the app changed for one panel: key 1 = its place in a panel wall (value as PLACE),
@@ -542,6 +545,7 @@ pub fn parse_from_panel(payload: &[u8]) -> Option<FromPanel> {
                 cmd::CREW => PanelCmd::Crew { op: r.u8()?, text: r.str().unwrap_or_default() },
                 cmd::PLACE => PanelCmd::Place(r.u8()?),
                 cmd::THEME => PanelCmd::Theme(r.u8()?),
+                cmd::SPEAK => PanelCmd::Speak(r.str()?),
                 cmd::UPDATE => PanelCmd::Update(r.u8()?),
                 cmd::RESEND_MODELS => PanelCmd::ResendModels,
                 cmd::REFINERY => PanelCmd::Refinery(r.u8()?),

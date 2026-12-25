@@ -1013,6 +1013,19 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 Err(e) => json_ok(&stream, &json!({"ok": false, "msg": format!("{e}")})),
             }
         }
+        ("GET", "/api/a11y") => {
+            json_ok(&stream, &json!({"ok": true, "config": crate::a11y::CONFIG.lock().expect("a11y").clone()}))
+        }
+        ("POST", "/api/a11y") => match serde_json::from_value::<crate::a11y::Config>(body["config"].clone()) {
+            Ok(mut c) => {
+                c.scan_tenths = c.scan_tenths.clamp(5, 50);
+                match crate::a11y::save(&data_dir(), &c) {
+                    Ok(()) => json_ok(&stream, &json!({"ok": true})),
+                    Err(e) => json_ok(&stream, &json!({"ok": false, "msg": format!("{e:#}")})),
+                }
+            }
+            Err(e) => json_ok(&stream, &json!({"ok": false, "msg": format!("{e}")})),
+        },
         ("GET", "/api/career") => {
             let year = req.param("year").and_then(|y| y.parse::<i32>().ok()).filter(|y| (2000..3000).contains(y)).unwrap_or_else(|| crate::career::year_of(chrono::Utc::now().timestamp_millis()));
             json_ok(&stream, &crate::career::report(&data_dir(), year))

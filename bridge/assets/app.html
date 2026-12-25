@@ -141,7 +141,7 @@ button.pill:disabled { cursor: default; background: transparent; color: var(--di
 .lt-rules input[type=color] { width: 46px; height: 32px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; }
 label.sw { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
 label.sw:last-child { border-bottom: 0; }
-label.sw input { width: 20px; height: 20px; margin-top: 2px; accent-color: var(--accent); }
+label.sw input { flex: none; width: 20px; height: 20px; margin-top: 2px; accent-color: var(--accent); }
 label.sw b { display: block; }
 input[type=text], input[type=search], input[type=password], input[type=number], select, textarea { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; width: 100%; }
 .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; padding: 12px 0 4px; }
@@ -636,6 +636,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <button type="button" role="tab" data-ot="wing" data-i18n="ot.wing">Wing</button>
       <button type="button" role="tab" data-ot="lights" data-i18n="ot.lights">Room lighting</button>
       <button type="button" role="tab" data-ot="tactile" data-i18n="ot.tactile">Bass shaker</button>
+      <button type="button" role="tab" data-ot="access" data-i18n="ot.access">Accessibility</button>
       <button type="button" role="tab" data-ot="tools" data-i18n="ot.tools">Other tools</button>
     </div>
     <p class="lead" data-i18n="opt.lead">Everything the bridge can do. Saving restarts it with these options.</p>
@@ -852,6 +853,16 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <div class="row" style="gap:8px;margin-top:8px"><button class="btn ghost" id="lt-add" type="button">+ Add a light</button></div>
       <div class="row" style="gap:8px;margin-top:14px"><button class="btn" id="lt-save" type="button">Save</button><button class="btn ghost" id="lt-test" type="button">Test alarm</button><span id="lt-msg" class="dim" aria-live="polite"></span></div>
       <p class="dim" style="margin-top:8px">WLED runs on the same kind of ESP32 as the panels (kno.wled.ge). Hue: press the round button on the bridge, then <i>Pair</i>. Nanoleaf: hold its power button 5 to 7 seconds until the lights flash, then <i>Pair</i>.</p>
+    </div>
+    <div data-otab="access" class="card" id="ax-card"><h2 data-i18n="card.access">Accessibility</h2>
+      <p class="dim" data-i18n="ax.lead">For every panel. The panels change as soon as you switch something here.</p>
+      <label class="sw"><input type="checkbox" id="ax-shapes"><span><b data-i18n="ax.shapes">Colour-blind safe alarms</b><span class="dim" data-i18n="ax.shapes_note">A caution gets ! and a thin ring, a warning !! and a heavy ring, so they differ in shape as well as colour. (The marks go on where the name still fits.)</span></span></label>
+      <label class="sw"><input type="checkbox" id="ax-big"><span><b data-i18n="ax.big">Bigger text on panels</b><span class="dim" data-i18n="ax.big_note">Readouts and labels one size up. The panels redraw.</span></span></label>
+      <label class="sw"><input type="checkbox" id="ax-speak"><span><b data-i18n="ax.speak">Read panels aloud</b><span class="dim" data-i18n="ax.speak_note">Hold a readout on a panel to hear it, in this PC's own voice. Buttons keep their own press-and-hold.</span></span></label>
+      <label class="sw"><input type="checkbox" id="ax-scan"><span><b data-i18n="ax.scan">Single-switch scanning</b><span class="dim" data-i18n="ax.scan_note">A highlight steps through the controls on each panel by itself; a tap anywhere on that panel chooses the highlighted one.</span></span></label>
+      <div class="fields"><label for="ax-step"><span data-i18n="ax.step">Step</span> <span class="row" style="gap:8px;align-items:center"><input type="range" id="ax-step" min="5" max="50" step="1" style="flex:1"><span id="ax-step-t" class="dim" style="min-width:3.5em"></span></span></label></div>
+      <div class="row" style="margin-top:10px"><div class="grow"><b data-i18n="ax.voice">Every control by voice</b><div class="dim" data-i18n="ax.voice_note">Say the wake word and a command: pages, gear, lights, doors, quantum, landing requests and more.</div></div><button type="button" class="btn ghost" id="ax-voice" data-i18n="ax.voice_open">Voice commands</button></div>
+      <p id="ax-msg" class="dim" aria-live="polite"></p>
     </div>
     <div data-otab="tactile" class="card" id="bs-card"><h2 data-i18n="card.shaker">Bass shaker</h2>
       <p class="dim">A seat transducer (a bass shaker or "butt kicker") on any audio output: StarScreen makes low sound from the game's telemetry and plays it there. Only frequencies under about 80 Hz, so a speaker on it just hums.</p>
@@ -1092,6 +1103,7 @@ function otab(name) {
   if (name === "lights") ltLoad();
   if (name === "panels") { tkLoad(); sndLoad(); }
   if (name === "tactile") bsLoad();
+  if (name === "access") axLoad();
 }
 document.querySelectorAll(".otabs [data-ot]").forEach((b) => b.onclick = () => otab(b.dataset.ot));
 {
@@ -1731,6 +1743,23 @@ async function loadLogbook() {
     .map(([k, v]) => `<tr><td class="dim">${k}</td><td>${esc(v)}</td></tr>`).join("");
   $("lb-rows").innerHTML = ss.slice(-10).reverse().map((s) => `<tr><td>${esc(new Date(s.start * 1000).toLocaleString(locale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }))}</td><td>${esc(s.ships || "-")}${s.what ? " · " + esc(s.what) : ""}</td><td>${fmtK(s.earned || 0)}</td><td>${fmtDur(s.secs || 0)}</td><td>${esc(s.server || "-")}</td></tr>`).join("");
 }
+
+// ---- Accessibility -------------------------------------------------------------------------------
+async function axLoad() {
+  let r; try { r = await api("/api/a11y"); } catch (e) { return; }
+  const c = r.config || {};
+  $("ax-shapes").checked = !!c.shapes; $("ax-big").checked = !!c.big; $("ax-speak").checked = !!c.speak; $("ax-scan").checked = !!c.scan;
+  $("ax-step").value = c.scan_tenths || 15; axStepText();
+}
+function axStepText() { $("ax-step-t").textContent = (Number($("ax-step").value) / 10).toLocaleString(locale(), { minimumFractionDigits: 1 }) + " s"; }
+async function axSave() {
+  const config = { shapes: $("ax-shapes").checked, big: $("ax-big").checked, speak: $("ax-speak").checked, scan: $("ax-scan").checked, scan_tenths: Number($("ax-step").value) };
+  const r = await api("/api/a11y", { config });
+  $("ax-msg").textContent = r.ok ? t("ax.saved") : (r.msg || ""); $("ax-msg").className = r.ok ? "ok" : "warn";
+}
+["ax-shapes", "ax-big", "ax-speak", "ax-scan", "ax-step"].forEach((id) => $(id).addEventListener("change", axSave));
+$("ax-step").addEventListener("input", axStepText);
+$("ax-voice").onclick = () => otab("voice");
 
 // ---- Career -------------------------------------------------------------------------------------
 const CR = { r: null, sys: "" };

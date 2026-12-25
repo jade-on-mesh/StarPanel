@@ -21,7 +21,10 @@ static int s_w, s_h;
 static vmfd_settings_t s_settings;
 static bool s_have_settings;
 
-void vmfd_port_write(const uint8_t *d, size_t n) { (void)d; (void)n; }
+void vmfd_port_write(const uint8_t *d, size_t n) {
+    // Read aloud (PANEL 13): show what the panel would have the app say.
+    if (n > 4 && d[1] == 0x0B && d[2] == 13 && (size_t)d[3] + 4 <= n) printf("SPEAK: %.*s\n", d[3], (const char *)d + 4);
+}
 uint32_t vmfd_millis(void) { return s_now; }
 bool vmfd_board_load_settings(vmfd_settings_t *s) { if (s_have_settings) *s = s_settings; return s_have_settings; }
 void vmfd_board_save_settings(const vmfd_settings_t *s) { s_settings = *s; s_have_settings = true; }
@@ -500,7 +503,7 @@ int main(int argc, char **argv) {
     int drag[4] = {0}, dragging = 0;
     double rig_deg = -999;
     const char *rig_file = NULL;
-    const char *place_pic = NULL; int pic_w = 0, pic_h = 0, npts = 0, extra_frames = 0, after_frames = 0, seq_frames = 0, trip_mirror = 0, tap_x = -1, tap_y = -1; const char *holo_file = NULL; const char *body_file = NULL; const char *logo_file = NULL;
+    const char *place_pic = NULL; int pic_w = 0, pic_h = 0, npts = 0, extra_frames = 0, after_frames = 0, seq_frames = 0, trip_mirror = 0, tap_x = -1, tap_y = -1, a11y = 0, hold_x = -1, hold_y = -1, scan_steps = 0; const char *holo_file = NULL; const char *body_file = NULL; const char *logo_file = NULL;
     int fx_which = 0, effects = 0;
     const char *bridge_page = NULL;
     int vgqr = 0;
@@ -535,6 +538,9 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--trip-mirror")) trip_mirror = 1;
         else if (!strcmp(argv[i], "--trip-centre")) trip_mirror = 2;
         else if (!strcmp(argv[i], "--tap") && i + 2 < argc) { tap_x = atoi(argv[++i]); tap_y = atoi(argv[++i]); }
+        else if (!strcmp(argv[i], "--a11y") && i + 1 < argc) a11y = atoi(argv[++i]);   // accessibility bits, as the app sends them
+        else if (!strcmp(argv[i], "--hold") && i + 2 < argc) { hold_x = atoi(argv[++i]); hold_y = atoi(argv[++i]); }   // a long press (read aloud)
+        else if (!strcmp(argv[i], "--scan-steps") && i + 1 < argc) scan_steps = atoi(argv[++i]);   // let scanning step this many times
         else if (!strcmp(argv[i], "--body-points") && i + 1 < argc) body_file = argv[++i];
         else if (!strcmp(argv[i], "--role") && i + 1 < argc) {
             // the panel's role setting: 1 main panel, 2 side panel, 3 button box
@@ -857,6 +863,23 @@ int main(int argc, char **argv) {
                 write_ppm(path);
                 s_ptr_down = 0;
                 for (int k = 0; k < 3; k++) { s_now += 20; lv_indev_read(ptr); lv_timer_handler(); }
+                settle(4);
+            }
+            if (a11y) {
+                vmfd_ui_setting(6, (uint8_t)a11y);
+                settle(4);
+                static const char *keep[] = {"0x0200=f:11"};   // a frame now and then keeps the link up
+                for (int k = 0; k < scan_steps; k++) { s_now += 1510; apply_sets(keep, 1, 0); vmfd_core_tick(); lv_timer_handler(); }
+                lv_refr_now(NULL);
+            }
+            if (hold_x >= 0) {
+                static lv_indev_t *hp;
+                if (!hp) { hp = lv_indev_create(); lv_indev_set_type(hp, LV_INDEV_TYPE_POINTER); lv_indev_set_read_cb(hp, ptr_read); }
+                for (int k = 0; k < 3; k++) { s_now += 2100; vmfd_core_tick(); lv_timer_handler(); }
+                s_ptr_x = hold_x; s_ptr_y = hold_y; s_ptr_down = 1;
+                for (int k = 0; k < 40; k++) { s_now += 30; lv_indev_read(hp); lv_timer_handler(); }
+                s_ptr_down = 0;
+                for (int k = 0; k < 3; k++) { s_now += 20; lv_indev_read(hp); lv_timer_handler(); }
                 settle(4);
             }
             if (tap_x >= 0) {

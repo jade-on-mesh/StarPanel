@@ -32,6 +32,7 @@ mod shaker;
 mod sounds;
 mod replay3d;
 mod career;
+mod a11y;
 mod combat;
 mod debrief;
 mod sessions;
@@ -878,7 +879,10 @@ async fn main() -> Result<()> {
     let mut ticker = ticker::Ticker::new(&paths::data_dir());
     let mut shaker = shaker::Shaker::start(&paths::data_dir());
     sounds::init(&paths::data_dir());
+    a11y::init(&paths::data_dir());
     let mut comms_say: Option<String> = None;
+    // Read aloud from a panel (Accessibility): said by this PC's own voice, never a cloud one.
+    let mut a11y_say: Option<String> = None;
     let mut combat = combat::Combat::new();
     let mut debrief = debrief::Debrief::new();
     let mut sessions = sessions::Sessions::new(&paths::data_dir());
@@ -1151,6 +1155,11 @@ async fn main() -> Result<()> {
                         nav.command(c);
                     }
                 }
+                wire::PanelCmd::Speak(t) => {
+                    if a11y::CONFIG.lock().expect("a11y").speak {
+                        a11y_say = Some(a11y::spoken(&t));
+                    }
+                }
                 wire::PanelCmd::PageShown(_) | wire::PanelCmd::ResendModels | wire::PanelCmd::Place(_) | wire::PanelCmd::Theme(_) => {}
             }
         }
@@ -1396,6 +1405,14 @@ async fn main() -> Result<()> {
             live = Arc::new(snapshot::Snapshot::empty());
         }
 
+        if let Some(t) = a11y_say.take() {
+            if voice.is_none() {
+                voice = voice::Voice::start(&args.wake, false, args.tts_voice.as_deref(), args.mic.as_deref(), &args.voice_engine, &paths::data_dir(), args.tts_volume).ok();
+            }
+            if let Some(v) = &mut voice {
+                v.say(&t);
+            }
+        }
         // The voice companion: settings changed in the app, push-to-talk, and its local questions.
         if companion::RELOAD.swap(false, std::sync::atomic::Ordering::Relaxed) {
             companion::load_settings(&data_dir).start_builtin(&data_dir);

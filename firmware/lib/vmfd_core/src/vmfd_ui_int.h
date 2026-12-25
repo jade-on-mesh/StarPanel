@@ -18,6 +18,14 @@ typedef struct {
 } vmfd_fonts_t;
 
 extern const vmfd_theme_t *T;   // current theme
+// Accessibility, set from the app (sent again each time the panel connects).
+#define A11Y_SHAPES 1   // caution and warning lamps carry marks, not only colour
+#define A11Y_BIG    2   // text one size up
+#define A11Y_SPEAK  4   // hold a readout to hear it
+#define A11Y_SCAN   8   // single-switch scanning
+extern uint8_t g_a11y;
+extern uint16_t g_scan_ms;
+void ui_scan_set(bool on);
 extern vmfd_fonts_t F;
 extern vmfd_layout_t g_layout;
 extern int g_w, g_h;

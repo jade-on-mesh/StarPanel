@@ -151,6 +151,7 @@ void vmfd_send_page_shown(const char *page);
 void vmfd_send_recorder(uint8_t op, uint8_t arg, float pos);
 void vmfd_send_wing_ping(const char *handle);
 void vmfd_send_crew(uint8_t op, const char *text);
+void vmfd_send_speak(const char *text);   // read a readout aloud (the app's local voice)
 void vmfd_send_theme(uint8_t theme);   // the theme setting (0 AUTO, else index + 1), for the app
 void vmfd_send_place(uint8_t place);   // place in a panel wall: 0 none, 1 left, 2 centre, 3 right, 4 overhead, 5 low
 void vmfd_ui_setting(uint8_t key, uint8_t value);   // a setting the app changed (bridge message 0x0E)   // crew mode: 1 mark a target, 2 a quick call, 3 take a seat

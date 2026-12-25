@@ -662,6 +662,76 @@ static void grow_cut_lines(lv_obj_t *o) {
     }
 }
 
+// Colour-blind safe lamps (Accessibility in the app): a caution gets "!" before its name and a thin
+// ring, a warning "!!" and a heavy ring, so they differ in shape as well as colour. The marks go on
+// only where the name still fits.
+static void a11y_text(lv_obj_t *lab, char *out, size_t n, const char *txt, int level, int32_t box_w) {
+    int lv = level < 0 ? -level : level;
+    snprintf(out, n, "%s", txt);
+    if (lv == 0) return;
+    char m[40];
+    snprintf(m, sizeof m, "%s %s", lv == 2 ? "!!" : "!", txt);
+    const lv_font_t *f = lv_obj_get_style_text_font(lab, 0);
+    int32_t ls = lv_obj_get_style_text_letter_space(lab, 0);
+    if (f && lv_text_get_width(m, (uint32_t)strlen(m), f, ls) <= box_w - 6) snprintf(out, n, "%s", m);
+}
+
+static void a11y_ring(lv_obj_t *l, int level) {
+    if (!(g_a11y & A11Y_SHAPES)) return;
+    int lv = level < 0 ? -level : level;
+    lv_obj_set_style_outline_width(l, lv == 2 ? 4 : lv == 1 ? 1 : 0, 0);
+    lv_obj_set_style_outline_pad(l, lv == 2 ? 2 : 1, 0);
+    lv_obj_set_style_outline_color(l, lv_color_hex(lv == 2 ? T->warning : T->caution), 0);
+    lv_obj_set_style_outline_opa(l, lv ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+}
+
+// Read aloud: the text of every label in a readout, joined ("Speed, 245 m/s"), without icons.
+static void speak_collect(lv_obj_t *o, char *buf, size_t n) {
+    if (lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) return;
+    if (lv_obj_check_type(o, &lv_label_class)) {
+        char tmp[200];
+        const char *t = label_cut_text(o, tmp, sizeof tmp);
+        if (!t) t = lv_label_get_text(o);
+        size_t len = strlen(buf);
+        bool first = true;
+        for (const unsigned char *c = (const unsigned char *)t; *c && len + 4 < n; ) {
+            // LVGL's symbols sit in U+F000..U+F8FF (EF 80 80 .. EF A3 BF): nothing to say.
+            if (c[0] == 0xEF && c[1] >= 0x80 && c[1] <= 0xA3 && c[2]) { c += 3; continue; }
+            if (*c == '\n' || *c == ' ') {
+                if (!first && buf[len - 1] != ' ') buf[len++] = ' ';
+                c++;
+                continue;
+            }
+            if (first && len) { buf[len++] = ','; buf[len++] = ' '; }   // each label its own part
+            first = false;
+            buf[len++] = (char)*c++;
+        }
+        while (len && buf[len - 1] == ' ') len--;
+        buf[len] = 0;
+        return;
+    }
+    uint32_t k = lv_obj_get_child_count(o);
+    for (uint32_t i = 0; i < k; i++) speak_collect(lv_obj_get_child(o, i), buf, n);
+}
+
+static void speak_indev_cb(lv_event_t *e) {
+    if (!(g_a11y & A11Y_SPEAK)) return;
+    lv_obj_t *act = (lv_obj_t *)lv_event_get_param(e);
+    if (!act || lv_obj_check_type(act, &lv_button_class)) return;   // buttons keep their holds
+    lv_indev_t *indev = (lv_indev_t *)lv_event_get_target(e);
+    lv_point_t p;
+    lv_indev_get_point(indev, &p);
+    lv_obj_t *l = label_at(act, &p);
+    if (!l) return;
+    // The label's box, if it's a readout (not most of the page); else the label alone.
+    lv_obj_t *box = lv_obj_get_parent(l);
+    if (!box || (int32_t)lv_obj_get_width(box) * lv_obj_get_height(box) > g_w * g_h / 4) box = l;
+    char buf[201];
+    buf[0] = 0;
+    speak_collect(box, buf, sizeof buf);
+    if (buf[0]) vmfd_send_speak(buf);
+}
+
 // Hooks every touch screen once (they may be made after the panel's first screen).
 static void fulltext_hook(void) {
     static lv_indev_t *hooked[4];
@@ -670,9 +740,12 @@ static void fulltext_hook(void) {
         bool done = false;
         for (int i = 0; i < 4; i++) if (hooked[i] == d) done = true;
         if (done) continue;
-        for (int i = 0; i < 4; i++) if (!hooked[i]) { hooked[i] = d; lv_indev_add_event_cb(d, fulltext_indev_cb, LV_EVENT_CLICKED, NULL); break; }
+        for (int i = 0; i < 4; i++) if (!hooked[i]) { hooked[i] = d; lv_indev_add_event_cb(d, fulltext_indev_cb, LV_EVENT_CLICKED, NULL); lv_indev_add_event_cb(d, speak_indev_cb, LV_EVENT_LONG_PRESSED, NULL); break; }
     }
 }
+
+uint8_t g_a11y;
+uint16_t g_scan_ms = 1500;
 
 static void pick_fonts(void) {
     int sm = 14, lb = 14, bd = 16, vl = 24, bg = 40, hg = 48;
@@ -680,6 +753,8 @@ static void pick_fonts(void) {
     if (T->font == VT_FONT_BARLOW_CI || T->font == VT_FONT_BARLOW_C || T->font == VT_FONT_ANT) { sm = step_up(sm); lb = step_up(lb); bd = step_up(bd); vl = step_up(vl); }
     if ((T->font == VT_FONT_WIDE || T->font == VT_FONT_ORB || T->font == VT_FONT_AW) && !g_compact) { sm = step_down(sm); lb = step_down(lb); bd = step_down(step_down(bd)); vl = step_down(vl); bg = step_down(bg); hg = step_down(hg); }
     if (T->flags & VT_FLAG_BIG) { sm = step_up(sm); lb = step_up(lb); bd = step_up(bd); vl = step_up(vl); bg = step_up(bg); hg = step_up(hg); }
+    // Bigger text from the app: everything but the largest sizes one step up.
+    if (g_a11y & A11Y_BIG) { sm = step_up(sm); lb = step_up(lb); bd = step_up(bd); vl = step_up(vl); }
     F.small = font_size(sm);
     F.label = font_size(lb);
     F.body = font_size(bd);
@@ -2958,7 +3033,14 @@ void ui_lamp_update(lv_obj_t *l) {
             lv_obj_set_style_border_opa(l, LV_OPA_TRANSP, 0);
         }
         lv_obj_t *lab0 = lv_obj_get_child(l, 0);
-        ui_set_text(lab0, d->text);
+        if (g_a11y & A11Y_SHAPES) {
+            char marked[32];
+            a11y_text(lab0, marked, sizeof marked, d->text, level, lv_obj_get_width(l));
+            ui_set_text(lab0, marked);
+            if (!lv_obj_has_flag(l, LV_OBJ_FLAG_USER_1)) a11y_ring(l, level);
+        } else {
+            ui_set_text(lab0, d->text);
+        }
         ui_set_color(lab0, fg);
         lv_obj_center(lab0);
         return;
@@ -2968,7 +3050,9 @@ void ui_lamp_update(lv_obj_t *l) {
     lv_obj_t *lab = lv_obj_get_child(l, 0);
     char text[32];
     bool mono = (T->flags & VT_FLAG_MONO) != 0;
-    if ((T->flags & VT_FLAG_SHAPES) && level != 0 && lv_obj_get_width(l) >= 100) {
+    if (g_a11y & A11Y_SHAPES) {
+        a11y_text(lab, text, sizeof text, d->text, level, lv_obj_get_width(l));
+    } else if ((T->flags & VT_FLAG_SHAPES) && level != 0 && lv_obj_get_width(l) >= 100) {
         int lv = level < 0 ? -level : level;
         snprintf(text, sizeof text, "%s %s", lv == 2 ? (mono ? "!!" : LV_SYMBOL_WARNING) : "!", d->text);
     } else {
@@ -2976,6 +3060,7 @@ void ui_lamp_update(lv_obj_t *l) {
     }
     ui_set_text(lab, text);
     ui_set_color(lab, level < 0 ? (level == -1 ? T->caution : T->warning) : fg);
+    a11y_ring(l, level);
     lv_obj_center(lab);
 }
 
@@ -3777,6 +3862,15 @@ void vmfd_ui_setting(uint8_t key, uint8_t value) {
     if (key == 3) { vmfd_audio_set_pack(value == 0 ? -1 : value - 1); return; }
     if (key == 4) { vmfd_audio_preview(value / 4, value % 4); return; }
     if (key == 5) { vmfd_audio_set_pack_alarm(value != 0); return; }
+    // Accessibility: 6 = the A11Y_* bits, 7 = scanning step in tenths of a second.
+    if (key == 6) {
+        uint8_t was = g_a11y;
+        g_a11y = value;
+        if ((was ^ value) & (A11Y_BIG | A11Y_SHAPES)) ui_rebuild_soon();
+        if ((was ^ value) & A11Y_SCAN) ui_scan_set((value & A11Y_SCAN) != 0);
+        return;
+    }
+    if (key == 7) { g_scan_ms = (uint16_t)(value < 5 ? 500 : value > 50 ? 5000 : value * 100); return; }
     if (key == 1 && value <= 5 && g_settings.reserved[3] != value) {
         g_settings.reserved[3] = value;
         vmfd_board_save_settings(&g_settings);

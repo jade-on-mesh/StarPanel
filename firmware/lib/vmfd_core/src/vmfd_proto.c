@@ -673,6 +673,16 @@ void vmfd_send_wing_ping(const char *handle) {
     send_payload(p, 3 + n);
 }
 
+// Read aloud: the text of the readout held on the panel, for the app's local voice.
+void vmfd_send_speak(const char *text) {
+    uint8_t p[208];
+    size_t n = text ? strlen(text) : 0;
+    if (n > 200) n = 200;
+    p[0] = 0x0B; p[1] = 13; p[2] = (uint8_t)n;
+    if (n) memcpy(p + 3, text, n);
+    send_payload(p, 3 + n);
+}
+
 void vmfd_send_theme(uint8_t theme) {
     uint8_t p[3] = {0x0B, 12, theme};
     send_payload(p, 3);

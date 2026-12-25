@@ -736,5 +736,21 @@
   "cr.s.ach": "Achievements: {done} of {all}",
   "cr.copy": "Copy as text",
   "cr.copied": "Copied",
-  "cr.s.best": "Best graded landing: {best} of 100"
+  "cr.s.best": "Best graded landing: {best} of 100",
+  "ot.access": "Accessibility",
+  "card.access": "Accessibility",
+  "ax.lead": "For every panel. The panels change as soon as you switch something here.",
+  "ax.shapes": "Colour-blind safe alarms",
+  "ax.shapes_note": "A caution gets ! and a thin ring, a warning !! and a heavy ring, so they differ in shape as well as colour. (The marks go on where the name still fits.)",
+  "ax.big": "Bigger text on panels",
+  "ax.big_note": "Readouts and labels one size up. The panels redraw.",
+  "ax.speak": "Read panels aloud",
+  "ax.speak_note": "Hold a readout on a panel to hear it, in this PC's own voice. Buttons keep their own press-and-hold.",
+  "ax.scan": "Single-switch scanning",
+  "ax.scan_note": "A highlight steps through the controls on each panel by itself; a tap anywhere on that panel chooses the highlighted one.",
+  "ax.step": "Step",
+  "ax.voice": "Every control by voice",
+  "ax.voice_note": "Say the wake word and a command: pages, gear, lights, doors, quantum, landing requests and more.",
+  "ax.voice_open": "Voice commands",
+  "ax.saved": "Sent to the panels"
 }
