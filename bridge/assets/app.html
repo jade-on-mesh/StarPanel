@@ -198,11 +198,11 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
   <button data-tab="home" aria-current="page" data-i18n="nav.status">Status</button>
   <button data-tab="navigate" data-i18n="nav.navigate">Navigation</button>
   <button data-tab="refinery" data-i18n="nav.refinery">Resources</button>
-  <button data-tab="loadout">Loadout lab</button>
+  <button data-tab="loadout" data-i18n="nav.loadout">Loadout lab</button>
   <button data-tab="wall" data-i18n="nav.wall">Wall layout</button>
   <button data-tab="themes" data-i18n="nav.themes">Themes</button>
   <button data-tab="mypage" data-i18n="nav.mypage">Page designer</button>
-  <button data-tab="mytheme">Theme designer</button>
+  <button data-tab="mytheme" data-i18n="nav.mytheme">Theme designer</button>
   <button data-tab="logbook" data-i18n="nav.logbook">Logbook</button>
   <button data-tab="flash" data-i18n="nav.flash">Flash a panel</button>
   <button data-tab="options" data-i18n="nav.options">Options</button>
@@ -251,7 +251,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <input type="text" id="n-q" placeholder="Search places" data-i18n-placeholder="nav.search_ph" autocomplete="off">
       <div id="n-res" style="margin-top:10px"></div>
     </div>
-    <div class="card" id="plan-card"><div class="row"><h2 class="grow">Tonight's plan</h2><span id="pl-state" class="dim"></span></div>
+    <div class="card" id="plan-card"><div class="row"><h2 class="grow" data-i18n="card.plan">Tonight's plan</h2><span id="pl-state" class="dim"></span></div>
       <p class="dim">Join your stops into one route: places you search for above (<b>+ Plan</b>), the contract you're tracking, a trade run, a refuel. StarScreen works out each leg and the whole evening, then takes Navigation to each stop in turn: when you arrive, the next one becomes your destination.</p>
       <div class="plan-wrap">
         <div class="grow" style="min-width:0"><div id="pl-rows"></div>
@@ -393,7 +393,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <label class="sw"><input type="checkbox" id="dp-full"><span><b data-i18n="wall.dp.full">Fill that monitor</b><span class="dim" data-i18n="wall.dp.full_note">For a small screen used only for StarScreen. Press Esc in it to close.</span></span></label>
       <div class="row" style="gap:8px"><button class="btn" id="b-dp" data-i18n="wall.dp.open">Open a panel window</button><span id="dp-msg" class="dim"></span></div>
     </div>
-    <div class="card"><h2>Monitor wall</h2>
+    <div class="card"><h2 data-i18n="card.wall">Monitor wall</h2>
       <p class="dim">Turn a spare monitor into a cockpit: panel windows fill it edge to edge, each starting on its own page. They work like any panel: touch or click to change pages. Press Esc in one to close it.</p>
       <div class="wallpick" role="radiogroup" aria-label="Wall layout">
         <button class="wallopt on" data-wall="cockpit" role="radio" aria-checked="true"><span class="wallmini"><i style="grid-area:1/1/3/3">NAV</i><i style="grid-area:1/3/2/4">VIT</i><i style="grid-area:1/4/2/5">PWR</i><i style="grid-area:2/3/3/5">CMBT</i></span><b>Full cockpit</b></button>
@@ -404,7 +404,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <div class="fields"><label>Monitor <input type="number" id="wall-mon" min="1" max="9" value="2"></label></div>
       <div class="row" style="gap:8px"><button class="btn" id="b-wall">Open on monitor 2</button><button class="btn ghost" id="b-wall-close">Close the wall</button><span id="wall-msg" class="dim"></span></div>
     </div>
-    <div class="card"><h2>Panels in VR</h2>
+    <div class="card"><h2 data-i18n="card.vr">Panels in VR</h2>
       <p class="dim">Panels floating in your cockpit through SteamVR: beside your stick, low in front of you, or on a wrist. Point at one with a controller to touch it. No hardware needed.</p>
       <div class="fields" id="vr-slots">
         <label>Left of the stick <select data-vr="left"></select></label>
@@ -436,9 +436,9 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
   </section>
   <section id="mypage" class="hide">
     <h1 data-i18n="nav.mypage">Page designer</h1>
-    <p class="lead">Make a page of your own from any of the game's readings. Turn it on and it joins every panel's pages as CUSTOM, drawn in each panel's theme. Pick an empty square to put something there; pick a widget to change it.</p>
+    <p class="lead" data-i18n="mp.lead">Make a page of your own from any of the game's readings. Turn it on and it joins every panel's pages as CUSTOM, drawn in each panel's theme. Pick an empty square to put something there; pick a widget to change it.</p>
     <div class="card"><h2 data-i18n="mp.your_page">Your page</h2>
-      <label class="toggle" style="display:flex;align-items:center;gap:10px;margin-bottom:12px"><input type="checkbox" id="mp-on"> Show this page on the panels (as CUSTOM)</label>
+      <label class="toggle" style="display:flex;align-items:center;gap:10px;margin-bottom:12px"><input type="checkbox" id="mp-on"> <span data-i18n="mp.on">Show this page on the panels (as CUSTOM)</span></label>
       <div class="fields" style="grid-template-columns:minmax(0,3fr) minmax(0,1fr) minmax(0,1fr)">
         <label><span data-i18n="mp.name">Name</span> <input type="text" id="mp-name" maxlength="40" placeholder="Flight deck" data-i18n-placeholder="mp.name.ph"></label>
         <label><span data-i18n="mp.columns">Columns</span> <select id="mp-cols"></select></label>
@@ -540,7 +540,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
     <h1 data-i18n="nav.logbook">Logbook</h1>
     <p class="lead" data-i18n="lb.lead">Your sessions, from Game.log and your panels' data on this PC. Nothing here leaves this PC.</p>
     <div class="stats" id="lb-stats"></div>
-    <div class="card"><h2>Flight instructor</h2>
+    <div class="card"><h2 data-i18n="card.instructor">Flight instructor</h2>
       <p class="dim">Drills graded from telemetry while you fly, out of 100; each one comes up as a card on your panels. Landings: how gently you touch down, the gear down by 60 m, the approach from 300 m. Quantum alignment: how quickly you go from aligning to travelling. Evasion: in a fight of 20 seconds or more, how few hits a minute you take and how much hull you keep. (The game doesn't say where pads are, so lining up isn't graded.)</p>
       <div id="ins-list"></div></div>
     <div class="card"><h2 data-i18n="lb.earnings">Earnings per session</h2><div class="chart" id="lb-chart" role="img" aria-label="Earnings per session"></div></div>
@@ -575,14 +575,14 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
   <section id="options" class="hide">
     <h1 data-i18n="nav.options">Options</h1>
     <div class="otabs" role="tablist" aria-label="Options sections">
-      <button type="button" role="tab" data-ot="general">General</button>
-      <button type="button" role="tab" data-ot="panels">Panels</button>
-      <button type="button" role="tab" data-ot="voice">Voice and companion</button>
-      <button type="button" role="tab" data-ot="radio">Radio</button>
-      <button type="button" role="tab" data-ot="nav">Navigation</button>
-      <button type="button" role="tab" data-ot="wing">Wing</button>
-      <button type="button" role="tab" data-ot="lights">Room lighting</button>
-      <button type="button" role="tab" data-ot="tools">Other tools</button>
+      <button type="button" role="tab" data-ot="general" data-i18n="ot.general">General</button>
+      <button type="button" role="tab" data-ot="panels" data-i18n="ot.panels">Panels</button>
+      <button type="button" role="tab" data-ot="voice" data-i18n="ot.voice">Voice and companion</button>
+      <button type="button" role="tab" data-ot="radio" data-i18n="ot.radio">Radio</button>
+      <button type="button" role="tab" data-ot="nav" data-i18n="ot.nav">Navigation</button>
+      <button type="button" role="tab" data-ot="wing" data-i18n="ot.wing">Wing</button>
+      <button type="button" role="tab" data-ot="lights" data-i18n="ot.lights">Room lighting</button>
+      <button type="button" role="tab" data-ot="tools" data-i18n="ot.tools">Other tools</button>
     </div>
     <p class="lead" data-i18n="opt.lead">Everything the bridge can do. Saving restarts it with these options.</p>
 
@@ -635,7 +635,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
     </div>
 
     <div data-otab="voice" class="card"><h2 data-i18n="opt.voice_title">Voice</h2>
-      <label class="sw"><input type="checkbox" data-k="voice"><span><b data-i18n="opt.voice">Voice commands</b><span class="dim">"Computer, show map". Also speaks warnings<span class="linux-only" data-i18n="opt.voice.note_linux"> (through speech-dispatcher or espeak-ng)</span>.</span></span></label>
+      <label class="sw"><input type="checkbox" data-k="voice"><span><b data-i18n="opt.voice">Voice commands</b><span class="dim"><span data-i18n="opt.voice.note">"Computer, show map". Also speaks warnings</span><span class="linux-only" data-i18n="opt.voice.note_linux"> (through speech-dispatcher or espeak-ng)</span>.</span></span></label>
       <div class="fields">
         <label><span data-i18n="opt.voice_engine">Speech engine</span> <select data-t="voice_engine" id="v-engine">
           <option value="" class="win-only" data-i18n="opt.voice_engine.win">Windows speech (built in)</option>
@@ -659,8 +659,8 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
         <label>Voice page changes go to <select data-t="voice_panel" id="voice-panel"><option value="">The panel touched last</option></select><span class="dim">"Show map" and the other page commands change this panel, your centre screen say, whatever you touched last.</span></label>
         <label>Microphone <select data-t="mic" id="mic-select"><option value="" data-i18n="opt.mic.default">Default input</option></select><span class="dim" data-i18n="opt.mic.note">A headset mic works best: it hears you, not the game.</span></label>
         <label><span class="win-only" data-i18n="opt.tts_voice_win">Windows voice</span><span class="linux-only" data-i18n="opt.tts_voice_linux">Voice</span> <input type="text" data-t="tts_voice" placeholder="Default (or part of a name, e.g. Zira)" data-i18n-placeholder="opt.tts_voice.ph"></label>
-        <label for="mic-gain">Microphone sensitivity <span class="row" style="gap:8px;align-items:center"><input type="range" id="mic-gain" min="25" max="400" step="5" style="flex:1"><span id="mic-gain-t" class="dim" style="min-width:3.5em"></span></span><span class="dim" data-i18n="opt.mic_gain.note">Turn it up if the meter barely moves when you talk, down if it hears the room. Applies at once, to voice commands and the companion.</span></label>
-        <label>Voice volume <input type="number" data-t="tts_volume" min="0" max="100" step="5" placeholder="100"><span class="dim" data-i18n="opt.tts_volume.note">0 to 100. The ElevenLabs voice has its own, under Voice companion.</span></label>
+        <label for="mic-gain"><span data-i18n="opt.mic_gain">Microphone sensitivity</span> <span class="row" style="gap:8px;align-items:center"><input type="range" id="mic-gain" min="25" max="400" step="5" style="flex:1"><span id="mic-gain-t" class="dim" style="min-width:3.5em"></span></span><span class="dim" data-i18n="opt.mic_gain.note">Turn it up if the meter barely moves when you talk, down if it hears the room. Applies at once, to voice commands and the companion.</span></label>
+        <label><span data-i18n="opt.tts_volume">Voice volume</span> <input type="number" data-t="tts_volume" min="0" max="100" step="5" placeholder="100"><span class="dim" data-i18n="opt.tts_volume.note">0 to 100. The ElevenLabs voice has its own, under Voice companion.</span></label>
       </div>
       <div class="row" style="gap:10px;align-items:center;margin-top:8px"><button class="btn ghost" id="mic-test" type="button" data-i18n="opt.mic_test">Test microphone</button><span id="mic-test-r" class="dim" aria-live="polite"><span data-i18n="opt.mic_test.note">Records 3 seconds from the microphone above: speak while it does.</span></span></div>
       <p id="v-off" class="warn hide" aria-live="polite"></p>
@@ -676,7 +676,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
 
     <div data-otab="voice" class="card" id="cp-card"><h2 data-i18n="cp.title">Voice companion</h2>
       <p class="dim" data-i18n-html="cp.p1_html">Talk with an AI crewmate about the Star Citizen universe in one of your ElevenLabs voices. Hold the talk key (or say the wake word, then "let's talk") and ask about places, factions, ships, history or in-universe news. <span class="linux-only"><b>Listening and speaking need Windows.</b></span></p>
-      <p class="dim">Your words go to ElevenLabs and to the brain you pick, with your own keys (or stay on this PC, with the voice, ears and model StarScreen can download for you); lore comes from RSI's <a href="https://robertsspaceindustries.com/galactapedia" target="_blank" rel="noopener">Galactapedia</a> first, searched on this PC, and the <a href="https://starcitizen.tools" target="_blank" rel="noopener">Star Citizen Wiki</a> (CC BY-SA) for what it doesn't cover. Nothing from your game goes out: questions about your own ship (fuel, arrival, threats, where you are) are answered on this PC by the Windows voice. Use voices you have the rights to: ElevenLabs needs the speaker's consent for a cloned voice.</p>
+      <p class="dim" data-i18n-html="cp.p2_html">Your words go to ElevenLabs and to the brain you pick, with your own keys (or stay on this PC, with the voice, ears and model StarScreen can download for you); lore comes from RSI's <a href="https://robertsspaceindustries.com/galactapedia" target="_blank" rel="noopener">Galactapedia</a> first, searched on this PC, and the <a href="https://starcitizen.tools" target="_blank" rel="noopener">Star Citizen Wiki</a> (CC BY-SA) for what it doesn't cover. Nothing from your game goes out: questions about your own ship (fuel, arrival, threats, where you are) are answered on this PC by the Windows voice. Use voices you have the rights to: ElevenLabs needs the speaker's consent for a cloned voice.</p>
       <div class="fields">
       </div>
       <label class="sw"><input type="checkbox" id="cp-offline"><span><b>Voice and ears on this PC (no ElevenLabs)</b><span class="dim">StarScreen downloads a voice (Piper) and speech recognition (whisper.cpp), both MIT licensed, and runs them here: no account, no key, nothing you say leaves the PC. They sound plainer than ElevenLabs, and they can't use an ElevenLabs Agent.</span></span></label>
@@ -690,11 +690,11 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
           <div class="dl-size dim" style="font-size:12px"></div>
         </div>
         <p class="dl-msg dim" data-dl-msg="voice" aria-live="polite" style="grid-column:1/-1;margin:0"></p></div>
-        <label class="cp-eleven">ElevenLabs API key <input type="password" id="cp-ekey" autocomplete="off" placeholder="sk_…"><span class="dim" id="cp-ekey-note"></span></label>
-        <label class="cp-eleven">Voice <span class="row" style="gap:6px"><select id="cp-voice" style="flex:1"><option value="" data-i18n="cp.pick_voice">Pick a voice</option></select><button class="btn ghost" id="cp-voices" type="button" data-i18n="cp.load_voices">Load my voices</button></span>
+        <label class="cp-eleven"><span data-i18n="cp.ekey">ElevenLabs API key</span> <input type="password" id="cp-ekey" autocomplete="off" placeholder="sk_…"><span class="dim" id="cp-ekey-note"></span></label>
+        <label class="cp-eleven"><span data-i18n="cp.voice">Voice</span> <span class="row" style="gap:6px"><select id="cp-voice" style="flex:1"><option value="" data-i18n="cp.pick_voice">Pick a voice</option></select><button class="btn ghost" id="cp-voices" type="button" data-i18n="cp.load_voices">Load my voices</button></span>
           <span class="row" style="gap:6px;justify-content:flex-end"><button class="btn ghost" id="cp-preview" type="button">Preview this voice</button></span>
           <span class="dim">Plays a short line in the voice you picked, through the effect you picked, before you save. Each voice's line is made once and kept on this PC.</span></label>
-        <label>Brain <select id="cp-brain">
+        <label><span data-i18n="cp.brain">Brain</span> <select id="cp-brain">
           <option value="claude" data-i18n="cp.brain.claude">Claude (Anthropic API key)</option>
           <option value="agent" data-i18n="cp.brain.agent">ElevenLabs Agent (made on ElevenLabs)</option>
           <option value="builtin">A model StarScreen downloads (offline, no key)</option>
@@ -709,30 +709,30 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
           <div class="dl-size dim" style="font-size:12px"></div>
         </div>
         <p class="dl-msg dim" data-dl-msg="model" aria-live="polite" style="grid-column:1/-1;margin:0"></p></div>
-        <label class="cp-b cp-agent">Agent ID <input type="text" id="cp-agent" placeholder="From the agent's page on ElevenLabs" data-i18n-placeholder="cp.agent.ph"></label>
-        <label class="cp-b cp-claude">Anthropic API key <input type="password" id="cp-ckey" autocomplete="off" placeholder="sk-ant-…"><span class="dim" id="cp-ckey-note"></span></label>
-        <label class="cp-b cp-claude">Claude model <input type="text" id="cp-cmodel" placeholder="claude-haiku-5-5"></label>
-        <label class="cp-b cp-local cp-openai">Address <input type="text" id="cp-base" placeholder="http://localhost:11434/v1"></label>
-        <label class="cp-b cp-openai">API key <input type="password" id="cp-okey" autocomplete="off"><span class="dim" id="cp-okey-note"></span></label>
-        <label class="cp-b cp-local cp-openai">Model <input type="text" id="cp-omodel" placeholder="llama3.1"></label>
-        <label>Talk key <input type="text" id="cp-ptt" placeholder="e.g. F8, Mouse4, CapsLock"><span class="dim" data-i18n="cp.ptt.note">Hold it while you speak; works while the game has focus.</span></label>
-        <label>Companion's name <input type="text" id="cp-name" placeholder="Nova"></label>
+        <label class="cp-b cp-agent"><span data-i18n="cp.agent_id">Agent ID</span> <input type="text" id="cp-agent" placeholder="From the agent's page on ElevenLabs" data-i18n-placeholder="cp.agent.ph"></label>
+        <label class="cp-b cp-claude"><span data-i18n="cp.ckey">Anthropic API key</span> <input type="password" id="cp-ckey" autocomplete="off" placeholder="sk-ant-…"><span class="dim" id="cp-ckey-note"></span></label>
+        <label class="cp-b cp-claude"><span data-i18n="cp.cmodel">Claude model</span> <input type="text" id="cp-cmodel" placeholder="claude-haiku-5-5"></label>
+        <label class="cp-b cp-local cp-openai"><span data-i18n="cp.base">Address</span> <input type="text" id="cp-base" placeholder="http://localhost:11434/v1"></label>
+        <label class="cp-b cp-openai"><span data-i18n="cp.okey">API key</span> <input type="password" id="cp-okey" autocomplete="off"><span class="dim" id="cp-okey-note"></span></label>
+        <label class="cp-b cp-local cp-openai"><span data-i18n="cp.model">Model</span> <input type="text" id="cp-omodel" placeholder="llama3.1"></label>
+        <label><span data-i18n="cp.ptt">Talk key</span> <input type="text" id="cp-ptt" placeholder="e.g. F8, Mouse4, CapsLock"><span class="dim" data-i18n="cp.ptt.note">Hold it while you speak; works while the game has focus.</span></label>
+        <label><span data-i18n="cp.name">Companion's name</span> <input type="text" id="cp-name" placeholder="Nova"></label>
       </div>
       <label class="cp-b cp-builtin sw"><input type="checkbox" id="cp-lgpu"><span><b>Run the model on the graphics card</b><span class="dim">Much quicker answers, but it takes graphics memory from the game (about the model's size). Off: it runs on the processor, at low priority so the game comes first.</span></span></label>
       <div class="fields hide" id="cp-ldev-row"><label>Graphics card <select id="cp-ldev"></select><span class="dim">This PC has more than one. Pick the one that runs the model; a second card keeps it off the game's.</span></label></div>
-      <div class="fields"><label for="cp-vol">Volume <span class="row" style="gap:8px;align-items:center"><input type="range" id="cp-vol" min="0" max="100" step="5" style="flex:1"><span id="cp-vol-t" class="dim" style="min-width:3em">100%</span></span></label></div>
+      <div class="fields"><label for="cp-vol"><span data-i18n="cp.volume">Volume</span> <span class="row" style="gap:8px;align-items:center"><input type="range" id="cp-vol" min="0" max="100" step="5" style="flex:1"><span id="cp-vol-t" class="dim" style="min-width:3em">100%</span></span></label></div>
       <label class="sw"><input type="checkbox" id="cp-warn"><span><b data-i18n="cp.warnings">Warnings in this voice</b><span class="dim" data-i18n="cp.warnings.note">The fixed cockpit warnings ("Shields down.", "Incoming missile.") are made once in your ElevenLabs voice and kept on this PC. No game numbers are sent; anything else is said by Windows.</span></span></label>
       <label class="sw"><input type="checkbox" id="cp-react"><span><b data-i18n="cp.reacts">Reacts to what happens</b><span class="dim" data-i18n="cp.reacts.note">A word in character when you power up, jump, arrive, land, take off, score a kill, take a new contract or go down. The lines are fixed text, made once in your voice and kept on this PC: nothing from the game is sent.</span></span></label>
       <label class="sw"><input type="checkbox" id="cp-chat"><span><b data-i18n="cp.chat">Talks when it's quiet</b><span class="dim" data-i18n="cp.chat.note">Now and then on a calm flight it says something about a record from the ship's archive (an event from the timeline or a Galactapedia article), or asks a question. At most twice until you talk. The brain gets no game data for these.</span></span></label>
       <label class="sw"><input type="checkbox" id="cp-quietradio"><span><b data-i18n="cp.quiet">Quiet while the radio plays</b><span class="dim" data-i18n="cp.quiet.note">No remarks when it's quiet while the radio is on (answers to you, warnings and callouts still come). Turn off "Talks when it's quiet" to stop them altogether.</span></span></label>
       <label class="sw"><input type="checkbox" id="cp-strict"><span><b data-i18n="cp.strict">Strict records</b><span class="dim" data-i18n="cp.strict.note">Every fact it gives about the 'verse has to come from the archive records, and each answer is checked against them on this PC before it's spoken; anything they don't back up is left out. Off: the records guide it as before, and it can fill in from what the model knows. Works with Claude, OpenAI and models on this PC, not an ElevenLabs Agent.</span></span></label>
-      <div class="fields"><label>Voice sound <select id="cp-fx"><option value="" data-i18n="cp.sound.as_is">As it is</option><option value="radio" data-i18n="cp.sound.radio">Comms radio</option><option value="helmet" data-i18n="cp.sound.helmet">Inside the helmet</option></select><span class="dim" data-i18n="cp.sound.note">Played on this PC through a filter; the waveform on the panels follows it.</span></label></div>
+      <div class="fields"><label><span data-i18n="cp.sound">Voice sound</span> <select id="cp-fx"><option value="" data-i18n="cp.sound.as_is">As it is</option><option value="radio" data-i18n="cp.sound.radio">Comms radio</option><option value="helmet" data-i18n="cp.sound.helmet">Inside the helmet</option></select><span class="dim" data-i18n="cp.sound.note">Played on this PC through a filter; the waveform on the panels follows it.</span></label></div>
       <p class="dim" data-i18n="cp.how">When it asks you something, just answer: it listens for a few seconds without the wake word or the talk key, and the conversation goes on for as long as you both keep it going. Say nothing and it lets it drop. It remembers your conversations, and anything you ask it to ("remember that I fly for the Wildcats"), in StarScreen's folder on this PC. Say "forget that…" or "forget everything". With a model on this PC as its brain, it also knows how the ship is doing; a cloud brain never does.</p>
       <div class="row" style="gap:8px;margin-top:10px"><button class="btn" id="cp-save" type="button" data-i18n="cp.save">Save</button><button class="btn ghost" id="cp-test" type="button" data-i18n="cp.test">Say hello</button><button class="btn ghost" id="cp-clear" type="button" data-i18n="cp.clear">Remove keys</button><span id="cp-msg" class="dim grow"></span></div>
 
       <div id="cp-log" class="cp-log" aria-live="polite"></div>
     </div>
-    <div data-otab="voice" class="card" id="cm-card"><h2>What the companion remembers</h2>
+    <div data-otab="voice" class="card" id="cm-card"><h2 data-i18n="card.memory">What the companion remembers</h2>
       <p class="dim">What you've asked it to remember ("remember that my favourite ship is the Cutlass"), and what it knows without being told: your org, from your RSI page if you gave your handle for the boot logo, and, only with a model on this PC, when you last flew. Kept in companion_memory.json on this PC. Say "forget that…" or remove a note here.</p>
       <div id="cm-facts" class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px"></div>
       <div id="cm-notes"></div>
@@ -751,8 +751,8 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
         <button class="btn" id="rd-req-go" type="button">Send request</button>
       </div>
       <p class="dim">The station's DJ reads out who asked. Or say it to the voice companion: "Tell The People's Radio to play…". <span id="rd-req-msg"></span></p>
-      <div class="fields"><label>Radio picture on the panels <select id="rd-wave"><option value="bars" data-i18n="rd.wave.bars">Bars: big, the last second or so</option><option value="fine" data-i18n="rd.wave.fine">Fine: like a DJ deck, the last 4 seconds in lows, mids and highs</option><option value="eq" data-i18n="rd.wave.eq">Equaliser: 32 bands, 40 Hz to 16 kHz</option></select></label></div>
-      <div class="fields"><label for="rd-vol">Volume <span class="row" style="gap:8px;align-items:center"><input type="range" id="rd-vol" min="0" max="100" step="5" style="flex:1"><span id="rd-vol-t" class="dim" style="min-width:3em"></span></span></label></div>
+      <div class="fields"><label><span data-i18n="rd.picture">Radio picture on the panels</span> <select id="rd-wave"><option value="bars" data-i18n="rd.wave.bars">Bars: big, the last second or so</option><option value="fine" data-i18n="rd.wave.fine">Fine: like a DJ deck, the last 4 seconds in lows, mids and highs</option><option value="eq" data-i18n="rd.wave.eq">Equaliser: 32 bands, 40 Hz to 16 kHz</option></select></label></div>
+      <div class="fields"><label for="rd-vol"><span data-i18n="rd.volume">Volume</span> <span class="row" style="gap:8px;align-items:center"><input type="range" id="rd-vol" min="0" max="100" step="5" style="flex:1"><span id="rd-vol-t" class="dim" style="min-width:3em"></span></span></label></div>
       <div class="row" style="gap:8px;margin-top:10px"><button class="btn" id="rd-play" type="button" data-i18n="rd.play">Play</button><button class="btn ghost" id="rd-stop" type="button" data-i18n="rd.stop">Stop</button><span id="rd-msg" class="dim grow"></span></div>
     </div>
 
@@ -787,7 +787,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       </div>
     </div>
 
-    <div data-otab="lights" class="card" id="lt-card"><h2>Room lighting</h2>
+    <div data-otab="lights" class="card" id="lt-card"><h2 data-i18n="card.lights">Room lighting</h2>
       <p class="dim">Lights on your home network follow the game: a WLED strip, Philips Hue lights (through the Hue bridge) or Nanoleaf panels. StarScreen talks to them on your local network only; nothing goes over the internet.</p>
       <label class="sw"><input type="checkbox" id="lt-on"><span><b>Lights follow the game</b><span class="dim">While you're in a ship. On foot, or once the game closes, they go back to the landed colour.</span></span></label>
       <h3 class="lt-h">When this happens, the lights do</h3>
@@ -824,7 +824,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <details><summary class="dim" data-i18n="opt.pf.output">PlanetFab's output</summary><pre id="pf-log" style="max-height:220px;overflow:auto;white-space:pre-wrap"></pre></details>
     </div>
 
-    <div data-otab="panels" class="card" id="tk-card"><h2>LED ticker</h2>
+    <div data-otab="panels" class="card" id="tk-card"><h2 data-i18n="card.ticker">LED ticker</h2>
       <p class="dim">UEX market prices scrolling on HUB75 RGB LED matrix panels (64 × 32, chained), driven by an ESP32-S3: flash it with the <i>ticker</i> firmware and plug it into this PC like a panel. Prices are UEX's averages for selling a unit of cargo (aUEC per SCU); the arrow is the change since yesterday, from the prices StarScreen keeps on this PC.</p>
       <p id="tk-state" class="dim"></p>
       <div class="fields">
@@ -854,13 +854,13 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <label class="sw"><input type="checkbox" data-k="action_keys"><span><b data-i18n="opt.action_keys">Press keys for buttons the game refuses</b><span class="dim" data-i18n="opt.action_keys.note">Some panel buttons (cycle target, light amplification…) aren't accepted over the game's telemetry. StarScreen then presses that action's keyboard key in the game: your own binding, or the game's default. It brings the game's window to the front for it and puts yours back.</span></span></label>
       <label class="sw"><input type="checkbox" data-k="update_check"><span><b data-i18n="opt.update_check">Check for updates</b><span class="dim" data-i18n="opt.update_check.note">Ask GitHub for a new release at start and every six hours.</span></span></label>
       <label class="sw"><input type="checkbox" data-k="start_with_windows"><span><b><span class="win-only" data-i18n="opt.start_win">Start with Windows</span><span class="linux-only" data-i18n="opt.start_linux">Start when I sign in</span></b><span class="dim" data-i18n="opt.start_note">Run in the background when you sign in. Open this window from the StarScreen shortcut.</span></span></label>
-      <div class="fields"><label>More options <input type="text" data-t="extra" placeholder="As on the command line" data-i18n-placeholder="opt.extra.ph"></label></div>
+      <div class="fields"><label><span data-i18n="opt.extra">More options</span> <input type="text" data-t="extra" placeholder="As on the command line" data-i18n-placeholder="opt.extra.ph"></label></div>
     </div>
     <div data-otab="general" class="card"><h2 data-i18n="opt.credits_title">Photo credits</h2>
       <p class="dim" data-i18n="opt.credits.note">The photos your panels show of where you are, with who took each one and its licence. Panels show the photo alone, to give it the room; the credit is here.</p>
       <div id="pc-list"></div>
     </div>
-    <div class="card"><h2 data-i18n="opt.lang_title">Language</h2>
+    <div data-otab="general" class="card"><h2 data-i18n="opt.lang_title">Language</h2>
       <p class="dim" data-i18n="opt.lang.note">Language of this panel. English is the fallback for untranslated strings.</p>
       <div class="fields"><label><span data-i18n="opt.lang.label">Interface language</span> <select id="opt-lang" class="lang-select" aria-label="Interface language" data-i18n-aria-label="opt.lang.label"></select></label></div>
     </div>
@@ -1248,12 +1248,12 @@ $("mp-save").onclick = async () => {
   const r = await api("/api/mypage", { page: MP });
   if (!r.ok) { $("mp-msg").textContent = r.error || t("mp.save_failed"); return; }
   MP = r.page; mpSel = -1; mpDraw();
-  $("mp-msg").textContent = bad.length ? `Sent. ${bad.length} widget${bad.length > 1 ? "s were" : " was"} left out: pick a reading (or a game action for a button).` : (MP.enabled ? "Sent: it's on the panels as CUSTOM." : "Saved. Turn on Show this page on the panels to put it there.");
+  $("mp-msg").textContent = bad.length ? tn("mp.sent_partial", bad.length, { n: bad.length }) : (MP.enabled ? t("mp.sent") : t("mp.saved_off"));
 };
 $("mp-clear").onclick = async () => {
-  if (!confirm("Remove your page from the panels? Its layout is cleared too.")) return;
+  if (!confirm(t("mp.confirm_remove"))) return;
   const r = await api("/api/mypage", { page: { enabled: false, name: "", cols: 3, rows: 3, widgets: [], rev: MP.rev } });
-  MP = r.page; mpSel = -1; $("mp-name").value = ""; mpDraw(); $("mp-msg").textContent = "Removed.";
+  MP = r.page; mpSel = -1; $("mp-name").value = ""; mpDraw(); $("mp-msg").textContent = t("mp.removed");
 };
 
 
@@ -2307,7 +2307,7 @@ function wkShow(loaded = true) {
   const list = wkData.filter((tr) => (!q || (tr.title + " " + tr.group + " " + tr.gives.join(" ") + " " + tr.wants.map((w) => w.item).join(" ")).toLowerCase().includes(q)) && (!mine || tr.wants.some((w) => w.have > 0)));
   $("wk-list").innerHTML = list.length ? list.map((tr) => {
     const done = tr.wants.every((w) => w.have >= w.need);
-    return `<details style="border-top:1px solid var(--line);padding:8px 0"><summary><b>${esc(tr.title)}</b> <span class="dim">${esc(tr.group)}</span>${done ? ` <span class="ok">${esc(t("wk.all_gathered"))}</span>` : ""}${tr.gives.length ? '<div class="dim" style="font-size:13px">Gives: ' + esc(tr.gives.join(", ")) + "</div>" : ""}</summary>
+    return `<details style="border-top:1px solid var(--line);padding:8px 0"><summary><b>${esc(tr.title)}</b> <span class="dim">${esc(tr.group)}</span>${done ? ` <span class="ok">${esc(t("wk.all_gathered"))}</span>` : ""}${tr.gives.length ? `<div class="dim" style="font-size:13px">${esc(t("wk.gives", { items: tr.gives.join(", ") }))}</div>` : ""}</summary>
       <div class="row" style="gap:8px;margin:6px 0"><button class="btn ghost" data-gp="${esc(tr.key)}">Plan the gathering</button></div><div class="gp-box" data-gp-box="${esc(tr.key)}"></div>
       ${tr.wants.map((w) => `<div class="row" style="padding:4px 0"><span class="grow ${w.have >= w.need ? "ok" : ""}">${esc(w.item)}</span>
         <input type="number" min="0" max="9999" value="${w.have}" data-wk-key="${esc(tr.key)}" data-wk-item="${esc(w.item)}" style="width:80px" aria-label="${esc(t("wk.aria", { item: w.item }))}"> <span class="dim" style="min-width:50px">${esc(t("wk.of", { need: w.need }))}</span></div>`).join("")}</details>`;
@@ -2653,7 +2653,7 @@ $("cp-save").onclick = async () => {
   });
   ["cp-ekey", "cp-ckey", "cp-okey"].forEach((i) => $(i).value = "");
   await cpLoad(true);
-  $("cp-msg").textContent = r.ready ? "Saved. The companion is on." : ($("cp-offline").checked ? "Saved, but something's missing: download the voice and ears, and pick a brain (not an ElevenLabs Agent)." : "Saved, but something's missing: an ElevenLabs key, a voice, and the brain's key or agent ID.");
+  $("cp-msg").textContent = r.ready ? t("cp.saved_on") : ($("cp-offline").checked ? t("cp.saved_missing_offline") : t("cp.saved_missing"));
 };
 $("mic-gain").oninput = () => { $("mic-gain-t").textContent = $("mic-gain").value + "%"; };
 $("mic-gain").onchange = () => api("/api/micgain", { gain: Number($("mic-gain").value) });
