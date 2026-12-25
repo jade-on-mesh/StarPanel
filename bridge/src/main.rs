@@ -26,6 +26,7 @@ mod gamedata;
 mod flightcalc;
 mod threat;
 mod comms;
+mod lights;
 mod combat;
 mod debrief;
 mod sessions;
@@ -868,6 +869,7 @@ async fn main() -> Result<()> {
     let mut flightcalc = flightcalc::FlightCalc::new(&paths::data_dir());
     let mut threat = threat::Threat::default();
     let mut comms = comms::Comms::default();
+    let mut room_lights = lights::Lights::start(&paths::data_dir());
     let mut comms_say: Option<String> = None;
     let mut combat = combat::Combat::new();
     let mut debrief = debrief::Debrief::new();
@@ -1916,6 +1918,7 @@ async fn main() -> Result<()> {
         }
         nav.tick(&live);
         instructor.tick(&live, now);
+        room_lights.tick(&live, now);
         if args.landing_guide {
             landing.tick(&live, now);
         }

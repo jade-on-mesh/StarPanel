@@ -92,6 +92,17 @@ button.pill:disabled { cursor: default; background: transparent; color: var(--di
 .nowrap-cells td:not(:nth-child(2)) { white-space: nowrap; }
 .bar { height: 10px; background: var(--line); border-radius: 99px; overflow: hidden; }
 .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+.otab-off { display: none !important; }
+.otabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 16px; padding-bottom: 10px; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; background: var(--bg); }
+.otabs button { font: inherit; font-size: 14px; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--text); cursor: pointer; }
+.otabs button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+.lt-h { font-size: 15px; margin: 16px 0 4px; }
+.lt-rules > div, .lt-dev { display: grid; grid-template-columns: minmax(150px, 1.2fr) 46px minmax(140px, 1fr) minmax(120px, 1fr); gap: 8px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.lt-dev { grid-template-columns: 110px minmax(120px, 1fr) minmax(100px, 1fr) auto; }
+.lt-dev .lt-extra { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 13px; }
+.lt-rules .row { flex-wrap: nowrap; }
+.lt-rules .row select { flex: 1; min-width: 0; }
+.lt-rules input[type=color] { width: 46px; height: 32px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; }
 label.sw { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
 label.sw:last-child { border-bottom: 0; }
 label.sw input { width: 20px; height: 20px; margin-top: 2px; accent-color: var(--accent); }
@@ -552,9 +563,19 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
 
   <section id="options" class="hide">
     <h1>Options</h1>
+    <div class="otabs" role="tablist" aria-label="Options sections">
+      <button type="button" role="tab" data-ot="general">General</button>
+      <button type="button" role="tab" data-ot="panels">Panels</button>
+      <button type="button" role="tab" data-ot="voice">Voice and companion</button>
+      <button type="button" role="tab" data-ot="radio">Radio</button>
+      <button type="button" role="tab" data-ot="nav">Navigation</button>
+      <button type="button" role="tab" data-ot="wing">Wing</button>
+      <button type="button" role="tab" data-ot="lights">Room lighting</button>
+      <button type="button" role="tab" data-ot="tools">Other tools</button>
+    </div>
     <p class="lead">Everything the bridge can do. Saving restarts it with these options.</p>
 
-    <div class="card"><h2>Game</h2>
+    <div data-otab="general" class="card"><h2>Game</h2>
       <label class="sw"><input type="checkbox" data-k="demo"><span><b>Demo flight</b><span class="dim">A scripted flight instead of the game, to try the panels.</span></span></label>
       <div class="fields">
         <label>Demo ship <select data-t="demo_ship"><option value="">Every maker, in turn</option><option value="DRAK">Drake</option><option value="ORIG">Origin</option><option value="AEGS">Aegis</option><option value="ANVL">Anvil</option><option value="MISC">MISC</option><option value="RSI">RSI</option><option value="ARGO">Argo</option></select></label>
@@ -564,7 +585,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       </div>
     </div>
 
-    <div class="card"><h2>Panels</h2>
+    <div data-otab="panels" class="card"><h2>Panels</h2>
       <label class="sw"><input type="checkbox" data-k="landing_guide"><span><b>Landing guide</b><span class="dim">Coming in to land (under 300 m and coming down), a card over Flight and Navigation shows your height, sink rate against the one to aim for, time to the ground and the gear, then grades the touchdown. The last 20 landings are kept in landings.json.</span></span></label>
       <label class="sw"><input type="checkbox" data-k="situation"><span><b>Pages follow the situation</b><span class="dim">On foot: VIT, MSN, TRADE, MAP, NAV. Quantum: QT. Combat: CMBT. Mining: OPS. Spread across your panels, never the same page twice. A page you pick stays until what you're doing changes entirely (on foot, a firefight, another ship); each panel can opt out in its Settings.</span></span></label>
       <label class="sw"><input type="checkbox" data-k="swap"><span><b>Swap pages between panels</b><span class="dim">On: picking a page another panel shows gives that panel your old page. Off: the other panel keeps its page.</span></span></label>
@@ -577,7 +598,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       </div>
     </div>
 
-    <div class="card"><h2>Features</h2>
+    <div data-otab="panels" class="card"><h2>Features</h2>
       <label class="sw"><input type="checkbox" data-k="game_models"><span><b>Ships from your game files</b><span class="dim">With Game.log on: the hologram uses your ship's own model from the game you have installed, and its landing gear, VTOL, wings and other moving parts move as they do in the game. Read on this PC; nothing is sent anywhere. First time per ship and patch: a few seconds.</span></span></label>
       <label class="sw"><input type="checkbox" data-k="qt_theme_colors"><span><b>Quantum tunnel in the theme's colours</b><span class="dim">The quantum travel animation takes each panel's own theme colours instead of the blue tunnel. Jump points keep their wormhole.</span></span></label>
       <label class="sw"><input type="checkbox" data-k="ship_models"><span><b>Ship models</b><span class="dim">3D models for the hologram and target view. Download them once from FleetYards.net; while you play, only the saved copies are used.</span></span></label>
@@ -592,7 +613,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       </div>
     </div>
 
-    <div class="card"><h2>Your character</h2>
+    <div data-otab="general" class="card"><h2>Your character</h2>
       <div class="fields">
         <label>Body on the Vitals page <select data-t="body">
           <option value="">As your character (from the game's files)</option>
@@ -602,7 +623,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       </div>
     </div>
 
-    <div class="card"><h2>Voice</h2>
+    <div data-otab="voice" class="card"><h2>Voice</h2>
       <label class="sw"><input type="checkbox" data-k="voice"><span><b>Voice commands</b><span class="dim">"Computer, show map". Also speaks warnings<span class="linux-only"> (through speech-dispatcher or espeak-ng)</span>.</span></span></label>
       <div class="fields">
         <label>Speech engine <select data-t="voice_engine" id="v-engine">
@@ -642,7 +663,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       </div>
     </div>
 
-    <div class="card" id="cp-card"><h2>Voice companion</h2>
+    <div data-otab="voice" class="card" id="cp-card"><h2>Voice companion</h2>
       <p class="dim">Talk with an AI crewmate about the Star Citizen universe in one of your ElevenLabs voices. Hold the talk key (or say the wake word, then "let's talk") and ask about places, factions, ships, history or in-universe news. <span class="linux-only"><b>Listening and speaking need Windows.</b></span></p>
       <p class="dim">Your words go to ElevenLabs and to the brain you pick, with your own keys (or stay on this PC, with the voice, ears and model StarScreen can download for you); lore comes from RSI's <a href="https://robertsspaceindustries.com/galactapedia" target="_blank" rel="noopener">Galactapedia</a> first, searched on this PC, and the <a href="https://starcitizen.tools" target="_blank" rel="noopener">Star Citizen Wiki</a> (CC BY-SA) for what it doesn't cover. Nothing from your game goes out: questions about your own ship (fuel, arrival, threats, where you are) are answered on this PC by the Windows voice. Use voices you have the rights to: ElevenLabs needs the speaker's consent for a cloned voice.</p>
       <div class="fields">
@@ -700,14 +721,14 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
 
       <div id="cp-log" class="cp-log" aria-live="polite"></div>
     </div>
-    <div class="card" id="cm-card"><h2>What the companion remembers</h2>
+    <div data-otab="voice" class="card" id="cm-card"><h2>What the companion remembers</h2>
       <p class="dim">What you've asked it to remember ("remember that my favourite ship is the Cutlass"), and what it knows without being told: your org, from your RSI page if you gave your handle for the boot logo, and, only with a model on this PC, when you last flew. Kept in companion_memory.json on this PC. Say "forget that…" or remove a note here.</p>
       <div id="cm-facts" class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px"></div>
       <div id="cm-notes"></div>
       <div class="row" style="gap:8px;margin-top:8px"><button class="btn ghost" id="cm-clear" type="button">Forget everything</button><span id="cm-msg" class="dim"></span></div>
     </div>
 
-    <div class="card" id="rd-card"><h2>Radio</h2>
+    <div data-otab="radio" class="card" id="rd-card"><h2>Radio</h2>
       <p class="dim">An internet radio station on your PC's speakers or a panel's own speaker. Say <i>computer, play the radio</i>, <i>stop the radio</i>, <i>turn it up</i> or <i>turn it down</i> (also <i>turn the radio up</i>, <i>turn the radio down</i>). It turns itself down while the companion talks, and the panels show what's playing.</p>
       <div class="fields">
         <label>Play through <select id="rd-out"><option value="windows">This PC's sound output</option><option value="panel">A panel's speaker (CrowPanel 3.5", CYD 2.8" and 4")</option></select></label>
@@ -724,7 +745,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <div class="row" style="gap:8px;margin-top:10px"><button class="btn" id="rd-play" type="button">Play</button><button class="btn ghost" id="rd-stop" type="button">Stop</button><span id="rd-msg" class="dim grow"></span></div>
     </div>
 
-    <div class="card"><h2>Navigation</h2>
+    <div data-otab="nav" class="card"><h2>Navigation</h2>
       <label class="sw"><input type="checkbox" data-k="nav_showlocation"><span><b>Positions from /showlocation</b><span class="dim">StarScreen's own navigation: when you type /showlocation in the game's chat, the game copies your position to the clipboard and StarScreen reads it (only that text; nothing else on the clipboard is read or kept). Places and directions come from StarMap.</span></span></label>
       <label class="sw"><input type="checkbox" data-k="distance_au"><span><b>Long distances in AU</b><span class="dim">From 10 million km in astronomical units at the lore's scale, below that in km (9,500,000 km), on the panels and here: no Mm or Gm. The game builds its systems at a tenth of the lore's size, so these AU are the lore's: microTech is 2.9 AU from Stanton, as on the ARK star map.</span></span></label>
       <label class="sw"><input type="checkbox" data-k="nav_locate_keys"><span><b>Locate button types /showlocation</b><span class="dim">The Locate button (here and on the panels) presses Enter, types /showlocation, presses Enter and Esc in the game for you. Only when you press it.</span></span></label>
@@ -737,7 +758,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       </div>
     </div>
 
-    <div class="card"><h2>Wing</h2>
+    <div data-otab="wing" class="card"><h2>Wing</h2>
       <label class="sw"><input type="checkbox" data-k="starglance"><span><b>Starglance wing</b><span class="dim">Your Starglance wingmates' ship, place, hull and shields on the WING page and map. Starglance must be running on this PC.</span></span></label>
       <div class="fields">
         <label>Show <select data-t="starglance_show"><option value="wing">My wing</option><option value="fleet">Everyone online in the fleet</option></select></label>
@@ -755,7 +776,19 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       </div>
     </div>
 
-    <div class="card"><h2>Other tools</h2>
+    <div data-otab="lights" class="card" id="lt-card"><h2>Room lighting</h2>
+      <p class="dim">Lights on your home network follow the game: a WLED strip, Philips Hue lights (through the Hue bridge) or Nanoleaf panels. StarScreen talks to them on your local network only; nothing goes over the internet.</p>
+      <label class="sw"><input type="checkbox" id="lt-on"><span><b>Lights follow the game</b><span class="dim">While you're in a ship. On foot, or once the game closes, they go back to the landed colour.</span></span></label>
+      <h3 class="lt-h">When this happens, the lights do</h3>
+      <div id="lt-rules" class="lt-rules"></div>
+      <div class="fields"><label for="lt-bright">Brightness <span class="row" style="gap:8px;align-items:center"><input type="range" id="lt-bright" min="10" max="100" step="5" style="flex:1"><span id="lt-bright-t" class="dim" style="min-width:3em"></span></span></label></div>
+      <h3 class="lt-h">Lights</h3>
+      <div id="lt-devs"></div>
+      <div class="row" style="gap:8px;margin-top:8px"><button class="btn ghost" id="lt-add" type="button">+ Add a light</button></div>
+      <div class="row" style="gap:8px;margin-top:14px"><button class="btn" id="lt-save" type="button">Save</button><button class="btn ghost" id="lt-test" type="button">Test alarm</button><span id="lt-msg" class="dim" aria-live="polite"></span></div>
+      <p class="dim" style="margin-top:8px">WLED runs on the same kind of ESP32 as the panels (kno.wled.ge). Hue: press the round button on the bridge, then <i>Pair</i>. Nanoleaf: hold its power button 5 to 7 seconds until the lights flash, then <i>Pair</i>.</p>
+    </div>
+    <div data-otab="tools" class="card"><h2>Other tools</h2>
       <p class="dim">Send every value the panels get to tools on this PC or your home network: SimHub dashboards, Home Assistant, Node-RED, LED strips. Only local addresses are allowed: game telemetry stays on your own devices.</p>
       <div class="fields">
         <label>MQTT broker <input type="text" data-t="mqtt" placeholder="Off (or e.g. 192.168.1.20 or homeassistant.local:1883)"></label>
@@ -764,7 +797,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <p class="dim" style="font-size:13px">MQTT topics are starscreen/&lt;field&gt; (starscreen/speed, starscreen/hull, starscreen/qt_eta...), kept on the broker. The UDP feed is one JSON object ten times a second. Field names are listed in StarScreen's protocol/fields.def.</p>
     </div>
 
-    <div class="card win-only" id="pf-card"><h2>Planet maps</h2>
+    <div data-otab="nav" class="card win-only" id="pf-card"><h2>Planet maps</h2>
       <p class="dim">The real surface of each planet and moon on NAV and the star map, made by <a href="https://gitlab.com/LordSkippy/PlanetFab" target="_blank" rel="noopener">PlanetFab</a> (by LordSkippy) from your own copy of the game. StarScreen downloads PlanetFab from LordSkippy's GitLab when you click Set up, and runs it with the settings the panels need. The maps are CIG's data: they stay on this PC and must not be shared. Needs a DirectX 12 graphics card.</p>
       <p id="pf-state"></p>
       <div class="row" style="flex-wrap:wrap;gap:8px">
@@ -780,7 +813,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <details><summary class="dim">PlanetFab's output</summary><pre id="pf-log" style="max-height:220px;overflow:auto;white-space:pre-wrap"></pre></details>
     </div>
 
-    <div class="card"><h2>Wi-Fi panels</h2>
+    <div data-otab="panels" class="card"><h2>Wi-Fi panels</h2>
       <label class="sw"><input type="checkbox" data-k="wifi"><span><b>Phones and tablets as panels</b><span class="dim">Run the StarScreen Android app on a device on this network. Only devices on your local network can connect, and each one pairs once with the code below.</span></span></label>
       <div id="wifi-box">
         <p>Pairing code <b id="wifi-code" style="font-size:1.4em;letter-spacing:.12em">------</b> <button id="b-wifi-code" class="btn ghost" type="button">New code</button></p>
@@ -791,13 +824,13 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       </div>
     </div>
 
-    <div class="card"><h2>App</h2>
+    <div data-otab="general" class="card"><h2>App</h2>
       <label class="sw"><input type="checkbox" data-k="action_keys"><span><b>Press keys for buttons the game refuses</b><span class="dim">Some panel buttons (cycle target, light amplification…) aren't accepted over the game's telemetry. StarScreen then presses that action's keyboard key in the game: your own binding, or the game's default. It brings the game's window to the front for it and puts yours back.</span></span></label>
       <label class="sw"><input type="checkbox" data-k="update_check"><span><b>Check for updates</b><span class="dim">Ask GitHub for a new release at start and every six hours.</span></span></label>
       <label class="sw"><input type="checkbox" data-k="start_with_windows"><span><b><span class="win-only">Start with Windows</span><span class="linux-only">Start when I sign in</span></b><span class="dim">Run in the background when you sign in. Open this window from the StarScreen shortcut.</span></span></label>
       <div class="fields"><label>More options <input type="text" data-t="extra" placeholder="As on the command line"></label></div>
     </div>
-    <div class="card"><h2>Photo credits</h2>
+    <div data-otab="general" class="card"><h2>Photo credits</h2>
       <p class="dim">The photos your panels show of where you are, with who took each one and its licence. Panels show the photo alone, to give it the room; the credit is here.</p>
       <div id="pc-list"></div>
     </div>
@@ -855,6 +888,115 @@ function show(tab) {
   if (tab === "mytheme") loadMyTheme();
 }
 document.querySelectorAll("nav button[data-tab]").forEach((b) => b.onclick = () => show(b.dataset.tab));
+
+// ---- Options tabs: one section at a time ------------------------------------------------------
+function otab(name) {
+  document.querySelectorAll("#options [data-otab]").forEach((c) => c.classList.toggle("otab-off", c.dataset.otab !== name));
+  document.querySelectorAll(".otabs [data-ot]").forEach((b) => b.setAttribute("aria-selected", b.dataset.ot === name ? "true" : "false"));
+  try { localStorage.setItem("ss-otab", name); } catch (e) { /* no storage here */ }
+  if (name === "lights") ltLoad();
+}
+document.querySelectorAll(".otabs [data-ot]").forEach((b) => b.onclick = () => otab(b.dataset.ot));
+{
+  let first = "general";
+  try { first = localStorage.getItem("ss-otab") || first; } catch (e) { /* no storage here */ }
+  if (!document.querySelector(`.otabs [data-ot="${first}"]`)) first = "general";
+  otab(first);
+}
+
+// ---- Room lighting ------------------------------------------------------------------------------
+let LT = null;
+const LT_RULES = [["alarm", "Alarm or missile lock"], ["quantum", "Quantum travel"], ["fuel", "Low fuel (hydrogen or quantum)"], ["landed", "Landed or docked"], ["flying", "Flying"]];
+const LT_KINDS = [["wled", "WLED"], ["hue", "Philips Hue"], ["nanoleaf", "Nanoleaf"]];
+async function ltLoad() {
+  let r; try { r = await api("/api/lights"); } catch (e) { return; }
+  if (r.ok === false) return;
+  LT = r.config; LT.status = r.status || {};
+  $("lt-on").checked = !!LT.enabled;
+  $("lt-bright").value = LT.brightness || 80; $("lt-bright-t").textContent = $("lt-bright").value + "%";
+  ltDraw();
+}
+function ltDraw() {
+  $("lt-rules").innerHTML = LT_RULES.map(([k, label]) => {
+    const r = LT[k], theme = r.color === "theme";
+    return `<div><span>${esc(label)}</span>
+      <input type="checkbox" data-lr="${k}" data-f="on" ${r.on ? "checked" : ""} aria-label="${esc(label)}: lights react">
+      <span class="row" style="gap:6px"><select data-lr="${k}" data-f="mode" aria-label="${esc(label)}: colour"><option value="theme" ${theme ? "selected" : ""}>Ship maker's colour</option><option value="custom" ${theme ? "" : "selected"}>This colour</option></select><input type="color" data-lr="${k}" data-f="color" value="${theme ? "#7fe3f2" : esc(r.color)}" ${theme ? "disabled" : ""} aria-label="${esc(label)}: pick the colour"></span>
+      <select data-lr="${k}" data-f="effect" aria-label="${esc(label)}: effect"><option value="steady">Steady</option><option value="pulse">Slow pulse</option><option value="flash">Flash</option></select></div>`;
+  }).join("");
+  LT_RULES.forEach(([k]) => { document.querySelector(`[data-lr="${k}"][data-f="effect"]`).value = LT[k].effect; });
+  document.querySelectorAll("[data-lr]").forEach((el) => el.onchange = () => {
+    const r = LT[el.dataset.lr], f = el.dataset.f;
+    if (f === "on") r.on = el.checked;
+    else if (f === "effect") r.effect = el.value;
+    else if (f === "color") r.color = el.value;
+    else if (f === "mode") { const c = document.querySelector(`[data-lr="${el.dataset.lr}"][data-f="color"]`); c.disabled = el.value === "theme"; r.color = el.value === "theme" ? "theme" : c.value; }
+  });
+  $("lt-devs").innerHTML = LT.devices.length ? LT.devices.map((d, i) => {
+    const st = LT.status[d.addr];
+    const pairable = d.kind !== "wled";
+    return `<div class="lt-dev" data-i="${i}">
+      <select data-ld="kind" aria-label="Kind of light">${LT_KINDS.map(([v, n]) => `<option value="${v}" ${d.kind === v ? "selected" : ""}>${n}</option>`).join("")}</select>
+      <input type="text" data-ld="addr" value="${esc(d.addr)}" placeholder="${d.kind === "hue" ? "Bridge address, 192.168.1.20" : "Address, 192.168.1.40"}" aria-label="Address on your network">
+      <input type="text" data-ld="name" value="${esc(d.name)}" placeholder="Desk strip" aria-label="Name">
+      <span class="row" style="gap:6px"><label class="row" style="gap:4px;font-size:13px"><input type="checkbox" data-ld="on" ${d.on ? "checked" : ""}>On</label><button class="btn ghost" type="button" data-la="remove">Remove</button></span>
+      <div class="lt-extra">
+        ${pairable ? `<button class="btn ghost" type="button" data-la="pair">${d.token ? "Pair again" : "Pair"}</button><span class="${d.token ? "dim" : "warn"}">${d.token ? "Paired" : "Not paired yet"}</span>` : ""}
+        <button class="btn ghost" type="button" data-la="check">Check</button>
+        <span class="lt-info dim"></span>
+        ${st ? `<span class="warn">${esc(st)}</span>` : ""}
+      </div></div>`;
+  }).join("") : `<p class="dim">No lights yet.</p>`;
+  document.querySelectorAll(".lt-dev").forEach((row) => {
+    const d = LT.devices[+row.dataset.i];
+    row.querySelectorAll("[data-ld]").forEach((el) => el.onchange = () => {
+      const f = el.dataset.ld;
+      if (f === "on") d.on = el.checked; else d[f] = el.value;
+      if (f === "kind") { d.token = ""; d.lights = []; ltDraw(); }
+    });
+    row.querySelectorAll("[data-la]").forEach((b) => b.onclick = async () => {
+      const info = row.querySelector(".lt-info");
+      if (b.dataset.la === "remove") { LT.devices.splice(+row.dataset.i, 1); ltDraw(); return; }
+      if (b.dataset.la === "pair") {
+        info.textContent = "Pairing…";
+        const r = await api("/api/lights", { op: "pair", kind: d.kind, addr: d.addr });
+        if (r.ok === false) { info.textContent = r.msg; info.className = "lt-info warn"; return; }
+        d.token = r.token; ltDraw();
+        $("lt-msg").textContent = "Paired. Press Save to keep it.";
+        return;
+      }
+      info.textContent = "Checking…"; info.className = "lt-info dim";
+      const r = await api("/api/lights", { op: "probe", device: d });
+      if (r.ok === false) { info.textContent = r.msg; info.className = "lt-info warn"; return; }
+      const j = r.info;
+      if (j.lights) {
+        // Hue: pick which of the bridge's lights follow the game (none ticked: every colour light).
+        info.innerHTML = j.lights.filter((l) => l.colour).map((l) => `<label class="row" style="gap:4px"><input type="checkbox" data-hl="${esc(l.id)}" ${d.lights.includes(l.id) ? "checked" : ""}>${esc(l.name)}</label>`).join("") || "No colour lights on this bridge.";
+        info.className = "lt-info row";
+        info.querySelectorAll("[data-hl]").forEach((c) => c.onchange = () => { d.lights = [...info.querySelectorAll("[data-hl]:checked")].map((x) => x.dataset.hl); });
+        if (!d.name) row.querySelector('[data-ld="name"]').value = d.name = "Hue lights";
+      } else {
+        info.textContent = j.name ? `Found ${j.name}${j.leds ? ` (${j.leds} LEDs)` : ""}` : (j.paired === false ? "Found it; pair it next." : "Found it.");
+        if (j.name && !d.name) row.querySelector('[data-ld="name"]').value = d.name = j.name;
+      }
+    });
+  });
+}
+$("lt-add").onclick = () => { LT.devices.push({ kind: "wled", addr: "", name: "", on: true, token: "", lights: [] }); ltDraw(); };
+$("lt-on").onchange = () => { LT.enabled = $("lt-on").checked; };
+$("lt-bright").oninput = () => { LT.brightness = +$("lt-bright").value; $("lt-bright-t").textContent = $("lt-bright").value + "%"; };
+$("lt-save").onclick = async () => {
+  const { status, ...config } = LT;
+  const r = await api("/api/lights", { op: "save", config });
+  $("lt-msg").textContent = r.ok === false ? r.msg : "Saved.";
+  $("lt-msg").className = r.ok === false ? "warn" : "dim";
+};
+$("lt-test").onclick = async () => {
+  const { status, ...config } = LT;
+  await api("/api/lights", { op: "save", config });
+  await api("/api/lights", { op: "test" });
+  $("lt-msg").textContent = "Saved, and the alarm plays for six seconds" + (LT.enabled ? "." : ": turn on Lights follow the game first.");
+};
 document.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => show(b.dataset.go));
 
 

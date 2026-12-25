@@ -930,6 +930,45 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             *WALL.lock().expect("wall") = opened;
             json_ok(&stream, &json!({"ok": true}))
         }
+        ("GET", "/api/lights") => {
+            let c = crate::lights::CONFIG.lock().expect("lights").clone();
+            let st = crate::lights::STATUS.lock().expect("lights status").clone();
+            json_ok(&stream, &json!({"ok": true, "config": c, "status": st}))
+        }
+        ("POST", "/api/lights") => {
+            use crate::lights;
+            let dir = crate::paths::data_dir();
+            match body["op"].as_str() {
+                Some("save") => match serde_json::from_value::<lights::Config>(body["config"].clone()) {
+                    Ok(mut c) => {
+                        c.brightness = c.brightness.clamp(10, 100);
+                        c.devices.truncate(12);
+                        for d in &mut c.devices {
+                            d.addr = d.addr.trim().chars().take(64).collect();
+                            d.name = d.name.chars().take(40).collect();
+                        }
+                        match lights::save(&dir, &c) {
+                            Ok(()) => json_ok(&stream, &json!({"ok": true})),
+                            Err(e) => json_ok(&stream, &json!({"ok": false, "msg": format!("{e:#}")})),
+                        }
+                    }
+                    Err(e) => json_ok(&stream, &json!({"ok": false, "msg": format!("{e}")})),
+                },
+                Some("pair") => match lights::pair(body["kind"].as_str().unwrap_or(""), body["addr"].as_str().unwrap_or("")) {
+                    Ok(t) => json_ok(&stream, &json!({"ok": true, "token": t})),
+                    Err(e) => json_ok(&stream, &json!({"ok": false, "msg": format!("{e:#}")})),
+                },
+                Some("probe") => match serde_json::from_value::<lights::Device>(body["device"].clone()).map_err(anyhow::Error::from).and_then(|d| lights::probe(&d)) {
+                    Ok(j) => json_ok(&stream, &json!({"ok": true, "info": j})),
+                    Err(e) => json_ok(&stream, &json!({"ok": false, "msg": format!("{e:#}")})),
+                },
+                Some("test") => {
+                    *lights::TEST_UNTIL.lock().expect("lights test") = Some(std::time::Instant::now() + std::time::Duration::from_secs(6));
+                    json_ok(&stream, &json!({"ok": true}))
+                }
+                _ => json_ok(&stream, &json!({"ok": false, "msg": "unknown op"})),
+            }
+        }
         ("POST", "/api/vr_panels") => {
             // SteamVR overlays: a panel in each chosen place, each starting on its page. Opening
             // again replaces the set; an empty list closes them.
