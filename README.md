@@ -87,7 +87,9 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
-## Coming in 2.0 (on main, not released yet)
+## New in 2.0
+
+🎄❄️ **Happy Holidays from StarScreen!** 🎁✨ StarScreen 2.0 is the biggest update yet: a theme and page designer of your own, a Comms page, room lighting, an LED price ticker, a bass shaker, cockpit sound packs, 3D flight replays, a career logbook, accessibility options, and a companion that can run entirely on your PC. ⛄🌟
 
 - **Theme designer.** Make a theme of your own in the app (Theme designer): pick five colours (ground, accent, text, dim text, alarm) and the rest are worked out from them, or set every colour yourself; then the frames, gauges, typeface (open fonts only), layout, button shape, corners and lines, capitals, segmented bars, scanlines and more, with a sketch of the Flight page as you go. Text has to stay readable: a theme saves only when every colour pair passes the same contrast check as the built-in themes (4.5:1), and *Fix it* nudges a colour until it does. Saved, it's on every panel as *Your theme* (it shows in the panels' theme lists only once you've made one); a panel using it changes the moment you save again. Export a theme as a file to share it, and import someone else's.
 - **Your org's logo at power-up.** In the Theme designer, give your RSI handle and StarScreen takes the logo of the Main organization on your RSI citizen page (or upload a PNG, JPEG or WebP). When a ship powers up, the logo fades in with your org's name under it, then the page fades in behind it: on your own theme, on every theme (the makers' too), or both, as you choose. Logos are always see-through: a picture with no transparency of its own has its background taken out from the edges in, so the logo sits cut out on any theme. The CYD panels, which take no pictures, fade in the name alone. *Colours from the logo* builds a theme from the logo's own colours, then makes every text readable.
