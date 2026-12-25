@@ -964,6 +964,10 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             json_ok(&stream, &json!({"ok": true, "config": c, "packs": packs}))
         }
         ("POST", "/api/sounds") => {
+            if body["op"].as_str() == Some("preview_pc") {
+                let ok = crate::sounds::play_here(body["pack"].as_str().unwrap_or(""), body["which"].as_u64().unwrap_or(0).min(4) as u8);
+                return json_ok(&stream, &json!({"ok": ok}));
+            }
             if body["op"].as_str() == Some("preview") {
                 let ok = crate::sounds::preview(body["pack"].as_str().unwrap_or(""), body["which"].as_u64().unwrap_or(0) as u8);
                 return json_ok(&stream, &json!({"ok": ok}));

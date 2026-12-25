@@ -77,8 +77,58 @@ pub fn preview(pack: &str, which: u8) -> bool {
     true
 }
 
+/// Each pack's click, page change, power-up and alarm, rendered by the panels' own synthesizer
+/// (tools/render_sounds.sh) so the app can play them on this PC, in PACKS' order.
+const WAVS: [[&[u8]; 4]; 16] = [
+    [include_bytes!("../assets/sounds/DEFAULT-click.wav"), include_bytes!("../assets/sounds/DEFAULT-page.wav"), include_bytes!("../assets/sounds/DEFAULT-powerup.wav"), include_bytes!("../assets/sounds/DEFAULT-alarm.wav")],
+    [include_bytes!("../assets/sounds/DRAK-click.wav"), include_bytes!("../assets/sounds/DRAK-page.wav"), include_bytes!("../assets/sounds/DRAK-powerup.wav"), include_bytes!("../assets/sounds/DRAK-alarm.wav")],
+    [include_bytes!("../assets/sounds/ORIG-click.wav"), include_bytes!("../assets/sounds/ORIG-page.wav"), include_bytes!("../assets/sounds/ORIG-powerup.wav"), include_bytes!("../assets/sounds/ORIG-alarm.wav")],
+    [include_bytes!("../assets/sounds/AEGS-click.wav"), include_bytes!("../assets/sounds/AEGS-page.wav"), include_bytes!("../assets/sounds/AEGS-powerup.wav"), include_bytes!("../assets/sounds/AEGS-alarm.wav")],
+    [include_bytes!("../assets/sounds/ANVL-click.wav"), include_bytes!("../assets/sounds/ANVL-page.wav"), include_bytes!("../assets/sounds/ANVL-powerup.wav"), include_bytes!("../assets/sounds/ANVL-alarm.wav")],
+    [include_bytes!("../assets/sounds/RSI-click.wav"), include_bytes!("../assets/sounds/RSI-page.wav"), include_bytes!("../assets/sounds/RSI-powerup.wav"), include_bytes!("../assets/sounds/RSI-alarm.wav")],
+    [include_bytes!("../assets/sounds/MISC-click.wav"), include_bytes!("../assets/sounds/MISC-page.wav"), include_bytes!("../assets/sounds/MISC-powerup.wav"), include_bytes!("../assets/sounds/MISC-alarm.wav")],
+    [include_bytes!("../assets/sounds/ARGO-click.wav"), include_bytes!("../assets/sounds/ARGO-page.wav"), include_bytes!("../assets/sounds/ARGO-powerup.wav"), include_bytes!("../assets/sounds/ARGO-alarm.wav")],
+    [include_bytes!("../assets/sounds/CRUS-click.wav"), include_bytes!("../assets/sounds/CRUS-page.wav"), include_bytes!("../assets/sounds/CRUS-powerup.wav"), include_bytes!("../assets/sounds/CRUS-alarm.wav")],
+    [include_bytes!("../assets/sounds/BANU-click.wav"), include_bytes!("../assets/sounds/BANU-page.wav"), include_bytes!("../assets/sounds/BANU-powerup.wav"), include_bytes!("../assets/sounds/BANU-alarm.wav")],
+    [include_bytes!("../assets/sounds/VNCL-click.wav"), include_bytes!("../assets/sounds/VNCL-page.wav"), include_bytes!("../assets/sounds/VNCL-powerup.wav"), include_bytes!("../assets/sounds/VNCL-alarm.wav")],
+    [include_bytes!("../assets/sounds/ESPR-click.wav"), include_bytes!("../assets/sounds/ESPR-page.wav"), include_bytes!("../assets/sounds/ESPR-powerup.wav"), include_bytes!("../assets/sounds/ESPR-alarm.wav")],
+    [include_bytes!("../assets/sounds/XNAA-click.wav"), include_bytes!("../assets/sounds/XNAA-page.wav"), include_bytes!("../assets/sounds/XNAA-powerup.wav"), include_bytes!("../assets/sounds/XNAA-alarm.wav")],
+    [include_bytes!("../assets/sounds/GREY-click.wav"), include_bytes!("../assets/sounds/GREY-page.wav"), include_bytes!("../assets/sounds/GREY-powerup.wav"), include_bytes!("../assets/sounds/GREY-alarm.wav")],
+    [include_bytes!("../assets/sounds/TRIP-click.wav"), include_bytes!("../assets/sounds/TRIP-page.wav"), include_bytes!("../assets/sounds/TRIP-powerup.wav"), include_bytes!("../assets/sounds/TRIP-alarm.wav")],
+    [include_bytes!("../assets/sounds/RETRO-click.wav"), include_bytes!("../assets/sounds/RETRO-page.wav"), include_bytes!("../assets/sounds/RETRO-powerup.wav"), include_bytes!("../assets/sounds/RETRO-alarm.wav")],
+];
+/// The StarScreen jingle the panels play with the splash animation.
+const STARTUP: &[u8] = include_bytes!("../assets/sounds/startup.wav");
+
+/// The 16-bit mono samples of one of our WAV files (header skipped), and its rate.
+fn pcm(wav: &[u8]) -> (Vec<i16>, u32) {
+    let rate = wav.get(24..28).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])).unwrap_or(16000);
+    (wav.get(44..).unwrap_or(&[]).chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect(), rate)
+}
+
+/// The samples of a pack's sound (which: 0 click, 1 page change, 2 power-up, 3 alarm, 4 the startup
+/// jingle, any pack).
+pub fn samples(pack: &str, which: u8) -> Option<(Vec<i16>, u32)> {
+    if which == 4 {
+        return Some(pcm(STARTUP));
+    }
+    let i = PACKS.iter().position(|(code, _, _)| *code == pack)?;
+    WAVS.get(i).and_then(|w| w.get(which as usize)).map(|w| pcm(w))
+}
+
+/// Plays a pack's sound on this PC (on the companion's speakers), without waiting for it.
+pub fn play_here(pack: &str, which: u8) -> bool {
+    let Some((s, rate)) = samples(pack, which) else { return false };
+    std::thread::spawn(move || {
+        let _ = crate::voiceaudio::play(&s, rate, &std::sync::atomic::AtomicBool::new(false));
+    });
+    true
+}
+
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     #[test]
     fn values_for_the_panels() {
         let mut c = super::Config::default();
@@ -89,5 +139,19 @@ mod tests {
         assert_eq!(super::PREVIEW.lock().unwrap().1, 7);
         assert!(!super::preview("NOPE", 0));
         assert_eq!(super::PACKS.len(), 16);
+    }
+
+    #[test]
+    fn previews_on_this_pc() {
+        for (code, _, _) in PACKS {
+            for w in 0..4u8 {
+                let (s, rate) = samples(code, w).unwrap();
+                assert_eq!(rate, 16000);
+                assert!(!s.is_empty() && s.iter().any(|x| x.abs() > 500), "{code} {w} is silent");
+            }
+        }
+        let (s, _) = samples("", 4).unwrap();
+        assert!(s.len() > 16000 * 3, "the startup jingle runs over three seconds");
+        assert!(samples("NOPE", 0).is_none());
     }
 }

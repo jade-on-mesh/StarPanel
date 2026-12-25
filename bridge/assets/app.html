@@ -902,7 +902,8 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
     </div>
 
     <div data-otab="panels" class="card" id="snd-card"><h2 data-i18n="card.sounds">Cockpit sounds</h2>
-      <p class="dim">The panels make their own sounds (no game audio): each maker has its clicks, page changes, power-up and an alarm. Play them here: they sound on your panels.</p>
+      <p class="dim">The panels make their own sounds (no game audio): each maker has its clicks, page changes, power-up and an alarm. Hear them here on this PC, or on your panels.</p>
+      <div class="row" style="gap:12px;align-items:center;flex-wrap:wrap;margin:10px 0 4px"><span>Play on</span><span class="row" style="gap:14px" role="radiogroup" aria-label="Play sounds on"><label><input type="radio" name="snd-where" value="pc" checked> This PC</label> <label><input type="radio" name="snd-where" value="panels"> My panels</label></span><button class="btn ghost" type="button" id="snd-startup">Play the startup sound</button><span class="dim">The jingle every panel plays with the StarScreen splash.</span></div>
       <div class="fields">
         <label>Sound pack <select id="snd-pack"></select><span class="dim">Follow the theme gives each panel its maker's sounds.</span></label>
       </div>
@@ -1206,11 +1207,16 @@ async function sndLoad() {
 function sndDraw() {
   $("snd-packs").innerHTML = SND.packs.map((p) => `<div class="${SND.config.pack === p.code ? "on" : ""}"><b>${esc(p.name)}</b><span class="dim">${esc(p.about)}</span>
     <span class="row"><button class="btn ghost" type="button" data-snd="${esc(p.code)}" data-w="0">Click</button><button class="btn ghost" type="button" data-snd="${esc(p.code)}" data-w="1">Page</button><button class="btn ghost" type="button" data-snd="${esc(p.code)}" data-w="2">Power-up</button><button class="btn ghost" type="button" data-snd="${esc(p.code)}" data-w="3">Alarm</button></span></div>`).join("");
-  document.querySelectorAll("[data-snd]").forEach((b) => b.onclick = async () => {
-    const r = await api("/api/sounds", { op: "preview", pack: b.dataset.snd, which: +b.dataset.w });
-    $("snd-msg").textContent = r.ok ? "Playing on your panels (their volume is on each panel's Settings page)." : "Couldn't play that.";
-  });
+  document.querySelectorAll("[data-snd]").forEach((b) => b.onclick = () => sndPlay(b.dataset.snd, +b.dataset.w));
 }
+// On this PC (the companion's speakers) or on the panels; the startup jingle plays on this PC.
+async function sndPlay(pack, which) {
+  const here = which === 4 || (document.querySelector('input[name="snd-where"]:checked') || {}).value !== "panels";
+  let r; try { r = await api("/api/sounds", { op: here ? "preview_pc" : "preview", pack, which }); } catch (e) { r = { ok: false }; }
+  $("snd-msg").className = r.ok ? "dim" : "warn";
+  $("snd-msg").textContent = !r.ok ? "Couldn't play that." : here ? "Playing on this PC, on the companion's speakers." : "Playing on your panels (their volume is on each panel's Settings page).";
+}
+$("snd-startup").onclick = () => sndPlay("", 4);
 $("snd-pack").onchange = () => { SND.config.pack = $("snd-pack").value; sndDraw(); };
 $("snd-alarm").onchange = () => { SND.config.pack_alarm = $("snd-alarm").checked; };
 $("snd-save").onclick = async () => {
