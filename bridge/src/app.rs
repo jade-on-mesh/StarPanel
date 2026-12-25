@@ -1013,6 +1013,10 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 Err(e) => json_ok(&stream, &json!({"ok": false, "msg": format!("{e}")})),
             }
         }
+        ("GET", "/api/career") => {
+            let year = req.param("year").and_then(|y| y.parse::<i32>().ok()).filter(|y| (2000..3000).contains(y)).unwrap_or_else(|| crate::career::year_of(chrono::Utc::now().timestamp_millis()));
+            json_ok(&stream, &crate::career::report(&data_dir(), year))
+        }
         ("GET", "/api/replay/list") => {
             json_ok(&stream, &json!({"ok": true, "flights": crate::replay3d::list(&crate::recorder::default_dir())}))
         }

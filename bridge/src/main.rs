@@ -31,6 +31,7 @@ mod ticker;
 mod shaker;
 mod sounds;
 mod replay3d;
+mod career;
 mod combat;
 mod debrief;
 mod sessions;
@@ -935,6 +936,7 @@ async fn main() -> Result<()> {
         tracing::info!("flights are recorded in {}", d.display());
     }
     let mut rec = recorder::Recorder::new(flights_dir);
+    let mut career = career::Career::new(&paths::data_dir());
     let mut trade = if args.trade && !is_demo { Some(trade::Trade::start()) } else { None };
     if let Some(relay_addr) = args.wing_relay.clone() {
         tokio::spawn(async move {
@@ -1290,6 +1292,9 @@ async fn main() -> Result<()> {
                     demo::target_fields(t, &mut snap);
                 }
                 rec.record(&snap, now);
+                if !is_demo {
+                    career.note(&snap, now);
+                }
                 // The tracked contract: its difficulty and terms from the game's data, and a spoken
                 // warning at ten and two minutes left (in a seat or on foot).
                 let mut warn: Option<String> = None;

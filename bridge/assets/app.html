@@ -81,6 +81,19 @@ button.pill:disabled { cursor: default; background: transparent; color: var(--di
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 12px; }
 .stats .card { margin: 0; }
 .stats b { display: block; font-size: 24px; }
+#cr-map { width: 100%; height: auto; display: block; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; margin-top: 8px; }
+#cr-sys .btn { padding: 4px 10px; }
+.cr-a { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; border-top: 1px solid var(--line); }
+.cr-a:first-child { border-top: 0; }
+.cr-a i { flex: none; width: 22px; height: 22px; border-radius: 6px; background: var(--line); color: var(--accent-text); font: 700 13px/22px system-ui, sans-serif; text-align: center; font-style: normal; }
+.cr-a.on i { background: var(--accent); }
+.cr-a div { flex: 1; min-width: 0; }
+.cr-a small { display: block; color: var(--dim); }
+.cr-a span { flex: none; color: var(--dim); font-size: 12px; }
+.cr-a.on span { color: var(--ok); font-weight: 600; }
+.cr-sum { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin: 8px 0 12px; }
+.cr-sum h3 { margin: 0 0 6px; }
+.cr-sum ul { margin: 0 0 10px; padding-left: 18px; }
 #rp-cv { display: block; width: 100%; height: 380px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); cursor: grab; touch-action: none; margin-top: 8px; }
 #rp-cv:active { cursor: grabbing; }
 .rp-tl { position: relative; padding-top: 14px; margin-top: 6px; }
@@ -554,6 +567,19 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
     <h1 data-i18n="nav.logbook">Logbook</h1>
     <p class="lead" data-i18n="lb.lead">Your sessions, from Game.log and your panels' data on this PC. Nothing here leaves this PC.</p>
     <div class="stats" id="lb-stats"></div>
+    <div class="card" id="cr-card">
+      <div class="row"><h2 class="grow" data-i18n="card.career">Career</h2><label for="cr-year" class="dim" data-i18n="cr.year">Year</label><select id="cr-year" style="width:auto"></select><button class="btn" id="cr-sum" data-i18n="cr.summary">Year summary</button></div>
+      <div id="cr-summary" class="cr-sum hide"><h3 id="cr-s-title"></h3><ul id="cr-s-list"></ul><button class="btn ghost" id="cr-copy" data-i18n="cr.copy">Copy as text</button></div>
+      <div class="stats" id="cr-stats"></div>
+      <div class="grid2">
+        <div class="card" style="flex:2 1 420px"><h2 data-i18n="cr.where">Where you've been</h2><div class="row" id="cr-sys" role="tablist"></div>
+          <svg id="cr-map" viewBox="0 0 400 260" role="img" aria-label="Where you've been" data-i18n-aria-label="cr.where"></svg>
+          <p class="dim hide" id="cr-noplace" data-i18n="cr.no_places">No visits this year yet: they're counted when you stay somewhere for 20 seconds.</p>
+          <p class="dim" id="cr-unplaced"></p>
+          <p class="dim" data-i18n="cr.map_note">Circles are sized by visits, at each planet's, moon's or station's place in the system. Distances are squeezed so the inner worlds don't vanish, and moons sit on their planet: hover a circle for the places.</p></div>
+        <div class="card"><h2 data-i18n="cr.ach">Achievements</h2><div id="cr-ach"></div></div>
+      </div>
+    </div>
     <div class="card"><h2 data-i18n="card.instructor">Flight instructor</h2>
       <p class="dim">Drills graded from telemetry while you fly, out of 100; each one comes up as a card on your panels. Landings: how gently you touch down, the gear down by 60 m, the approach from 300 m. Quantum alignment: how quickly you go from aligning to travelling. Evasion: in a fight of 20 seconds or more, how few hits a minute you take and how much hull you keep. (The game doesn't say where pads are, so lining up isn't graded.)</p>
       <div id="ins-list"></div></div>
@@ -1051,7 +1077,7 @@ function show(tab) {
   document.querySelectorAll("main > section").forEach((s) => s.classList.toggle("hide", s.id !== tab));
   document.querySelectorAll("nav button").forEach((b) => b.setAttribute("aria-current", b.dataset.tab === tab ? "page" : "false"));
   if (tab === "flash") scan();
-  if (tab === "logbook") { loadLogbook(); insLoad(); rpList(); }
+  if (tab === "logbook") { loadLogbook(); insLoad(); rpList(); crLoad(CR.r?.year); }
   if (tab === "themes") loadThemes();
   if (tab === "mypage") loadMyPage();
   if (tab === "mytheme") loadMyTheme();
@@ -1705,6 +1731,93 @@ async function loadLogbook() {
     .map(([k, v]) => `<tr><td class="dim">${k}</td><td>${esc(v)}</td></tr>`).join("");
   $("lb-rows").innerHTML = ss.slice(-10).reverse().map((s) => `<tr><td>${esc(new Date(s.start * 1000).toLocaleString(locale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }))}</td><td>${esc(s.ships || "-")}${s.what ? " · " + esc(s.what) : ""}</td><td>${fmtK(s.earned || 0)}</td><td>${fmtDur(s.secs || 0)}</td><td>${esc(s.server || "-")}</td></tr>`).join("");
 }
+
+// ---- Career -------------------------------------------------------------------------------------
+const CR = { r: null, sys: "" };
+const CR_A = { first_a: ["cr.a.first_a.t", "cr.a.first_a.d"], perfect: ["cr.a.perfect.t", "cr.a.perfect.d"], jumps100: ["cr.a.jumps100.t", "cr.a.jumps100.d"], hours100: ["cr.a.hours100.t", "cr.a.hours100.d"], km10k: ["cr.a.km10k.t", "cr.a.km10k.d"], moons: ["cr.a.moons.t", "cr.a.moons.d"], systems3: ["cr.a.systems3.t", "cr.a.systems3.d"], survived: ["cr.a.survived.t", "cr.a.survived.d"], million: ["cr.a.million.t", "cr.a.million.d"] };
+const crNum = (n, d = 0) => Number(n || 0).toLocaleString(locale(), { maximumFractionDigits: d });
+async function crLoad(year) {
+  let r;
+  try { r = await api("/api/career" + (year ? "?year=" + encodeURIComponent(year) : "")); } catch (e) { return; }
+  if (!r || !r.ok) return;
+  CR.r = r;
+  $("cr-year").innerHTML = (r.years || [r.year]).map((y) => `<option value="${y}"${y === r.year ? " selected" : ""}>${y}</option>`).join("");
+  $("cr-stats").innerHTML = [[t("cr.hours"), crNum(r.hours, 1)], [t("cr.jumps"), crNum(r.jumps)], [t("cr.places"), crNum(r.places)], [t("cr.graded"), crNum(r.landings_graded)]]
+    .map(([k, v]) => `<div class="card"><span class="dim">${esc(k)}</span><b>${esc(v)}</b></div>`).join("");
+  const systems = (r.map || []).map((m) => m.system);
+  if (!systems.includes(CR.sys)) {
+    // The system with the most visits first.
+    const vis = (m) => m.bodies.reduce((a, b) => a + (b.visits || 0), 0);
+    CR.sys = (r.map || []).slice().sort((a, b) => vis(b) - vis(a))[0]?.system || "";
+  }
+  $("cr-sys").innerHTML = systems.length > 1 ? systems.map((s) => `<button type="button" role="tab" class="btn${s === CR.sys ? "" : " ghost"}" aria-selected="${s === CR.sys}" data-s="${esc(s)}">${esc(s)}</button>`).join("") : "";
+  $("cr-noplace").classList.toggle("hide", systems.length > 0);
+  $("cr-map").classList.toggle("hide", systems.length === 0);
+  $("cr-unplaced").textContent = (r.unplaced || []).length ? t("cr.unplaced", { list: r.unplaced.join(", ") }) : "";
+  crMap();
+  const ach = r.achievements || [];
+  $("cr-ach").innerHTML = ach.map((a) => {
+    const prog = a.done ? t("cr.done") : a.key === "moons" && a.extra ? t("cr.a.moons.p", { planet: a.extra, have: crNum(a.have), need: crNum(a.need) }) : t("cr.of", { have: crNum(a.have, a.need >= 1000 ? 0 : 1), need: crNum(a.need) });
+    return `<div class="cr-a${a.done ? " on" : ""}"><i aria-hidden="true">${a.done ? "✓" : ""}</i><div>${esc(t((CR_A[a.key] || [a.key])[0]))}<small>${esc(CR_A[a.key] ? t(CR_A[a.key][1]) : "")}</small></div><span>${esc(prog)}</span></div>`;
+  }).join("");
+  if (!$("cr-summary").classList.contains("hide")) crSummary();
+}
+function crMap() {
+  const svg = $("cr-map"), m = (CR.r?.map || []).find((x) => x.system === CR.sys);
+  if (!m) { svg.innerHTML = ""; return; }
+  const W = 400, H = 260, cx = W / 2, cy = H / 2;
+  const shown = m.bodies.filter((b) => b.visits > 0 || /^(planet|star|jumppoint)$/i.test(b.kind));
+  const rmax = Math.max(1, ...shown.map((b) => Math.hypot(b.x, b.y)));
+  // Square root of the distance from the star, so inner worlds and far jump points both fit.
+  const at = (b) => { const d = Math.hypot(b.x, b.y), k = Math.sqrt(d / rmax) * (Math.min(W, H) / 2 - 22) / (d || 1); return [cx + b.x * k, cy - b.y * k]; };
+  let out = "";
+  for (const b of shown.filter((b) => !b.visits)) {
+    const [x, y] = at(b), star = /star/i.test(b.kind);
+    out += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${star ? 4 : 2}" fill="var(--dim)" opacity="${star ? 0.8 : 0.45}"><title>${esc(b.name)}</title></circle>`;
+  }
+  const top = Math.max(1, ...shown.map((b) => b.visits));
+  const vis = shown.filter((b) => b.visits).sort((a, b) => b.visits - a.visits).map((b) => { const [x, y] = at(b); return { b, x, y, r: 5 + 11 * Math.sqrt(b.visits / top) }; });
+  let labels = "";
+  const boxes = vis.map((v) => [v.x - v.r, v.y - v.r, v.x + v.r, v.y + v.r]);
+  const hits = (a) => boxes.some((c) => a[0] < c[2] && a[2] > c[0] && a[1] < c[3] && a[3] > c[1]);
+  for (const v of vis) {
+    out += `<circle cx="${v.x.toFixed(1)}" cy="${v.y.toFixed(1)}" r="${v.r.toFixed(1)}" fill="var(--accent)" fill-opacity="0.75" stroke="var(--accent)"><title>${esc(v.b.name)}: ${esc(v.b.places.join(", "))} (${v.b.visits})</title></circle>`;
+  }
+  // Each name below, above, right or left of its circle, wherever it clears the others.
+  for (const v of vis) {
+    const w = v.b.name.length * 5.4, h = 11;
+    const tries = [[v.x, v.y + v.r + 10, "middle"], [v.x, v.y - v.r - 4, "middle"], [v.x + v.r + 3, v.y + 3.5, "start"], [v.x - v.r - 3, v.y + 3.5, "end"]];
+    const box = ([x, y, a]) => { const x0 = a === "middle" ? x - w / 2 : a === "start" ? x : x - w; return [x0, y - h + 2, x0 + w, y + 2]; };
+    const pick = tries.find((p) => !hits(box(p))) || tries[0];
+    boxes.push(box(pick));
+    labels += `<text x="${pick[0].toFixed(1)}" y="${pick[1].toFixed(1)}" text-anchor="${pick[2]}" font-size="10" fill="var(--text)">${esc(v.b.name)}</text>`;
+  }
+  svg.innerHTML = out + labels;
+}
+function crSummaryLines() {
+  const r = CR.r; if (!r) return [];
+  const L = [t("cr.s.hours", { hours: crNum(r.hours, 1), flights: crNum(r.flights) }), t("cr.s.jumps", { jumps: crNum(r.jumps), au: crNum((r.qt_dist_m || 0) / 1.495978707e11, 1) }), t("cr.s.dist", { km: crNum((r.dist_m || 0) / 1000), speed: crNum(r.top_speed) })];
+  if (r.fav_place) L.push(t("cr.s.places", { places: crNum(r.places), place: r.fav_place.name, visits: crNum(r.fav_place.visits) }));
+  if (r.top_ship) L.push(t("cr.s.ship", { ship: r.top_ship.ship, hours: crNum(r.top_ship.hours, 1) }));
+  L.push(t("cr.s.landings", { landings: crNum(r.landings), graded: crNum(r.landings_graded) }));
+  if (r.best_landing != null) L.push(t("cr.s.best", { best: r.best_landing }));
+  if (r.earned) L.push(t("cr.s.earned", { earned: fmtK(r.earned) }));
+  const a = r.achievements || [];
+  L.push(t("cr.s.ach", { done: a.filter((x) => x.done).length, all: a.length }));
+  return L;
+}
+function crSummary() {
+  $("cr-s-title").textContent = t("cr.s.title", { year: CR.r?.year ?? "" });
+  $("cr-s-list").innerHTML = crSummaryLines().map((l) => `<li>${esc(l)}</li>`).join("");
+}
+$("cr-year").onchange = () => crLoad($("cr-year").value);
+$("cr-sys").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; CR.sys = b.dataset.s; crLoad(CR.r?.year); };
+$("cr-sum").onclick = () => { const box = $("cr-summary"); box.classList.toggle("hide"); if (!box.classList.contains("hide")) crSummary(); };
+$("cr-copy").onclick = async () => {
+  const text = [t("cr.s.title", { year: CR.r?.year ?? "" }), ...crSummaryLines().map((l) => "• " + l)].join("\n");
+  try { await navigator.clipboard.writeText(text); $("cr-copy").textContent = t("cr.copied"); } catch (e) { /* the app's window may refuse the clipboard */ }
+  setTimeout(() => $("cr-copy").textContent = t("cr.copy"), 1500);
+};
 
 // ---- Flight replay -----------------------------------------------------------------------------
 const RP = { r: null, yaw: -0.6, pitch: 0.8, zoom: 1, t: 0, playing: false, last: 0, rec: null, list: [], box: null, drag: null };

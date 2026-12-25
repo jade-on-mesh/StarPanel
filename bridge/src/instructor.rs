@@ -33,6 +33,17 @@ pub struct Attempt {
 pub struct Drill {
     pub best: Option<u32>,
     pub recent: Vec<Attempt>,
+    /// Attempts graded, by year ("2026"): `recent` keeps only the last few.
+    #[serde(default)]
+    pub by_year: std::collections::BTreeMap<String, u32>,
+}
+
+impl Drill {
+    /// Attempts graded in `year`, counting the recent ones for files from before `by_year`.
+    pub fn year_count(&self, year: i32) -> u32 {
+        let recent = self.recent.iter().filter(|a| crate::career::year_of(a.at as i64 * 1000) == year).count() as u32;
+        self.by_year.get(&year.to_string()).copied().unwrap_or(0).max(recent)
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -157,6 +168,13 @@ impl Instructor {
         d.best = Some(best);
         d.recent.insert(0, Attempt { at, score, ship, parts: parts.clone() });
         d.recent.truncate(KEEP);
+        let year = crate::career::year_of(at as i64 * 1000).to_string();
+        if !d.by_year.contains_key(&year) {
+            // Start from the attempts this year that are already kept.
+            let had = d.recent.iter().skip(1).filter(|a| crate::career::year_of(a.at as i64 * 1000).to_string() == year).count() as u32;
+            d.by_year.insert(year.clone(), had);
+        }
+        *d.by_year.entry(year).or_default() += 1;
         if let Ok(t) = serde_json::to_string_pretty(&self.book) {
             let _ = std::fs::write(&self.file, t);
         }

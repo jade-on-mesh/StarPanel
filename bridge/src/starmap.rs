@@ -175,7 +175,7 @@ impl Data {
     pub fn star_of(&self, system: &str) -> Option<&Container> {
         self.containers.iter().find(|c| c.body.system.eq_ignore_ascii_case(system) && c.body.kind.eq_ignore_ascii_case("star"))
     }
-    fn index(&mut self) {
+    pub(crate) fn index(&mut self) {
         self.by_body.clear();
         for (i, p) in self.pois.iter().enumerate() {
             self.by_body.entry(p.planet.to_lowercase()).or_default().push(i);
