@@ -1476,7 +1476,7 @@ async fn main() -> Result<()> {
                     voice::Heard::Phrase(text, conf) => {
                         voice::DIAG.lock().expect("voice diag").last = format!("\"{text}\" ({:.0}%)", conf * 100.0);
                         let Some((phrase, cmd)) = v.command_for(&text) else { continue };
-                        if conf < 0.45 {
+                        if conf < if voice::is_call(&text) { voice::CALL_MIN_CONF } else { 0.45 } {
                             tracing::info!("voice: heard \"{text}\" but not clearly enough ({conf:.2})");
                             continue;
                         }
@@ -1624,7 +1624,7 @@ async fn main() -> Result<()> {
                         std::thread::spawn(move || {
                             let line = match radio::request(&song, &user) {
                                 Ok(r) => r,
-                                Err(e) => format!("The People's Radio didn't take the request: {e}"),
+                                Err(e) => format!("The People's Radio didn't take the request: {e:#}"),
                             };
                             tracing::info!("radio request: {line}");
                             match say_tx {

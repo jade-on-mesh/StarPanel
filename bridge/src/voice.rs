@@ -184,6 +184,9 @@ pub fn call_phrases() -> Vec<&'static str> {
 }
 
 /// Whether this is the companion being called by name.
+/// How sure the recogniser must be of the companion's name said on its own.
+pub const CALL_MIN_CONF: f32 = 0.3;
+
 pub fn is_call(text: &str) -> bool {
     let t = text.trim().to_lowercase();
     call_phrases().iter().any(|p| *p == t)
@@ -990,7 +993,14 @@ impl Voice {
                     Heard::Phrase(text.to_owned(), conf.replace(',', ".").parse().unwrap_or(0.0))
                 } else if let Some(h) = line.strip_prefix("MISSED ") {
                     let (text, conf) = h.rsplit_once('|').unwrap_or((h, "0"));
-                    Heard::Missed(text.to_owned(), conf.replace(',', ".").parse().unwrap_or(0.0))
+                    let conf: f32 = conf.replace(',', ".").parse().unwrap_or(0.0);
+                    // A name on its own is short, so Windows often turns it down while fairly sure:
+                    // fairly sure is enough for the companion's name.
+                    if is_call(text) && conf >= CALL_MIN_CONF {
+                        Heard::Phrase(text.to_owned(), conf)
+                    } else {
+                        Heard::Missed(text.to_owned(), conf)
+                    }
                 } else if line == "WAKE" {
                     Heard::Wake
                 } else if let Some(p) = line.strip_prefix("PROBLEM ") {

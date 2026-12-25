@@ -28,6 +28,9 @@
 > Releases page (its settings, ship models and places still move over the first time it starts).
 
 <p align="center">
+  <img src="docs/img/cockpit-photo.jpg" width="100%" alt="Star Citizen on the monitor, a Drake ship parked in a hangar, with three StarScreen touchscreens below it showing the Nyx star map, the page menu and the flight configuration switches">
+</p>
+<p align="center">
   <img src="docs/img/DRAK-NAV-800.jpg" width="30%" alt="Navigation, Drake theme">
   <img src="docs/img/ORIG-FLT-800.jpg" width="36%" alt="Flight, Origin theme">
   <img src="docs/img/VNCL-CMBT-800.jpg" width="30%" alt="Combat, Vanduul theme">

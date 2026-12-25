@@ -512,8 +512,33 @@ pub fn request(song: &str, user: &str) -> Result<String> {
         .user_agent(concat!("StarScreen/", env!("CARGO_PKG_VERSION")))
         .build();
     let mut body = String::new();
-    agent.get(REQUEST_URL).query("input", song).query("username", &user).call()?.into_reader().take(4000).read_to_string(&mut body)?;
-    Ok(clean_reply(&body))
+    match agent.get(REQUEST_URL).query("input", song).query("username", &user).call() {
+        Ok(r) => {
+            r.into_reader().take(4000).read_to_string(&mut body)?;
+            Ok(clean_reply(&body))
+        }
+        // The station says why it turned a request down (already queued, too soon, no match):
+        // pass that on, not the web address.
+        Err(ureq::Error::Status(code, r)) => {
+            let _ = r.into_reader().take(4000).read_to_string(&mut body);
+            let why = clean_reply(&body);
+            if why == "Request sent to The People's Radio." {
+                anyhow::bail!("{}", refusal(code))
+            }
+            anyhow::bail!("{why}")
+        }
+        Err(e) => anyhow::bail!("couldn't reach the station ({})", e.kind()),
+    }
+}
+
+/// What a refusal with no message of its own means.
+fn refusal(code: u16) -> &'static str {
+    match code {
+        409 => "it's already asked for, or asked for too recently",
+        404 => "it couldn't find that song",
+        429 => "too many requests just now; try again in a minute",
+        _ => "the station said no",
+    }
 }
 
 /// The station's answer without markup, one line, short enough to say.
