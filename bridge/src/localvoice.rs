@@ -31,6 +31,12 @@ pub const VOICES: &[Voice] = &[
     Voice { id: "alba", name: "Alba", about: "Woman, Scottish", path: "en/en_GB/alba/medium/en_GB-alba-medium", bytes: 63_201_294, licence: "CC BY 4.0 (University of Edinburgh)" },
     Voice { id: "joe", name: "Joe", about: "Man, American", path: "en/en_US/joe/medium/en_US-joe-medium", bytes: 63_201_294, licence: "CC0 (Nabu Casa)" },
     Voice { id: "northern", name: "Northern English", about: "Man, northern English", path: "en/en_GB/northern_english_male/medium/en_GB-northern_english_male-medium", bytes: 63_201_294, licence: "CC BY-SA 4.0 (OpenSLR 83)" },
+    Voice { id: "cori", name: "Cori", about: "Woman, English (high quality)", path: "en/en_GB/cori/high/en_GB-cori-high", bytes: 114_219_352, licence: "public domain (LibriVox recordings)" },
+    Voice { id: "ljspeech", name: "Linda", about: "Woman, American (high quality)", path: "en/en_US/ljspeech/high/en_US-ljspeech-high", bytes: 114_199_011, licence: "public domain (LJ Speech)" },
+    Voice { id: "norman", name: "Norman", about: "Man, American", path: "en/en_US/norman/medium/en_US-norman-medium", bytes: 63_531_379, licence: "public domain (LibriVox recordings)" },
+    Voice { id: "john", name: "John", about: "Man, American", path: "en/en_US/john/medium/en_US-john-medium", bytes: 63_531_379, licence: "public domain (LibriVox recordings)" },
+    Voice { id: "bryce", name: "Bryce", about: "Man, American", path: "en/en_US/bryce/medium/en_US-bryce-medium", bytes: 63_531_379, licence: "public domain (LibriVox recordings)" },
+    Voice { id: "sam", name: "Sam", about: "Non-binary, American", path: "en/en_US/sam/medium/en_US-sam-medium", bytes: 62_950_044, licence: "Apache 2.0" },
 ];
 
 pub struct Ears {
@@ -105,7 +111,7 @@ pub fn download(data_dir: &Path, voice_id: Option<&str>, ears_id: Option<&str>) 
     let v = voice_id.map(|id| voice(id).ok_or_else(|| anyhow!("no such voice"))).transpose()?;
     let e = ears_id.map(|id| ears(id).ok_or_else(|| anyhow!("no such ears"))).transpose()?;
     let dd = data_dir.to_path_buf();
-    run_job("The voice and ears are ready".into(), move || {
+    run_job("voice", "The voice and ears are ready".into(), move || {
         let d = dir(&dd);
         std::fs::create_dir_all(d.join("voices"))?;
         if let Some(v) = v {

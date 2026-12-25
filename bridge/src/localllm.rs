@@ -15,6 +15,9 @@ use serde_json::{json, Value as J};
 
 /// Where the server listens (this PC only).
 pub const PORT: u16 = 8792;
+/// The conversation window in tokens: the companion's prompt (its character, the archive records,
+/// what it remembers, the recent conversation) runs to several thousand.
+pub const CTX: u32 = 16384;
 pub fn base_url() -> String {
     format!("http://127.0.0.1:{PORT}/v1")
 }
@@ -72,6 +75,8 @@ pub(crate) struct Job {
     pub done: u64,
     pub total: u64,
     pub error: String,
+    /// "model" or "voice": which download this is (the app shows its bar under that).
+    pub kind: String,
 }
 
 static JOB: Mutex<Option<Job>> = Mutex::new(None);
@@ -118,7 +123,7 @@ pub fn status(data_dir: &Path) -> J {
     json!({
         "models": MODELS.iter().map(|m| json!({"id": m.id, "name": m.name, "about": m.about, "gb": (m.bytes as f64 / 1e9 * 10.0).round() / 10.0, "licence": m.licence, "have": have_model(data_dir, m.id)})).collect::<Vec<_>>(),
         "server": server_exe(data_dir).is_some(),
-        "busy": job.busy, "what": job.what, "done": job.done, "total": job.total, "error": job.error,
+        "busy": job.busy, "kind": job.kind, "what": job.what, "done": job.done, "total": job.total, "error": job.error,
         "running": running,
     })
 }
@@ -202,14 +207,14 @@ pub(crate) fn unpack(archive: &Path, into: &Path) -> Result<()> {
 }
 
 /// Runs a download on a thread as the one job (the app shows its progress); refuses a second.
-pub(crate) fn run_job(done_text: String, f: impl FnOnce() -> Result<()> + Send + 'static) -> Result<()> {
+pub(crate) fn run_job(kind: &str, done_text: String, f: impl FnOnce() -> Result<()> + Send + 'static) -> Result<()> {
     {
         let g = JOB.lock().expect("llm job");
         if g.as_ref().is_some_and(|j| j.busy) {
             bail!("a download is already going");
         }
     }
-    set(|j| *j = Job { busy: true, what: "Starting".into(), ..Default::default() });
+    set(|j| *j = Job { busy: true, what: "Starting".into(), kind: kind.to_owned(), ..Default::default() });
     std::thread::spawn(move || {
         let r = f();
         set(|j| {
@@ -254,7 +259,7 @@ pub fn download(data_dir: &Path, id: &str) -> Result<()> {
             bail!("a download is already going");
         }
     }
-    set(|j| *j = Job { busy: true, what: "Starting".into(), ..Default::default() });
+    set(|j| *j = Job { busy: true, what: "Starting".into(), kind: "model".into(), ..Default::default() });
     let d = dir(data_dir);
     let dd = data_dir.to_path_buf();
     std::thread::spawn(move || {
@@ -311,14 +316,21 @@ pub fn ensure_running(data_dir: &Path, id: &str, gpu: bool) -> Result<()> {
     if !have_model(data_dir, id) {
         bail!("{} isn't downloaded yet", m.name);
     }
-    // One left from an earlier run of StarScreen still answering on the port: use it.
+    // One left from an earlier run of StarScreen still answering on the port: used if it has the
+    // conversation window this needs, else replaced (an older StarScreen started it smaller).
     if std::net::TcpStream::connect_timeout(&std::net::SocketAddr::from(([127, 0, 0, 1], PORT)), Duration::from_millis(300)).is_ok() {
-        tracing::info!("local model: a server is already answering on 127.0.0.1:{PORT}; using it");
-        return Ok(());
+        let ctx = served_ctx();
+        if ctx.is_some_and(|c| c >= CTX) {
+            tracing::info!("local model: a server is already answering on 127.0.0.1:{PORT}; using it");
+            return Ok(());
+        }
+        tracing::info!("local model: replacing the server on 127.0.0.1:{PORT} (its window is {ctx:?} tokens)");
+        kill_stale();
+        std::thread::sleep(Duration::from_millis(800));
     }
     let exe = server_exe(data_dir).ok_or_else(|| anyhow!("llama-server isn't downloaded yet"))?;
     let mut cmd = Command::new(&exe);
-    cmd.arg("-m").arg(dir(data_dir).join(m.file)).args(["--host", "127.0.0.1", "--port", &PORT.to_string(), "-c", "4096", "--alias", "local"]);
+    cmd.arg("-m").arg(dir(data_dir).join(m.file)).args(["--host", "127.0.0.1", "--port", &PORT.to_string(), "-c", &CTX.to_string(), "--alias", "local"]);
     // On the graphics card: much quicker, but it takes memory from the game.
     cmd.args(["-ngl", if gpu { "99" } else { "0" }]);
     if let Some(p) = exe.parent() {
@@ -334,6 +346,25 @@ pub fn ensure_running(data_dir: &Path, id: &str, gpu: bool) -> Result<()> {
     tracing::info!("local model: {} running on 127.0.0.1:{PORT}{}", m.name, if gpu { " (graphics card)" } else { "" });
     *g = Some((child, id.to_owned(), gpu));
     Ok(())
+}
+
+/// The conversation window of the server answering on the port (llama-server's /props).
+fn served_ctx() -> Option<u32> {
+    let r: J = ureq::AgentBuilder::new().timeout(Duration::from_secs(3)).build().get(&format!("http://127.0.0.1:{PORT}/props")).call().ok()?.into_json().ok()?;
+    r["default_generation_settings"]["n_ctx"].as_u64().or_else(|| r["n_ctx"].as_u64()).map(|c| c as u32)
+}
+
+/// Stops a llama-server left running by an earlier StarScreen.
+fn kill_stale() {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let _ = Command::new("taskkill").args(["/F", "/IM", "llama-server.exe"]).creation_flags(0x0800_0000).status();
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = Command::new("pkill").args(["-f", "llama-server"]).status();
+    }
 }
 
 pub fn stop() {

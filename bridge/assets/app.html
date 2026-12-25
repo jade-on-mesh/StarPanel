@@ -652,6 +652,12 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
         <label class="cp-off-only">Voice on this PC <select id="cp-lvoice"></select><span class="dim" id="cp-lvoice-note"></span></label>
         <label class="cp-off-only">Ears on this PC <select id="cp-lears"></select></label>
         <label class="cp-off-only"><span>&nbsp;</span><span class="row" style="gap:6px"><button class="btn ghost" id="cp-ldl" type="button">Download the voice and ears</button></span></label>
+        <div class="cp-off-only" style="grid-column:1/-1"><div class="dl-wrap hide" data-dl="voice" style="grid-column:1/-1">
+          <div class="row" style="gap:8px;align-items:center"><span class="dl-what grow" style="font-size:14px"></span><b class="dl-pct" style="font-variant-numeric:tabular-nums"></b></div>
+          <div class="dl-bar" role="progressbar" aria-label="Voice and ears download progress" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+          <div class="dl-size dim" style="font-size:12px"></div>
+        </div>
+        <p class="dl-msg dim" data-dl-msg="voice" aria-live="polite" style="grid-column:1/-1;margin:0"></p></div>
         <label class="cp-eleven">ElevenLabs API key <input type="password" id="cp-ekey" autocomplete="off" placeholder="sk_…"><span class="dim" id="cp-ekey-note"></span></label>
         <label class="cp-eleven">Voice <span class="row" style="gap:6px"><select id="cp-voice" style="flex:1"><option value="">Pick a voice</option></select><button class="btn ghost" id="cp-voices" type="button">Load my voices</button></span>
           <span class="row" style="gap:6px;justify-content:flex-end"><button class="btn ghost" id="cp-preview" type="button">Preview this voice</button></span>
@@ -665,6 +671,12 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
         </select></label>
         <label class="cp-b cp-builtin">Model <select id="cp-lmodel"></select><span class="dim" id="cp-lmodel-note"></span></label>
         <label class="cp-b cp-builtin"><span>&nbsp;</span><span class="row" style="gap:6px;flex-wrap:wrap"><button class="btn ghost" id="cp-lmdl" type="button">Download this model</button><button class="btn ghost" id="cp-lmrm" type="button">Remove it</button></span></label>
+        <div class="cp-b cp-builtin" style="grid-column:1/-1"><div class="dl-wrap hide" data-dl="model" style="grid-column:1/-1">
+          <div class="row" style="gap:8px;align-items:center"><span class="dl-what grow" style="font-size:14px"></span><b class="dl-pct" style="font-variant-numeric:tabular-nums"></b></div>
+          <div class="dl-bar" role="progressbar" aria-label="Model download progress" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+          <div class="dl-size dim" style="font-size:12px"></div>
+        </div>
+        <p class="dl-msg dim" data-dl-msg="model" aria-live="polite" style="grid-column:1/-1;margin:0"></p></div>
         <label class="cp-b cp-agent">Agent ID <input type="text" id="cp-agent" placeholder="From the agent's page on ElevenLabs"></label>
         <label class="cp-b cp-claude">Anthropic API key <input type="password" id="cp-ckey" autocomplete="off" placeholder="sk-ant-…"><span class="dim" id="cp-ckey-note"></span></label>
         <label class="cp-b cp-claude">Claude model <input type="text" id="cp-cmodel" placeholder="claude-haiku-5-5"></label>
@@ -684,12 +696,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <div class="fields"><label>Voice sound <select id="cp-fx"><option value="">As it is</option><option value="radio">Comms radio</option><option value="helmet">Inside the helmet</option></select><span class="dim">Played on this PC through a filter; the waveform on the panels follows it.</span></label></div>
       <p class="dim">When it asks you something, just answer: it listens for a few seconds without the wake word or the talk key, and the conversation goes on for as long as you both keep it going. Say nothing and it lets it drop. It remembers your conversations, and anything you ask it to ("remember that I fly for the Wildcats"), in StarScreen's folder on this PC. Say "forget that…" or "forget everything". With a model on this PC as its brain, it also knows how the ship is doing; a cloud brain never does.</p>
       <div class="row" style="gap:8px;margin-top:10px"><button class="btn" id="cp-save" type="button">Save</button><button class="btn ghost" id="cp-test" type="button">Say hello</button><button class="btn ghost" id="cp-clear" type="button">Remove keys</button><span id="cp-msg" class="dim grow"></span></div>
-      <div id="cp-dl-wrap" class="hide" style="margin:10px 0 0">
-        <div class="row" style="gap:8px;align-items:center"><span id="cp-dl-what" class="grow" style="font-size:14px"></span><b id="cp-dl-pct" style="font-variant-numeric:tabular-nums"></b></div>
-        <div class="dl-bar" role="progressbar" aria-label="Download progress" aria-valuemin="0" aria-valuemax="100" id="cp-dl-bar"><i></i></div>
-        <div id="cp-dl-size" class="dim" style="font-size:12px"></div>
-      </div>
-      <p id="cp-dl" class="dim" aria-live="polite" style="margin:8px 0 0"></p>
+
       <div id="cp-log" class="cp-log" aria-live="polite"></div>
     </div>
     <div class="card" id="cm-card"><h2>What the companion remembers</h2>
@@ -2201,7 +2208,7 @@ const cpOffline = () => {
 $("cp-offline").onchange = cpOffline;
 async function llmLoad() {
   let r; try { r = await api("/api/llm"); } catch (e) { return; }
-  if (r.ok === false) { $("cp-dl").textContent = r.msg; $("cp-dl").className = "warn"; return; }
+  if (r.ok === false) return;
   LLM = r;
   const keep = (id, list, fmt) => { const el = $(id), v = el.value; el.innerHTML = list.map(fmt).join(""); if (v && list.some((x) => x.id === v)) el.value = v; };
   keep("cp-lmodel", r.models, (m) => `<option value="${esc(m.id)}">${esc(m.name)} · ${m.gb} GB${m.have ? " · downloaded" : ""}</option>`);
@@ -2212,28 +2219,35 @@ async function llmLoad() {
   const v = r.voice.voices.find((x) => x.id === $("cp-lvoice").value);
   if (v) $("cp-lvoice-note").textContent = `Recordings: ${v.licence}.`;
   const pct = r.total ? Math.floor(r.done / r.total * 100) : 0;
-  // The bar: how far the file under way has come (each file of a download fills it in turn).
-  $("cp-dl-wrap").classList.toggle("hide", !r.busy);
-  if (r.busy) {
-    $("cp-dl-what").textContent = r.what;
-    $("cp-dl-pct").textContent = r.total ? pct + "%" : "";
-    const bar = $("cp-dl-bar");
+  // Each download's bar sits under what it downloads: the model, or the voice and ears. It shows
+  // how far the file under way has come (each file of a download fills it in turn).
+  const kind = r.kind || "model";
+  document.querySelectorAll("[data-dl]").forEach((w) => {
+    const mine = w.dataset.dl === kind;
+    w.classList.toggle("hide", !(r.busy && mine));
+    if (!(r.busy && mine)) return;
+    w.querySelector(".dl-what").textContent = r.what;
+    w.querySelector(".dl-pct").textContent = r.total ? pct + "%" : "";
+    const bar = w.querySelector(".dl-bar");
     bar.classList.toggle("busy", !r.total);
     bar.firstElementChild.style.width = (r.total ? pct : 100) + "%";
     bar.setAttribute("aria-valuenow", String(pct));
-    $("cp-dl-size").textContent = r.total ? `${(r.done / 1e6).toFixed(0)} of ${(r.total / 1e6).toFixed(0)} MB` : (r.done ? `${(r.done / 1e6).toFixed(0)} MB so far` : "");
-  }
-  $("cp-dl").textContent = r.busy ? "" : (r.error ? "Download stopped: " + r.error + " (press Download again to carry on)" : r.what);
-  $("cp-dl").className = r.error && !r.busy ? "warn" : "dim";
+    w.querySelector(".dl-size").textContent = r.total ? `${(r.done / 1e6).toFixed(0)} of ${(r.total / 1e6).toFixed(0)} MB` : (r.done ? `${(r.done / 1e6).toFixed(0)} MB so far` : "");
+  });
+  document.querySelectorAll("[data-dl-msg]").forEach((m) => {
+    const mine = m.dataset.dlMsg === kind && !r.busy;
+    m.textContent = mine ? (r.error ? "Download stopped: " + r.error + " (press Download again to carry on)" : r.what) : "";
+    m.className = "dl-msg " + (mine && r.error ? "warn" : "dim");
+  });
   ["cp-lmdl", "cp-ldl"].forEach((i) => $(i).disabled = !!r.busy);
   clearTimeout(llmTimer);
   if (r.busy) llmTimer = setTimeout(llmLoad, 1000);
 }
 $("cp-lmodel").onchange = llmLoad;
 $("cp-lvoice").onchange = llmLoad;
-$("cp-lmdl").onclick = async () => { const r = await api("/api/llm", { op: "download", model: $("cp-lmodel").value }); if (r.ok === false) $("cp-dl").textContent = r.msg; llmLoad(); };
+$("cp-lmdl").onclick = async () => { const r = await api("/api/llm", { op: "download", model: $("cp-lmodel").value }); if (r.ok === false) document.querySelector('[data-dl-msg="model"]').textContent = r.msg; else llmLoad(); };
 $("cp-lmrm").onclick = async () => { if (!confirm("Remove this model from your PC?")) return; await api("/api/llm", { op: "remove", model: $("cp-lmodel").value }); llmLoad(); };
-$("cp-ldl").onclick = async () => { const r = await api("/api/llm", { op: "voice_download", voice: $("cp-lvoice").value, ears: $("cp-lears").value }); if (r.ok === false) $("cp-dl").textContent = r.msg; llmLoad(); };
+$("cp-ldl").onclick = async () => { const r = await api("/api/llm", { op: "voice_download", voice: $("cp-lvoice").value, ears: $("cp-lears").value }); if (r.ok === false) document.querySelector('[data-dl-msg="voice"]').textContent = r.msg; else llmLoad(); };
 async function cpLoad(full) {
   const c = await api("/api/companion");
   if (full || !cpLoaded) {
