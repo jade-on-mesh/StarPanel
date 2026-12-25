@@ -511,24 +511,57 @@ pub fn request(song: &str, user: &str) -> Result<String> {
         .timeout_read(std::time::Duration::from_secs(20))
         .user_agent(concat!("StarScreen/", env!("CARGO_PKG_VERSION")))
         .build();
-    let mut body = String::new();
-    match agent.get(REQUEST_URL).query("input", song).query("username", &user).call() {
-        Ok(r) => {
-            r.into_reader().take(4000).read_to_string(&mut body)?;
-            Ok(clean_reply(&body))
+    // The station's web host checks for a browser first: it answers with a script that sets a
+    // "humans_…" cookie and reloads. StarScreen sets that cookie and asks again, as a browser
+    // would, and keeps it for the next request.
+    for attempt in 0..2 {
+        let mut req = agent.get(REQUEST_URL).query("input", song).query("username", &user);
+        if let Some(c) = HOST_COOKIE.lock().expect("radio cookie").clone() {
+            req = req.set("Cookie", &c);
         }
-        // The station says why it turned a request down (already queued, too soon, no match):
-        // pass that on, not the web address.
-        Err(ureq::Error::Status(code, r)) => {
-            let _ = r.into_reader().take(4000).read_to_string(&mut body);
-            let why = clean_reply(&body);
-            if why == "Request sent to The People's Radio." {
-                anyhow::bail!("{}", refusal(code))
+        let mut body = String::new();
+        let (ok, code) = match req.call() {
+            Ok(r) => {
+                r.into_reader().take(4000).read_to_string(&mut body)?;
+                (true, 200)
             }
-            anyhow::bail!("{why}")
+            Err(ureq::Error::Status(code, r)) => {
+                let _ = r.into_reader().take(4000).read_to_string(&mut body);
+                (false, code)
+            }
+            Err(e) => anyhow::bail!("couldn't reach the station ({})", e.kind()),
+        };
+        if let Some(c) = host_check_cookie(&body) {
+            *HOST_COOKIE.lock().expect("radio cookie") = Some(c);
+            if attempt == 0 {
+                continue;
+            }
+            anyhow::bail!("the station's website is checking for a browser and didn't let StarScreen through");
         }
-        Err(e) => anyhow::bail!("couldn't reach the station ({})", e.kind()),
+        let why = clean_reply(&body);
+        if ok {
+            return Ok(why);
+        }
+        if why == "Request sent to The People's Radio." {
+            anyhow::bail!("{}", refusal(code))
+        }
+        anyhow::bail!("{why}")
     }
+    anyhow::bail!("the station didn't answer")
+}
+
+static HOST_COOKIE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// The cookie a web host's browser check sets: `document.cookie = "humans_21909=1"` gives
+/// "humans_21909=1".
+fn host_check_cookie(body: &str) -> Option<String> {
+    let i = body.find("document.cookie")?;
+    let rest = &body[i..];
+    let q = rest.find('"')? + 1;
+    let end = rest[q..].find('"')? + q;
+    let c = rest[q..end].split(';').next()?.trim();
+    let (k, v) = c.split_once('=')?;
+    (!k.is_empty() && k.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_') && v.chars().all(|ch| ch.is_ascii_alphanumeric())).then(|| c.to_owned())
 }
 
 /// What a refusal with no message of its own means.
@@ -815,6 +848,12 @@ pub const ANNOUNCE: &[&str] = &[
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reads_the_hosts_browser_check() {
+        let body = r#"<html><body><script>document.cookie = "humans_21909=1"; document.location.reload(true)</script></body></html>"#;
+        assert_eq!(super::host_check_cookie(body).as_deref(), Some("humans_21909=1"));
+        assert_eq!(super::host_check_cookie("Request queued: Zardonic"), None);
+    }
     use super::*;
 
     /// Plays the station (to the panel stream, no speakers) for 20 s and prints the waveform the
