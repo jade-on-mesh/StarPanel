@@ -394,6 +394,20 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_COMMS_5                0x1634  /* str: Older message */
 #define VF_COMMS_6                0x1635  /* str: Oldest message shown */
 #define VF_COMMS_NEW              0x1636  /* i32: Goes up by one for each new message (a panel can flash or buzz) */
+#define VF_TICKER_1               0x1640  /* str: A ticker item: "CODE|sell price aUEC/SCU|change % since yesterday (blank: not known yet)", e.g. "QUAN|150882|-2.1" */
+#define VF_TICKER_2               0x1641  /* str: Ticker item (same form) */
+#define VF_TICKER_3               0x1642  /* str: Ticker item */
+#define VF_TICKER_4               0x1643  /* str: Ticker item */
+#define VF_TICKER_5               0x1644  /* str: Ticker item */
+#define VF_TICKER_6               0x1645  /* str: Ticker item */
+#define VF_TICKER_7               0x1646  /* str: Ticker item */
+#define VF_TICKER_8               0x1647  /* str: Ticker item */
+#define VF_TICKER_9               0x1648  /* str: Ticker item */
+#define VF_TICKER_10              0x1649  /* str: Ticker item */
+#define VF_TICKER_AGE             0x164A  /* i32: Minutes since UEX's prices were fetched (-1: not yet) */
+#define VF_TICKER_PANELS          0x164B  /* u8: How many 64x32 panels are chained (1..4) */
+#define VF_TICKER_SPEED           0x164C  /* u8: Scroll speed, 1 slow .. 5 fast */
+#define VF_TICKER_BRIGHT          0x164D  /* u8: Brightness 5..100 % */
 #define VF_REF_N                  0x1700  /* u8: Refinery orders listed (0..4) */
 #define VF_REF0                   0x1701  /* str: Refinery order: "station|ores|seconds left" (seconds -1: ready) */
 #define VF_REF1                   0x1702  /* str: Refinery order */
@@ -573,5 +587,5 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_UTHEME_BOOT            0x1B66  /* i32: The logo (or the words below) fades in at power-up: bit 0 on your theme, bit 1 on every theme */
 #define VF_UTHEME_BOOT_TEXT       0x1B67  /* str: Shown under the logo, or alone on panels that take no pictures (your org's name) */
 
-#define VMFD_FIELD_COUNT 566
+#define VMFD_FIELD_COUNT 580
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

@@ -440,6 +440,21 @@
 0x1634  comms_5              str     Older message
 0x1635  comms_6              str     Oldest message shown
 0x1636  comms_new            i32     Goes up by one for each new message (a panel can flash or buzz)
+# --- LED ticker (2.0): market prices from UEX for HUB75 LED matrix panels -----------------------
+0x1640  ticker_1             str     A ticker item: "CODE|sell price aUEC/SCU|change % since yesterday (blank: not known yet)", e.g. "QUAN|150882|-2.1"
+0x1641  ticker_2             str     Ticker item (same form)
+0x1642  ticker_3             str     Ticker item
+0x1643  ticker_4             str     Ticker item
+0x1644  ticker_5             str     Ticker item
+0x1645  ticker_6             str     Ticker item
+0x1646  ticker_7             str     Ticker item
+0x1647  ticker_8             str     Ticker item
+0x1648  ticker_9             str     Ticker item
+0x1649  ticker_10            str     Ticker item
+0x164A  ticker_age           i32     Minutes since UEX's prices were fetched (-1: not yet)
+0x164B  ticker_panels        u8      How many 64x32 panels are chained (1..4)
+0x164C  ticker_speed         u8      Scroll speed, 1 slow .. 5 fast
+0x164D  ticker_bright        u8      Brightness 5..100 %
 
 # --- refinery orders (entered in the app; done ones from Game.log too) and the rock signature helper --
 0x1700  ref_n                u8      Refinery orders listed (0..4)

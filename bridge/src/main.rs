@@ -27,6 +27,7 @@ mod flightcalc;
 mod threat;
 mod comms;
 mod lights;
+mod ticker;
 mod combat;
 mod debrief;
 mod sessions;
@@ -870,6 +871,7 @@ async fn main() -> Result<()> {
     let mut threat = threat::Threat::default();
     let mut comms = comms::Comms::default();
     let mut room_lights = lights::Lights::start(&paths::data_dir());
+    let mut ticker = ticker::Ticker::new(&paths::data_dir());
     let mut comms_say: Option<String> = None;
     let mut combat = combat::Combat::new();
     let mut debrief = debrief::Debrief::new();
@@ -1927,6 +1929,7 @@ async fn main() -> Result<()> {
             let maps = planet_maps.lock().expect("maps");
             nav.publish(&mut snap, vg_live, &maps);
         }
+        ticker.apply(&mut snap, now);
         published.planet[3] = nav.points();
         // The evening planner: learns quantum jumps, and moves a running route on at each stop.
         if let Some(next) = plan::tick(&data_dir, &live, &snap, nav.arrived_at().as_deref()) {

@@ -930,6 +930,28 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             *WALL.lock().expect("wall") = opened;
             json_ok(&stream, &json!({"ok": true}))
         }
+        ("GET", "/api/ticker") => {
+            let c = crate::ticker::CONFIG.lock().expect("ticker").clone();
+            let m = crate::ticker::MARKET.lock().expect("market").as_ref().map(|(t, l)| (t.elapsed().as_secs() / 60, l.clone()));
+            let connected = crate::panels::PANELS.lock().expect("panels").values().any(|p| p.kind == crate::ticker::KIND);
+            json_ok(&stream, &json!({"ok": true, "config": c, "connected": connected, "age_min": m.as_ref().map(|x| x.0), "commodities": m.map(|x| x.1).unwrap_or_default()}))
+        }
+        ("POST", "/api/ticker") => {
+            match serde_json::from_value::<crate::ticker::Config>(body["config"].clone()) {
+                Ok(mut c) => {
+                    c.codes.retain(|x| !x.is_empty() && x.len() <= 8 && x.chars().all(|ch| ch.is_ascii_alphanumeric()));
+                    c.codes.truncate(10);
+                    c.panels = c.panels.clamp(1, 4);
+                    c.speed = c.speed.clamp(1, 5);
+                    c.brightness = c.brightness.clamp(5, 100);
+                    match crate::ticker::save(&crate::paths::data_dir(), &c) {
+                        Ok(()) => json_ok(&stream, &json!({"ok": true})),
+                        Err(e) => json_ok(&stream, &json!({"ok": false, "msg": format!("{e:#}")})),
+                    }
+                }
+                Err(e) => json_ok(&stream, &json!({"ok": false, "msg": format!("{e}")})),
+            }
+        }
         ("GET", "/api/lights") => {
             let c = crate::lights::CONFIG.lock().expect("lights").clone();
             let st = crate::lights::STATUS.lock().expect("lights status").clone();

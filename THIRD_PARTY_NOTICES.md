@@ -148,6 +148,16 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## ESP32-HUB75-MatrixPanel-DMA (LED ticker firmware)
+
+The LED ticker firmware (firmware env `ticker_wsmatrix`, `ticker_s3`) drives the HUB75 matrix panels
+with ESP32-HUB75-MatrixPanel-DMA by mrcodetastic (github.com/mrcodetastic/ESP32-HUB75-MatrixPanel-DMA),
+version 3.1.3, MIT License, Copyright (c) 2018-2032 Faptastic. It is fetched at build time and built
+without Adafruit GFX; the ticker's 5x7 letters are StarScreen's own.
+
+UEX (uexcorp.space) supplies the community-reported market prices the ticker shows, from its public
+commodity list; nothing from the game is sent to it.
+
 ## Vosk (optional speech recogniser)
 
 When you choose Vosk for voice commands, StarScreen downloads the Vosk library

@@ -33,6 +33,8 @@ pub const BOARDS: &[Board] = &[
     Board { id: "cyd28", name: "CYD 2.8\" button box (ESP32-2432S028R)", chip: Chip::Esp32 },
     Board { id: "t4s3", name: "LILYGO T4-S3 2.41\" AMOLED", chip: Chip::Esp32s3 },
     Board { id: "wsamoled241", name: "Waveshare ESP32-S3-Touch-AMOLED-2.41", chip: Chip::Esp32s3 },
+    Board { id: "ticker_wsmatrix", name: "LED ticker: Waveshare ESP32-S3-RGB-Matrix board + HUB75 panels", chip: Chip::Esp32s3 },
+    Board { id: "ticker_s3", name: "LED ticker: any ESP32-S3 wired to HUB75 panels", chip: Chip::Esp32s3 },
     Board { id: "tdisplayp4", name: "LILYGO T-Display-P4 (TFT or AMOLED)", chip: Chip::Esp32p4 },
     Board { id: "guitionp4", name: "Guition JC1060P470 (7\" ESP32-P4, 1024x600)", chip: Chip::Esp32p4 },
     Board { id: "tab5", name: "M5Stack Tab5 (5\" ESP32-P4, 1280x720)", chip: Chip::Esp32p4 },

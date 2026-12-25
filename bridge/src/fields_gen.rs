@@ -781,6 +781,34 @@ pub mod id {
     pub const COMMS_6: u16 = 0x1635;
     /// Goes up by one for each new message (a panel can flash or buzz)
     pub const COMMS_NEW: u16 = 0x1636;
+    /// A ticker item: "CODE|sell price aUEC/SCU|change % since yesterday (blank: not known yet)", e.g. "QUAN|150882|-2.1"
+    pub const TICKER_1: u16 = 0x1640;
+    /// Ticker item (same form)
+    pub const TICKER_2: u16 = 0x1641;
+    /// Ticker item
+    pub const TICKER_3: u16 = 0x1642;
+    /// Ticker item
+    pub const TICKER_4: u16 = 0x1643;
+    /// Ticker item
+    pub const TICKER_5: u16 = 0x1644;
+    /// Ticker item
+    pub const TICKER_6: u16 = 0x1645;
+    /// Ticker item
+    pub const TICKER_7: u16 = 0x1646;
+    /// Ticker item
+    pub const TICKER_8: u16 = 0x1647;
+    /// Ticker item
+    pub const TICKER_9: u16 = 0x1648;
+    /// Ticker item
+    pub const TICKER_10: u16 = 0x1649;
+    /// Minutes since UEX's prices were fetched (-1: not yet)
+    pub const TICKER_AGE: u16 = 0x164A;
+    /// How many 64x32 panels are chained (1..4)
+    pub const TICKER_PANELS: u16 = 0x164B;
+    /// Scroll speed, 1 slow .. 5 fast
+    pub const TICKER_SPEED: u16 = 0x164C;
+    /// Brightness 5..100 %
+    pub const TICKER_BRIGHT: u16 = 0x164D;
     /// Refinery orders listed (0..4)
     pub const REF_N: u16 = 0x1700;
     /// Refinery order: "station|ores|seconds left" (seconds -1: ready)
@@ -1528,6 +1556,20 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1634, "comms_5", Ty::Str),
     (0x1635, "comms_6", Ty::Str),
     (0x1636, "comms_new", Ty::I32),
+    (0x1640, "ticker_1", Ty::Str),
+    (0x1641, "ticker_2", Ty::Str),
+    (0x1642, "ticker_3", Ty::Str),
+    (0x1643, "ticker_4", Ty::Str),
+    (0x1644, "ticker_5", Ty::Str),
+    (0x1645, "ticker_6", Ty::Str),
+    (0x1646, "ticker_7", Ty::Str),
+    (0x1647, "ticker_8", Ty::Str),
+    (0x1648, "ticker_9", Ty::Str),
+    (0x1649, "ticker_10", Ty::Str),
+    (0x164A, "ticker_age", Ty::I32),
+    (0x164B, "ticker_panels", Ty::U8),
+    (0x164C, "ticker_speed", Ty::U8),
+    (0x164D, "ticker_bright", Ty::U8),
     (0x1700, "ref_n", Ty::U8),
     (0x1701, "ref0", Ty::Str),
     (0x1702, "ref1", Ty::Str),
