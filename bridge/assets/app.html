@@ -94,11 +94,29 @@ button.pill:disabled { cursor: default; background: transparent; color: var(--di
 .nowrap-cells td:not(:nth-child(2)) { white-space: nowrap; }
 .bar { height: 10px; background: var(--line); border-radius: 99px; overflow: hidden; }
 .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+.otab-off { display: none !important; }
+.otabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 16px; padding-bottom: 10px; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; background: var(--bg); }
+.otabs button { font: inherit; font-size: 14px; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--text); cursor: pointer; }
+.otabs button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; width: fit-content; }
+.seg button { font: inherit; padding: 8px 16px; border: 0; background: transparent; color: var(--text); cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-checked="true"] { background: var(--accent); color: var(--accent-text); font-weight: 600; }
+.tk-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 2px 14px; max-height: 300px; overflow: auto; margin-top: 8px; padding: 6px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.tk-list label { display: flex; gap: 6px; align-items: center; font-size: 14px; padding: 3px 0; }
+.tk-list .n { color: var(--dim); font-variant-numeric: tabular-nums; margin-left: auto; }
+.lt-h { font-size: 15px; margin: 16px 0 4px; }
+.lt-rules > div, .lt-dev { display: grid; grid-template-columns: minmax(150px, 1.2fr) 46px minmax(140px, 1fr) minmax(120px, 1fr); gap: 8px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.lt-dev { grid-template-columns: 110px minmax(120px, 1fr) minmax(100px, 1fr) auto; }
+.lt-dev .lt-extra { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 13px; }
+.lt-rules .row { flex-wrap: nowrap; }
+.lt-rules .row select { flex: 1; min-width: 0; }
+.lt-rules input[type=color] { width: 46px; height: 32px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; }
 label.sw { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
 label.sw:last-child { border-bottom: 0; }
 label.sw input { width: 20px; height: 20px; margin-top: 2px; accent-color: var(--accent); }
 label.sw b { display: block; }
-input[type=text], input[type=password], input[type=number], select, textarea { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; width: 100%; }
+input[type=text], input[type=search], input[type=password], input[type=number], select, textarea { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; width: 100%; }
 .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; padding: 12px 0 4px; }
 .fields label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
 .fields label .dim { font-weight: 400; font-size: 13px; }
@@ -124,6 +142,52 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
 .throw:first-child { border-top: 0; }
 .throw img, .throw .thnone { width: 200px; aspect-ratio: 5 / 3; border-radius: 6px; object-fit: cover; background: var(--bg); color: var(--dim); display: flex; align-items: center; justify-content: center; font-size: 12px; text-align: center; }
 .throw select { min-width: 220px; }
+.ut-sw { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px 16px; padding: 12px 0 4px; }
+.ut-sw label, .ut-fine label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+.ut-fine { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 14px; padding: 10px 0; }
+.ut-sw input[type=color], .ut-fine input[type=color] { width: 100%; height: 38px; padding: 2px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); }
+.ut-bad input[type=color] { outline: 3px solid var(--warn); outline-offset: 1px; }
+.ut-checks { display: flex; flex-wrap: wrap; gap: 8px 20px; padding: 8px 0; }
+.ut-checks label { display: flex; align-items: center; gap: 8px; }
+#ut-problems li { margin: 4px 0; }
+#ut-problems li button { margin-left: 8px; }
+.ut-pv { border-radius: 10px; overflow: hidden; aspect-ratio: 5 / 3; max-width: 640px; display: grid; grid-template-columns: 16% 1fr 22%; grid-template-rows: 12% 1fr 13%; gap: 2%; padding: 2%; box-sizing: border-box; font-size: clamp(9px, 1.6vw, 15px); }
+.ut-pv .b { display: flex; flex-direction: column; justify-content: center; padding: 4% 6%; box-sizing: border-box; min-width: 0; }
+.ut-pv .top { grid-column: 1 / 4; flex-direction: row; justify-content: space-between; align-items: center; }
+.ut-pv .rail, .ut-pv .act { gap: 6%; justify-content: flex-start; padding: 0; background: none !important; border: 0 !important; }
+.ut-pv .k { padding: .35em .5em; text-align: center; white-space: nowrap; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.ut-pv .mid { display: grid; grid-template-columns: 1fr 1fr; gap: 6%; padding: 4%; }
+.ut-pv .big { font-size: 2.2em; font-weight: 700; line-height: 1; }
+.ut-pv .bar { height: 0.55em; margin-top: 0.3em; }
+.ut-pv .strip { grid-column: 1 / 4; flex-direction: row; align-items: stretch; gap: 1.5%; padding: 0; background: none !important; border: 0 !important; }
+.ut-pv .strip .k { flex: 1; }
+.wallpick{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0 12px}
+.wallopt{display:flex;flex-direction:column;gap:6px;align-items:center;padding:8px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--text);font:inherit;cursor:pointer}
+.wallopt.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.wallmini{display:grid;grid-template-columns:repeat(4,22px);grid-template-rows:repeat(2,22px);gap:3px;width:97px}
+.wallmini i{font-style:normal;font-size:9px;font-weight:600;display:flex;align-items:center;justify-content:center;border-radius:3px;background:var(--card2,rgba(127,127,127,.18));color:var(--text);border:1px solid var(--line)}
+.plan-wrap{display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap}
+.plan-side{width:220px;flex:none;display:flex;flex-direction:column;gap:12px;border:1px solid var(--line);border-radius:10px;padding:14px}
+.plan-big{font-size:28px;font-weight:700;line-height:1.1;color:var(--accent)}
+.plan-warm{color:var(--caution)}
+.plan-lbl{font-size:11px;letter-spacing:.5px;color:var(--dim)}
+.plan-row{border-bottom:1px solid var(--line);padding:6px 0}
+.plan-row.on{background:color-mix(in srgb,var(--ok) 8%,transparent)}
+.plan-leg{font-size:12px;padding:0 0 4px 22px}
+.plan-dot{width:12px;height:12px;border-radius:6px;background:var(--accent);flex:none}
+.plan-dot.warm{background:var(--caution)}
+.plan-what{width:100%;max-width:340px}
+.lo-bar{height:8px;border-radius:4px;background:var(--line);margin:4px 0 6px;overflow:hidden}
+.lo-bar i{display:block;height:8px;border-radius:4px;background:var(--accent);width:0}
+.lo-bar i.over{background:var(--warn)}
+.chip{display:inline-block;padding:4px 10px;border-radius:6px;border:1px solid var(--line);font-size:13px;color:var(--text)}
+.ins-spark{display:flex;align-items:flex-end;gap:2px;height:32px;min-width:80px}
+.ins-spark i{display:block;width:5px;background:var(--accent);border-radius:2px}
+.dl-bar{height:12px;border-radius:6px;background:var(--line);overflow:hidden;margin:6px 0 4px}
+.dl-bar i{display:block;height:12px;border-radius:6px;background:var(--accent);width:0;transition:width .4s}
+.dl-bar.busy i{background:repeating-linear-gradient(90deg,var(--accent) 0 16px,transparent 16px 28px);animation:dlmove 1s linear infinite}
+@keyframes dlmove{from{background-position:0 0}to{background-position:28px 0}}
+@media (prefers-reduced-motion:reduce){.dl-bar.busy i{animation:none}}
 </style>
 </head>
 <body>
@@ -134,9 +198,11 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
   <button data-tab="home" aria-current="page" data-i18n="nav.status">Status</button>
   <button data-tab="navigate" data-i18n="nav.navigate">Navigation</button>
   <button data-tab="refinery" data-i18n="nav.refinery">Resources</button>
+  <button data-tab="loadout">Loadout lab</button>
   <button data-tab="wall" data-i18n="nav.wall">Wall layout</button>
   <button data-tab="themes" data-i18n="nav.themes">Themes</button>
   <button data-tab="mypage" data-i18n="nav.mypage">Page designer</button>
+  <button data-tab="mytheme">Theme designer</button>
   <button data-tab="logbook" data-i18n="nav.logbook">Logbook</button>
   <button data-tab="flash" data-i18n="nav.flash">Flash a panel</button>
   <button data-tab="options" data-i18n="nav.options">Options</button>
@@ -162,7 +228,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <div id="tcfg-rows"></div>
       <p id="tcfg-msg" class="dim"></p>
     </div>
-    <div class="card"><h2 data-i18n="home.panels">Panels</h2>
+    <div class="card"><div class="row"><h2 class="grow" data-i18n="home.panels">Panels</h2><button class="btn hide" id="b-ua3">Update all</button></div>
       <table><thead><tr><th data-i18n="panel.col.panel">Panel</th><th data-i18n="panel.col.port">Port</th><th data-i18n="panel.col.firmware">Firmware</th><th></th></tr></thead><tbody id="panels"></tbody></table>
       <p id="no-panels" class="dim" data-i18n="home.no_panels">No panels connected. Plug one in, or flash a new one.</p>
       <div class="hide pjob" id="pjob-home" style="margin-top:12px"><div class="row" style="gap:10px"><b class="pj-title grow" data-i18n="pj.updating">Updating</b><span class="pj-pct dim"></span></div><div class="bar" style="margin-top:6px"><div class="pj-bar"></div></div><p class="pj-msg dim" style="margin:6px 0 0"></p></div>
@@ -170,7 +236,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
     <div class="card hide" id="patch-card"><h2 data-i18n="patch.title">This game patch</h2><p id="patch-line" class="dim"></p>
       <p class="dim" style="font-size:13px" data-i18n="patch.note">StarScreen checks that the telemetry, Game.log and the game files still give it what it reads, each time the game is patched.</p></div>
     <div class="card hide" id="upd-card"><div class="row"><div class="grow"><h2 data-i18n="home.upd.title">Update available</h2><div id="upd-line" class="dim"></div></div>
-      <button class="btn" data-go="updates" data-i18n="home.upd.go">See updates</button></div></div>
+      <button class="btn ghost" data-go="updates" data-i18n="home.upd.go">See updates</button><button class="btn" id="b-ua2">Update all</button></div></div>
   </section>
 
   <section id="navigate" class="hide">
@@ -185,7 +251,46 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <input type="text" id="n-q" placeholder="Search places" data-i18n-placeholder="nav.search_ph" autocomplete="off">
       <div id="n-res" style="margin-top:10px"></div>
     </div>
+    <div class="card" id="plan-card"><div class="row"><h2 class="grow">Tonight's plan</h2><span id="pl-state" class="dim"></span></div>
+      <p class="dim">Join your stops into one route: places you search for above (<b>+ Plan</b>), the contract you're tracking, a trade run, a refuel. StarScreen works out each leg and the whole evening, then takes Navigation to each stop in turn: when you arrive, the next one becomes your destination.</p>
+      <div class="plan-wrap">
+        <div class="grow" style="min-width:0"><div id="pl-rows"></div>
+          <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px" id="pl-quick"></div></div>
+        <div class="plan-side">
+          <div><div class="plan-big" id="pl-time">0 m</div><div class="plan-lbl">TRAVEL AND STOPS</div></div>
+          <div><div class="plan-big" id="pl-fuel">—</div><div class="plan-lbl">QUANTUM FUEL USED</div></div>
+          <div><div class="plan-big plan-warm" id="pl-profit">—</div><div class="plan-lbl">FROM UEX PRICES</div></div>
+          <div id="pl-warn" class="warn" style="font-size:13px"></div>
+          <div id="pl-drive" class="dim" style="font-size:12px"></div>
+        </div>
+      </div>
+      <div class="row" style="gap:8px;margin-top:12px"><button class="btn" id="pl-go">Send route to NAV</button><button class="btn ghost" id="pl-stop">Stop the route</button><button class="btn ghost" id="pl-clear">Clear the plan</button></div>
+    </div>
     <div class="card"><h2 data-i18n="nav.about_title">About the data</h2><p class="dim" data-i18n-html="nav.about_html">Places, bodies and screenshots come from <a href="https://starmap.space" target="_blank" rel="noopener">StarMap</a> (by Graupunkt and its contributors), downloaded at most once a day and kept on this PC. Screenshots are fetched only for your destination and credited to whoever uploaded them. Spotted a missing or wrong place? Add it on StarMap.</p></div>
+  </section>
+
+  <section id="loadout" class="hide">
+    <h1>Loadout lab</h1>
+    <p class="lead">Try other components in a ship and see what changes: power, cooling, signatures, shields, quantum speed. Everything comes from the game's own files on this PC (each ship's default loadout and each component's figures). Nothing is changed in the game.</p>
+    <div class="card"><div class="row" style="gap:10px;flex-wrap:wrap;align-items:center">
+      <label>Ship <select id="lo-ship" style="min-width:260px"></select></label>
+      <input type="text" id="lo-find" placeholder="Find a ship" style="max-width:220px" autocomplete="off">
+      <button class="btn ghost" id="lo-reset">Back to the default loadout</button>
+      <span id="lo-msg" class="dim"></span></div></div>
+    <div class="plan-wrap">
+      <div class="card grow" style="min-width:0"><h2>Slots</h2>
+        <p class="dim" style="font-size:13px">Each slot offers the components of the same kind and size as the one fitted (the game's slot limits are in files the game keeps encrypted, so other sizes aren't offered). Changed slots are marked.</p>
+        <div id="lo-slots"></div></div>
+      <div class="plan-side" style="width:280px">
+        <div><div class="plan-lbl">POWER (EVERYTHING ON)</div><div class="lo-bar"><i id="lo-pw-bar"></i></div><div id="lo-pw" style="font-size:14px"></div></div>
+        <div><div class="plan-lbl">COOLING SUPPLY</div><div id="lo-cool" style="font-size:14px"></div></div>
+        <div><div class="plan-lbl">SIGNATURES</div><div id="lo-sig" style="font-size:14px"></div></div>
+        <div><div class="plan-lbl">SHIELDS</div><div id="lo-sh" style="font-size:14px"></div></div>
+        <div><div class="plan-lbl">QUANTUM DRIVE</div><div id="lo-qd" style="font-size:14px"></div></div>
+        <p class="dim" style="font-size:12px;margin:0">Power is in the ship's power segments, if every component were switched on at once (in flight you share them out with the power screen). Cooling is what the coolers supply. EM and IR are the game's nominal figures.</p>
+      </div>
+    </div>
+    <div class="card"><h2>Where to buy</h2><p class="dim" id="lo-buy-note">Press <b>Where to buy</b> beside a component. Shops and prices come from <a href="https://finder.cstone.space" target="_blank" rel="noopener">Cornerstone's Universal Item Finder</a> (by Meepowski, used with his permission); only the component's name is sent.</p><div id="lo-buy"></div></div>
   </section>
 
   <section id="refinery" class="hide">
@@ -288,6 +393,29 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <label class="sw"><input type="checkbox" id="dp-full"><span><b data-i18n="wall.dp.full">Fill that monitor</b><span class="dim" data-i18n="wall.dp.full_note">For a small screen used only for StarScreen. Press Esc in it to close.</span></span></label>
       <div class="row" style="gap:8px"><button class="btn" id="b-dp" data-i18n="wall.dp.open">Open a panel window</button><span id="dp-msg" class="dim"></span></div>
     </div>
+    <div class="card"><h2>Monitor wall</h2>
+      <p class="dim">Turn a spare monitor into a cockpit: panel windows fill it edge to edge, each starting on its own page. They work like any panel: touch or click to change pages. Press Esc in one to close it.</p>
+      <div class="wallpick" role="radiogroup" aria-label="Wall layout">
+        <button class="wallopt on" data-wall="cockpit" role="radio" aria-checked="true"><span class="wallmini"><i style="grid-area:1/1/3/3">NAV</i><i style="grid-area:1/3/2/4">VIT</i><i style="grid-area:1/4/2/5">PWR</i><i style="grid-area:2/3/3/5">CMBT</i></span><b>Full cockpit</b></button>
+        <button class="wallopt" data-wall="four" role="radio" aria-checked="false"><span class="wallmini"><i style="grid-area:1/1/2/3">FLT</i><i style="grid-area:1/3/2/5">NAV</i><i style="grid-area:2/1/3/3">PWR</i><i style="grid-area:2/3/3/5">SHIP</i></span><b>Four MFDs</b></button>
+        <button class="wallopt" data-wall="two" role="radio" aria-checked="false"><span class="wallmini"><i style="grid-area:1/1/3/3">FLT</i><i style="grid-area:1/3/3/5">NAV</i></span><b>Two MFDs</b></button>
+        <button class="wallopt" data-wall="nav" role="radio" aria-checked="false"><span class="wallmini"><i style="grid-area:1/1/3/5">NAV</i></span><b>One big NAV</b></button>
+      </div>
+      <div class="fields"><label>Monitor <input type="number" id="wall-mon" min="1" max="9" value="2"></label></div>
+      <div class="row" style="gap:8px"><button class="btn" id="b-wall">Open on monitor 2</button><button class="btn ghost" id="b-wall-close">Close the wall</button><span id="wall-msg" class="dim"></span></div>
+    </div>
+    <div class="card"><h2>Panels in VR</h2>
+      <p class="dim">Panels floating in your cockpit through SteamVR: beside your stick, low in front of you, or on a wrist. Point at one with a controller to touch it. No hardware needed.</p>
+      <div class="fields" id="vr-slots">
+        <label>Left of the stick <select data-vr="left"></select></label>
+        <label>Right of the stick <select data-vr="right"></select></label>
+        <label>Low in front <select data-vr="low"></select></label>
+        <label>Left wrist <select data-vr="wrist-left"></select></label>
+        <label>Right wrist <select data-vr="wrist-right"></select></label>
+      </div>
+      <div class="row" style="gap:8px"><button class="btn" id="b-vr">Open in VR</button><button class="btn ghost" id="b-vr-close">Close them</button><span id="vr-msg" class="dim"></span></div>
+      <p class="dim" style="margin-top:8px">SteamVR has to be running, and the game has to use SteamVR for VR: with a Pimax headset, set SteamVR as the OpenXR runtime (SteamVR Settings, OpenXR) or the panels won't show over the game. The places are measured from your seat: recentre in SteamVR if they're off. Wrist panels need that controller turned on. Each one is also an ordinary panel, so a desktop overlay app (OVR Toolkit, XSOverlay, Desktop+) works too.</p>
+    </div>
     <div class="card"><h2 data-i18n="wall.crew_title">Crew note</h2>
       <p class="dim" data-i18n="wall.crew_note">With a crew seat set in Options (Wing), everyone on your crew sees this note on their WING page. Type a plan or a checklist.</p>
       <div class="row" style="gap:8px"><input type="text" id="crew-note" maxlength="63" class="grow" placeholder="Haul to Lorville, then refuel at ARC-L1" data-i18n-placeholder="wall.crew.ph"><button class="btn" id="b-crew-note" data-i18n="wall.crew.send">Send</button></div>
@@ -308,8 +436,9 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
   </section>
   <section id="mypage" class="hide">
     <h1 data-i18n="nav.mypage">Page designer</h1>
-    <p class="lead" data-i18n="mp.lead">Make a page of your own from any of the game's readings. It joins every panel's pages as CUSTOM, drawn in each panel's theme. Pick an empty square to put something there; pick a widget to change it.</p>
+    <p class="lead">Make a page of your own from any of the game's readings. Turn it on and it joins every panel's pages as CUSTOM, drawn in each panel's theme. Pick an empty square to put something there; pick a widget to change it.</p>
     <div class="card"><h2 data-i18n="mp.your_page">Your page</h2>
+      <label class="toggle" style="display:flex;align-items:center;gap:10px;margin-bottom:12px"><input type="checkbox" id="mp-on"> Show this page on the panels (as CUSTOM)</label>
       <div class="fields" style="grid-template-columns:minmax(0,3fr) minmax(0,1fr) minmax(0,1fr)">
         <label><span data-i18n="mp.name">Name</span> <input type="text" id="mp-name" maxlength="40" placeholder="Flight deck" data-i18n-placeholder="mp.name.ph"></label>
         <label><span data-i18n="mp.columns">Columns</span> <select id="mp-cols"></select></label>
@@ -339,11 +468,82 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       </div>
     </div>
   </section>
+  <section id="mytheme" class="hide">
+    <h1>Theme designer</h1>
+    <p class="lead">Make a theme of your own. Save it and it's on every panel as <b>Your theme</b>: pick it on the Themes page or in a panel's settings. Text has to stay readable, so a theme is saved only when every colour pair passes the same contrast check as the built-in themes (4.5:1).</p>
+    <div class="card"><h2>Colours</h2>
+      <div class="fields" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr)">
+        <label>Name <input type="text" id="ut-name" maxlength="24" placeholder="My theme"></label>
+        <label>Start from <select id="ut-start"><option value="">Keep what's here</option><option value="dark">A dark theme</option><option value="light">A light theme</option></select></label>
+      </div>
+      <div class="ut-sw">
+        <label>Ground <input type="color" id="ut-q-bg"></label>
+        <label>Accent <input type="color" id="ut-q-accent"></label>
+        <label>Text <input type="color" id="ut-q-text"></label>
+        <label>Dim text <input type="color" id="ut-q-dim"></label>
+        <label>Alarm <input type="color" id="ut-q-warning"></label>
+      </div>
+      <p class="dim">These five set the rest: boxes, lines, lamps and the text on buttons are worked out from them. Change any of them below.</p>
+      <details><summary>Every colour</summary><div class="ut-fine" id="ut-fine"></div></details>
+      <h2 style="margin-top:14px">Readability</h2>
+      <ul id="ut-problems" class="dim"></ul>
+    </div>
+    <div class="card"><h2>Boot logo</h2>
+      <p class="dim">An org's logo that fades in when a ship powers up. Logos are always see-through: a picture without transparency of its own has its background taken out.</p>
+      <div class="row" style="align-items:flex-start;gap:20px;flex-wrap:wrap">
+        <div id="ut-logo-box" class="thnone" style="width:160px;height:160px;border-radius:8px;border:1px solid var(--line);background-image:linear-gradient(45deg,var(--line) 25%,transparent 25%,transparent 75%,var(--line) 75%),linear-gradient(45deg,var(--line) 25%,transparent 25%,transparent 75%,var(--line) 75%);background-size:16px 16px;background-position:0 0,8px 8px;display:flex;align-items:center;justify-content:center"><span class="dim">No logo</span></div>
+        <div style="flex:1;min-width:280px">
+          <div class="fields" style="grid-template-columns:minmax(0,2fr) auto;align-items:end">
+            <label>Your RSI handle <input type="text" id="ut-rsi" maxlength="60" placeholder="JadeStarwatcher" autocomplete="off"><span class="dim">Takes the logo of the Main organization on your RSI citizen page.</span></label>
+            <button class="btn" id="ut-rsi-go">Get my org's logo</button>
+          </div>
+          <div class="row" style="margin-top:8px"><button class="btn ghost" id="ut-logo-up">Upload a logo</button><input type="file" id="ut-logo-file" accept="image/png,image/jpeg,image/webp" hidden><button class="btn ghost" id="ut-logo-del">Remove the logo</button><button class="btn ghost" id="ut-logo-cols">Colours from the logo</button></div>
+          <div class="fields" style="grid-template-columns:1fr">
+            <label>Words under it <input type="text" id="ut-boot-text" maxlength="40" placeholder="Your org's name"><span class="dim">Shown alone on panels that take no pictures (the CYDs).</span></label>
+          </div>
+          <div class="ut-checks">
+            <label><input type="checkbox" id="ut-boot-mine"> On my theme's power-up</label>
+            <label><input type="checkbox" id="ut-boot-all"> On every theme's power-up (the makers' too)</label>
+          </div>
+          <span id="ut-logo-msg" class="dim"></span>
+        </div>
+      </div>
+    </div>
+    <div class="card"><h2>Shape and type</h2>
+      <div class="fields" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+        <label>Frames <select id="ut-frame"></select></label>
+        <label>Gauges <select id="ut-gauge"></select></label>
+        <label>Type <select id="ut-font"></select><span class="dim">Open fonts only, never a maker's own.</span></label>
+        <label>Layout <select id="ut-chrome"></select></label>
+        <label>Buttons <select id="ut-shape"></select></label>
+        <label>Corners <input type="range" id="ut-radius" min="0" max="24"><span class="dim" id="ut-radius-t"></span></label>
+        <label>Lines <select id="ut-border"><option value="1">Thin</option><option value="2">Medium</option><option value="3">Thick</option><option value="4">Heavy</option></select></label>
+      </div>
+      <div class="ut-checks">
+        <label><input type="checkbox" id="ut-upper"> Labels in capitals</label>
+        <label><input type="checkbox" id="ut-segments"> Bars in segments</label>
+        <label><input type="checkbox" id="ut-shapes"> Shape marks on caution and warning lamps</label>
+        <label><input type="checkbox" id="ut-big"> Larger text</label>
+        <label><input type="checkbox" id="ut-outline"> Wireframe (outlines, no fills)</label>
+        <label><input type="checkbox" id="ut-scan"> Scanlines</label>
+        <label><input type="checkbox" id="ut-grad"> Background shades toward the top</label>
+        <label><input type="checkbox" id="ut-light"> Light theme</label>
+      </div>
+    </div>
+    <div class="card"><h2>Preview</h2>
+      <div id="ut-pv"></div>
+      <p class="dim">A sketch of the Flight page in your colours. The type here is only close: the panels draw it in the font you picked. Save to see the real thing on a panel set to Your theme.</p>
+    </div>
+    <div class="row"><button class="btn" id="ut-save">Save and send to the panels</button><button class="btn ghost" id="ut-export">Export as file</button><button class="btn ghost" id="ut-import-b">Import a file</button><input type="file" id="ut-import" accept=".json,application/json" hidden><button class="btn ghost" id="ut-del">Delete the theme</button><span id="ut-msg" class="dim"></span></div>
+  </section>
   <section id="logbook" class="hide">
     <h1 data-i18n="nav.logbook">Logbook</h1>
     <p class="lead" data-i18n="lb.lead">Your sessions, from Game.log and your panels' data on this PC. Nothing here leaves this PC.</p>
     <div class="stats" id="lb-stats"></div>
-    <div class="card"><h2 data-i18n="lb.earnings">Earnings per session</h2><div class="chart" id="lb-chart" role="img" aria-label="Earnings per session" data-i18n-aria-label="lb.earnings"></div></div>
+    <div class="card"><h2>Flight instructor</h2>
+      <p class="dim">Drills graded from telemetry while you fly, out of 100; each one comes up as a card on your panels. Landings: how gently you touch down, the gear down by 60 m, the approach from 300 m. Quantum alignment: how quickly you go from aligning to travelling. Evasion: in a fight of 20 seconds or more, how few hits a minute you take and how much hull you keep. (The game doesn't say where pads are, so lining up isn't graded.)</p>
+      <div id="ins-list"></div></div>
+    <div class="card"><h2 data-i18n="lb.earnings">Earnings per session</h2><div class="chart" id="lb-chart" role="img" aria-label="Earnings per session"></div></div>
     <div class="grid2">
       <div class="card"><h2 data-i18n="lb.bests">Personal bests</h2><table><tbody id="lb-bests"></tbody></table></div>
       <div class="card" style="flex:2 1 560px"><h2 data-i18n="lb.recent">Recent sessions</h2><div style="overflow-x:auto"><table class="nowrap-cells"><thead><tr><th data-i18n="lb.when">When</th><th data-i18n="lb.what">Ship, what you did</th><th data-i18n="lb.earned">Earned</th><th data-i18n="lb.time">Time</th><th data-i18n="lb.server">Server</th></tr></thead><tbody id="lb-rows"></tbody></table></div></div>
@@ -374,9 +574,19 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
 
   <section id="options" class="hide">
     <h1 data-i18n="nav.options">Options</h1>
+    <div class="otabs" role="tablist" aria-label="Options sections">
+      <button type="button" role="tab" data-ot="general">General</button>
+      <button type="button" role="tab" data-ot="panels">Panels</button>
+      <button type="button" role="tab" data-ot="voice">Voice and companion</button>
+      <button type="button" role="tab" data-ot="radio">Radio</button>
+      <button type="button" role="tab" data-ot="nav">Navigation</button>
+      <button type="button" role="tab" data-ot="wing">Wing</button>
+      <button type="button" role="tab" data-ot="lights">Room lighting</button>
+      <button type="button" role="tab" data-ot="tools">Other tools</button>
+    </div>
     <p class="lead" data-i18n="opt.lead">Everything the bridge can do. Saving restarts it with these options.</p>
 
-    <div class="card"><h2 data-i18n="home.game">Game</h2>
+    <div data-otab="general" class="card"><h2 data-i18n="home.game">Game</h2>
       <label class="sw"><input type="checkbox" data-k="demo"><span><b data-i18n="opt.demo_title">Demo flight</b><span class="dim" data-i18n="opt.demo_note">A scripted flight instead of the game, to try the panels.</span></span></label>
       <div class="fields">
         <label><span data-i18n="opt.demo_ship">Demo ship</span> <select data-t="demo_ship"><option value="" data-i18n="opt.demo_ship.any">Every maker, in turn</option><option value="DRAK">Drake</option><option value="ORIG">Origin</option><option value="AEGS">Aegis</option><option value="ANVL">Anvil</option><option value="MISC">MISC</option><option value="RSI">RSI</option><option value="ARGO">Argo</option></select></label>
@@ -386,7 +596,8 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       </div>
     </div>
 
-    <div class="card"><h2 data-i18n="home.panels">Panels</h2>
+    <div data-otab="panels" class="card"><h2 data-i18n="home.panels">Panels</h2>
+      <label class="sw"><input type="checkbox" data-k="landing_guide"><span><b>Landing guide</b><span class="dim">Coming in to land (under 300 m and coming down), a card over Flight and Navigation shows your height, sink rate against the one to aim for, time to the ground and the gear, then grades the touchdown. The last 20 landings are kept in landings.json.</span></span></label>
       <label class="sw"><input type="checkbox" data-k="situation"><span><b data-i18n="opt.situation">Pages follow the situation</b><span class="dim" data-i18n="opt.situation.note">On foot: VIT, MSN, TRADE, MAP, NAV. Quantum: QT. Combat: CMBT. Mining: OPS. Spread across your panels, never the same page twice. A page you pick stays until what you're doing changes entirely (on foot, a firefight, another ship); each panel can opt out in its Settings.</span></span></label>
       <label class="sw"><input type="checkbox" data-k="swap"><span><b data-i18n="opt.swap">Swap pages between panels</b><span class="dim" data-i18n="opt.swap.note">On: picking a page another panel shows gives that panel your old page. Off: the other panel keeps its page.</span></span></label>
       <label class="sw"><input type="checkbox" data-k="scan_all"><span><b data-i18n="opt.scan_all">Look on every serial port</b><span class="dim" data-i18n="opt.scan_all.note">Not only the USB chips StarScreen boards use.</span></span></label>
@@ -398,7 +609,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       </div>
     </div>
 
-    <div class="card"><h2 data-i18n="opt.features_title">Features</h2>
+    <div data-otab="panels" class="card"><h2 data-i18n="opt.features_title">Features</h2>
       <label class="sw"><input type="checkbox" data-k="game_models"><span><b data-i18n="opt.game_models">Ships from your game files</b><span class="dim" data-i18n="opt.game_models.note">With Game.log on: the hologram uses your ship's own model from the game you have installed, and its landing gear, VTOL, wings and other moving parts move as they do in the game. Read on this PC; nothing is sent anywhere. First time per ship and patch: a few seconds.</span></span></label>
       <label class="sw"><input type="checkbox" data-k="qt_theme_colors"><span><b data-i18n="opt.qt_theme_colors">Quantum tunnel in the theme's colours</b><span class="dim" data-i18n="opt.qt_theme_colors.note">The quantum travel animation takes each panel's own theme colours instead of the blue tunnel. Jump points keep their wormhole.</span></span></label>
       <label class="sw"><input type="checkbox" data-k="ship_models"><span><b data-i18n="opt.ship_models">Ship models</b><span class="dim" data-i18n="opt.ship_models.note">3D models for the hologram and target view. Download them once from FleetYards.net; while you play, only the saved copies are used.</span></span></label>
@@ -413,7 +624,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       </div>
     </div>
 
-    <div class="card"><h2 data-i18n="opt.character_title">Your character</h2>
+    <div data-otab="general" class="card"><h2 data-i18n="opt.character_title">Your character</h2>
       <div class="fields">
         <label><span data-i18n="opt.body">Body on the Vitals page</span> <select data-t="body">
           <option value="" data-i18n="opt.body.auto">As your character (from the game's files)</option>
@@ -423,8 +634,8 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       </div>
     </div>
 
-    <div class="card"><h2 data-i18n="opt.voice_title">Voice</h2>
-      <label class="sw"><input type="checkbox" data-k="voice"><span><b data-i18n="opt.voice">Voice commands</b><span class="dim"><span data-i18n="opt.voice.note">"Computer, show map". Also speaks warnings</span><span class="linux-only" data-i18n="opt.voice.note_linux"> (through speech-dispatcher or espeak-ng)</span>.</span></span></label>
+    <div data-otab="voice" class="card"><h2 data-i18n="opt.voice_title">Voice</h2>
+      <label class="sw"><input type="checkbox" data-k="voice"><span><b data-i18n="opt.voice">Voice commands</b><span class="dim">"Computer, show map". Also speaks warnings<span class="linux-only" data-i18n="opt.voice.note_linux"> (through speech-dispatcher or espeak-ng)</span>.</span></span></label>
       <div class="fields">
         <label><span data-i18n="opt.voice_engine">Speech engine</span> <select data-t="voice_engine" id="v-engine">
           <option value="" class="win-only" data-i18n="opt.voice_engine.win">Windows speech (built in)</option>
@@ -444,11 +655,12 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       </div>
       <label class="sw"><input type="checkbox" data-k="speech"><span><b data-i18n="opt.speech_title">Spoken warnings only</b><span class="dim" data-i18n="opt.speech_note">Warnings out loud, no microphone.</span></span></label>
       <div class="fields">
-        <label><span data-i18n="opt.wake">Wake word</span> <input type="text" data-t="wake" placeholder="computer"></label>
-        <label><span data-i18n="opt.mic">Microphone</span> <select data-t="mic" id="mic-select"><option value="" data-i18n="opt.mic.default">Default input</option></select><span class="dim" data-i18n="opt.mic.note">A headset mic works best: it hears you, not the game.</span></label>
+        <label>Wake word <input type="text" data-t="wake" placeholder="computer"></label>
+        <label>Voice page changes go to <select data-t="voice_panel" id="voice-panel"><option value="">The panel touched last</option></select><span class="dim">"Show map" and the other page commands change this panel, your centre screen say, whatever you touched last.</span></label>
+        <label>Microphone <select data-t="mic" id="mic-select"><option value="" data-i18n="opt.mic.default">Default input</option></select><span class="dim" data-i18n="opt.mic.note">A headset mic works best: it hears you, not the game.</span></label>
         <label><span class="win-only" data-i18n="opt.tts_voice_win">Windows voice</span><span class="linux-only" data-i18n="opt.tts_voice_linux">Voice</span> <input type="text" data-t="tts_voice" placeholder="Default (or part of a name, e.g. Zira)" data-i18n-placeholder="opt.tts_voice.ph"></label>
-        <label for="mic-gain"><span data-i18n="opt.mic_gain">Microphone sensitivity</span> <span class="row" style="gap:8px;align-items:center"><input type="range" id="mic-gain" min="25" max="400" step="5" style="flex:1"><span id="mic-gain-t" class="dim" style="min-width:3.5em"></span></span><span class="dim" data-i18n="opt.mic_gain.note">Turn it up if the meter barely moves when you talk, down if it hears the room. Applies at once, to voice commands and the companion.</span></label>
-        <label><span data-i18n="opt.tts_volume">Voice volume</span> <input type="number" data-t="tts_volume" min="0" max="100" step="5" placeholder="100"><span class="dim" data-i18n="opt.tts_volume.note">0 to 100. The ElevenLabs voice has its own, under Voice companion.</span></label>
+        <label for="mic-gain">Microphone sensitivity <span class="row" style="gap:8px;align-items:center"><input type="range" id="mic-gain" min="25" max="400" step="5" style="flex:1"><span id="mic-gain-t" class="dim" style="min-width:3.5em"></span></span><span class="dim" data-i18n="opt.mic_gain.note">Turn it up if the meter barely moves when you talk, down if it hears the room. Applies at once, to voice commands and the companion.</span></label>
+        <label>Voice volume <input type="number" data-t="tts_volume" min="0" max="100" step="5" placeholder="100"><span class="dim" data-i18n="opt.tts_volume.note">0 to 100. The ElevenLabs voice has its own, under Voice companion.</span></label>
       </div>
       <div class="row" style="gap:10px;align-items:center;margin-top:8px"><button class="btn ghost" id="mic-test" type="button" data-i18n="opt.mic_test">Test microphone</button><span id="mic-test-r" class="dim" aria-live="polite"><span data-i18n="opt.mic_test.note">Records 3 seconds from the microphone above: speak while it does.</span></span></div>
       <p id="v-off" class="warn hide" aria-live="polite"></p>
@@ -462,51 +674,89 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       </div>
     </div>
 
-    <div class="card" id="cp-card"><h2 data-i18n="cp.title">Voice companion</h2>
+    <div data-otab="voice" class="card" id="cp-card"><h2 data-i18n="cp.title">Voice companion</h2>
       <p class="dim" data-i18n-html="cp.p1_html">Talk with an AI crewmate about the Star Citizen universe in one of your ElevenLabs voices. Hold the talk key (or say the wake word, then "let's talk") and ask about places, factions, ships, history or in-universe news. <span class="linux-only"><b>Listening and speaking need Windows.</b></span></p>
-      <p class="dim" data-i18n-html="cp.p2_html">Your words go to ElevenLabs and to the brain you pick, with your own keys; lore comes from RSI's <a href="https://robertsspaceindustries.com/galactapedia" target="_blank" rel="noopener">Galactapedia</a> first, searched on this PC, and the <a href="https://starcitizen.tools" target="_blank" rel="noopener">Star Citizen Wiki</a> (CC BY-SA) for what it doesn't cover. Nothing from your game goes out: questions about your own ship (fuel, arrival, threats, where you are) are answered on this PC by the Windows voice. Use voices you have the rights to: ElevenLabs needs the speaker's consent for a cloned voice.</p>
+      <p class="dim">Your words go to ElevenLabs and to the brain you pick, with your own keys (or stay on this PC, with the voice, ears and model StarScreen can download for you); lore comes from RSI's <a href="https://robertsspaceindustries.com/galactapedia" target="_blank" rel="noopener">Galactapedia</a> first, searched on this PC, and the <a href="https://starcitizen.tools" target="_blank" rel="noopener">Star Citizen Wiki</a> (CC BY-SA) for what it doesn't cover. Nothing from your game goes out: questions about your own ship (fuel, arrival, threats, where you are) are answered on this PC by the Windows voice. Use voices you have the rights to: ElevenLabs needs the speaker's consent for a cloned voice.</p>
       <div class="fields">
-        <label><span data-i18n="cp.ekey">ElevenLabs API key</span> <input type="password" id="cp-ekey" autocomplete="off" placeholder="sk_…"><span class="dim" id="cp-ekey-note"></span></label>
-        <label><span data-i18n="cp.voice">Voice</span> <span class="row" style="gap:6px"><select id="cp-voice" style="flex:1"><option value="" data-i18n="cp.pick_voice">Pick a voice</option></select><button class="btn ghost" id="cp-voices" type="button" data-i18n="cp.load_voices">Load my voices</button></span></label>
-        <label><span data-i18n="cp.brain">Brain</span> <select id="cp-brain">
+      </div>
+      <label class="sw"><input type="checkbox" id="cp-offline"><span><b>Voice and ears on this PC (no ElevenLabs)</b><span class="dim">StarScreen downloads a voice (Piper) and speech recognition (whisper.cpp), both MIT licensed, and runs them here: no account, no key, nothing you say leaves the PC. They sound plainer than ElevenLabs, and they can't use an ElevenLabs Agent.</span></span></label>
+      <div class="fields">
+        <label class="cp-off-only">Voice on this PC <select id="cp-lvoice"></select><span class="dim" id="cp-lvoice-note"></span></label>
+        <label class="cp-off-only">Ears on this PC <select id="cp-lears"></select></label>
+        <label class="cp-off-only"><span>&nbsp;</span><span class="row" style="gap:6px"><button class="btn ghost" id="cp-ldl" type="button">Download the voice and ears</button></span></label>
+        <div class="cp-off-only" style="grid-column:1/-1"><div class="dl-wrap hide" data-dl="voice" style="grid-column:1/-1">
+          <div class="row" style="gap:8px;align-items:center"><span class="dl-what grow" style="font-size:14px"></span><b class="dl-pct" style="font-variant-numeric:tabular-nums"></b></div>
+          <div class="dl-bar" role="progressbar" aria-label="Voice and ears download progress" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+          <div class="dl-size dim" style="font-size:12px"></div>
+        </div>
+        <p class="dl-msg dim" data-dl-msg="voice" aria-live="polite" style="grid-column:1/-1;margin:0"></p></div>
+        <label class="cp-eleven">ElevenLabs API key <input type="password" id="cp-ekey" autocomplete="off" placeholder="sk_…"><span class="dim" id="cp-ekey-note"></span></label>
+        <label class="cp-eleven">Voice <span class="row" style="gap:6px"><select id="cp-voice" style="flex:1"><option value="" data-i18n="cp.pick_voice">Pick a voice</option></select><button class="btn ghost" id="cp-voices" type="button" data-i18n="cp.load_voices">Load my voices</button></span>
+          <span class="row" style="gap:6px;justify-content:flex-end"><button class="btn ghost" id="cp-preview" type="button">Preview this voice</button></span>
+          <span class="dim">Plays a short line in the voice you picked, through the effect you picked, before you save. Each voice's line is made once and kept on this PC.</span></label>
+        <label>Brain <select id="cp-brain">
           <option value="claude" data-i18n="cp.brain.claude">Claude (Anthropic API key)</option>
           <option value="agent" data-i18n="cp.brain.agent">ElevenLabs Agent (made on ElevenLabs)</option>
+          <option value="builtin">A model StarScreen downloads (offline, no key)</option>
           <option value="local" data-i18n="cp.brain.local">Model on this PC (Ollama, LM Studio)</option>
           <option value="openai" data-i18n="cp.brain.openai">OpenAI-compatible service</option>
         </select></label>
-        <label class="cp-b cp-agent"><span data-i18n="cp.agent_id">Agent ID</span> <input type="text" id="cp-agent" placeholder="From the agent's page on ElevenLabs" data-i18n-placeholder="cp.agent.ph"></label>
-        <label class="cp-b cp-claude"><span data-i18n="cp.ckey">Anthropic API key</span> <input type="password" id="cp-ckey" autocomplete="off" placeholder="sk-ant-…"><span class="dim" id="cp-ckey-note"></span></label>
-        <label class="cp-b cp-claude"><span data-i18n="cp.cmodel">Claude model</span> <input type="text" id="cp-cmodel" placeholder="claude-haiku-5-5"></label>
-        <label class="cp-b cp-local cp-openai"><span data-i18n="cp.base">Address</span> <input type="text" id="cp-base" placeholder="http://localhost:11434/v1"></label>
-        <label class="cp-b cp-openai"><span data-i18n="cp.okey">API key</span> <input type="password" id="cp-okey" autocomplete="off"><span class="dim" id="cp-okey-note"></span></label>
-        <label class="cp-b cp-local cp-openai"><span data-i18n="cp.model">Model</span> <input type="text" id="cp-omodel" placeholder="llama3.1"></label>
-        <label><span data-i18n="cp.ptt">Talk key</span> <input type="text" id="cp-ptt" placeholder="e.g. F8, Mouse4, CapsLock"><span class="dim" data-i18n="cp.ptt.note">Hold it while you speak; works while the game has focus.</span></label>
-        <label><span data-i18n="cp.name">Companion's name</span> <input type="text" id="cp-name" placeholder="Nova"></label>
+        <label class="cp-b cp-builtin">Model <select id="cp-lmodel"></select><span class="dim" id="cp-lmodel-note"></span></label>
+        <label class="cp-b cp-builtin"><span>&nbsp;</span><span class="row" style="gap:6px;flex-wrap:wrap"><button class="btn ghost" id="cp-lmdl" type="button">Download this model</button><button class="btn ghost" id="cp-lmrm" type="button">Remove it</button></span></label>
+        <div class="cp-b cp-builtin" style="grid-column:1/-1"><div class="dl-wrap hide" data-dl="model" style="grid-column:1/-1">
+          <div class="row" style="gap:8px;align-items:center"><span class="dl-what grow" style="font-size:14px"></span><b class="dl-pct" style="font-variant-numeric:tabular-nums"></b></div>
+          <div class="dl-bar" role="progressbar" aria-label="Model download progress" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+          <div class="dl-size dim" style="font-size:12px"></div>
+        </div>
+        <p class="dl-msg dim" data-dl-msg="model" aria-live="polite" style="grid-column:1/-1;margin:0"></p></div>
+        <label class="cp-b cp-agent">Agent ID <input type="text" id="cp-agent" placeholder="From the agent's page on ElevenLabs" data-i18n-placeholder="cp.agent.ph"></label>
+        <label class="cp-b cp-claude">Anthropic API key <input type="password" id="cp-ckey" autocomplete="off" placeholder="sk-ant-…"><span class="dim" id="cp-ckey-note"></span></label>
+        <label class="cp-b cp-claude">Claude model <input type="text" id="cp-cmodel" placeholder="claude-haiku-5-5"></label>
+        <label class="cp-b cp-local cp-openai">Address <input type="text" id="cp-base" placeholder="http://localhost:11434/v1"></label>
+        <label class="cp-b cp-openai">API key <input type="password" id="cp-okey" autocomplete="off"><span class="dim" id="cp-okey-note"></span></label>
+        <label class="cp-b cp-local cp-openai">Model <input type="text" id="cp-omodel" placeholder="llama3.1"></label>
+        <label>Talk key <input type="text" id="cp-ptt" placeholder="e.g. F8, Mouse4, CapsLock"><span class="dim" data-i18n="cp.ptt.note">Hold it while you speak; works while the game has focus.</span></label>
+        <label>Companion's name <input type="text" id="cp-name" placeholder="Nova"></label>
       </div>
-      <div class="fields"><label for="cp-vol"><span data-i18n="cp.volume">Volume</span> <span class="row" style="gap:8px;align-items:center"><input type="range" id="cp-vol" min="0" max="100" step="5" style="flex:1"><span id="cp-vol-t" class="dim" style="min-width:3em">100%</span></span></label></div>
+      <label class="cp-b cp-builtin sw"><input type="checkbox" id="cp-lgpu"><span><b>Run the model on the graphics card</b><span class="dim">Much quicker answers, but it takes graphics memory from the game (about the model's size). Off: it runs on the processor, at low priority so the game comes first.</span></span></label>
+      <div class="fields hide" id="cp-ldev-row"><label>Graphics card <select id="cp-ldev"></select><span class="dim">This PC has more than one. Pick the one that runs the model; a second card keeps it off the game's.</span></label></div>
+      <div class="fields"><label for="cp-vol">Volume <span class="row" style="gap:8px;align-items:center"><input type="range" id="cp-vol" min="0" max="100" step="5" style="flex:1"><span id="cp-vol-t" class="dim" style="min-width:3em">100%</span></span></label></div>
       <label class="sw"><input type="checkbox" id="cp-warn"><span><b data-i18n="cp.warnings">Warnings in this voice</b><span class="dim" data-i18n="cp.warnings.note">The fixed cockpit warnings ("Shields down.", "Incoming missile.") are made once in your ElevenLabs voice and kept on this PC. No game numbers are sent; anything else is said by Windows.</span></span></label>
       <label class="sw"><input type="checkbox" id="cp-react"><span><b data-i18n="cp.reacts">Reacts to what happens</b><span class="dim" data-i18n="cp.reacts.note">A word in character when you power up, jump, arrive, land, take off, score a kill, take a new contract or go down. The lines are fixed text, made once in your voice and kept on this PC: nothing from the game is sent.</span></span></label>
       <label class="sw"><input type="checkbox" id="cp-chat"><span><b data-i18n="cp.chat">Talks when it's quiet</b><span class="dim" data-i18n="cp.chat.note">Now and then on a calm flight it says something about a record from the ship's archive (an event from the timeline or a Galactapedia article), or asks a question. At most twice until you talk. The brain gets no game data for these.</span></span></label>
       <label class="sw"><input type="checkbox" id="cp-quietradio"><span><b data-i18n="cp.quiet">Quiet while the radio plays</b><span class="dim" data-i18n="cp.quiet.note">No remarks when it's quiet while the radio is on (answers to you, warnings and callouts still come). Turn off "Talks when it's quiet" to stop them altogether.</span></span></label>
       <label class="sw"><input type="checkbox" id="cp-strict"><span><b data-i18n="cp.strict">Strict records</b><span class="dim" data-i18n="cp.strict.note">Every fact it gives about the 'verse has to come from the archive records, and each answer is checked against them on this PC before it's spoken; anything they don't back up is left out. Off: the records guide it as before, and it can fill in from what the model knows. Works with Claude, OpenAI and models on this PC, not an ElevenLabs Agent.</span></span></label>
-      <div class="fields"><label><span data-i18n="cp.sound">Voice sound</span> <select id="cp-fx"><option value="" data-i18n="cp.sound.as_is">As it is</option><option value="radio" data-i18n="cp.sound.radio">Comms radio</option><option value="helmet" data-i18n="cp.sound.helmet">Inside the helmet</option></select><span class="dim" data-i18n="cp.sound.note">Played on this PC through a filter; the waveform on the panels follows it.</span></label></div>
+      <div class="fields"><label>Voice sound <select id="cp-fx"><option value="" data-i18n="cp.sound.as_is">As it is</option><option value="radio" data-i18n="cp.sound.radio">Comms radio</option><option value="helmet" data-i18n="cp.sound.helmet">Inside the helmet</option></select><span class="dim" data-i18n="cp.sound.note">Played on this PC through a filter; the waveform on the panels follows it.</span></label></div>
       <p class="dim" data-i18n="cp.how">When it asks you something, just answer: it listens for a few seconds without the wake word or the talk key, and the conversation goes on for as long as you both keep it going. Say nothing and it lets it drop. It remembers your conversations, and anything you ask it to ("remember that I fly for the Wildcats"), in StarScreen's folder on this PC. Say "forget that…" or "forget everything". With a model on this PC as its brain, it also knows how the ship is doing; a cloud brain never does.</p>
       <div class="row" style="gap:8px;margin-top:10px"><button class="btn" id="cp-save" type="button" data-i18n="cp.save">Save</button><button class="btn ghost" id="cp-test" type="button" data-i18n="cp.test">Say hello</button><button class="btn ghost" id="cp-clear" type="button" data-i18n="cp.clear">Remove keys</button><span id="cp-msg" class="dim grow"></span></div>
+
       <div id="cp-log" class="cp-log" aria-live="polite"></div>
     </div>
+    <div data-otab="voice" class="card" id="cm-card"><h2>What the companion remembers</h2>
+      <p class="dim">What you've asked it to remember ("remember that my favourite ship is the Cutlass"), and what it knows without being told: your org, from your RSI page if you gave your handle for the boot logo, and, only with a model on this PC, when you last flew. Kept in companion_memory.json on this PC. Say "forget that…" or remove a note here.</p>
+      <div id="cm-facts" class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px"></div>
+      <div id="cm-notes"></div>
+      <div class="row" style="gap:8px;margin-top:8px"><button class="btn ghost" id="cm-clear" type="button">Forget everything</button><span id="cm-msg" class="dim"></span></div>
+    </div>
 
-    <div class="card" id="rd-card"><h2 data-i18n="rd.title">Radio</h2>
+    <div data-otab="radio" class="card" id="rd-card"><h2 data-i18n="rd.title">Radio</h2>
       <p class="dim" data-i18n-html="rd.lead_html">An internet radio station on your PC's speakers or a panel's own speaker. Say <i>computer, play the radio</i>, <i>stop the radio</i>, <i>turn it up</i> or <i>turn it down</i> (also <i>turn the radio up</i>, <i>turn the radio down</i>). It turns itself down while the companion talks, and the panels show what's playing.</p>
       <div class="fields">
         <label><span data-i18n="rd.output">Play through</span> <select id="rd-out"><option value="windows" data-i18n="rd.output.windows">This PC's sound output</option><option value="panel" data-i18n="rd.output.panel">A panel's speaker (CrowPanel 3.5", CYD 2.8" and 4")</option></select></label>
         <label><span data-i18n="rd.station">Station</span> <input type="text" id="rd-url" placeholder="https://us1.streamingpulse.com/ssl/7058"><span class="dim" data-i18n="rd.station.note">Any Shoutcast or Icecast MP3 stream. Empty: The People's Radio of Levski.</span></label>
       </div>
-      <div class="fields"><label><span data-i18n="rd.picture">Radio picture on the panels</span> <select id="rd-wave"><option value="bars" data-i18n="rd.wave.bars">Bars: big, the last second or so</option><option value="fine" data-i18n="rd.wave.fine">Fine: like a DJ deck, the last 4 seconds in lows, mids and highs</option><option value="eq" data-i18n="rd.wave.eq">Equaliser: 32 bands, 40 Hz to 16 kHz</option></select></label></div>
-      <div class="fields"><label for="rd-vol"><span data-i18n="rd.volume">Volume</span> <span class="row" style="gap:8px;align-items:center"><input type="range" id="rd-vol" min="0" max="100" step="5" style="flex:1"><span id="rd-vol-t" class="dim" style="min-width:3em"></span></span></label></div>
+      <div class="fields" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;align-items:end">
+        <label>Request a song on The People's Radio <input type="text" id="rd-req" maxlength="120" placeholder="An artist or a song"></label>
+        <label>Your name <input type="text" id="rd-req-user" maxlength="40" placeholder="Your RSI handle"></label>
+        <button class="btn" id="rd-req-go" type="button">Send request</button>
+      </div>
+      <p class="dim">The station's DJ reads out who asked. Or say it to the voice companion: "Tell The People's Radio to play…". <span id="rd-req-msg"></span></p>
+      <div class="fields"><label>Radio picture on the panels <select id="rd-wave"><option value="bars" data-i18n="rd.wave.bars">Bars: big, the last second or so</option><option value="fine" data-i18n="rd.wave.fine">Fine: like a DJ deck, the last 4 seconds in lows, mids and highs</option><option value="eq" data-i18n="rd.wave.eq">Equaliser: 32 bands, 40 Hz to 16 kHz</option></select></label></div>
+      <div class="fields"><label for="rd-vol">Volume <span class="row" style="gap:8px;align-items:center"><input type="range" id="rd-vol" min="0" max="100" step="5" style="flex:1"><span id="rd-vol-t" class="dim" style="min-width:3em"></span></span></label></div>
       <div class="row" style="gap:8px;margin-top:10px"><button class="btn" id="rd-play" type="button" data-i18n="rd.play">Play</button><button class="btn ghost" id="rd-stop" type="button" data-i18n="rd.stop">Stop</button><span id="rd-msg" class="dim grow"></span></div>
     </div>
 
-    <div class="card"><h2 data-i18n="nav.navigate">Navigation</h2>
+    <div data-otab="nav" class="card"><h2 data-i18n="nav.navigate">Navigation</h2>
       <label class="sw"><input type="checkbox" data-k="nav_showlocation"><span><b data-i18n="opt.nav_showlocation">Positions from /showlocation</b><span class="dim" data-i18n="opt.nav_showlocation.note">StarScreen's own navigation: when you type /showlocation in the game's chat, the game copies your position to the clipboard and StarScreen reads it (only that text; nothing else on the clipboard is read or kept). Places and directions come from StarMap.</span></span></label>
       <label class="sw"><input type="checkbox" data-k="distance_au"><span><b data-i18n="opt.distance_au">Long distances in AU</b><span class="dim" data-i18n="opt.distance_au.note">From 10 million km in astronomical units at the lore's scale, below that in km (9,500,000 km), on the panels and here: no Mm or Gm. The game builds its systems at a tenth of the lore's size, so these AU are the lore's: microTech is 2.9 AU from Stanton, as on the ARK star map.</span></span></label>
       <label class="sw"><input type="checkbox" data-k="nav_locate_keys"><span><b data-i18n="opt.nav_locate_keys">Locate button types /showlocation</b><span class="dim" data-i18n="opt.nav_locate_keys.note">The Locate button (here and on the panels) presses Enter, types /showlocation, presses Enter and Esc in the game for you. Only when you press it.</span></span></label>
@@ -519,7 +769,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       </div>
     </div>
 
-    <div class="card"><h2 data-i18n="opt.wing_title">Wing</h2>
+    <div data-otab="wing" class="card"><h2 data-i18n="opt.wing_title">Wing</h2>
       <label class="sw"><input type="checkbox" data-k="starglance"><span><b data-i18n="opt.starglance">Starglance wing</b><span class="dim" data-i18n="opt.starglance.note">Your Starglance wingmates' ship, place, hull and shields on the WING page and map. Starglance must be running on this PC.</span></span></label>
       <div class="fields">
         <label><span data-i18n="opt.starglance_show">Show</span> <select data-t="starglance_show"><option value="wing" data-i18n="opt.starglance_show.wing">My wing</option><option value="fleet" data-i18n="opt.starglance_show.fleet">Everyone online in the fleet</option></select></label>
@@ -537,7 +787,19 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       </div>
     </div>
 
-    <div class="card"><h2 data-i18n="opt.other_tools_title">Other tools</h2>
+    <div data-otab="lights" class="card" id="lt-card"><h2>Room lighting</h2>
+      <p class="dim">Lights on your home network follow the game: a WLED strip, Philips Hue lights (through the Hue bridge) or Nanoleaf panels. StarScreen talks to them on your local network only; nothing goes over the internet.</p>
+      <label class="sw"><input type="checkbox" id="lt-on"><span><b>Lights follow the game</b><span class="dim">While you're in a ship. On foot, or once the game closes, they go back to the landed colour.</span></span></label>
+      <h3 class="lt-h">When this happens, the lights do</h3>
+      <div id="lt-rules" class="lt-rules"></div>
+      <div class="fields"><label for="lt-bright">Brightness <span class="row" style="gap:8px;align-items:center"><input type="range" id="lt-bright" min="10" max="100" step="5" style="flex:1"><span id="lt-bright-t" class="dim" style="min-width:3em"></span></span></label></div>
+      <h3 class="lt-h">Lights</h3>
+      <div id="lt-devs"></div>
+      <div class="row" style="gap:8px;margin-top:8px"><button class="btn ghost" id="lt-add" type="button">+ Add a light</button></div>
+      <div class="row" style="gap:8px;margin-top:14px"><button class="btn" id="lt-save" type="button">Save</button><button class="btn ghost" id="lt-test" type="button">Test alarm</button><span id="lt-msg" class="dim" aria-live="polite"></span></div>
+      <p class="dim" style="margin-top:8px">WLED runs on the same kind of ESP32 as the panels (kno.wled.ge). Hue: press the round button on the bridge, then <i>Pair</i>. Nanoleaf: hold its power button 5 to 7 seconds until the lights flash, then <i>Pair</i>.</p>
+    </div>
+    <div data-otab="tools" class="card"><h2 data-i18n="opt.other_tools_title">Other tools</h2>
       <p class="dim" data-i18n="opt.other_tools.note">Send every value the panels get to tools on this PC or your home network: SimHub dashboards, Home Assistant, Node-RED, LED strips. Only local addresses are allowed: game telemetry stays on your own devices.</p>
       <div class="fields">
         <label><span data-i18n="opt.mqtt">MQTT broker</span> <input type="text" data-t="mqtt" placeholder="Off (or e.g. 192.168.1.20 or homeassistant.local:1883)" data-i18n-placeholder="opt.mqtt.ph"></label>
@@ -546,7 +808,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <p class="dim" style="font-size:13px" data-i18n="opt.mqtt.note">MQTT topics are starscreen/&lt;field&gt; (starscreen/speed, starscreen/hull, starscreen/qt_eta...), kept on the broker. The UDP feed is one JSON object ten times a second. Field names are listed in StarScreen's protocol/fields.def.</p>
     </div>
 
-    <div class="card win-only" id="pf-card"><h2 data-i18n="opt.pf_title">Planet maps</h2>
+    <div data-otab="nav" class="card win-only" id="pf-card"><h2 data-i18n="opt.pf_title">Planet maps</h2>
       <p class="dim" data-i18n-html="opt.pf.note_html">The real surface of each planet and moon on NAV and the star map, made by <a href="https://gitlab.com/LordSkippy/PlanetFab" target="_blank" rel="noopener">PlanetFab</a> (by LordSkippy) from your own copy of the game. StarScreen downloads PlanetFab from LordSkippy's GitLab when you click Set up, and runs it with the settings the panels need. The maps are CIG's data: they stay on this PC and must not be shared. Needs a DirectX 12 graphics card.</p>
       <p id="pf-state"></p>
       <div class="row" style="flex-wrap:wrap;gap:8px">
@@ -562,7 +824,22 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <details><summary class="dim" data-i18n="opt.pf.output">PlanetFab's output</summary><pre id="pf-log" style="max-height:220px;overflow:auto;white-space:pre-wrap"></pre></details>
     </div>
 
-    <div class="card"><h2 data-i18n="opt.wifi_title">Wi-Fi panels</h2>
+    <div data-otab="panels" class="card" id="tk-card"><h2>LED ticker</h2>
+      <p class="dim">UEX market prices scrolling on HUB75 RGB LED matrix panels (64 × 32, chained), driven by an ESP32-S3: flash it with the <i>ticker</i> firmware and plug it into this PC like a panel. Prices are UEX's averages for selling a unit of cargo (aUEC per SCU); the arrow is the change since yesterday, from the prices StarScreen keeps on this PC.</p>
+      <p id="tk-state" class="dim"></p>
+      <div class="fields">
+        <label>Style <span class="seg" role="radiogroup" aria-label="Ticker style"><button type="button" role="radio" data-tks="scroll">Scroll</button><button type="button" role="radio" data-tks="flip">Flip</button></span><span class="dim" id="tk-style-note"></span></label>
+        <label>Panels chained <select id="tk-panels"><option value="1">1 (64 × 32)</option><option value="2">2 (128 × 32)</option><option value="3">3 (192 × 32)</option><option value="4">4 (256 × 32)</option></select></label>
+        <label for="tk-speed">Speed <span class="row" style="gap:8px;align-items:center"><input type="range" id="tk-speed" min="1" max="5" step="1" style="flex:1"><span id="tk-speed-t" class="dim" style="min-width:4em"></span></span></label>
+        <label for="tk-bright">Brightness <span class="row" style="gap:8px;align-items:center"><input type="range" id="tk-bright" min="5" max="100" step="5" style="flex:1"><span id="tk-bright-t" class="dim" style="min-width:3em"></span></span></label>
+      </div>
+      <h3 class="lt-h">Commodities <span class="dim" id="tk-count" style="font-weight:400"></span></h3>
+      <p class="dim" style="margin:0 0 6px">Up to ten, in the order you tick them.</p>
+      <input type="search" id="tk-find" placeholder="Find a commodity" aria-label="Find a commodity" style="max-width:320px">
+      <div id="tk-list" class="tk-list"></div>
+      <div class="row" style="gap:8px;margin-top:12px"><button class="btn" id="tk-save" type="button">Save</button><span id="tk-msg" class="dim" aria-live="polite"></span></div>
+    </div>
+    <div data-otab="panels" class="card"><h2 data-i18n="opt.wifi_title">Wi-Fi panels</h2>
       <label class="sw"><input type="checkbox" data-k="wifi"><span><b data-i18n="opt.wifi">Phones and tablets as panels</b><span class="dim" data-i18n="opt.wifi.note">Run the StarScreen Android app on a device on this network. Only devices on your local network can connect, and each one pairs once with the code below.</span></span></label>
       <div id="wifi-box">
         <p><span data-i18n="opt.wifi.pairing">Pairing code</span> <b id="wifi-code" style="font-size:1.4em;letter-spacing:.12em">------</b> <button id="b-wifi-code" class="btn ghost" type="button" data-i18n="opt.wifi.new_code">New code</button></p>
@@ -573,13 +850,13 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       </div>
     </div>
 
-    <div class="card"><h2 data-i18n="opt.app_title">App</h2>
+    <div data-otab="general" class="card"><h2 data-i18n="opt.app_title">App</h2>
       <label class="sw"><input type="checkbox" data-k="action_keys"><span><b data-i18n="opt.action_keys">Press keys for buttons the game refuses</b><span class="dim" data-i18n="opt.action_keys.note">Some panel buttons (cycle target, light amplification…) aren't accepted over the game's telemetry. StarScreen then presses that action's keyboard key in the game: your own binding, or the game's default. It brings the game's window to the front for it and puts yours back.</span></span></label>
       <label class="sw"><input type="checkbox" data-k="update_check"><span><b data-i18n="opt.update_check">Check for updates</b><span class="dim" data-i18n="opt.update_check.note">Ask GitHub for a new release at start and every six hours.</span></span></label>
       <label class="sw"><input type="checkbox" data-k="start_with_windows"><span><b><span class="win-only" data-i18n="opt.start_win">Start with Windows</span><span class="linux-only" data-i18n="opt.start_linux">Start when I sign in</span></b><span class="dim" data-i18n="opt.start_note">Run in the background when you sign in. Open this window from the StarScreen shortcut.</span></span></label>
-      <div class="fields"><label><span data-i18n="opt.extra">More options</span> <input type="text" data-t="extra" placeholder="As on the command line" data-i18n-placeholder="opt.extra.ph"></label></div>
+      <div class="fields"><label>More options <input type="text" data-t="extra" placeholder="As on the command line" data-i18n-placeholder="opt.extra.ph"></label></div>
     </div>
-    <div class="card"><h2 data-i18n="opt.credits_title">Photo credits</h2>
+    <div data-otab="general" class="card"><h2 data-i18n="opt.credits_title">Photo credits</h2>
       <p class="dim" data-i18n="opt.credits.note">The photos your panels show of where you are, with who took each one and its licence. Panels show the photo alone, to give it the room; the credit is here.</p>
       <div id="pc-list"></div>
     </div>
@@ -596,6 +873,8 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
     <div class="card"><div class="row"><div class="grow"><h2 data-i18n="upd.bridge_title">This bridge</h2><div id="u-ver" class="dim"></div><div id="u-msg"></div></div>
       <button class="btn ghost" id="b-check" data-i18n="upd.check">Check now</button><button class="btn hide" id="b-upd">Update bridge</button></div>
       <div class="bar hide" id="u-bar-wrap" style="margin-top:12px"><div id="u-bar"></div></div></div>
+    <div class="card hide" id="ua-card"><div class="row"><div class="grow"><h2>Update everything</h2><div id="ua-line" class="dim"></div></div>
+      <button class="btn" id="b-ua">Update all</button></div><ul id="ua-log" class="dim" style="margin:8px 0 0"></ul></div>
     <div class="card"><h2 data-i18n="home.panels">Panels</h2><p class="dim" data-i18n="upd.panels_note">Update a connected panel from its Settings › Updates, or here:</p>
       <table><tbody id="u-panels"></tbody></table><div class="hide pjob" id="pjob-upd" style="margin-top:12px"><div class="row" style="gap:10px"><b class="pj-title grow" data-i18n="pj.updating">Updating</b><span class="pj-pct dim"></span></div><div class="bar" style="margin-top:6px"><div class="pj-bar"></div></div><p class="pj-msg dim" style="margin:6px 0 0"></p></div></div>
   </section>
@@ -724,11 +1003,170 @@ function show(tab) {
   document.querySelectorAll("main > section").forEach((s) => s.classList.toggle("hide", s.id !== tab));
   document.querySelectorAll("nav button").forEach((b) => b.setAttribute("aria-current", b.dataset.tab === tab ? "page" : "false"));
   if (tab === "flash") scan();
-  if (tab === "logbook") loadLogbook();
+  if (tab === "logbook") { loadLogbook(); insLoad(); }
   if (tab === "themes") loadThemes();
   if (tab === "mypage") loadMyPage();
+  if (tab === "mytheme") loadMyTheme();
 }
 document.querySelectorAll("nav button[data-tab]").forEach((b) => b.onclick = () => show(b.dataset.tab));
+
+// ---- Options tabs: one section at a time ------------------------------------------------------
+function otab(name) {
+  document.querySelectorAll("#options [data-otab]").forEach((c) => c.classList.toggle("otab-off", c.dataset.otab !== name));
+  document.querySelectorAll(".otabs [data-ot]").forEach((b) => b.setAttribute("aria-selected", b.dataset.ot === name ? "true" : "false"));
+  try { localStorage.setItem("ss-otab", name); } catch (e) { /* no storage here */ }
+  if (name === "lights") ltLoad();
+  if (name === "panels") tkLoad();
+}
+document.querySelectorAll(".otabs [data-ot]").forEach((b) => b.onclick = () => otab(b.dataset.ot));
+{
+  let first = "general";
+  try { first = localStorage.getItem("ss-otab") || first; } catch (e) { /* no storage here */ }
+  if (!document.querySelector(`.otabs [data-ot="${first}"]`)) first = "general";
+  otab(first);
+}
+
+// ---- Room lighting ------------------------------------------------------------------------------
+let LT = null;
+const LT_RULES = [["alarm", "Alarm or missile lock"], ["quantum", "Quantum travel"], ["fuel", "Low fuel (hydrogen or quantum)"], ["landed", "Landed or docked"], ["flying", "Flying"]];
+const LT_KINDS = [["wled", "WLED"], ["hue", "Philips Hue"], ["nanoleaf", "Nanoleaf"]];
+async function ltLoad() {
+  let r; try { r = await api("/api/lights"); } catch (e) { return; }
+  if (r.ok === false) return;
+  LT = r.config; LT.status = r.status || {};
+  $("lt-on").checked = !!LT.enabled;
+  $("lt-bright").value = LT.brightness || 80; $("lt-bright-t").textContent = $("lt-bright").value + "%";
+  ltDraw();
+}
+function ltDraw() {
+  $("lt-rules").innerHTML = LT_RULES.map(([k, label]) => {
+    const r = LT[k], theme = r.color === "theme";
+    return `<div><span>${esc(label)}</span>
+      <input type="checkbox" data-lr="${k}" data-f="on" ${r.on ? "checked" : ""} aria-label="${esc(label)}: lights react">
+      <span class="row" style="gap:6px"><select data-lr="${k}" data-f="mode" aria-label="${esc(label)}: colour"><option value="theme" ${theme ? "selected" : ""}>Ship maker's colour</option><option value="custom" ${theme ? "" : "selected"}>This colour</option></select><input type="color" data-lr="${k}" data-f="color" value="${theme ? "#7fe3f2" : esc(r.color)}" ${theme ? "disabled" : ""} aria-label="${esc(label)}: pick the colour"></span>
+      <select data-lr="${k}" data-f="effect" aria-label="${esc(label)}: effect"><option value="steady">Steady</option><option value="pulse">Slow pulse</option><option value="flash">Flash</option></select></div>`;
+  }).join("");
+  LT_RULES.forEach(([k]) => { document.querySelector(`[data-lr="${k}"][data-f="effect"]`).value = LT[k].effect; });
+  document.querySelectorAll("[data-lr]").forEach((el) => el.onchange = () => {
+    const r = LT[el.dataset.lr], f = el.dataset.f;
+    if (f === "on") r.on = el.checked;
+    else if (f === "effect") r.effect = el.value;
+    else if (f === "color") r.color = el.value;
+    else if (f === "mode") { const c = document.querySelector(`[data-lr="${el.dataset.lr}"][data-f="color"]`); c.disabled = el.value === "theme"; r.color = el.value === "theme" ? "theme" : c.value; }
+  });
+  $("lt-devs").innerHTML = LT.devices.length ? LT.devices.map((d, i) => {
+    const st = LT.status[d.addr];
+    const pairable = d.kind !== "wled";
+    return `<div class="lt-dev" data-i="${i}">
+      <select data-ld="kind" aria-label="Kind of light">${LT_KINDS.map(([v, n]) => `<option value="${v}" ${d.kind === v ? "selected" : ""}>${n}</option>`).join("")}</select>
+      <input type="text" data-ld="addr" value="${esc(d.addr)}" placeholder="${d.kind === "hue" ? "Bridge address, 192.168.1.20" : "Address, 192.168.1.40"}" aria-label="Address on your network">
+      <input type="text" data-ld="name" value="${esc(d.name)}" placeholder="Desk strip" aria-label="Name">
+      <span class="row" style="gap:6px"><label class="row" style="gap:4px;font-size:13px"><input type="checkbox" data-ld="on" ${d.on ? "checked" : ""}>On</label><button class="btn ghost" type="button" data-la="remove">Remove</button></span>
+      <div class="lt-extra">
+        ${pairable ? `<button class="btn ghost" type="button" data-la="pair">${d.token ? "Pair again" : "Pair"}</button><span class="${d.token ? "dim" : "warn"}">${d.token ? "Paired" : "Not paired yet"}</span>` : ""}
+        <button class="btn ghost" type="button" data-la="check">Check</button>
+        <span class="lt-info dim"></span>
+        ${st ? `<span class="warn">${esc(st)}</span>` : ""}
+      </div></div>`;
+  }).join("") : `<p class="dim">No lights yet.</p>`;
+  document.querySelectorAll(".lt-dev").forEach((row) => {
+    const d = LT.devices[+row.dataset.i];
+    row.querySelectorAll("[data-ld]").forEach((el) => el.onchange = () => {
+      const f = el.dataset.ld;
+      if (f === "on") d.on = el.checked; else d[f] = el.value;
+      if (f === "kind") { d.token = ""; d.lights = []; ltDraw(); }
+    });
+    row.querySelectorAll("[data-la]").forEach((b) => b.onclick = async () => {
+      const info = row.querySelector(".lt-info");
+      if (b.dataset.la === "remove") { LT.devices.splice(+row.dataset.i, 1); ltDraw(); return; }
+      if (b.dataset.la === "pair") {
+        info.textContent = "Pairing…";
+        const r = await api("/api/lights", { op: "pair", kind: d.kind, addr: d.addr });
+        if (r.ok === false) { info.textContent = r.msg; info.className = "lt-info warn"; return; }
+        d.token = r.token; ltDraw();
+        $("lt-msg").textContent = "Paired. Press Save to keep it.";
+        return;
+      }
+      info.textContent = "Checking…"; info.className = "lt-info dim";
+      const r = await api("/api/lights", { op: "probe", device: d });
+      if (r.ok === false) { info.textContent = r.msg; info.className = "lt-info warn"; return; }
+      const j = r.info;
+      if (j.lights) {
+        // Hue: pick which of the bridge's lights follow the game (none ticked: every colour light).
+        info.innerHTML = j.lights.filter((l) => l.colour).map((l) => `<label class="row" style="gap:4px"><input type="checkbox" data-hl="${esc(l.id)}" ${d.lights.includes(l.id) ? "checked" : ""}>${esc(l.name)}</label>`).join("") || "No colour lights on this bridge.";
+        info.className = "lt-info row";
+        info.querySelectorAll("[data-hl]").forEach((c) => c.onchange = () => { d.lights = [...info.querySelectorAll("[data-hl]:checked")].map((x) => x.dataset.hl); });
+        if (!d.name) row.querySelector('[data-ld="name"]').value = d.name = "Hue lights";
+      } else {
+        info.textContent = j.name ? `Found ${j.name}${j.leds ? ` (${j.leds} LEDs)` : ""}` : (j.paired === false ? "Found it; pair it next." : "Found it.");
+        if (j.name && !d.name) row.querySelector('[data-ld="name"]').value = d.name = j.name;
+      }
+    });
+  });
+}
+// ---- LED ticker -------------------------------------------------------------------------------
+let TK = null;
+const TK_SPEED = ["", "Slow", "Easy", "Medium", "Brisk", "Fast"];
+async function tkLoad() {
+  let r; try { r = await api("/api/ticker"); } catch (e) { return; }
+  if (r.ok === false) return;
+  TK = r;
+  $("tk-panels").value = String(r.config.panels);
+  tkStyle(r.config.style || "scroll");
+  $("tk-speed").value = r.config.speed; $("tk-speed-t").textContent = TK_SPEED[r.config.speed];
+  $("tk-bright").value = r.config.brightness; $("tk-bright-t").textContent = r.config.brightness + "%";
+  $("tk-state").textContent = r.connected ? (r.age_min == null ? "Ticker plugged in; fetching UEX's prices…" : `Ticker plugged in. UEX's prices are ${r.age_min} min old.`) : "No ticker plugged in. StarScreen fetches UEX's prices only while one is.";
+  tkDraw();
+}
+function tkDraw() {
+  const q = $("tk-find").value.trim().toLowerCase();
+  const chosen = TK.config.codes;
+  const list = [...TK.commodities].sort((a, b) => a.name.localeCompare(b.name)).filter((c) => !q || c.name.toLowerCase().includes(q) || c.code.toLowerCase().includes(q));
+  // Codes picked before the list arrives (or no longer on UEX) still show.
+  const known = new Set(TK.commodities.map((c) => c.code));
+  const extra = chosen.filter((c) => !known.has(c)).map((c) => ({ code: c, name: c, sell: 0 }));
+  $("tk-list").innerHTML = [...extra, ...list].map((c) => {
+    const i = chosen.indexOf(c.code);
+    return `<label><input type="checkbox" data-tk="${esc(c.code)}" ${i >= 0 ? "checked" : ""} ${i < 0 && chosen.length >= 10 ? "disabled" : ""}>${i >= 0 ? `<b>${i + 1}.</b> ` : ""}${esc(c.name)} <span class="dim">${esc(c.code)}</span>${c.sell ? `<span class="n">${Math.round(c.sell).toLocaleString()}</span>` : ""}</label>`;
+  }).join("") || `<p class="dim">${TK.commodities.length ? "Nothing matches." : "UEX's list arrives once a ticker is plugged in; the ten picked are below."}</p>`;
+  $("tk-count").textContent = `(${chosen.length} of 10)`;
+  $("tk-list").querySelectorAll("[data-tk]").forEach((c) => c.onchange = () => {
+    const code = c.dataset.tk, i = chosen.indexOf(code);
+    if (c.checked && i < 0 && chosen.length < 10) chosen.push(code);
+    if (!c.checked && i >= 0) chosen.splice(i, 1);
+    tkDraw();
+  });
+}
+function tkStyle(v) {
+  if (TK) TK.config.style = v;
+  document.querySelectorAll("[data-tks]").forEach((b) => b.setAttribute("aria-checked", b.dataset.tks === v ? "true" : "false"));
+  $("tk-style-note").textContent = v === "flip" ? "One whole item at a time; the speed sets how long each stays." : "A big line scrolling, and the rest of the list smaller below it.";
+}
+document.querySelectorAll("[data-tks]").forEach((b) => b.onclick = () => tkStyle(b.dataset.tks));
+$("tk-find").oninput = () => TK && tkDraw();
+$("tk-speed").oninput = () => { TK.config.speed = +$("tk-speed").value; $("tk-speed-t").textContent = TK_SPEED[TK.config.speed]; };
+$("tk-bright").oninput = () => { TK.config.brightness = +$("tk-bright").value; $("tk-bright-t").textContent = TK.config.brightness + "%"; };
+$("tk-panels").onchange = () => { TK.config.panels = +$("tk-panels").value; };
+$("tk-save").onclick = async () => {
+  const r = await api("/api/ticker", { config: TK.config });
+  $("tk-msg").textContent = r.ok === false ? r.msg : "Saved. The ticker changes in a moment (a different number of panels restarts it).";
+  $("tk-msg").className = r.ok === false ? "warn" : "dim";
+};
+$("lt-add").onclick = () => { LT.devices.push({ kind: "wled", addr: "", name: "", on: true, token: "", lights: [] }); ltDraw(); };
+$("lt-on").onchange = () => { LT.enabled = $("lt-on").checked; };
+$("lt-bright").oninput = () => { LT.brightness = +$("lt-bright").value; $("lt-bright-t").textContent = $("lt-bright").value + "%"; };
+$("lt-save").onclick = async () => {
+  const { status, ...config } = LT;
+  const r = await api("/api/lights", { op: "save", config });
+  $("lt-msg").textContent = r.ok === false ? r.msg : "Saved.";
+  $("lt-msg").className = r.ok === false ? "warn" : "dim";
+};
+$("lt-test").onclick = async () => {
+  const { status, ...config } = LT;
+  await api("/api/lights", { op: "save", config });
+  await api("/api/lights", { op: "test" });
+  $("lt-msg").textContent = "Saved, and the alarm plays for six seconds" + (LT.enabled ? "." : ": turn on Lights follow the game first.");
+};
 document.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => show(b.dataset.go));
 
 
@@ -742,7 +1180,7 @@ async function loadMyPage() {
   $("mp-fields").innerHTML = MPF.map((f) => `<option value="${esc(f.name)}">${esc(f.type)} · ${esc(f.doc)}</option>`).join("");
   const opts = (n) => Array.from({ length: n }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join("");
   $("mp-cols").innerHTML = opts(6); $("mp-rows").innerHTML = opts(6);
-  $("mp-name").value = MP.name || ""; $("mp-cols").value = MP.cols || 3; $("mp-rows").value = MP.rows || 3;
+  $("mp-name").value = MP.name || ""; $("mp-on").checked = !!MP.enabled; $("mp-cols").value = MP.cols || 3; $("mp-rows").value = MP.rows || 3;
   mpSel = -1; mpDraw();
 }
 function mpAt(x, y) { return MP.widgets.findIndex((w) => x >= w.x && x < w.x + w.w && y >= w.y && y < w.y + w.h); }
@@ -800,20 +1238,242 @@ function mpRead() {
 ["mp-kind", "mp-field", "mp-label", "mp-w", "mp-h", "mp-lo", "mp-hi", "mp-warn", "mp-action"].forEach((id) => $(id).onchange = mpTake);
 $("mp-pct").onchange = () => { $("mp-pct").dataset.touched = "1"; mpTake(); };
 $("mp-cols").onchange = $("mp-rows").onchange = () => mpDraw();
+$("mp-on").onchange = () => $("mp-save").click();   // on or off at once
 $("mp-del").onclick = () => { MP.widgets.splice(mpSel, 1); mpSel = -1; mpDraw(); };
 $("mp-save").onclick = async () => {
   mpRead();
+  MP.enabled = $("mp-on").checked;
   MP.name = $("mp-name").value.trim() || "Custom page"; MP.cols = +$("mp-cols").value; MP.rows = +$("mp-rows").value;
   const bad = MP.widgets.filter((w) => w.kind === "button" ? !w.action : !mpType(w.field));
   const r = await api("/api/mypage", { page: MP });
   if (!r.ok) { $("mp-msg").textContent = r.error || t("mp.save_failed"); return; }
   MP = r.page; mpSel = -1; mpDraw();
-  $("mp-msg").textContent = bad.length ? tn("mp.sent_partial", bad.length, { n: bad.length }) : t("mp.sent");
+  $("mp-msg").textContent = bad.length ? `Sent. ${bad.length} widget${bad.length > 1 ? "s were" : " was"} left out: pick a reading (or a game action for a button).` : (MP.enabled ? "Sent: it's on the panels as CUSTOM." : "Saved. Turn on Show this page on the panels to put it there.");
 };
 $("mp-clear").onclick = async () => {
-  if (!confirm(t("mp.confirm_remove"))) return;
-  const r = await api("/api/mypage", { page: { name: "", cols: 3, rows: 3, widgets: [], rev: MP.rev } });
-  MP = r.page; mpSel = -1; $("mp-name").value = ""; mpDraw(); $("mp-msg").textContent = t("mp.removed");
+  if (!confirm("Remove your page from the panels? Its layout is cleared too.")) return;
+  const r = await api("/api/mypage", { page: { enabled: false, name: "", cols: 3, rows: 3, widgets: [], rev: MP.rev } });
+  MP = r.page; mpSel = -1; $("mp-name").value = ""; mpDraw(); $("mp-msg").textContent = "Removed.";
+};
+
+
+// ---- Theme designer ----------------------------------------------------------------------------
+let UT = null, UTL = null;
+const UT_COLS = [["bg", "Ground"], ["bg2", "Ground toward the top"], ["panel", "Boxes"], ["panel2", "Raised boxes"], ["line", "Lines"], ["text", "Text"], ["dim", "Dim text"],
+  ["accent", "Accent"], ["on_accent", "Text on the accent"], ["accent2", "Second accent"], ["ok", "OK"], ["caution", "Caution"], ["on_caution", "Text on caution"],
+  ["warning", "Warning"], ["on_warning", "Text on warning"], ["lamp_off", "Unlit lamp"], ["lamp_off_text", "Unlit lamp's text"]];
+const utRgb = (h) => { const v = parseInt(String(h || "#000000").replace("#", ""), 16) || 0; return [v >> 16 & 255, v >> 8 & 255, v & 255]; };
+const utHex = (c) => "#" + c.map((x) => Math.max(0, Math.min(255, Math.round(x))).toString(16).padStart(2, "0")).join("").toUpperCase();
+const utMix = (a, b, t) => { const x = utRgb(a), y = utRgb(b); return utHex(x.map((v, i) => v + (y[i] - v) * t)); };
+const utLum = (h) => utRgb(h).map((c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }).reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0);
+const utCon = (a, b) => { const x = utLum(a), y = utLum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+// The same pairs as the panels' check (vmfd_theme_check): [fg, bg, what].
+const UT_PAIRS = [["text", "bg", "Text on the ground"], ["text", "panel", "Text in boxes"], ["text", "panel2", "Text in raised boxes"], ["dim", "bg", "Dim text on the ground"],
+  ["dim", "panel", "Dim text in boxes"], ["dim", "panel2", "Dim text in raised boxes"], ["accent", "panel", "The accent in boxes"], ["accent", "panel2", "The accent in raised boxes"],
+  ["accent2", "panel", "The second accent in boxes"], ["on_accent", "accent", "Text on the accent"], ["ok", "panel", "OK in boxes"], ["caution", "panel", "Caution in boxes"],
+  ["warning", "panel", "Warning in boxes"], ["on_caution", "caution", "Text on caution"], ["on_warning", "warning", "Text on warning"], ["lamp_off_text", "lamp_off", "Text on an unlit lamp"]];
+function utBest(bg, a, b) { return utCon(a, bg) >= utCon(b, bg) ? a : b; }
+// Nudges fg lighter or darker (whichever way can get there) until it reads on every one of bgs.
+function utFix(fg, bgs) {
+  bgs = [].concat(bgs);
+  const dark = bgs.reduce((s, b) => s + utLum(b), 0) / bgs.length < 0.18, end = dark ? "#FFFFFF" : "#000000";
+  for (let t = 0; t <= 1.0001; t += 0.02) { const c = utMix(fg, end, t); if (bgs.every((b) => utCon(c, b) >= 4.55)) return c; }
+  return end;
+}
+// The colour named by key, made readable on everything it's drawn on.
+const utFixKey = (k) => { UT[k] = utFix(UT[k], UT_PAIRS.filter(([f]) => f === k).map(([, b]) => UT[b])); };
+// From the five quick colours, the rest.
+function utDerive() {
+  const t = UT, light = utLum(t.bg) > 0.4;
+  t.panel = utMix(t.bg, t.text, light ? 0.05 : 0.06);
+  t.panel2 = utMix(t.bg, t.text, light ? 0.1 : 0.12);
+  t.line = utMix(t.bg, t.accent, 0.45);
+  t.on_accent = utBest(t.accent, utMix(t.bg, light ? "#FFFFFF" : "#000000", 0.5), light ? "#FFFFFF" : "#0A0A0A");
+  t.accent2 = utMix(t.accent, t.text, 0.45);
+  t.ok = light ? "#11795B" : "#6FE3A0";
+  t.caution = light ? "#8A5A00" : "#F2D04A";
+  t.on_caution = utBest(t.caution, "#000000", "#FFFFFF");
+  t.on_warning = utBest(t.warning, "#000000", "#FFFFFF");
+  t.lamp_off = t.panel;
+  t.lamp_off_text = utMix(t.text, t.dim, 0.5);
+  t.bg2 = $("ut-grad").checked ? utMix(t.bg, t.accent, 0.08) : "#000000";
+  t.light = light; $("ut-light").checked = light;
+  // Whatever still doesn't read is nudged until it does.
+  for (const [f, b] of UT_PAIRS) if (utCon(t[f], t[b]) < 4.5) utFixKey(f);
+}
+function utProblems() { return UT_PAIRS.filter(([f, b]) => utCon(UT[f], UT[b]) < 4.5).map(([f, b, w]) => ({ f, b, w, r: utCon(UT[f], UT[b]) })); }
+async function loadMyTheme() {
+  const r = await api("/api/mytheme");
+  UTL = r; UT = Object.assign({}, r.blank, r.theme || {});
+  utLogo(r.logo); utBoot(r.boot || {});
+  const fill = (id, l) => $(id).innerHTML = l.map((o) => `<option value="${o.v}">${esc(o.name)}</option>`).join("");
+  fill("ut-frame", r.frames); fill("ut-gauge", r.gauges); fill("ut-font", r.fonts); fill("ut-chrome", r.chromes); fill("ut-shape", r.shapes);
+  $("ut-fine").innerHTML = UT_COLS.map(([k, n]) => `<label data-k="${k}">${esc(n)} <input type="color" id="ut-c-${k}"></label>`).join("");
+  UT_COLS.forEach(([k]) => $("ut-c-" + k).oninput = () => { UT[k] = $("ut-c-" + k).value.toUpperCase(); if (k === "bg2") $("ut-grad").checked = UT.bg2 !== "#000000"; utShow(); });
+  $("ut-msg").textContent = r.saved ? "" : "No theme of your own yet: this is a starting point.";
+  utShow();
+}
+function utShow() {
+  const t = UT;
+  $("ut-name").value = t.name || "";
+  ["bg", "accent", "text", "dim", "warning"].forEach((k) => $("ut-q-" + k).value = t[k]);
+  UT_COLS.forEach(([k]) => $("ut-c-" + k).value = t[k]);
+  ["frame", "gauge", "font", "chrome", "shape", "border"].forEach((k) => $("ut-" + k).value = String(t[k]));
+  $("ut-radius").value = t.radius; $("ut-radius-t").textContent = t.radius ? t.radius + " px" : "Square";
+  ["upper", "segments", "shapes", "big", "outline", "scan", "light"].forEach((k) => $("ut-" + k).checked = !!t[k]);
+  $("ut-grad").checked = t.bg2 && t.bg2 !== "#000000";
+  const bad = utProblems();
+  document.querySelectorAll("#ut-fine label").forEach((l) => l.classList.toggle("ut-bad", bad.some((p) => p.f === l.dataset.k)));
+  $("ut-problems").innerHTML = bad.length ? bad.map((p, i) => `<li><b>${esc(p.w)}</b> is hard to read (${p.r.toFixed(1)}:1, needs 4.5:1).<button class="btn ghost" data-i="${i}">Fix it</button></li>`).join("")
+    : "<li>Every text is readable.</li>";
+  $("ut-problems").querySelectorAll("button").forEach((b) => b.onclick = () => { utFixKey(bad[+b.dataset.i].f); utShow(); });
+  $("ut-save").disabled = bad.length > 0;
+  utPreview();
+}
+function utFontCss(f) {
+  return ({ 1: "italic 600 1em 'Barlow Condensed','Arial Narrow',sans-serif", 3: "600 1em 'Barlow Condensed','Arial Narrow',sans-serif", 5: "1em 'Share Tech Mono',ui-monospace,monospace",
+    14: "600 1em 'Kode Mono',ui-monospace,monospace", 4: "600 0.9em 'Michroma',Verdana,sans-serif", 12: "0.9em 'Audiowide',Verdana,sans-serif", 6: "600 0.9em 'Orbitron',Verdana,sans-serif",
+    8: "italic 700 1em 'Exo 2',sans-serif", 11: "italic 600 1em 'Titillium Web',sans-serif", 13: "italic 600 1em 'Sofia Sans Condensed','Arial Narrow',sans-serif", 10: "600 1em 'Antonio','Arial Narrow',sans-serif" })[f] || "600 1em system-ui,sans-serif";
+}
+function utPreview() {
+  const t = UT, up = (s) => t.upper ? s.toUpperCase() : s, rad = t.radius + "px", bw = t.border + "px";
+  const box = (extra) => `background:${t.outline ? "transparent" : t.panel};border:${t.frame === 8 ? 0 : bw} solid ${t.line};border-radius:${t.frame === 1 ? rad : t.frame === 2 ? "0" : Math.min(t.radius, 4) + "px"};${extra || ""}`;
+  const clip = t.shape === 1 ? "clip-path:polygon(8% 0,100% 0,92% 100%,0 100%);" : t.shape === 2 ? "clip-path:polygon(8% 0,92% 0,100% 50%,92% 100%,8% 100%,0 50%);" : "";
+  const key = (s, on, c) => `<div class="k" style="${clip}border-radius:${t.shape === 5 ? "999px" : (t.shape ? 0 : Math.min(t.radius, 6) + "px")};background:${on ? (c || t.accent) : t.lamp_off};color:${on ? (c === t.warning ? t.on_warning : c === t.caution ? t.on_caution : t.on_accent) : t.lamp_off_text};border:1px solid ${on ? "transparent" : t.line}">${esc(up(s))}</div>`;
+  const bar = (v, c) => t.segments
+    ? `<div class="bar" style="display:flex;gap:2px">${Array.from({ length: 10 }, (_, i) => `<span style="flex:1;background:${i < v * 10 ? c : t.panel2}"></span>`).join("")}</div>`
+    : `<div class="bar" style="background:${t.panel2};border-radius:2px"><div style="width:${v * 100}%;height:100%;background:${c};border-radius:2px"></div></div>`;
+  const ground = t.bg2 && t.bg2 !== "#000000" ? `linear-gradient(to top, ${t.bg}, ${t.bg2})` : t.bg;
+  const scan = t.scan ? `background-image:repeating-linear-gradient(0deg, rgba(0,0,0,.18) 0 1px, transparent 1px 3px), ${ground};` : `background:${ground};`;
+  $("ut-pv").innerHTML = `<div class="ut-pv" role="img" aria-label="Preview of the Flight page in your theme" style="${scan}color:${t.text};font:${utFontCss(+t.font)};${t.big ? "font-size:clamp(10px,1.8vw,17px);" : ""}">
+    <div class="b top" style="${box()}"><span style="color:${t.accent}">${esc(up("Drake Cutlass Black"))}</span><span style="color:${t.dim}">${esc(up("Flight"))} · 12:41</span></div>
+    <div class="b rail">${key("FLT", true)}${key("NAV", false)}${key("SHLD", false)}${key("SET", false)}</div>
+    <div class="b mid" style="${box()}">
+      <div><span style="color:${t.dim}">${esc(up("Speed"))}</span><div class="big">212</div><span style="color:${t.dim}">m/s</span></div>
+      <div><span style="color:${t.dim}">${esc(up("Altitude"))}</span><div class="big">1.4k</div><span style="color:${t.dim}">m</span></div>
+      <div><span style="color:${t.dim}">${esc(up("Hydrogen"))}</span>${bar(0.72, t.accent)}</div>
+      <div><span style="color:${t.caution}">${esc(up("Quantum low"))} 18%</span>${bar(0.18, t.caution)}</div>
+    </div>
+    <div class="b act">${key("Gear", true)}${key("Lights", false)}${key("Shields", true, t.ok)}${key("Missile", true, t.warning)}</div>
+    <div class="b strip">${key("PWR", true)}${key("WPN", false)}${key("THR", false)}${key("QT", true, t.caution)}${key("HIT", true, t.warning)}</div>
+  </div>`;
+}
+["bg", "accent", "text", "dim", "warning"].forEach((k) => $("ut-q-" + k).oninput = () => { UT[k] = $("ut-q-" + k).value.toUpperCase(); utDerive(); utShow(); });
+$("ut-name").oninput = () => UT.name = $("ut-name").value;
+["frame", "gauge", "font", "chrome", "shape", "border"].forEach((k) => $("ut-" + k).onchange = () => { UT[k] = +$("ut-" + k).value; utShow(); });
+$("ut-radius").oninput = () => { UT.radius = +$("ut-radius").value; utShow(); };
+["upper", "segments", "shapes", "big", "outline", "scan", "light"].forEach((k) => $("ut-" + k).onchange = () => { UT[k] = $("ut-" + k).checked; utShow(); });
+$("ut-grad").onchange = () => { UT.bg2 = $("ut-grad").checked ? utMix(UT.bg, UT.accent, 0.08) : "#000000"; utShow(); };
+$("ut-start").onchange = () => {
+  const v = $("ut-start").value; $("ut-start").value = "";
+  if (v === "dark") Object.assign(UT, { bg: "#0A0F14", accent: "#7CC4FF", text: "#EEF2F6", dim: "#A8B8C8", warning: "#FF6A6A" });
+  if (v === "light") Object.assign(UT, { bg: "#F2F4F7", accent: "#1F4E8C", text: "#101820", dim: "#46566A", warning: "#B3261E" });
+  if (v) { utDerive(); utShow(); }
+};
+
+// The boot logo: shown on a checkerboard so its see-through parts show.
+let UTB = {};
+function utLogo(uri) {
+  UTL.logo = uri || null;
+  $("ut-logo-box").innerHTML = uri ? `<img src="${uri}" alt="Your boot logo" style="max-width:150px;max-height:150px">` : `<span class="dim">No logo</span>`;
+  $("ut-logo-del").disabled = $("ut-logo-cols").disabled = !uri;
+}
+function utBoot(b) {
+  UTB = b; $("ut-rsi").value = b.rsi_handle || ""; $("ut-boot-text").value = b.text || "";
+  $("ut-boot-mine").checked = !!b.on_mine; $("ut-boot-all").checked = !!b.on_all;
+}
+async function utBootSave() {
+  const r = await api("/api/mytheme/boot", { on_mine: $("ut-boot-mine").checked, on_all: $("ut-boot-all").checked, text: $("ut-boot-text").value, rsi_handle: $("ut-rsi").value.trim() });
+  if (r.ok) utBoot(r.boot);
+}
+["ut-boot-mine", "ut-boot-all"].forEach((id) => $(id).onchange = async () => { await utBootSave(); $("ut-logo-msg").textContent = UTL.logo || $("ut-boot-text").value ? "Saved: the next power-up shows it." : "Saved. Add a logo or some words to show."; });
+$("ut-boot-text").onchange = utBootSave;
+$("ut-rsi-go").onclick = async () => {
+  const h = $("ut-rsi").value.trim();
+  if (!/^[A-Za-z0-9_-]{1,60}$/.test(h)) { $("ut-logo-msg").textContent = "An RSI handle is letters, numbers, - and _."; return; }
+  $("ut-logo-msg").textContent = "Looking up " + h + " on the RSI site…"; $("ut-rsi-go").disabled = true;
+  const r = await api("/api/mytheme/rsi", { handle: h });
+  $("ut-rsi-go").disabled = false;
+  if (!r.ok) { $("ut-logo-msg").textContent = "Couldn't get it: " + r.error; return; }
+  utLogo(r.logo); utBoot(r.boot);
+  $("ut-logo-msg").textContent = `${r.name} (${r.sid})'s logo. Turn on where it should show below.`;
+};
+$("ut-logo-up").onclick = () => $("ut-logo-file").click();
+$("ut-logo-file").onchange = async () => {
+  const f = $("ut-logo-file").files[0]; $("ut-logo-file").value = "";
+  if (!f) return;
+  if (f.size > 1000000) { $("ut-logo-msg").textContent = "That picture is over 1 MB: a smaller one, please."; return; }
+  const res = await fetch("/api/mytheme/logo", { method: "POST", headers: { "x-key": KEY, "content-type": "application/octet-stream" }, body: await f.arrayBuffer() });
+  const r = await res.json();
+  if (!r.ok) { $("ut-logo-msg").textContent = "Couldn't use it: " + r.error; return; }
+  utLogo(r.logo); $("ut-logo-msg").textContent = `Logo ready (${r.w} × ${r.h}). Turn on where it should show below.`;
+};
+$("ut-logo-del").onclick = async () => {
+  const res = await fetch("/api/mytheme/logo", { method: "POST", headers: { "x-key": KEY, "content-type": "application/octet-stream" }, body: new Uint8Array(0) });
+  await res.json(); utLogo(null); $("ut-logo-msg").textContent = "Removed.";
+};
+// Colours from the logo: its most-used colours (by opaque pixels, in coarse bins) become the
+// accent and the ground; text and the rest follow, then everything is made readable.
+$("ut-logo-cols").onclick = async () => {
+  if (!UTL.logo) return;
+  const img = new Image(); img.src = UTL.logo; await img.decode();
+  const c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight;
+  const g = c.getContext("2d"); g.drawImage(img, 0, 0);
+  const d = g.getImageData(0, 0, c.width, c.height).data, bins = new Map();
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] < 200) continue;
+    const k = (d[i] >> 4) << 8 | (d[i + 1] >> 4) << 4 | (d[i + 2] >> 4), e = bins.get(k) || [0, 0, 0, 0];
+    e[0]++; e[1] += d[i]; e[2] += d[i + 1]; e[3] += d[i + 2]; bins.set(k, e);
+  }
+  const cols = [...bins.values()].sort((a, b) => b[0] - a[0]).slice(0, 12).map((e) => [e[1] / e[0], e[2] / e[0], e[3] / e[0], e[0]]);
+  if (!cols.length) { $("ut-logo-msg").textContent = "The logo has no solid colours to take."; return; }
+  const sat = ([r, gg, b]) => { const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b); return mx ? (mx - mn) / mx : 0; };
+  // The accent: the most-used colour with some colour in it (else the most-used of all).
+  const accent = cols.find((x) => sat(x) > 0.3 && Math.max(x[0], x[1], x[2]) > 90) || cols[0];
+  const hex = (x) => utHex([x[0], x[1], x[2]]);
+  const darkest = cols.reduce((a, b) => utLum(hex(b)) < utLum(hex(a)) ? b : a);
+  const light = UT.light;
+  // The ground: the logo's darkest colour, taken nearly to black (or white, for a light theme).
+  UT.accent = hex(accent);
+  UT.bg = light ? utMix(hex(accent), "#FFFFFF", 0.93) : utMix(hex(darkest), "#000000", 0.82);
+  UT.text = light ? utMix(hex(accent), "#000000", 0.85) : utMix(hex(accent), "#FFFFFF", 0.88);
+  UT.dim = utMix(UT.text, UT.bg, 0.3);
+  // The alarm stays an alarm: red unless the accent is red, then a hot orange.
+  const ah = (() => { const [r, gg, b] = accent; return r > gg * 1.4 && r > b * 1.4; })();
+  UT.warning = ah ? (light ? "#B34700" : "#FF8C3A") : (light ? "#B3261E" : "#FF6A6A");
+  utDerive(); utShow();
+  $("ut-logo-msg").textContent = "Colours taken from the logo and made readable. Save to send them to the panels.";
+};
+$("ut-save").onclick = async () => {
+  UT.name = $("ut-name").value.trim() || "My theme";
+  const r = await api("/api/mytheme", { theme: UT });
+  if (!r.ok) { $("ut-msg").textContent = "Not saved: " + (r.problems || []).map((p) => String(p).split("|").pop()).join("; "); return; }
+  UT = Object.assign({}, UTL.blank, r.theme); utShow();
+  $("ut-msg").textContent = "Saved and sent. Pick Your theme on the Themes page (or on a panel) to use it; a panel already using it changes at once.";
+};
+$("ut-export").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(Object.assign({}, UT, { rev: 0 }), null, 2)], { type: "application/json" }));
+  a.download = (UT.name || "theme").replace(/[^A-Za-z0-9 _.-]/g, "").trim().replace(/ +/g, " ") + ".starscreen-theme.json";
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
+$("ut-import-b").onclick = () => $("ut-import").click();
+$("ut-import").onchange = async () => {
+  const f = $("ut-import").files[0]; $("ut-import").value = "";
+  if (!f) return;
+  try {
+    const j = JSON.parse(await f.text());
+    const keep = {};
+    for (const k of Object.keys(UTL.blank)) if (k in j && typeof j[k] === typeof UTL.blank[k]) keep[k] = j[k];
+    for (const [k] of UT_COLS) if (keep[k] && !/^#[0-9A-Fa-f]{6}$/.test(keep[k])) delete keep[k];
+    UT = Object.assign({}, UTL.blank, keep); utShow();
+    $("ut-msg").textContent = "Imported. Save it to send it to the panels.";
+  } catch (e) { $("ut-msg").textContent = "That file isn't a StarScreen theme."; }
+};
+$("ut-del").onclick = async () => {
+  if (!confirm("Delete your theme? Panels using it go back to their maker's theme.")) return;
+  await api("/api/mytheme", { delete: true });
+  await loadMyTheme(); $("ut-msg").textContent = "Deleted.";
 };
 
 // ---- Themes ------------------------------------------------------------------------------------
@@ -879,6 +1539,43 @@ $("b-dp").onclick = async () => {
   $("dp-msg").textContent = r.ok ? t("dyn.dp.opened") : (r.msg || t("dyn.dp.fail"));
   $("dp-msg").className = r.ok ? "ok" : "warn";
 };
+let WALL_PRESET = "cockpit";
+document.querySelectorAll(".wallopt").forEach((b) => b.onclick = () => {
+  WALL_PRESET = b.dataset.wall;
+  document.querySelectorAll(".wallopt").forEach((o) => { o.classList.toggle("on", o === b); o.setAttribute("aria-checked", o === b ? "true" : "false"); });
+});
+const wallLabel = () => { $("b-wall").textContent = `Open on monitor ${+$("wall-mon").value || 1}`; };
+$("wall-mon").oninput = wallLabel;
+$("b-wall").onclick = async () => {
+  const r = await api("/api/monitor_wall", { preset: WALL_PRESET, monitor: +$("wall-mon").value || 0 });
+  $("wall-msg").textContent = r.ok ? "Opened" : (r.msg || "Couldn't open it");
+  $("wall-msg").className = r.ok ? "ok" : "warn";
+};
+$("b-wall-close").onclick = async () => { await api("/api/monitor_wall", { preset: "close" }); $("wall-msg").textContent = "Closed"; $("wall-msg").className = "dim"; };
+{
+  const VR_PAGES = [["", "Off"], ["NAV", "Navigation"], ["FLT", "Flight"], ["VIT", "Vitals"], ["SYS", "Power"], ["CMBT", "Combat"], ["SHIP", "Ship status"], ["QT", "Quantum"], ["WPN", "Weapons"], ["MSN", "Mission"], ["MAP", "Star map"], ["RADIO", "Radio"], ["COMMS", "Comms"], ["TRADE", "Trade"]];
+  const VR_DEFAULT = { left: "NAV", right: "VIT", low: "", "wrist-left": "", "wrist-right": "" };
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem("vrSlots") || "{}") || {}; } catch (e) { saved = {}; }
+  document.querySelectorAll("[data-vr]").forEach((sel) => {
+    sel.innerHTML = VR_PAGES.map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
+    const k = sel.dataset.vr;
+    sel.value = k in saved ? saved[k] : VR_DEFAULT[k];
+    sel.onchange = () => {
+      const all = {};
+      document.querySelectorAll("[data-vr]").forEach((o) => all[o.dataset.vr] = o.value);
+      try { localStorage.setItem("vrSlots", JSON.stringify(all)); } catch (e) { /* not kept */ }
+    };
+  });
+}
+$("b-vr").onclick = async () => {
+  const slots = [...document.querySelectorAll("[data-vr]")].filter((s) => s.value).map((s) => ({ place: s.dataset.vr, page: s.value }));
+  if (!slots.length) { $("vr-msg").textContent = "Pick a page for at least one place"; $("vr-msg").className = "warn"; return; }
+  const r = await api("/api/vr_panels", { slots });
+  $("vr-msg").textContent = r.ok ? `Opened ${slots.length}` : (r.msg || "Couldn't open them");
+  $("vr-msg").className = r.ok ? "ok" : "warn";
+};
+$("b-vr-close").onclick = async () => { await api("/api/vr_panels", { slots: [] }); $("vr-msg").textContent = "Closed"; $("vr-msg").className = "dim"; };
 $("b-crew-note").onclick = async () => { await api("/api/crew", { note: $("crew-note").value }); $("b-crew-note").textContent = t("common.sent"); setTimeout(() => $("b-crew-note").textContent = t("wall.crew.send"), 1500); };
 
 // ---- Logbook -----------------------------------------------------------------------------------
@@ -1062,6 +1759,8 @@ async function refresh() {
     if (!r.ok) alert(r.error || t("upd.alert_failed"));
     refresh();
   });
+  uaShow(u, flashing);
+  vpFill();
   const busy = u.state === 4 || u.state === 5;
   $("u-bar-wrap").classList.toggle("hide", !busy);
   $("u-bar").style.width = `${u.pct || 0}%`;
@@ -1110,6 +1809,7 @@ async function refresh() {
     document.querySelectorAll("#options [data-k]").forEach((i) => i.checked = !!S.settings[i.dataset.k]);
     loadMics(S.settings.mic || "");
     $("mic-gain").value = S.settings.mic_gain ?? 100; $("mic-gain-t").textContent = $("mic-gain").value + "%";
+    vpFill();
     document.querySelectorAll("#options [data-t]").forEach((i) => i.value = S.settings[i.dataset.t] ?? "");
   }
   if (S.wifi) {
@@ -1211,6 +1911,85 @@ $("b-intro").onclick = async () => { await api("/api/intro", {}); $("intro").cla
 $("b-restart").onclick = async () => { await api("/api/restart", {}); setTimeout(() => location.reload(), 2500); };
 $("b-quit").onclick = async () => { if (confirm(t("quit.confirm"))) { await api("/api/quit", {}); document.body.innerHTML = `<main><h1>${esc(t("quit.stopped_title"))}</h1><p class="lead">${esc(t("quit.stopped_lead"))}</p></main>`; } };
 $("b-folder").onclick = () => api("/api/folder", {});
+
+// ---- Update all: every outdated panel, one after another, then the bridge (it restarts) ------
+let UA = null, UA_LAST = null;
+function uaTargets(u) {
+  return (S.panels || []).filter((p) => u.latest && newer(u.latest, p.fw) && (u.boards || "").split(",").includes(p.board)).map((p) => ({ port: p.port, board: p.board, name: p.name }));
+}
+function uaShow(u, flashing) {
+  const panels = uaTargets(u), bridge = !!(u.latest && newer(u.latest, u.bridge));
+  const n = panels.length + (bridge ? 1 : 0);
+  $("ua-card").classList.toggle("hide", !UA && !UA_LAST && n < 2);
+  $("b-ua2").classList.toggle("hide", !!UA || n < 2);
+  // On Status, beside the panels: whenever two or more things are behind (a running update shows its progress on Updates).
+  $("b-ua3").classList.toggle("hide", n < 2 && !UA);
+  $("b-ua3").disabled = !!UA || flashing;
+  $("b-ua3").textContent = UA ? "Updating all…" : `Update all to ${u.latest}`;
+  $("b-ua").disabled = !!UA || flashing || n === 0;
+  if (!UA) $("ua-line").textContent = n ? `${panels.length} panel${panels.length === 1 ? "" : "s"}${bridge ? " and the bridge" : ""} to ${u.latest}, one at a time${bridge ? "; the bridge goes last and restarts by itself" : ""}.` : "Everything is up to date.";
+  const log = UA ? UA.log : UA_LAST || [];
+  $("ua-log").innerHTML = log.map((l) => `<li class="${l[1]}">${esc(l[0])}</li>`).join("");
+  uaStep(u);
+}
+async function uaStart() {
+  const u = S.update;
+  const panels = uaTargets(u), bridge = !!(u.latest && newer(u.latest, u.bridge));
+  if (!panels.length && !bridge) return;
+  const what = panels.map((p) => `• ${p.name} (${p.port})`).concat(bridge ? ["• the bridge (last: it restarts)"] : []).join("\n");
+  if (!confirm(`Update these to ${u.latest}, one at a time?\n\n${what}\n\nPanels keep their settings. Leave them plugged in until it's done.`)) return;
+  UA = { queue: panels, bridge, cur: null, wait: 0, log: [], latest: u.latest }; UA_LAST = null;
+  show("updates");
+  refresh();
+}
+// The voice panel list: every connected panel by name and port, and the one saved if it isn't here.
+function vpFill() {
+  const sel = $("voice-panel"); if (!sel) return;
+  const cur = sel.value || (S.settings && S.settings.voice_panel) || "";
+  const ps = (S.panels || []).map((p) => [p.port, `${p.name} (${p.port})`]);
+  if (cur && !ps.some(([port]) => port === cur)) ps.push([cur, `${cur} (not connected)`]);
+  const html = '<option value="">The panel touched last</option>' + ps.map(([v, n]) => `<option value="${esc(v)}">${esc(n)}</option>`).join("");
+  if (sel.dataset.html !== html) { sel.innerHTML = html; sel.dataset.html = html; sel.value = cur; }
+}
+$("b-ua").onclick = uaStart;
+$("b-ua2").onclick = uaStart;
+$("b-ua3").onclick = uaStart;
+let uaBusy = false;
+async function uaStep(u) {
+  if (!UA || uaBusy) return;
+  uaBusy = true;
+  try {
+    const fj = S.flash || {};
+    if (UA.cur) {
+      // The panel being updated: wait for its flash to end, then a few seconds for it to restart.
+      if (fj.port === UA.cur.port && (fj.state === "done" || fj.state === "failed")) {
+        UA.log.push(fj.state === "done" ? [`${UA.cur.name} (${UA.cur.port}): updated.`, "ok"] : [`${UA.cur.name} (${UA.cur.port}): didn't work (${fj.msg || "?"}). Moving on.`, "warn"]);
+        UA.cur = null;
+        UA.wait = Date.now();
+      }
+      return;
+    }
+    if (UA.wait && Date.now() - UA.wait < 4000) return;
+    const next = UA.queue.shift();
+    if (next) {
+      $("ua-line").textContent = `Updating ${next.name} (${next.port})…`;
+      UA.cur = next;
+      const r = await api("/api/flash", { port: next.port, board: next.board, reset: false });
+      if (!r.ok) { UA.log.push([`${next.name} (${next.port}): couldn't start (${r.error || "?"}). Moving on.`, "warn"]); UA.cur = null; UA.wait = Date.now(); }
+      return;
+    }
+    if (UA.bridge) {
+      UA.bridge = false;
+      UA.log.push([`The bridge: updating to ${UA.latest}. It restarts by itself and this window comes back.`, "dim"]);
+      $("ua-line").textContent = "Updating the bridge…";
+      await api("/api/update", { op: 2 });
+      return;
+    }
+    $("ua-line").textContent = "Done.";
+    UA.log.push(["All done.", "ok"]);
+    UA_LAST = UA.log; UA = null;
+  } finally { uaBusy = false; }
+}
 $("b-check").onclick = () => api("/api/update", { op: 1 });
 $("b-upd").onclick = async () => { if (confirm(t("upd.confirm_bridge"))) { await api("/api/update", { op: 2 }); } };
 // ---- Navigation ----
@@ -1233,8 +2012,10 @@ async function navSearch() {
     <div class="grow"><b>${esc(x.name)}</b>${x.visited ? ` <span class="dim">${esc(t("nav.visited"))}</span>` : ""}<div class="dim" style="font-size:13px">${esc(x.what)}, ${esc(x.where)}</div></div>
     <span class="dim" style="min-width:80px;text-align:right">${esc(x.dist || "")}</span>
     ${x.key.startsWith("poi:") ? `<button class="btn ghost" data-fav="${esc(x.key)}" title="${esc(t("nav.fav"))}">${x.fav ? "★" : "☆"}</button>` : ""}
+    <button class="btn ghost" data-plan-add="${esc(x.key)}" data-plan-name="${esc(x.name)}" title="Add to tonight's plan">+ Plan</button>
     <button class="btn" data-go-to="${esc(x.key)}">${esc(t("nav.go"))}</button></div>`).join("") : `<p class="dim">${esc(q ? t("nav.no_match") : t("nav.near_none"))}</p>`;
   $("n-res").querySelectorAll("[data-go-to]").forEach((b) => b.onclick = async () => { await api("/api/nav", { op: "set", target: b.dataset.goTo }); setTimeout(navRefresh, 300); });
+  $("n-res").querySelectorAll("[data-plan-add]").forEach((b) => b.onclick = () => planAdd({ key: b.dataset.planAdd, name: b.dataset.planName, what: "", stay_min: 10, profit: 0 }));
   $("n-res").querySelectorAll("[data-fav]").forEach((b) => b.onclick = async () => { await api("/api/nav", { op: "fav", target: b.dataset.fav }); setTimeout(navSearch, 300); });
 }
 $("n-q").oninput = () => { clearTimeout(navTimer); navTimer = setTimeout(navSearch, 250); };
@@ -1245,7 +2026,198 @@ async function creditsRefresh() {
 document.querySelector('nav button[data-tab="options"]').addEventListener("click", creditsRefresh);
 $("n-locate").onclick = () => api("/api/nav", { op: "locate" });
 $("n-clear").onclick = () => api("/api/nav", { op: "clear" }).then(() => setTimeout(navRefresh, 300));
-document.querySelector('nav button[data-tab="navigate"]').addEventListener("click", () => { navRefresh(); navSearch(); });
+document.querySelector('nav button[data-tab="navigate"]').addEventListener("click", () => { navRefresh(); navSearch(); planRefresh(); });
+
+// ---- Flight instructor -------------------------------------------------------------------------
+async function insLoad() {
+  let r; try { r = await api("/api/instructor"); } catch (e) { return; }
+  const when = (t) => new Date(t * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  $("ins-list").innerHTML = r.map((d) => {
+    const last = d.recent[0];
+    const spark = d.recent.slice(0, 12).reverse().map((a) => `<i title="${a.score}" style="height:${Math.max(3, a.score * 0.3)}px"></i>`).join("");
+    return `<div class="plan-row"><div class="row" style="gap:14px;align-items:center;flex-wrap:wrap">
+      <div style="min-width:170px"><b>${esc(d.name)}</b><div class="dim" style="font-size:12px">${d.recent.length ? d.recent.length + " graded" : "Not flown yet"}</div></div>
+      <div style="min-width:70px"><div class="plan-big" style="font-size:24px">${d.best ?? "—"}</div><div class="plan-lbl">BEST</div></div>
+      <div class="ins-spark" aria-hidden="true">${spark}</div>
+      <div class="grow dim" style="font-size:13px">${last ? `Last: <b style="color:var(--text)">${last.score}</b> on ${when(last.at)}${last.ship ? " in the " + esc(last.ship) : ""} · ${last.parts.map((p) => esc(p[0]) + " " + esc(p[1])).join(" · ")}` : ""}</div>
+    </div></div>`;
+  }).join("");
+}
+
+// ---- Loadout lab ---------------------------------------------------------------------------------
+let LO = { ships: [], data: null, pick: {} };
+const loNice = (port) => {
+  const top = port.split("/")[0].replace(/^hardpoint_/i, "").replace(/_/g, " ").replace(/\s+/g, " ").trim();
+  return top.charAt(0).toUpperCase() + top.slice(1);
+};
+const loGrade = (g) => g >= 1 && g <= 4 ? "DCBA"[4 - g] : "";
+const loFmt = (n, d) => n >= 1e6 ? (n / 1e6).toFixed(1) + " M" : n >= 1e4 ? Math.round(n / 1e3) + "k" : n.toFixed(d || 0);
+function loSave() { try { localStorage.setItem("lo:" + LO.data.class, JSON.stringify(LO.pick)); } catch (e) { /* not kept */ } }
+async function loShips() {
+  let r; try { r = await api("/api/loadout/ships"); } catch (e) { return; }
+  LO.ships = r.ships || [];
+  $("lo-msg").textContent = r.msg || "";
+  loFill(r.current);
+}
+function loFill(pick) {
+  const q = $("lo-find").value.trim().toLowerCase();
+  const list = LO.ships.filter((s) => !q || s.name.toLowerCase().includes(q));
+  const keep = pick || $("lo-ship").value;
+  $("lo-ship").innerHTML = list.map((s) => `<option value="${esc(s.class)}">${esc(s.name)}</option>`).join("");
+  if (keep && list.some((s) => s.class === keep)) $("lo-ship").value = keep;
+  if (list.length) loLoad($("lo-ship").value);
+}
+async function loLoad(cls) {
+  let r; try { r = await api("/api/loadout?ship=" + encodeURIComponent(cls)); } catch (e) { return; }
+  LO.data = r;
+  try { LO.pick = JSON.parse(localStorage.getItem("lo:" + cls) || "{}") || {}; } catch (e) { LO.pick = {}; }
+  loDraw();
+}
+// Slots grouped: the same part on the same top-level port (a rack's missiles) is one row.
+function loGroups() {
+  const g = new Map();
+  for (const s of LO.data.slots) {
+    const p = LO.data.parts[s.part]; if (!p) continue;
+    const key = s.port.split("/")[0] + "|" + p.kind + "|" + s.part;
+    if (!g.has(key)) g.set(key, { key, label: loNice(s.port), kind: p.kind, size: p.size, part: s.part, n: 0 });
+    g.get(key).n++;
+  }
+  const order = ["PowerPlant", "Cooler", "Shield", "QuantumDrive", "Radar", "LifeSupportGenerator", "WeaponGun", "MissileLauncher", "Missile"];
+  return [...g.values()].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || a.label.localeCompare(b.label));
+}
+const LO_KIND = { PowerPlant: "Power plant", Cooler: "Cooler", Shield: "Shield", QuantumDrive: "Quantum drive", Radar: "Radar", LifeSupportGenerator: "Life support", WeaponGun: "Gun", MissileLauncher: "Missile rack", Missile: "Missile" };
+function loTotals(groups, usePick) {
+  const t = { gen: 0, draw: 0, cool: 0, em: 0, ir: 0, sh: 0, regen: 0, qd: null };
+  for (const g of groups) {
+    const p = LO.data.parts[usePick ? (LO.pick[g.key] || g.part) : g.part]; if (!p) continue;
+    t.gen += p.power_gen * g.n; t.draw += p.power_draw * g.n; t.cool += p.coolant * g.n;
+    t.em += p.em * g.n; t.ir += p.ir * g.n; t.sh += p.shield_hp * g.n; t.regen += p.shield_regen * g.n;
+    if (p.kind === "QuantumDrive") t.qd = p;
+  }
+  return t;
+}
+const loDelta = (now, was, better, unit) => {
+  const d = now - was;
+  if (Math.abs(d) < 1e-6) return "";
+  const good = better === "up" ? d > 0 : d < 0;
+  return ` <span class="${good ? "ok" : "warn"}">(${d > 0 ? "+" : "−"}${loFmt(Math.abs(d), unit)})</span>`;
+};
+function loDraw() {
+  const D = LO.data;
+  if (!D || !D.slots || !D.slots.length) { $("lo-slots").innerHTML = '<p class="dim">No components known for this ship.</p>'; return; }
+  const groups = loGroups();
+  $("lo-slots").innerHTML = groups.map((g) => {
+    const opts = (D.options[g.kind + "|" + g.size] || [g.part]).map((c) => {
+      const p = D.parts[c] || {};
+      const graded = !["WeaponGun", "Missile", "MissileLauncher"].includes(p.kind);
+      return `<option value="${esc(c)}">${esc(p.name)}${graded && p.grade ? " (grade " + loGrade(p.grade) + ")" : ""} · ${esc(p.maker || "")}</option>`;
+    }).join("");
+    const cur = LO.pick[g.key] || g.part;
+    const changed = cur !== g.part;
+    return `<div class="plan-row"><div class="row" style="gap:10px;align-items:center;flex-wrap:wrap">
+      <div style="min-width:150px"><b>${esc(LO_KIND[g.kind] || g.kind)}${g.n > 1 ? " ×" + g.n : ""}</b><div class="dim" style="font-size:12px">${esc(g.label)} · S${g.size}</div></div>
+      <select class="lo-pick grow" data-k="${esc(g.key)}" style="min-width:220px">${opts}</select>
+      ${changed ? '<span class="ok" style="font-size:12px">changed</span>' : ""}
+      <button class="btn ghost" data-lo-buy="${esc(cur)}">Where to buy</button></div></div>`;
+  }).join("");
+  document.querySelectorAll(".lo-pick").forEach((sel) => {
+    sel.value = LO.pick[sel.dataset.k] || groups.find((g) => g.key === sel.dataset.k).part;
+    sel.onchange = () => { const g = groups.find((x) => x.key === sel.dataset.k); if (sel.value === g.part) delete LO.pick[g.key]; else LO.pick[g.key] = sel.value; loSave(); loDraw(); };
+  });
+  document.querySelectorAll("[data-lo-buy]").forEach((b) => b.onclick = () => loBuy(D.parts[b.dataset.loBuy]));
+  const now = loTotals(groups, true), was = loTotals(groups, false);
+  const pct = now.gen > 0 ? Math.round(now.draw / now.gen * 100) : 0;
+  $("lo-pw").innerHTML = `${loFmt(now.draw, 1)} of ${loFmt(now.gen)} segments${loDelta(now.gen, was.gen, "up", 0) ? " · made" + loDelta(now.gen, was.gen, "up", 0) : ""}${loDelta(now.draw, was.draw, "down", 1) ? " · drawn" + loDelta(now.draw, was.draw, "down", 1) : ""}${now.draw > now.gen ? '<div class="dim" style="font-size:12px">More than the plants make: not everything can be on at once.</div>' : ""}`;
+  $("lo-pw-bar").style.width = Math.min(100, pct) + "%";
+  $("lo-pw-bar").className = now.draw > now.gen ? "over" : "";
+  $("lo-cool").innerHTML = `${loFmt(now.cool)} a second${loDelta(now.cool, was.cool, "up", 0)}`;
+  $("lo-sig").innerHTML = `EM ${loFmt(now.em)}${loDelta(now.em, was.em, "down", 0)} · IR ${loFmt(now.ir)}${loDelta(now.ir, was.ir, "down", 0)}`;
+  $("lo-sh").innerHTML = now.sh ? `${loFmt(now.sh)} HP${loDelta(now.sh, was.sh, "up", 0)} · ${loFmt(now.regen)}/s back${loDelta(now.regen, was.regen, "up", 0)}` : "None";
+  const q = now.qd, qw = was.qd;
+  $("lo-qd").innerHTML = q ? `${Math.round(q.qd_speed / 1000).toLocaleString()} km/s${qw ? loDelta(q.qd_speed / 1000, qw.qd_speed / 1000, "up", 0) : ""} · spool ${q.qd_spool.toFixed(1)} s${qw ? loDelta(q.qd_spool, qw.qd_spool, "down", 1) : ""}` : "None";
+}
+async function loBuy(p) {
+  if (!p) return;
+  $("lo-buy").innerHTML = `<p class="dim">Looking up ${esc(p.name)}…</p>`;
+  let r; try { r = await api("/api/loadout/buy?name=" + encodeURIComponent(p.name)); } catch (e) { r = { ok: false, msg: "no answer" }; }
+  if (!r.ok) { $("lo-buy").innerHTML = `<p class="warn">${esc(p.name)}: ${esc(r.msg || "not found")}</p>`; return; }
+  $("lo-buy").innerHTML = `<h3 style="margin:8px 0">${esc(r.name)} <a href="${esc(r.url)}" target="_blank" rel="noopener" style="font-size:13px;font-weight:400">on the item finder</a></h3>` +
+    (r.shops.length ? r.shops.map((s) => `<div class="row" style="border-top:1px solid var(--line);padding:6px 0"><span class="grow">${esc(s.place)}</span><b>${Number(s.price).toLocaleString()} aUEC</b></div>`).join("") : '<p class="dim">Not sold in any shop the finder knows (loot or rewards only?).</p>');
+}
+$("lo-ship").onchange = () => loLoad($("lo-ship").value);
+$("lo-find").oninput = () => loFill();
+$("lo-reset").onclick = () => { LO.pick = {}; loSave(); loDraw(); };
+document.querySelector('nav button[data-tab="loadout"]').addEventListener("click", () => { if (!LO.ships.length) loShips(); });
+
+// ---- Tonight's plan ------------------------------------------------------------------------------
+let PLAN = { rows: [] };
+const planStops = () => PLAN.rows.map((r) => r.stop);
+const fmtMin = (s) => { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} m` : `${m} m`; };
+async function planSave(stops, extra) {
+  let r; try { r = await api("/api/plan", Object.assign({ stops }, extra || {})); } catch (e) { return; }
+  PLAN = r; planDraw();
+}
+async function planRefresh() { let r; try { r = await api("/api/plan"); } catch (e) { return; } PLAN = r; planDraw(); }
+function planAdd(stop) { const st = planStops(); st.push(stop); planSave(st); }
+async function placeKey(name) {
+  // The first Navigation place with this name, for a contract's or a trade run's destination.
+  if (!name) return null;
+  let r; try { r = await api("/api/nav/search?q=" + encodeURIComponent(name)); } catch (e) { return null; }
+  const exact = r.find((x) => x.name.toLowerCase() === name.toLowerCase());
+  return exact || r[0] || null;
+}
+function planDraw() {
+  const rows = PLAN.rows || [];
+  $("pl-rows").innerHTML = rows.length ? rows.map((r, i) => {
+    const st = r.stop, leg = r.leg;
+    let legTxt = "";
+    if (leg && leg.other_system) legTxt = `Through a jump point to ${esc(leg.to)}: not timed`;
+    else if (leg && leg.jump) legTxt = `Quantum ${esc(leg.dist)} · ${fmtMin(leg.s)}${leg.fuel != null ? ` · fuel ${(leg.fuel * 100).toFixed(1)}%` : ""}`;
+    else if (leg) legTxt = `Flown ${esc(leg.dist)} · ${fmtMin(leg.s)}`;
+    const dot = i === 0 || i === rows.length - 1 ? "plan-dot warm" : "plan-dot";
+    return `<div class="plan-row${r.active ? " on" : ""}">
+      ${legTxt ? `<div class="plan-leg dim">${legTxt}</div>` : ""}
+      <div class="row" style="gap:8px;align-items:center">
+        <span class="${dot}" aria-hidden="true"></span>
+        <div class="grow" style="min-width:0"><input type="text" class="plan-what" data-i="${i}" value="${esc(st.what)}" placeholder="What you do there" maxlength="60">
+          <div class="dim" style="font-size:13px">${esc(st.name)}${r.found ? "" : " (not found in StarMap: not timed)"}${st.profit ? ` · ${fmtK(st.profit)} aUEC` : ""}${r.active ? ' · <b class="ok">next stop</b>' : ""}</div></div>
+        <label class="dim" style="font-size:12px">Stay <input type="number" class="plan-stay" data-i="${i}" value="${Math.round(st.stay_min)}" min="0" max="600" style="width:64px"> min</label>
+        <button class="btn ghost" data-pl-up="${i}" title="Earlier" aria-label="Move earlier">↑</button>
+        <button class="btn ghost" data-pl-del="${i}" title="Take away" aria-label="Take away">✕</button>
+      </div></div>`;
+  }).join("") : '<p class="dim">No stops yet: search for a place above and press + Plan, or use the buttons below.</p>';
+  $("pl-time").textContent = fmtMin(PLAN.total_s || 0);
+  $("pl-fuel").textContent = PLAN.fuel_used == null ? "—" : `${(PLAN.fuel_used * 100).toFixed(0)}%`;
+  $("pl-profit").textContent = PLAN.profit ? `${fmtK(PLAN.profit)} aUEC` : "—";
+  const rb = PLAN.refuel_before;
+  $("pl-warn").textContent = rb != null ? `Quantum fuel runs out before stop ${rb + 1} (${Math.round((PLAN.fuel_now || 0) * 100)}% left): add a refuel before it.` : "";
+  const d = PLAN.drive || {};
+  $("pl-drive").textContent = !PLAN.ship ? "Times are rough until you're in a ship StarScreen has timed a jump in." : d.jumps ? `Times and fuel from ${d.jumps} of your jumps in the ${PLAN.ship}.` : d.files ? `Times from the ${PLAN.ship}'s quantum drive in the game's files, until StarScreen has timed a jump of yours. No fuel figure until then.` : `Rough times: StarScreen hasn't timed a jump in the ${PLAN.ship} yet (it learns from the next one). No fuel figure until then.`;
+  $("pl-state").textContent = PLAN.running ? "Route running" : "";
+  $("pl-state").className = PLAN.running ? "ok" : "dim";
+  // Quick adds: the tracked contract, trade runs from here, a refuel.
+  const sg = PLAN.suggest || {};
+  let q = "";
+  if (sg.contract && sg.contract.place) q += `<button class="btn ghost" id="pl-add-contract">+ Contract: ${esc(sg.contract.title)}</button>`;
+  (sg.routes || []).slice(0, 3).forEach((r, k) => { const f = r.split("|"); q += `<button class="btn ghost" data-pl-route="${k}">+ Sell ${esc(f[0])} at ${esc(f[1])}</button>`; });
+  q += `<button class="btn ghost" id="pl-add-refuel">+ Refuel stop</button>`;
+  $("pl-quick").innerHTML = q;
+  $("pl-rows").querySelectorAll(".plan-what").forEach((el) => el.onchange = () => { const st = planStops(); st[+el.dataset.i].what = el.value; planSave(st); });
+  $("pl-rows").querySelectorAll(".plan-stay").forEach((el) => el.onchange = () => { const st = planStops(); st[+el.dataset.i].stay_min = Math.max(0, +el.value || 0); planSave(st); });
+  $("pl-rows").querySelectorAll("[data-pl-del]").forEach((b) => b.onclick = () => { const st = planStops(); st.splice(+b.dataset.plDel, 1); planSave(st); });
+  $("pl-rows").querySelectorAll("[data-pl-up]").forEach((b) => b.onclick = () => { const i = +b.dataset.plUp; if (!i) return; const st = planStops(); [st[i - 1], st[i]] = [st[i], st[i - 1]]; planSave(st); });
+  const c = $("pl-add-contract");
+  if (c) c.onclick = async () => { const p = await placeKey(sg.contract.place); planAdd({ key: p ? p.key : "", name: p ? p.name : sg.contract.place, what: sg.contract.title, stay_min: sg.contract.minutes || 15, profit: 0 }); };
+  $("pl-quick").querySelectorAll("[data-pl-route]").forEach((b) => b.onclick = async () => {
+    const f = (sg.routes[+b.dataset.plRoute] || "").split("|");
+    const p = await placeKey(f[1]);
+    planAdd({ key: p ? p.key : "", name: p ? p.name : f[1], what: `Sell ${f[0]}`, stay_min: 10, profit: +f[3] || 0 });
+  });
+  $("pl-add-refuel").onclick = () => planAdd({ key: "", name: "Any station with fuel", what: "Refuel", stay_min: 5, profit: 0 });
+}
+$("pl-go").onclick = () => planSave(planStops(), { do: "go", from: 0 });
+$("pl-stop").onclick = () => planSave(planStops(), { do: "stop" });
+$("pl-clear").onclick = () => { if (confirm("Clear tonight's plan?")) planSave([], { do: "stop" }); };
 setInterval(navRefresh, 1000);
 
 // ---- Mining ----
@@ -1335,7 +2307,8 @@ function wkShow(loaded = true) {
   const list = wkData.filter((tr) => (!q || (tr.title + " " + tr.group + " " + tr.gives.join(" ") + " " + tr.wants.map((w) => w.item).join(" ")).toLowerCase().includes(q)) && (!mine || tr.wants.some((w) => w.have > 0)));
   $("wk-list").innerHTML = list.length ? list.map((tr) => {
     const done = tr.wants.every((w) => w.have >= w.need);
-    return `<details style="border-top:1px solid var(--line);padding:8px 0"><summary><b>${esc(tr.title)}</b> <span class="dim">${esc(tr.group)}</span>${done ? ` <span class="ok">${esc(t("wk.all_gathered"))}</span>` : ""}${tr.gives.length ? `<div class="dim" style="font-size:13px">${esc(t("wk.gives", { items: tr.gives.join(", ") }))}</div>` : ""}</summary>
+    return `<details style="border-top:1px solid var(--line);padding:8px 0"><summary><b>${esc(tr.title)}</b> <span class="dim">${esc(tr.group)}</span>${done ? ` <span class="ok">${esc(t("wk.all_gathered"))}</span>` : ""}${tr.gives.length ? '<div class="dim" style="font-size:13px">Gives: ' + esc(tr.gives.join(", ")) + "</div>" : ""}</summary>
+      <div class="row" style="gap:8px;margin:6px 0"><button class="btn ghost" data-gp="${esc(tr.key)}">Plan the gathering</button></div><div class="gp-box" data-gp-box="${esc(tr.key)}"></div>
       ${tr.wants.map((w) => `<div class="row" style="padding:4px 0"><span class="grow ${w.have >= w.need ? "ok" : ""}">${esc(w.item)}</span>
         <input type="number" min="0" max="9999" value="${w.have}" data-wk-key="${esc(tr.key)}" data-wk-item="${esc(w.item)}" style="width:80px" aria-label="${esc(t("wk.aria", { item: w.item }))}"> <span class="dim" style="min-width:50px">${esc(t("wk.of", { need: w.need }))}</span></div>`).join("")}</details>`;
   }).join("") : `<p class="dim">${esc(loaded ? t("wk.none") : t("wk.none_loaded"))}</p>`;
@@ -1346,6 +2319,59 @@ function wkShow(loaded = true) {
     const open = i.closest("details"); wkShow(); if (open) { const d = [...$("wk-list").querySelectorAll("details")].find((x) => x.querySelector(`[data-wk-key="${CSS.escape(tr.key)}"]`)); if (d) d.open = true; }
   });
 }
+// ---- Gathering planner: a trade's shopping list, how and where, routed into Tonight's plan.
+async function gpPlanAdd(stops) {
+  let r; try { r = await api("/api/plan"); } catch (e) { return false; }
+  const have = (r.rows || []).map((x) => x.stop);
+  for (const st of stops) if (!have.some((h) => h.key && h.key === st.key && h.what === st.what)) have.push(st);
+  await api("/api/plan", { stops: have });
+  return true;
+}
+async function gpShow(key) {
+  const box = document.querySelector(`[data-gp-box="${CSS.escape(key)}"]`);
+  if (!box) return;
+  box.innerHTML = '<p class="dim">Working it out…</p>';
+  let r; try { r = await api("/api/gather?trade=" + encodeURIComponent(key)); } catch (e) { return; }
+  const got = r.items.reduce((a, i) => a + Math.min(i.have, i.need), 0), all = r.items.reduce((a, i) => a + i.need, 0);
+  box.innerHTML = `<div class="gp">
+    <div class="row" style="gap:10px;align-items:center;margin-bottom:6px"><div class="grow"><div class="plan-lbl">GATHERED ${got} OF ${all}</div><div class="lo-bar"><i style="width:${all ? Math.round(got / all * 100) : 0}%"></i></div></div>
+      <button class="btn" data-gp-route="${esc(key)}">Route it</button></div>
+    ${r.placed ? "" : '<p class="dim" style="font-size:12px;margin:0 0 6px">Place yourself (Locate) to have the nearest places first.</p>'}
+    ${r.items.map((i, k) => `<div class="plan-row"><div class="row" style="gap:10px;align-items:flex-start;flex-wrap:wrap">
+      <div style="min-width:180px"><b class="${i.have >= i.need ? "ok" : ""}">${esc(i.item)}</b><div class="dim" style="font-size:12px">${esc(i.how)} · ${i.have} of ${i.need}</div></div>
+      <div class="grow" style="font-size:13px">${i.where.length ? i.where.map((w) => `<div class="row" style="gap:8px"><span class="grow">${esc(w.body)} <span class="dim">${esc(w.system)}${w.dist ? " · " + esc(w.dist) : ""} · ${w.share < 1 ? "<1" : Math.round(w.share)}%</span></span><button class="btn ghost" style="min-height:30px;padding:4px 10px" data-gp-add="${esc(w.key)}" data-gp-name="${esc(w.body)}" data-gp-what="${esc(i.how + ": " + i.item)}">+ Plan</button></div>`).join("") : `<button class="btn ghost" style="min-height:30px;padding:4px 10px" data-gp-buy="${k}">Where to buy</button><div data-gp-shops="${k}"></div>`}</div>
+    </div></div>`).join("")}
+    <p class="dim" style="font-size:12px">Mining, salvage and plants: from the game's harvest data, the share is how much of that kind there it makes up. Shops: <a href="https://finder.cstone.space" target="_blank" rel="noopener">Cornerstone's Universal Item Finder</a> (by Meepowski, used with his permission), looked up only when you press Where to buy. Not sold anywhere means loot or a reward.</p></div>`;
+  box.querySelectorAll("[data-gp-add]").forEach((b) => b.onclick = async () => { await gpPlanAdd([{ key: b.dataset.gpAdd, name: b.dataset.gpName, what: b.dataset.gpWhat, stay_min: 15, profit: 0 }]); b.textContent = "Added"; });
+  box.querySelectorAll("[data-gp-buy]").forEach((b) => b.onclick = async () => {
+    const i = r.items[+b.dataset.gpBuy], out = box.querySelector(`[data-gp-shops="${b.dataset.gpBuy}"]`);
+    out.innerHTML = '<span class="dim">Looking up…</span>';
+    let s; try { s = await api("/api/loadout/buy?name=" + encodeURIComponent(i.item)); } catch (e) { s = { ok: false, msg: "no answer" }; }
+    if (!s.ok || !s.shops.length) { out.innerHTML = `<span class="dim">${s.ok ? "Not sold in any shop the finder knows: loot or a reward." : esc(s.msg)}</span>`; return; }
+    out.innerHTML = s.shops.slice(0, 4).map((x, n) => `<div class="row" style="gap:8px"><span class="grow">${esc(x.place)} <b>${Number(x.price).toLocaleString()} aUEC</b></span><button class="btn ghost" style="min-height:30px;padding:4px 10px" data-gp-shop="${n}">+ Plan</button></div>`).join("");
+    out.querySelectorAll("[data-gp-shop]").forEach((bb) => bb.onclick = async () => {
+      const place = s.shops[+bb.dataset.gpShop].place, at = place.includes(" at ") ? place.split(" at ").pop() : place;
+      const p = await placeKey(at);
+      await gpPlanAdd([{ key: p ? p.key : "", name: p ? p.name : at, what: "Buy " + i.item, stay_min: 10, profit: 0 }]);
+      bb.textContent = "Added";
+    });
+  });
+  box.querySelector("[data-gp-route]").onclick = async (ev) => {
+    // The nearest place for everything still to gather that the game's data places.
+    const seen = new Set(), stops = [];
+    for (const i of r.items) {
+      if (i.have >= i.need || !i.where.length) continue;
+      const w = i.where[0];
+      if (seen.has(w.key)) { const st = stops.find((x) => x.key === w.key); st.what += ", " + i.item; continue; }
+      seen.add(w.key);
+      stops.push({ key: w.key, name: w.body, what: i.how + ": " + i.item, stay_min: 20, profit: 0 });
+    }
+    if (!stops.length) { ev.target.textContent = "Nothing to route"; return; }
+    await gpPlanAdd(stops);
+    ev.target.textContent = `${stops.length} stop${stops.length > 1 ? "s" : ""} in Tonight's plan`;
+  };
+}
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-gp]"); if (b) gpShow(b.dataset.gp); });
 $("wk-q").oninput = () => wkShow();
 $("wk-mine").onchange = () => wkShow();
 document.querySelector('nav button[data-tab="refinery"]').addEventListener("click", wkLoad);
@@ -1472,16 +2498,89 @@ setLang(LANG, { remember: false });
 refresh();
 setInterval(refresh, 1000);
 
+// What the companion remembers.
+async function cmLoad() {
+  let r; try { r = await api("/api/companion/memory"); } catch (e) { return; }
+  $("cm-facts").innerHTML = (r.facts || []).map((f) => `<span class="chip">${esc(f)}</span>`).join("") || '<span class="dim">Nothing it knows on its own yet.</span>';
+  $("cm-notes").innerHTML = (r.notes || []).length ? r.notes.map((n, i) => `<div class="row" style="border-top:1px solid var(--line);padding:6px 0;gap:8px"><span class="grow">${esc(n)}</span><button class="btn ghost" data-cm-forget="${i}" aria-label="Forget this">Forget</button></div>`).join("") : '<p class="dim">Nothing you\'ve asked it to remember yet.</p>';
+  $("cm-notes").querySelectorAll("[data-cm-forget]").forEach((b) => b.onclick = async () => { await api("/api/companion/memory", { forget: r.notes[+b.dataset.cmForget] }); cmLoad(); });
+}
+$("cm-clear").onclick = async () => { if (!confirm("Forget everything the companion remembers, and your conversations?")) return; await api("/api/companion/memory", { clear: true }); $("cm-msg").textContent = "Forgotten"; cmLoad(); };
+document.querySelector('nav button[data-tab="options"]').addEventListener("click", cmLoad);
+
 // Voice companion.
 let cpLoaded = false, cpLogLen = -1;
 const cpBrain = () => document.querySelectorAll(".cp-b").forEach((e) => e.classList.toggle("hide", !e.classList.contains("cp-" + $("cp-brain").value)));
 $("cp-brain").onchange = () => {
   cpBrain();
+  cpDev();
   const b = $("cp-brain").value;
   $("cp-base").placeholder = b === "openai" ? "https://api.openai.com/v1" : "http://localhost:11434/v1 (LM Studio: http://localhost:1234/v1)";
   $("cp-omodel").placeholder = b === "openai" ? "gpt-4o-mini" : "llama3.1";
 };
+$("cp-lgpu").addEventListener("change", () => cpDev());
 const CP_STATE = ["cp.state.off", "cp.state.ready", "cp.state.listening", "cp.state.thinking", "cp.state.speaking"];
+// Downloads for the companion: the model, the voice and the ears (one at a time).
+let LLM = null, llmTimer = null;
+const cpOffline = () => {
+  const off = $("cp-offline").checked;
+  document.querySelectorAll(".cp-off-only").forEach((e) => e.classList.toggle("hide", !off));
+  document.querySelectorAll(".cp-eleven").forEach((e) => e.classList.toggle("hide", off));
+  [...$("cp-brain").options].forEach((o) => { if (o.value === "agent") o.disabled = off; });
+};
+$("cp-offline").onchange = cpOffline;
+// The graphics-card picker: with the downloaded model on the card, on a PC with more than one.
+function cpDev() {
+  const show = $("cp-brain").value === "builtin" && $("cp-lgpu").checked && (LLM?.devices || []).length > 1;
+  $("cp-ldev-row").classList.toggle("hide", !show);
+}
+async function llmLoad() {
+  let r; try { r = await api("/api/llm"); } catch (e) { return; }
+  if (r.ok === false) return;
+  LLM = r;
+  const keep = (id, list, fmt) => { const el = $(id), v = el.value; el.innerHTML = list.map(fmt).join(""); if (v && list.some((x) => x.id === v)) el.value = v; };
+  keep("cp-lmodel", r.models, (m) => `<option value="${esc(m.id)}">${esc(m.name)} · ${m.gb} GB${m.have ? " · downloaded" : ""}</option>`);
+  keep("cp-lvoice", r.voice.voices, (v) => `<option value="${esc(v.id)}">${esc(v.name)} · ${esc(v.about)}${v.have ? " · downloaded" : ""}</option>`);
+  keep("cp-lears", r.voice.ears, (e) => `<option value="${esc(e.id)}">${esc(e.name)} · ${e.mb} MB${e.have ? " · downloaded" : ""}</option>`);
+  const dev = $("cp-ldev"), want = dev.dataset.want ?? dev.value;
+  dev.innerHTML = `<option value="">Automatic</option>` + (r.devices || []).map((d) => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join("");
+  if ([...dev.options].some((o) => o.value === want)) dev.value = want;
+  delete dev.dataset.want;
+  cpDev();
+  const m = r.models.find((x) => x.id === $("cp-lmodel").value);
+  if (m) $("cp-lmodel-note").textContent = `${m.about} Licence: ${m.licence}. Runs with llama.cpp (MIT).`;
+  const v = r.voice.voices.find((x) => x.id === $("cp-lvoice").value);
+  if (v) $("cp-lvoice-note").textContent = `Recordings: ${v.licence}.`;
+  const pct = r.total ? Math.floor(r.done / r.total * 100) : 0;
+  // Each download's bar sits under what it downloads: the model, or the voice and ears. It shows
+  // how far the file under way has come (each file of a download fills it in turn).
+  const kind = r.kind || "model";
+  document.querySelectorAll("[data-dl]").forEach((w) => {
+    const mine = w.dataset.dl === kind;
+    w.classList.toggle("hide", !(r.busy && mine));
+    if (!(r.busy && mine)) return;
+    w.querySelector(".dl-what").textContent = r.what;
+    w.querySelector(".dl-pct").textContent = r.total ? pct + "%" : "";
+    const bar = w.querySelector(".dl-bar");
+    bar.classList.toggle("busy", !r.total);
+    bar.firstElementChild.style.width = (r.total ? pct : 100) + "%";
+    bar.setAttribute("aria-valuenow", String(pct));
+    w.querySelector(".dl-size").textContent = r.total ? `${(r.done / 1e6).toFixed(0)} of ${(r.total / 1e6).toFixed(0)} MB` : (r.done ? `${(r.done / 1e6).toFixed(0)} MB so far` : "");
+  });
+  document.querySelectorAll("[data-dl-msg]").forEach((m) => {
+    const mine = m.dataset.dlMsg === kind && !r.busy;
+    m.textContent = mine ? (r.error ? "Download stopped: " + r.error + " (press Download again to carry on)" : r.what) : "";
+    m.className = "dl-msg " + (mine && r.error ? "warn" : "dim");
+  });
+  ["cp-lmdl", "cp-ldl"].forEach((i) => $(i).disabled = !!r.busy);
+  clearTimeout(llmTimer);
+  if (r.busy) llmTimer = setTimeout(llmLoad, 1000);
+}
+$("cp-lmodel").onchange = llmLoad;
+$("cp-lvoice").onchange = llmLoad;
+$("cp-lmdl").onclick = async () => { const r = await api("/api/llm", { op: "download", model: $("cp-lmodel").value }); if (r.ok === false) document.querySelector('[data-dl-msg="model"]').textContent = r.msg; else llmLoad(); };
+$("cp-lmrm").onclick = async () => { if (!confirm("Remove this model from your PC?")) return; await api("/api/llm", { op: "remove", model: $("cp-lmodel").value }); llmLoad(); };
+$("cp-ldl").onclick = async () => { const r = await api("/api/llm", { op: "voice_download", voice: $("cp-lvoice").value, ears: $("cp-lears").value }); if (r.ok === false) document.querySelector('[data-dl-msg="voice"]').textContent = r.msg; else llmLoad(); };
 async function cpLoad(full) {
   const c = await api("/api/companion");
   if (full || !cpLoaded) {
@@ -1495,6 +2594,16 @@ async function cpLoad(full) {
     $("cp-agent").value = c.agent_id || ""; $("cp-cmodel").value = c.claude_model || "";
     $("cp-base").value = c.openai_base || ""; $("cp-omodel").value = c.openai_model || "";
     $("cp-ptt").value = c.ptt || ""; $("cp-name").value = c.name || ""; $("cp-warn").checked = !!c.warnings; $("cp-react").checked = c.reactions !== false; $("cp-chat").checked = c.chatter !== false; $("cp-strict").checked = !!c.strict_lore; $("cp-quietradio").checked = !!c.quiet_radio; $("cp-fx").value = c.effect || ""; $("cp-vol").value = c.volume ?? 100; $("cp-vol-t").textContent = $("cp-vol").value + "%";
+    $("cp-offline").checked = !!c.offline_voice;
+    await llmLoad();
+    if (c.builtin_model) $("cp-lmodel").value = c.builtin_model;
+    if (c.local_voice) $("cp-lvoice").value = c.local_voice;
+    if (c.local_ears) $("cp-lears").value = c.local_ears;
+    $("cp-lgpu").checked = !!c.builtin_gpu;
+    $("cp-ldev").dataset.want = c.builtin_device || "";
+    $("cp-ldev").value = c.builtin_device || "";
+    cpOffline();
+    llmLoad();
     $("cp-brain").onchange();
   }
   $("cp-msg").textContent = c.error ? c.error : (c.ready ? (CP_STATE[c.state] ? t(CP_STATE[c.state]) : "") : t("cp.need_keys"));
@@ -1516,16 +2625,35 @@ $("cp-voices").onclick = async () => {
   $("cp-msg").textContent = t("cp.voices_n", { n: r.voices.length });
   cpLoad(true);
 };
+$("rd-req-go").onclick = async () => {
+  const song = $("rd-req").value.trim();
+  if (!song) { $("rd-req-msg").textContent = "Type an artist or a song first."; return; }
+  $("rd-req-go").disabled = true; $("rd-req-msg").textContent = "Sending…";
+  const r = await api("/api/radio/request", { song, user: $("rd-req-user").value.trim() });
+  $("rd-req-go").disabled = false;
+  $("rd-req-msg").textContent = r.ok ? r.reply : "Couldn't send it: " + r.msg;
+  if (r.ok) $("rd-req").value = "";
+};
+$("cp-preview").onclick = async () => {
+  const voice = $("cp-offline").checked ? "piper:" + $("cp-lvoice").value : $("cp-voice").value;
+  if (!voice || voice === "piper:") { $("cp-msg").textContent = "Pick a voice first (Load my voices fills the list)."; return; }
+  $("cp-preview").disabled = true;
+  $("cp-msg").textContent = "Playing a preview…";
+  const r = await api("/api/companion/preview", { eleven_key: $("cp-ekey").value.trim(), voice_id: voice, effect: $("cp-fx").value });
+  $("cp-preview").disabled = false;
+  $("cp-msg").textContent = r.ok ? "That's how it sounds. Save to use it." : "Couldn't play it: " + r.msg;
+};
 $("cp-save").onclick = async () => {
   const r = await api("/api/companion", {
     eleven_key: $("cp-ekey").value, claude_key: $("cp-ckey").value, openai_key: $("cp-okey").value,
     voice_id: $("cp-voice").value, brain: $("cp-brain").value, agent_id: $("cp-agent").value, claude_model: $("cp-cmodel").value,
     openai_base: $("cp-base").value, openai_model: $("cp-omodel").value, ptt: $("cp-ptt").value, name: $("cp-name").value, warnings: $("cp-warn").checked, volume: Number($("cp-vol").value),
     reactions: $("cp-react").checked, chatter: $("cp-chat").checked, strict_lore: $("cp-strict").checked, quiet_radio: $("cp-quietradio").checked, effect: $("cp-fx").value,
+    offline_voice: $("cp-offline").checked, local_voice: $("cp-lvoice").value, local_ears: $("cp-lears").value, builtin_model: $("cp-lmodel").value, builtin_gpu: $("cp-lgpu").checked, builtin_device: $("cp-ldev").value,
   });
   ["cp-ekey", "cp-ckey", "cp-okey"].forEach((i) => $(i).value = "");
   await cpLoad(true);
-  $("cp-msg").textContent = r.ready ? t("cp.saved_on") : t("cp.saved_missing");
+  $("cp-msg").textContent = r.ready ? "Saved. The companion is on." : ($("cp-offline").checked ? "Saved, but something's missing: download the voice and ears, and pick a brain (not an ElevenLabs Agent)." : "Saved, but something's missing: an ElevenLabs key, a voice, and the brain's key or agent ID.");
 };
 $("mic-gain").oninput = () => { $("mic-gain-t").textContent = $("mic-gain").value + "%"; };
 $("mic-gain").onchange = () => api("/api/micgain", { gain: Number($("mic-gain").value) });

@@ -8,6 +8,8 @@ const SHIP_YEARS: &str = include_str!("../assets/lore/ship_years.csv");
 const SYSTEM_STARS: &str = include_str!("../assets/lore/system_stars.csv");
 /// date (YYYY-MM-DD), title, event, script (a "This Month in History" piece).
 const TIMELINE: &str = include_str!("../assets/lore/timeline.csv");
+/// keys (names, "|"-separated), source, note: lore from the notes Jade gathers (her notebooks).
+const NOTES: &str = include_str!("../assets/lore/notes.csv");
 
 /// Told to the brain every time.
 pub const SETTING: &str = "The 'verse lies within our own Milky Way galaxy. Its history is Earth's own up to the 2030s, \
@@ -48,6 +50,18 @@ fn said(q: &[String], name: &str) -> bool {
 pub fn for_question(question: &str) -> String {
     let q = words(question);
     let mut out = String::new();
+    // Notes on people, music, places and events, matched by any of their names (at most four).
+    let mut n = 0;
+    for line in NOTES.lines().skip(1) {
+        let f = fields(line);
+        if f.len() < 3 || n >= 4 {
+            continue;
+        }
+        if f[0].split('|').any(|k| !k.trim().is_empty() && said(&q, k.trim())) {
+            out += &format!("[Lore notes: {}] {}\n", f[1], f[2]);
+            n += 1;
+        }
+    }
     for line in SYSTEM_STARS.lines().skip(1) {
         let f = fields(line);
         if f.len() < 9 {
@@ -212,6 +226,18 @@ pub fn quiet_piece(pick: usize, month_now: u32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lore_notes_by_name() {
+        let a = for_question("Who is Sara Vask?");
+        assert!(a.contains("fronts Eridanus"), "{a}");
+        let b = for_question("tell me about the band eridanus");
+        assert!(b.contains("heavy metal supergroup"), "{b}");
+        assert!(!for_question("what's the weather on hurston").contains("Lore notes"));
+        for line in NOTES.lines().skip(1) {
+            assert_eq!(fields(line).len(), 3, "{line}");
+        }
+    }
 
     #[test]
     fn quiet_pieces() {

@@ -75,6 +75,9 @@ pub struct Logbook {
     msn_seq: i32,
     msn_last: String,
     inj: [u8; 6],
+    /// CrimeStat counted from the game's notices this session ("CrimeStat Rating Increased", one
+    /// level each), for when telemetry gives none: cleared by death or a clearing notice.
+    crime: i32,
     flags: u8,
     money_seq: i32,
     money_last: String,
@@ -289,6 +292,7 @@ impl Logbook {
     }
 
     fn died(&mut self, cause: &str, where_: &str, utc_ms: i64, now: Instant) {
+        self.crime = 0;
         if self.last_death.is_some_and(|t| now.duration_since(t).as_secs() < 20) {
             // Already recorded: a cause the log gives a moment later is better than none.
             if self.death_cause.is_empty() && !cause.is_empty() {
@@ -468,6 +472,16 @@ impl Logbook {
     }
 
     fn notice(&mut self, utc_ms: i64, title: &str, text: &str, mission: &str, extras: &mut Extras, at: i64) {
+        let t = title.to_lowercase();
+        if t.starts_with("crimestat") {
+            if t.contains("increase") {
+                self.crime = (self.crime + 1).min(5);
+            } else if t.contains("decrease") || t.contains("reduced") || t.contains("lowered") {
+                self.crime = (self.crime - 1).max(0);
+            } else if t.contains("clear") || t.contains("removed") || t.contains("expunged") || t.contains("pardon") {
+                self.crime = 0;
+            }
+        }
         match title {
             "Received Blueprint" | "Bauplan erhalten" if !text.is_empty() => {
                 let from = if at - self.last_done.0 < 120_000 { self.last_done.1.clone() } else { String::new() };
@@ -552,6 +566,14 @@ impl Logbook {
     }
 
     pub fn publish(&mut self, snap: &mut Snapshot) {
+        // CrimeStat: the game's own figure when telemetry has one, else the count of rises.
+        if self.crime > 0 {
+            let tel = match snap.get(id::CRIMESTAT) {
+                Value::I32(v) => *v,
+                _ => 0,
+            };
+            snap.put(id::CRIMESTAT, Value::I32(tel.max(self.crime)));
+        }
         let s = |v: &str| if v.is_empty() { Value::Absent } else { Value::Str(crate::wire::truncate_utf8(v, 62).to_owned()) };
         snap.put(id::BP_SEQ, Value::I32(self.bp_seq));
         snap.put(id::BP_LAST, s(&self.bp_last));
@@ -641,6 +663,30 @@ mod tests {
         b.handle = "Jade".into();
         b.geid = 2;
         (b, Extras::default())
+    }
+
+    #[test]
+    fn crimestat_from_the_notices_when_telemetry_has_none() {
+        let (mut b, mut x) = book();
+        let now = Instant::now();
+        // As the game writes it (the number in brackets is the notice's id, not the level).
+        b.handle(&note("2026-12-24T01:13:47Z", 2, "CrimeStat Rating Increased", "", ""), &mut x, "", 0, now);
+        let mut snap = Snapshot::empty();
+        snap.put(id::CRIMESTAT, Value::I32(0));
+        b.publish(&mut snap);
+        assert_eq!(snap.get(id::CRIMESTAT), &Value::I32(1));
+        b.handle(&note("2026-12-24T01:40:44Z", 10, "CrimeStat Rating Increased", "", ""), &mut x, "", 0, now);
+        b.publish(&mut snap);
+        assert_eq!(snap.get(id::CRIMESTAT), &Value::I32(2));
+        // Telemetry's own higher figure wins.
+        snap.put(id::CRIMESTAT, Value::I32(4));
+        b.publish(&mut snap);
+        assert_eq!(snap.get(id::CRIMESTAT), &Value::I32(4));
+        // Death clears it.
+        b.handle(&LogEvent::ActorDead { utc_ms: 0, actor: "Jade".into(), zone: String::new() }, &mut x, "", 0, now);
+        let mut s2 = Snapshot::empty();
+        b.publish(&mut s2);
+        assert_eq!(s2.get(id::CRIMESTAT), &Value::Absent);
     }
 
     #[test]

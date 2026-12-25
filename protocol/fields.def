@@ -429,6 +429,33 @@
 0x1624  nav_dest_local       str     The local time at the destination, "09:12" (a place on a planet or moon)
 0x1625  nav_course           f32     Compass: the way you face (in a seat: the ship's heading) or walk (on foot, from your last positions), deg
 0x1626  nav_course_src       u8      Compass: 0 no position, 1 ship heading, 2 walking (course from movement), 3 standing still (north up)
+0x1627  nav_sun_lat          f32     Where the star is overhead on the body you're on now (subsolar point), latitude, deg: the globe's day and night sides
+0x1628  nav_sun_lon          f32     Subsolar point, longitude, deg (the same longitudes as vg_lon)
+0x1629  nav_track            str     Your track on this body this flight, oldest first: "lat,lon;lat,lon;..." (deg, 2 decimals, at most 40 points)
+# --- comms page (2.0): messages from Game.log, newest first -------------------------------------
+0x1630  comms_1              str     Newest message: kind letter, age, '|', text: "A3m|Hangar ready". Kinds: A hangar/ATC, P party, F friend, C contract giver, L law, M medical
+0x1631  comms_2              str     The message before it (same form)
+0x1632  comms_3              str     Older message
+0x1633  comms_4              str     Older message
+0x1634  comms_5              str     Older message
+0x1635  comms_6              str     Oldest message shown
+0x1636  comms_new            i32     Goes up by one for each new message (a panel can flash or buzz)
+# --- LED ticker (2.0): market prices from UEX for HUB75 LED matrix panels -----------------------
+0x1640  ticker_1             str     A ticker item: "CODE|sell price aUEC/SCU|change % since yesterday (blank: not known yet)", e.g. "QUAN|150882|-2.1"
+0x1641  ticker_2             str     Ticker item (same form)
+0x1642  ticker_3             str     Ticker item
+0x1643  ticker_4             str     Ticker item
+0x1644  ticker_5             str     Ticker item
+0x1645  ticker_6             str     Ticker item
+0x1646  ticker_7             str     Ticker item
+0x1647  ticker_8             str     Ticker item
+0x1648  ticker_9             str     Ticker item
+0x1649  ticker_10            str     Ticker item
+0x164A  ticker_age           i32     Minutes since UEX's prices were fetched (-1: not yet)
+0x164B  ticker_panels        u8      How many 64x32 panels are chained (1..4)
+0x164C  ticker_speed         u8      Scroll speed, 1 slow .. 5 fast
+0x164D  ticker_bright        u8      Brightness 5..100 %
+0x164E  ticker_style         u8      0 scroll (big line, a second smaller line below), 1 flip (one whole item at a time)
 
 # --- refinery orders (entered in the app; done ones from Game.log too) and the rock signature helper --
 0x1700  ref_n                u8      Refinery orders listed (0..4)
@@ -601,3 +628,24 @@
 0x1B1D  cpage_w13            str     Widget 14
 0x1B1E  cpage_w14            str     Widget 15
 0x1B1F  cpage_w15            str     Widget 16
+
+# --- 2.0: approach and landing guide ----------------------------------------------------------------
+0x1B40  appr_on              bool    Coming in to land: low (radar altitude under 300 m) and coming down, in a ship
+0x1B41  appr_target_sink     f32     The sink rate to aim for at this height, m/s (slower near the ground)
+0x1B42  appr_tti             f32     Seconds to the ground at the current sink rate
+0x1B43  land_seq             i32     Changes at each touchdown (the panels show its grade)
+0x1B44  land_grade           str     The last touchdown's grade: A, B, C or D
+0x1B45  land_sink            f32     The last touchdown's sink rate, m/s
+0x1B46  land_note            str     What made the grade ("gear up", "fast", "smooth")
+0x1B47  land_last0           str     Recent landings, newest first: "where|sink|grade"
+0x1B48  land_last1           str     The one before
+0x1B49  land_last2           str     And the one before that
+# Your own theme, from the app's Theme designer (2.0). Absent: none made yet.
+0x1B60  utheme_name          str     Your theme's name
+0x1B61  utheme_c1            str     Colours as RRGGBB, comma-separated: bg,panel,panel2,line,text,dim,accent,on_accent
+0x1B62  utheme_c2            str     More colours: accent2,ok,caution,on_caution,warning,on_warning,lamp_off,lamp_off_text,bg2 (bg2 000000: flat)
+0x1B63  utheme_style         str     "frame,gauge,radius,border,flags,font,chrome,shape"
+0x1B64  utheme_rev           i32     Changes whenever the theme does
+0x1B65  utheme_logo_rev      i32     The boot logo (picture kind 8, RGB565A8; absent: none)
+0x1B66  utheme_boot          i32     The logo (or the words below) fades in at power-up: bit 0 on your theme, bit 1 on every theme
+0x1B67  utheme_boot_text     str     Shown under the logo, or alone on panels that take no pictures (your org's name)

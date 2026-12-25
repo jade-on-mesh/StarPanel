@@ -700,7 +700,10 @@ static bool foot_now(void) {
 }
 
 // The pages that make sense on foot, in the order the rail lists them there.
-static const int FOOT_PAGES[] = {PG_SELF, PG_MSN, PG_RES, PG_TRADE, PG_MAP, PG_NAV, PG_WING, PG_PERF, PG_RADIO, PG_MINE, PG_SET};
+static const int FOOT_PAGES[] = {PG_SELF, PG_MSN, PG_RES, PG_TRADE, PG_MAP, PG_NAV, PG_PERF, PG_RADIO, PG_COMMS, PG_MINE, PG_SET, PG_WING};
+// The order the rail lists every page in a vehicle (Wing comes last, below Settings).
+static const int RAIL_PAGES[PG_COUNT] = {PG_FLT, PG_SHIP, PG_CMBT, PG_SYS, PG_QT, PG_WPN, PG_IFCS, PG_OPS, PG_SELF, PG_NAV, PG_MAP, PG_MSN,
+                                         PG_RES, PG_TRADE, PG_LOG, PG_PERF, PG_RADIO, PG_COMMS, PG_MINE, PG_SET, PG_WING};
 #define FOOT_N ((int)(sizeof FOOT_PAGES / sizeof FOOT_PAGES[0]))
 
 static bool s_on_foot;
@@ -738,8 +741,10 @@ static int page_list(int *out) {
     int n = 0;
     bool mine = ui_mine_present();   // your own page, once you've made one in the app
     if (!s_on_foot) {
-        for (int i = 0; i < PG_COUNT; i++)
+        for (int k = 0; k < PG_COUNT; k++) {
+            int i = RAIL_PAGES[k];
             if ((!s_ground || ground_page(i)) && (i != PG_MINE || mine)) out[n++] = i;
+        }
         return n;
     }
     for (int i = 0; i < FOOT_N; i++)
@@ -755,7 +760,7 @@ static bool page_fits(int page) {
     return false;
 }
 
-static int desired_theme(void) {
+static int desired_theme_raw(void) {
     if (s_forced_theme >= 0) return s_forced_theme;
     int night = vmfd_theme_by_code("NIGHT");
     if (g_settings.night_auto && vmfd_b(VF_LIGHT_AMP) && night >= 0) return night;
@@ -770,6 +775,16 @@ static int desired_theme(void) {
         return t;
     }
     return g_settings.fallback < VMFD_THEME_COUNT ? g_settings.fallback : 0;
+}
+
+static int desired_theme(void) {
+    int t = desired_theme_raw();
+    // Your own theme, picked before the app has sent it (a panel just started): the maker's for now.
+    if (t == vmfd_user_theme_index() && !vmfd_user_theme_ready()) {
+        t = vmfd_ui_auto_theme();
+        if (t < 0) t = g_settings.fallback < VMFD_THEME_COUNT - 1 ? g_settings.fallback : 0;
+    }
+    return t;
 }
 
 int vmfd_ui_auto_theme(void) {
@@ -3943,13 +3958,47 @@ static void trip_band_after_page(void) {
     }
 }
 static int s_content_x0;  // and where it starts
+static int s_act_x0 = -1, s_act_w0;  // the buttons' column as the layout made it
+
+// StarTrip's side panels on Vitals: the buttons' column slim, so the injury hologram gets the
+// width (and is as big as on the centre panel).
+static bool slim_buttons(void) { return T->frame == VT_FRAME_ELBOW && !trip_centred() && s_page == PG_SELF && s_content_w0 && s_act_x0 >= 0; }
 
 static void build_page(void) {
     s_trip_panel = 1;  // the first panel takes periwinkle
     lv_obj_clean(s_content);
     lv_obj_clean(s_actions);
     if (s_content_w0) { lv_obj_set_pos(s_content, s_content_x0, lv_obj_get_y(s_content)); lv_obj_set_width(s_content, s_content_w0); lv_obj_remove_flag(s_actions, LV_OBJ_FLAG_HIDDEN); }
+    if (s_content_w0 && s_act_x0 >= 0) { lv_obj_set_x(s_actions, s_act_x0); lv_obj_set_width(s_actions, s_act_w0); }
+    if (slim_buttons()) {
+        int slim = g_compact ? 52 : 74, give = s_act_w0 - slim;
+        if (give > 0) {
+            lv_obj_set_width(s_actions, slim);
+            lv_obj_set_width(s_content, s_content_w0 + give);
+            if (trip_mirrored()) lv_obj_set_x(s_content, s_content_x0 - give);
+            else lv_obj_set_x(s_actions, s_act_x0 + give);
+            lv_obj_update_layout(lv_screen_active());
+        }
+    }
     pages_build(s_page, s_content, s_actions);
+    if (slim_buttons()) {
+        // Small pills with the small font to fit the slim column.
+        for (uint32_t i = 0; i < lv_obj_get_child_count(s_actions); i++) {
+            lv_obj_t *b = lv_obj_get_child(s_actions, (int32_t)i);
+            lv_obj_set_height(b, g_compact ? 24 : 32);
+            lv_obj_set_style_pad_hor(b, 2, 0);
+            lv_obj_set_style_text_font(b, F.small, 0);
+            for (uint32_t k = 0; k < lv_obj_get_child_count(b); k++) {
+                lv_obj_t *l = lv_obj_get_child(b, (int32_t)k);
+                lv_obj_set_style_text_font(l, F.small, 0);
+                if (lv_obj_check_type(l, &lv_label_class)) {
+                    lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
+                    lv_obj_set_width(l, LV_PCT(100));
+                    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+                }
+            }
+        }
+    }
     ui_portrait_fix(s_content);
     if (s_content_w0 && lv_obj_get_child_count(s_actions) == 0) {
         // A page without buttons of its own (TRADE) gets their column too: built again, wider.
@@ -4265,6 +4314,9 @@ static void build_mfd(lv_obj_t *scr) {
         // The top bar reads from the elbow outwards: the clock by the elbow, the name last.
         if (s_trip_row) lv_obj_set_style_flex_flow(s_trip_row, LV_FLEX_FLOW_ROW_REVERSE, 0);
     }
+    lv_obj_update_layout(scr);
+    s_act_x0 = lv_obj_get_x(s_actions);
+    s_act_w0 = lv_obj_get_width(s_actions);
     build_rail();
     build_page();
 }
@@ -6628,8 +6680,9 @@ static void build_overlays(void) {
 }
 
 void ui_rebuild(void) {
-    T = &VMFD_THEMES[s_theme];
+    T = vmfd_theme_at(s_theme);
     s_content_w0 = 0;  // set again by a layout with a column of page buttons
+    s_act_x0 = -1;
     pick_fonts();
     if (s_toast_timer) { lv_timer_delete(s_toast_timer); s_toast_timer = NULL; }
     lv_obj_t *scr = lv_screen_active();
@@ -6666,6 +6719,7 @@ void ui_rebuild(void) {
     if (T->flags & VT_FLAG_SCAN) scanlines(scr);
     build_overlays();
     fx_build(g_layout == VMFD_LAYOUT_MFD ? s_content : NULL);
+    land_build(g_layout == VMFD_LAYOUT_MFD ? s_content : NULL);
     ui_fit_all(scr);
     ui_fit_all(lv_layer_top());
 }
@@ -6936,6 +6990,7 @@ void vmfd_ui_tick(void) {
     threat_tick();
     geiger_tick();
     more_tick();
+    land_tick(s_page);
     item_tick();
     ui_updates_tick();
     auto_page();
@@ -6948,6 +7003,26 @@ void vmfd_ui_tick(void) {
             ui_rebuild_soon();
         }
         was = now_mine;
+    }
+    // Your own theme from the app's Theme designer: taken in whenever it changes; a panel showing
+    // it (or its Settings page, which lists it) is rebuilt.
+    {
+        static int32_t seen = -1;
+        int32_t rev = vmfd_i(VF_UTHEME_REV, -1);
+        if (rev == 0 && seen != 0) {
+            // Deleted in the app: panels showing it go back to their maker's theme.
+            seen = 0;
+            if (vmfd_user_theme_ready()) {
+                vmfd_user_theme_clear();
+                ui_rebuild_soon();
+            }
+        } else if (rev > 0 && rev != seen) {
+            seen = rev;
+            if (vmfd_user_theme_set(vmfd_get_s(VF_UTHEME_NAME), vmfd_get_s(VF_UTHEME_C1), vmfd_get_s(VF_UTHEME_C2),
+                                    vmfd_get_s(VF_UTHEME_STYLE)) == 0 &&
+                (s_theme == vmfd_user_theme_index() || desired_theme() == vmfd_user_theme_index() || s_page == PG_SET))
+                ui_rebuild_soon();
+        }
     }
     update_chrome();
     if (g_layout == VMFD_LAYOUT_MFD) {
@@ -7131,7 +7206,7 @@ void vmfd_ui_init(vmfd_layout_t layout, int w, int h) {
 }
 
 int vmfd_theme_count(void) { return VMFD_THEME_COUNT; }
-const char *vmfd_theme_name(int i) { return (i >= 0 && i < VMFD_THEME_COUNT) ? VMFD_THEMES[i].name : ""; }
+const char *vmfd_theme_name(int i) { return (i >= 0 && i < VMFD_THEME_COUNT) ? vmfd_theme_at(i)->name : ""; }
 const char *vmfd_theme_code(int i) { return (i >= 0 && i < VMFD_THEME_COUNT) ? VMFD_THEMES[i].code : ""; }
 void vmfd_ui_force_theme(int index) { s_forced_theme = index; }
 void vmfd_ui_set_trip_layout(int layout) {

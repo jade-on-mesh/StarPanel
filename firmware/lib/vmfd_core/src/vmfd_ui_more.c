@@ -314,6 +314,8 @@ static struct {
     // radio
     lv_obj_t *rd_box, *rd_art, *rd_disc, *rd_station, *rd_title, *rd_status, *rd_wave;
     int32_t rd_art_gen;
+    // comms
+    lv_obj_t *cm_row[6], *cm_kind[6], *cm_text[6], *cm_age[6], *cm_none;
 } M;
 
 // ---- Combat ---------------------------------------------------------------------------------------------
@@ -1928,6 +1930,8 @@ static void rd_wave_cb(lv_event_t *e) {
     }
 }
 
+static void rd_wave_tap_cb(lv_event_t *e);
+
 static void build_radio(void) {
     lv_obj_t *col = ui_box(s_content);
     lv_obj_set_size(col, LV_PCT(100), LV_PCT(100));
@@ -1971,11 +1975,19 @@ static void build_radio(void) {
     lv_obj_set_height(M.rd_wave, 1);
     lv_obj_set_flex_grow(M.rd_wave, 2);
     lv_obj_add_event_cb(M.rd_wave, rd_wave_cb, LV_EVENT_DRAW_MAIN, NULL);
+    // A tap on the waveform or equaliser: the next style (bars, fine, equaliser), for every panel.
+    lv_obj_add_flag(M.rd_wave, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(M.rd_wave, rd_wave_tap_cb, LV_EVENT_CLICKED, NULL);
     ui_action_btn(s_rail, "Play", "starscreen_radio_play", NULL, BTN_TAP);
     ui_action_btn(s_rail, "Stop", "starscreen_radio_stop", NULL, BTN_TAP);
     ui_action_btn(s_rail, "Vol +", "starscreen_radio_up", NULL, BTN_TAP);
     ui_action_btn(s_rail, "Vol -", "starscreen_radio_down", NULL, BTN_TAP);
     M.rd_art_gen = -1;
+}
+
+static void rd_wave_tap_cb(lv_event_t *e) {
+    (void)e;
+    vmfd_send_action("starscreen_radio_wave", 0);
 }
 
 static void update_radio(void) {
@@ -2023,6 +2035,82 @@ static void update_radio(void) {
     lv_obj_invalidate(M.rd_wave);
 }
 
+// ---- Comms: what Game.log records (party, friends, the hangar, contract givers, the law) -------------------
+
+static void comms_atc_cb(lv_event_t *e) {
+    (void)e;
+    vmfd_send_action("v_atc_request", 0);
+}
+
+static void build_comms(void) {
+    int gap = UI_PAD;
+    lv_obj_t *col = ui_box(s_content);
+    lv_obj_set_size(col, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_flex_flow(col, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(col, g_compact ? 2 : 4, 0);
+    lv_obj_t *list = panel(col, "messages", 1, true);
+    M.cm_none = ui_label(list, F.body, T->dim, "No messages yet. Party invites, the hangar queue, contract givers and the law show up here.");
+    lv_obj_set_width(M.cm_none, LV_PCT(100));
+    lv_label_set_long_mode(M.cm_none, LV_LABEL_LONG_WRAP);
+    for (int i = 0; i < 6; i++) {
+        lv_obj_t *r = ui_box(list);
+        M.cm_row[i] = r;
+        lv_obj_set_size(r, LV_PCT(100), LV_SIZE_CONTENT);
+        lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(r, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_column(r, 8, 0);
+        lv_obj_set_style_pad_ver(r, g_compact ? 2 : 5, 0);
+        lv_obj_set_style_border_side(r, LV_BORDER_SIDE_BOTTOM, 0);
+        lv_obj_set_style_border_width(r, 1, 0);
+        lv_obj_set_style_border_color(r, lv_color_hex(T->line), 0);
+        M.cm_kind[i] = ui_chip(r, "");
+        lv_obj_set_width(M.cm_kind[i], g_compact ? 64 : 92);
+        M.cm_text[i] = ui_label(r, g_compact ? F.small : F.body, T->text, "");
+        lv_obj_set_flex_grow(M.cm_text[i], 1);
+        lv_obj_set_width(M.cm_text[i], 1);
+        one_line(M.cm_text[i]);
+        M.cm_age[i] = ui_label(r, F.small, T->dim, "");
+        lv_obj_add_flag(r, LV_OBJ_FLAG_HIDDEN);
+    }
+    lv_obj_t *btns = ui_box(col);
+    lv_obj_set_size(btns, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(btns, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(btns, gap, 0);
+    lv_obj_t *atc = cmd_btn(btns, "Request landing", comms_atc_cb, NULL, 1, g_compact ? 26 : 34);
+    lv_obj_set_width(atc, g_compact ? 150 : 230);
+}
+
+static void update_comms(void) {
+    static const struct { char k; const char *name; int sev; } KINDS[] = {
+        {'A', "HANGAR", SEV_OK}, {'P', "PARTY", SEV_GOOD}, {'F', "FRIEND", SEV_GOOD},
+        {'C', "CONTRACT", SEV_OK}, {'L', "LAW", SEV_WARNING}, {'M', "MEDICAL", SEV_CAUTION},
+    };
+    static const uint16_t ROWS[6] = {VF_COMMS_1, VF_COMMS_2, VF_COMMS_3, VF_COMMS_4, VF_COMMS_5, VF_COMMS_6};
+    int shown = 0;
+    for (int i = 0; i < 6; i++) {
+        const char *v = vmfd_get_s(ROWS[i]);
+        const char *bar = v ? strchr(v, '|') : NULL;
+        if (!v || !*v || !bar) { lv_obj_add_flag(M.cm_row[i], LV_OBJ_FLAG_HIDDEN); continue; }
+        lv_obj_remove_flag(M.cm_row[i], LV_OBJ_FLAG_HIDDEN);
+        shown++;
+        const char *name = "NOTE";
+        int sev = SEV_NONE;
+        for (size_t k = 0; k < sizeof KINDS / sizeof KINDS[0]; k++)
+            if (KINDS[k].k == v[0]) { name = KINDS[k].name; sev = KINDS[k].sev; }
+        ui_chip_set(M.cm_kind[i], name, sev);
+        char age[8] = "";
+        size_t n = (size_t)(bar - v - 1);
+        if (n >= sizeof age) n = sizeof age - 1;
+        memcpy(age, v + 1, n);
+        age[n] = 0;
+        ui_set_text(M.cm_age[i], age);
+        ui_set_text(M.cm_text[i], bar + 1);
+    }
+    if (shown) lv_obj_add_flag(M.cm_none, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_remove_flag(M.cm_none, LV_OBJ_FLAG_HIDDEN);
+    hide_overflow(lv_obj_get_parent(M.cm_row[0]));   // small screens: whole rows only
+}
+
 // ---- Entry points -------------------------------------------------------------------------------------------
 
 void more_build(int page, lv_obj_t *content, lv_obj_t *rail) {
@@ -2038,6 +2126,7 @@ void more_build(int page, lv_obj_t *content, lv_obj_t *rail) {
         case PG_WING: build_wing(); break;
         case PG_LOG: build_log(); break;
         case PG_RADIO: build_radio(); break;
+        case PG_COMMS: build_comms(); break;
         default: break;
     }
 }
@@ -2051,6 +2140,7 @@ void more_update(int page) {
         case PG_WING: update_wing(); break;
         case PG_LOG: update_log(); break;
         case PG_RADIO: update_radio(); break;
+        case PG_COMMS: update_comms(); break;
         default: break;
     }
 }

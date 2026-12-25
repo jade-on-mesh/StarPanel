@@ -121,6 +121,8 @@ bool ui_mine_present(void);         // your own page (2.0): one is made in the a
 const char *ui_mine_title(void);
 void ui_mine_build(lv_obj_t *content, lv_obj_t *rail);
 void ui_mine_update(void);
+void land_build(lv_obj_t *content);   // the approach and landing card (2.0)
+void land_tick(int page);
 int32_t ui_lamp_state(uint16_t field);
 void ui_show_page_later(int page);
 void ui_save_settings(void);
@@ -154,7 +156,7 @@ int st_esp(void);
 int st_gsafe(void);
 
 // MFD pages (vmfd_ui_pages.c).
-enum { PG_FLT, PG_SHIP, PG_CMBT, PG_SYS, PG_QT, PG_WPN, PG_IFCS, PG_OPS, PG_SELF, PG_NAV, PG_MAP, PG_MSN, PG_RES, PG_TRADE, PG_WING, PG_LOG, PG_PERF, PG_RADIO, PG_MINE, PG_SET, PG_COUNT };
+enum { PG_FLT, PG_SHIP, PG_CMBT, PG_SYS, PG_QT, PG_WPN, PG_IFCS, PG_OPS, PG_SELF, PG_NAV, PG_MAP, PG_MSN, PG_RES, PG_TRADE, PG_WING, PG_LOG, PG_PERF, PG_RADIO, PG_COMMS, PG_MINE, PG_SET, PG_COUNT };
 extern const char *const PAGE_NAMES[PG_COUNT];
 extern const char *const PAGE_TITLES[PG_COUNT];
 void pages_build(int page, lv_obj_t *content, lv_obj_t *rail);

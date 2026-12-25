@@ -5,6 +5,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 
 #define T(...) {__VA_ARGS__}
 
@@ -256,9 +257,86 @@ const vmfd_theme_t VMFD_THEMES[] = {
       .lamp_off = 0x1A1A1A, .lamp_off_text = 0xD0D0D0,
       .frame = VT_FRAME_PLAIN, .gauge = VT_GAUGE_BAR, .radius = 6, .border = 3,
       .flags = VT_FLAG_UPPER | VT_FLAG_BIG | VT_FLAG_SHAPES },
+
+    // Your own theme, from the app's Theme designer. This entry stands in for it until the app has
+    // sent one (vmfd_theme_at gives the real one); it stays last, so saved choices keep their place.
+    { .code = "USER", .name = "Your theme", .makers = "",
+      .bg = 0x0A0F14, .panel = 0x121A22, .panel2 = 0x1C2733, .line = 0x3A5068,
+      .text = 0xEEF2F6, .dim = 0xA8B8C8, .accent = 0x7CC4FF, .on_accent = 0x06121E, .accent2 = 0xB8E0FF,
+      .ok = 0x6FE3A0, .caution = 0xF2D04A, .on_caution = 0x1A1404, .warning = 0xFF6A6A, .on_warning = 0x1E0606,
+      .lamp_off = 0x121A22, .lamp_off_text = 0xC8D4E0,
+      .frame = VT_FRAME_ROUNDED, .gauge = VT_GAUGE_ARC, .radius = 6, .border = 1, .flags = VT_FLAG_UPPER },
 };
 
 const int VMFD_THEME_COUNT = (int)(sizeof VMFD_THEMES / sizeof VMFD_THEMES[0]);
+
+// ---- Your own theme ----------------------------------------------------------------------------
+
+// On the heap once the app sends one: static RAM is tight on the CYDs.
+typedef struct { vmfd_theme_t t; char name[32]; } user_theme_t;
+static user_theme_t *s_user;
+static bool s_user_set;
+
+int vmfd_user_theme_index(void) { return VMFD_THEME_COUNT - 1; }
+bool vmfd_user_theme_ready(void) { return s_user_set; }
+
+const vmfd_theme_t *vmfd_theme_at(int i) {
+    if (i < 0 || i >= VMFD_THEME_COUNT) i = 0;
+    if (i == VMFD_THEME_COUNT - 1 && s_user_set && s_user) return &s_user->t;
+    return &VMFD_THEMES[i];
+}
+
+static int hex_list(const char *s, uint32_t *out, int n) {
+    int got = 0;
+    while (s && *s && got < n) {
+        char *end;
+        unsigned long v = strtoul(s, &end, 16);
+        if (end == s) return -1;
+        out[got++] = (uint32_t)(v & 0xFFFFFF);
+        s = *end == ',' ? end + 1 : end;
+        if (*end && *end != ',') return -1;
+    }
+    return got;
+}
+
+void vmfd_user_theme_clear(void) { s_user_set = false; }
+
+int vmfd_user_theme_set(const char *name, const char *c1, const char *c2, const char *style) {
+    uint32_t a[8], b[9];
+    long st[8];
+    if (hex_list(c1, a, 8) != 8 || hex_list(c2, b, 9) != 9 || !style) return -1;
+    const char *p = style;
+    for (int i = 0; i < 8; i++) {
+        char *end;
+        st[i] = strtol(p, &end, 10);
+        if (end == p) return -1;
+        p = *end == ',' ? end + 1 : end;
+    }
+    if (!s_user) s_user = (user_theme_t *)calloc(1, sizeof *s_user);
+    if (!s_user) return -1;
+    vmfd_theme_t t = VMFD_THEMES[VMFD_THEME_COUNT - 1];
+    t.name = s_user->name;
+    t.bg = a[0]; t.panel = a[1]; t.panel2 = a[2]; t.line = a[3];
+    t.text = a[4]; t.dim = a[5]; t.accent = a[6]; t.on_accent = a[7];
+    t.accent2 = b[0]; t.ok = b[1]; t.caution = b[2]; t.on_caution = b[3]; t.warning = b[4]; t.on_warning = b[5];
+    t.lamp_off = b[6]; t.lamp_off_text = b[7]; t.bg2 = b[8];
+    // Only the shapes any theme may use: none of a maker's own chrome variants.
+    t.frame = (uint8_t)(st[0] >= 0 && st[0] <= VT_FRAME_GLASS ? st[0] : VT_FRAME_PLAIN);
+    t.gauge = (uint8_t)(st[1] >= 0 && st[1] <= VT_GAUGE_BAR ? st[1] : VT_GAUGE_ARC);
+    t.radius = (uint8_t)(st[2] >= 0 && st[2] <= 24 ? st[2] : 6);
+    t.border = (uint8_t)(st[3] >= 0 && st[3] <= 4 ? st[3] : 1);
+    t.flags = (uint16_t)(st[4] & 0xFF);
+    t.font = (uint8_t)(st[5] >= 0 && st[5] <= VT_FONT_KODE ? st[5] : VT_FONT_MONTSERRAT);
+    t.chrome = (uint8_t)(st[6] == VT_CHROME_STD ? VT_CHROME_STD : VT_CHROME_RAIL);
+    t.shape = (uint8_t)(st[7] >= 0 && st[7] <= VT_SHAPE_PILL && st[7] != VT_SHAPE_TAB_L && st[7] != VT_SHAPE_TAB_R ? st[7] : VT_SHAPE_RECT);
+    t.variant = VT_VAR_NONE;
+    // Text that can't be read never reaches the screen (the app checks the same before saving).
+    if (vmfd_theme_check(&t, NULL, 0) > 0) return -2;
+    snprintf(s_user->name, sizeof s_user->name, "%s", name && *name ? name : "Your theme");
+    s_user->t = t;
+    s_user_set = true;
+    return 0;
+}
 
 int vmfd_theme_for_maker(const char *code) {
     if (!code || !*code) return -1;

@@ -8,6 +8,11 @@
 mod body;
 mod coord;
 mod custompage;
+mod usertheme;
+mod voicecat;
+mod watches;
+mod orglogo;
+mod landing;
 mod demo;
 mod extras;
 mod fields_gen;
@@ -20,6 +25,9 @@ mod rig;
 mod gamedata;
 mod flightcalc;
 mod threat;
+mod comms;
+mod lights;
+mod ticker;
 mod combat;
 mod debrief;
 mod sessions;
@@ -30,6 +38,7 @@ mod cigstatus;
 mod panels;
 mod planet;
 mod passphrase;
+mod plan;
 mod paths;
 mod recorder;
 mod shipmodel;
@@ -47,8 +56,11 @@ mod voiceaudio;
 mod vosk;
 mod companion;
 mod crew;
+mod instructor;
 mod itemfinder;
 mod uexask;
+mod localllm;
+mod localvoice;
 mod lore;
 mod lorebook;
 mod loot;
@@ -166,6 +178,9 @@ struct Args {
     /// Don't move pages to fit the situation (on foot, combat, quantum, trading, a new contract...).
     #[arg(long)]
     no_situation: bool,
+    /// The approach and landing card on Flight and Navigation, and landing grades (off unless set).
+    #[arg(long)]
+    landing_guide: bool,
     /// Stop after this many seconds (handy with --record-wire).
     #[arg(long, value_name = "SECS")]
     seconds: Option<u64>,
@@ -186,6 +201,9 @@ struct Args {
     /// No longer needed (panels don't swap unless --swap); kept so old shortcuts still start.
     #[arg(long, hide = true)]
     no_swap: bool,
+    /// The panel voice page changes go to, by port ("COM12"); otherwise the panel touched last.
+    #[arg(long, value_name = "PORT")]
+    voice_panel: Option<String>,
 
     /// Don't record flights.
     #[arg(long)]
@@ -576,6 +594,7 @@ async fn main() -> Result<()> {
     let roles = args.roles.iter().filter_map(|r| coord::parse_role(r)).collect();
     let mirrors = args.mirrors.iter().map(|m| m.split(',').map(|p| p.trim().to_owned()).filter(|p| !p.is_empty()).collect()).collect();
     let coord = Arc::new(std::sync::Mutex::new(coord::Coord::new(roles, mirrors, args.swap && !args.no_swap)));
+    coord.lock().expect("coord").voice_panel = args.voice_panel.clone().unwrap_or_default().trim().to_owned();
     let shared = panels::Shared { coord: Arc::clone(&coord), cmds: cmd_tx.clone(), updater: updater.clone() };
     let (upd_tx, upd_rx) = std::sync::mpsc::channel::<u8>();
     {
@@ -638,6 +657,9 @@ async fn main() -> Result<()> {
                         }
                         "down" => {
                             radio::nudge(&dd, false);
+                        }
+                        "wave" => {
+                            tracing::info!("radio: waveform style now {}", radio::next_wave(&dd));
                         }
                         _ => {}
                     }
@@ -847,6 +869,10 @@ async fn main() -> Result<()> {
     let mut logbook = logbook::Logbook::new(&paths::data_dir());
     let mut flightcalc = flightcalc::FlightCalc::new(&paths::data_dir());
     let mut threat = threat::Threat::default();
+    let mut comms = comms::Comms::default();
+    let mut room_lights = lights::Lights::start(&paths::data_dir());
+    let mut ticker = ticker::Ticker::new(&paths::data_dir());
+    let mut comms_say: Option<String> = None;
     let mut combat = combat::Combat::new();
     let mut debrief = debrief::Debrief::new();
     let mut sessions = sessions::Sessions::new(&paths::data_dir());
@@ -942,6 +968,8 @@ async fn main() -> Result<()> {
         _ => None,
     };
     voiceaudio::MIC_GAIN.store(args.mic_gain.clamp(25, 400), std::sync::atomic::Ordering::Relaxed);
+    // The companion's name works as a call ("Nova?" → "Yes?") when the companion is set up.
+    *voice::CALL_NAME.lock().expect("call name") = companion::load_settings(&paths::data_dir()).config().map(|c| c.name).unwrap_or_default();
     let mut voice = if args.voice || args.speech {
         match voice::Voice::start(&args.wake, args.voice, args.tts_voice.as_deref(), args.mic.as_deref(), &args.voice_engine, &paths::data_dir(), args.tts_volume) {
             Ok(v) => {
@@ -959,6 +987,7 @@ async fn main() -> Result<()> {
     // The voice companion (ElevenLabs voice, your choice of brain); settings from the app.
     let data_dir = paths::data_dir();
     let _ = radio::load(&data_dir);   // the panels' waveform style, the volume
+    companion::load_settings(&data_dir).start_builtin(&data_dir);
     let mut companion = companion::load_settings(&data_dir).config().map(|c| companion::Companion::start(c, data_dir.clone()));
     if companion.is_some() && voice.is_none() {
         // Answers about your own game are said by the Windows voice, so start it to speak.
@@ -974,12 +1003,16 @@ async fn main() -> Result<()> {
     // "Gear down below 400 meters": the height it waits for. "Launch missile": when to launch
     // (a moment after missile mode).
     let mut actions_logged = 0usize;
+    let mut landing = landing::Guide::new(&data_dir);
+    let mut instructor = instructor::Instructor::new(&data_dir);
     let (mut gear_armed, mut missile_at): (Option<u32>, Option<std::time::Instant>) = (None, None);
     // "Stay alive": when the mouse was last nudged (None: off). "Panic mode": actions still to press, and when.
     let mut stay_alive: Option<std::time::Instant> = None;
     // "Jump": waiting for the quantum drive to spool before holding engage, until this time.
     let mut jump_until: Option<std::time::Instant> = None;
     let mut later: std::collections::VecDeque<(std::time::Instant, &'static str, u16)> = std::collections::VecDeque::new();
+    // Automatic voice commands ("gear up above fifty meters", "shields up if we're hit").
+    let mut watches = watches::Watches::new();
     let mut demo_logged: f32 = -1.0;
 
     // Publish loop.
@@ -1165,6 +1198,11 @@ async fn main() -> Result<()> {
                         refinery::BOOK.lock().expect("refinery").log_says_done(line);
                         continue;
                     }
+                    if comms.note_log(&e, now) {
+                        if let Some(say) = comms.spoken.take() {
+                            comms_say = Some(say.to_owned());
+                        }
+                    }
                     body.worn.note_log(&e, &logbook.handle);
                     if logbook.handle(&e, &mut extras, &where_, game_ms, now) {
                         if let Some(d) = director.as_mut() {
@@ -1222,6 +1260,7 @@ async fn main() -> Result<()> {
                 flightcalc.apply(&mut snap, now);
                 combat.apply(&mut snap, now);
                 threat.apply(&mut snap, now);
+                comms.apply(&mut snap, now);
                 mining::publish_advice(&mut snap);
                 {
                     let gd = gamedata::current();
@@ -1329,7 +1368,7 @@ async fn main() -> Result<()> {
                     companion::IN_GAME.store(is_game || veh || qt, std::sync::atomic::Ordering::Relaxed);
                     *companion::BRIEF.lock().expect("brief") = format!("{} {}", voice::status_report(&snap), navigator::spoken());
                 }
-                if let Some(a) = announcer.check(&snap, now).or(warn) {
+                if let Some(a) = announcer.check(&snap, now).or(warn).or_else(|| comms_say.take()) {
                     match &companion {
                         Some(c) if c.takes_warning(&a) => {
                             let _ = c.tx.send(companion::Req::Fixed(a));
@@ -1349,7 +1388,9 @@ async fn main() -> Result<()> {
 
         // The voice companion: settings changed in the app, push-to-talk, and its local questions.
         if companion::RELOAD.swap(false, std::sync::atomic::Ordering::Relaxed) {
+            companion::load_settings(&data_dir).start_builtin(&data_dir);
             companion = companion::load_settings(&data_dir).config().map(|c| companion::Companion::start(c, data_dir.clone()));
+            *voice::CALL_NAME.lock().expect("call name") = companion.as_ref().map(|c| c.cfg.name.clone()).unwrap_or_default();
             if companion.is_none() {
                 companion::STATUS.lock().expect("companion").state = 0;
             } else if voice.is_none() {
@@ -1366,9 +1407,12 @@ async fn main() -> Result<()> {
             while let Ok(o) = c.rx.try_recv() {
                 let text = match o {
                     companion::Out::Command(t) => {
-                        match voice::command_by_text(&t, &args.wake) {
-                            Some((phrase, cmd)) => todo.push((phrase, cmd, true)),
-                            None => tracing::info!("voice companion: \"{t}\" isn't a command StarScreen knows"),
+                        let found = voice::commands_by_text(&t, &args.wake);
+                        if found.is_empty() {
+                            tracing::info!("voice companion: \"{t}\" isn't a command StarScreen knows");
+                        }
+                        for (phrase, cmd) in found {
+                            todo.push((phrase, cmd, true));
                         }
                         continue;
                     }
@@ -1432,7 +1476,7 @@ async fn main() -> Result<()> {
                     voice::Heard::Phrase(text, conf) => {
                         voice::DIAG.lock().expect("voice diag").last = format!("\"{text}\" ({:.0}%)", conf * 100.0);
                         let Some((phrase, cmd)) = v.command_for(&text) else { continue };
-                        if conf < 0.45 {
+                        if conf < if voice::is_call(&text) { voice::CALL_MIN_CONF } else { 0.45 } {
                             tracing::info!("voice: heard \"{text}\" but not clearly enough ({conf:.2})");
                             continue;
                         }
@@ -1528,6 +1572,75 @@ async fn main() -> Result<()> {
                         let req = ActionRequest { panel: "voice".into(), action: action.into(), hold_ms: ms, reply: Box::new(|_| {}) };
                         let _ = act_tx.try_send(req);
                     }
+                    voice::Cmd::Seq(steps) => {
+                        later.clear();
+                        let mut at = now;
+                        for &(action, after, hold) in steps {
+                            at += Duration::from_millis(u64::from(after));
+                            later.push_back((at, action, hold));
+                        }
+                    }
+                    voice::Cmd::Watch(w, n) => {
+                        let mut line = watches.arm(w, n);
+                        if w.combat() {
+                            line.push_str(" Say cancel to stop it.");
+                        }
+                        if !from_companion {
+                            match &companion {
+                                Some(c) => {
+                                    let _ = c.tx.send(companion::Req::Say(line));
+                                }
+                                None => v.say(&line),
+                            }
+                        }
+                    }
+                    voice::Cmd::Unwatch(w) => {
+                        let line = watches.cancel(w);
+                        match &companion {
+                            Some(c) => {
+                                let _ = c.tx.send(companion::Req::Say(line));
+                            }
+                            None => v.say(&line),
+                        }
+                    }
+                    voice::Cmd::ListWatches => {
+                        let line = watches.describe();
+                        match &companion {
+                            Some(c) => {
+                                let _ = c.tx.send(companion::Req::Say(line));
+                            }
+                            None => v.say(&line),
+                        }
+                    }
+                    voice::Cmd::RadioRequest(song) => {
+                        // Under your name in the game (the station's DJ says who asked).
+                        let user = match live.get(fields_gen::id::PLAYER) {
+                            wire::Value::Str(p) if !p.is_empty() => p.clone(),
+                            _ => orglogo::boot(&data_dir).rsi_handle,
+                        };
+                        let song = song.to_owned();
+                        let say_tx = companion.as_ref().map(|c| c.tx.clone());
+                        tracing::info!("radio: requesting \"{song}\" for {user}");
+                        std::thread::spawn(move || {
+                            let line = match radio::request(&song, &user) {
+                                Ok(r) => r,
+                                Err(e) => format!("The People's Radio didn't take the request: {e:#}"),
+                            };
+                            tracing::info!("radio request: {line}");
+                            match say_tx {
+                                Some(tx) => {
+                                    let _ = tx.send(companion::Req::Say(line));
+                                }
+                                None => *voice::SAY_LATER.lock().expect("say later") = Some(line),
+                            }
+                        });
+                    }
+                    voice::Cmd::Say(text) => match &companion {
+                        Some(c) => {
+                            let _ = c.tx.send(companion::Req::Say(text.to_owned()));
+                        }
+                        None => v.say(text),
+                    },
                     voice::Cmd::Jump => {
                         // Quantum mode first if the drive isn't spooling or spooled yet, then engage
                         // is held (B) once it's spooled (or after 15 s, when it's tried anyway).
@@ -1595,6 +1708,12 @@ async fn main() -> Result<()> {
                         }
                         None => v.say(&navigator::spoken()),
                     },
+                    voice::Cmd::SongAsk => match &companion {
+                        Some(c) => {
+                            let _ = c.tx.send(companion::Req::AskSong);
+                        }
+                        None => v.say("Song requests need the voice companion. Turn it on in the app, or say: tell the people's radio to play, then the song."),
+                    },
                     voice::Cmd::Talk => match &companion {
                         Some(c) => {
                             let _ = c.tx.send(companion::Req::Listen { ptt: false });
@@ -1643,6 +1762,39 @@ async fn main() -> Result<()> {
                             v.say("Gear down.");
                         }
                     }
+                }
+            }
+        }
+        // An answer that came back on another thread (the radio's request desk).
+        if let Some(line) = voice::SAY_LATER.lock().expect("say later").take() {
+            if let Some(v) = &mut voice {
+                v.say(&line);
+            }
+        }
+        // The automatic commands: what they press, say or switch.
+        {
+            let now_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
+            for fx in watches.tick(&live, now, now_ms) {
+                match fx {
+                    watches::Fx::Press(action, hold) => {
+                        tracing::info!("watch: {action}");
+                        let req = ActionRequest { panel: "voice".into(), action: action.into(), hold_ms: hold.min(u32::from(u16::MAX)) as u16, reply: Box::new(|_| {}) };
+                        let _ = act_tx.try_send(req);
+                    }
+                    watches::Fx::Say(line) => match &companion {
+                        Some(c) => {
+                            let _ = c.tx.send(companion::Req::Say(line));
+                        }
+                        None => {
+                            if let Some(v) = &mut voice {
+                                v.say(&line);
+                            }
+                        }
+                    },
+                    watches::Fx::Radio(0) => radio::play(&data_dir),
+                    watches::Fx::Radio(_) => radio::stop(),
+                    watches::Fx::StayAliveOff => stay_alive = None,
+                    watches::Fx::RecordStart => rec.command(6, 0, 0.0),
                 }
             }
         }
@@ -1767,12 +1919,25 @@ async fn main() -> Result<()> {
             }
         }
         nav.tick(&live);
+        instructor.tick(&live, now);
+        room_lights.tick(&live, now);
+        if args.landing_guide {
+            landing.tick(&live, now);
+        }
         {
             let vg_live = matches!(snap.get(fields_gen::id::VG_STATE), wire::Value::U8(3)) && matches!(snap.get(fields_gen::id::VG_SPOT_SRC), wire::Value::U8(1..=2));
             let maps = planet_maps.lock().expect("maps");
             nav.publish(&mut snap, vg_live, &maps);
         }
+        ticker.apply(&mut snap, now);
         published.planet[3] = nav.points();
+        // The evening planner: learns quantum jumps, and moves a running route on at each stop.
+        if let Some(next) = plan::tick(&data_dir, &live, &snap, nav.arrived_at().as_deref()) {
+            if let Some(t) = navigator::Target::parse(&next) {
+                tracing::info!("evening plan: on to {next}");
+                nav.command(navigator::Cmd::Set(t));
+            }
+        }
         // Refinery orders, and the rock signature helper.
         if let Some(say) = refinery.tick() {
             tracing::info!("{say}");
@@ -1962,6 +2127,11 @@ async fn main() -> Result<()> {
         let radio_on = radio::PLAYING.load(std::sync::atomic::Ordering::Relaxed);
         snap.put(fields_gen::id::RADIO_ON, wire::Value::Bool(radio_on));
         custompage::publish(&data_dir, &mut snap);
+        usertheme::publish(&data_dir, &mut snap);
+        published.planet[8] = orglogo::publish(&data_dir, &mut snap);
+        if args.landing_guide {
+            landing.publish(&live, &mut snap);
+        }
         snap.put(fields_gen::id::RADIO_WAVE_STYLE, wire::Value::U8(radio::wave_style()));
         snap.put(fields_gen::id::RADIO_EQ, radio::eq_now().map_or(wire::Value::Absent, wire::Value::Str));
         match radio::wave_now() {

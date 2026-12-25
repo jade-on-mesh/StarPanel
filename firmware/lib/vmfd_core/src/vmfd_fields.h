@@ -384,6 +384,31 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_NAV_DEST_LOCAL         0x1624  /* str: The local time at the destination, "09:12" (a place on a planet or moon) */
 #define VF_NAV_COURSE             0x1625  /* f32: Compass: the way you face (in a seat: the ship's heading) or walk (on foot, from your last positions), deg */
 #define VF_NAV_COURSE_SRC         0x1626  /* u8: Compass: 0 no position, 1 ship heading, 2 walking (course from movement), 3 standing still (north up) */
+#define VF_NAV_SUN_LAT            0x1627  /* f32: Where the star is overhead on the body you're on now (subsolar point), latitude, deg: the globe's day and night sides */
+#define VF_NAV_SUN_LON            0x1628  /* f32: Subsolar point, longitude, deg (the same longitudes as vg_lon) */
+#define VF_NAV_TRACK              0x1629  /* str: Your track on this body this flight, oldest first: "lat,lon;lat,lon;..." (deg, 2 decimals, at most 40 points) */
+#define VF_COMMS_1                0x1630  /* str: Newest message: kind letter, age, '|', text: "A3m|Hangar ready". Kinds: A hangar/ATC, P party, F friend, C contract giver, L law, M medical */
+#define VF_COMMS_2                0x1631  /* str: The message before it (same form) */
+#define VF_COMMS_3                0x1632  /* str: Older message */
+#define VF_COMMS_4                0x1633  /* str: Older message */
+#define VF_COMMS_5                0x1634  /* str: Older message */
+#define VF_COMMS_6                0x1635  /* str: Oldest message shown */
+#define VF_COMMS_NEW              0x1636  /* i32: Goes up by one for each new message (a panel can flash or buzz) */
+#define VF_TICKER_1               0x1640  /* str: A ticker item: "CODE|sell price aUEC/SCU|change % since yesterday (blank: not known yet)", e.g. "QUAN|150882|-2.1" */
+#define VF_TICKER_2               0x1641  /* str: Ticker item (same form) */
+#define VF_TICKER_3               0x1642  /* str: Ticker item */
+#define VF_TICKER_4               0x1643  /* str: Ticker item */
+#define VF_TICKER_5               0x1644  /* str: Ticker item */
+#define VF_TICKER_6               0x1645  /* str: Ticker item */
+#define VF_TICKER_7               0x1646  /* str: Ticker item */
+#define VF_TICKER_8               0x1647  /* str: Ticker item */
+#define VF_TICKER_9               0x1648  /* str: Ticker item */
+#define VF_TICKER_10              0x1649  /* str: Ticker item */
+#define VF_TICKER_AGE             0x164A  /* i32: Minutes since UEX's prices were fetched (-1: not yet) */
+#define VF_TICKER_PANELS          0x164B  /* u8: How many 64x32 panels are chained (1..4) */
+#define VF_TICKER_SPEED           0x164C  /* u8: Scroll speed, 1 slow .. 5 fast */
+#define VF_TICKER_BRIGHT          0x164D  /* u8: Brightness 5..100 % */
+#define VF_TICKER_STYLE           0x164E  /* u8: 0 scroll (big line, a second smaller line below), 1 flip (one whole item at a time) */
 #define VF_REF_N                  0x1700  /* u8: Refinery orders listed (0..4) */
 #define VF_REF0                   0x1701  /* str: Refinery order: "station|ores|seconds left" (seconds -1: ready) */
 #define VF_REF1                   0x1702  /* str: Refinery order */
@@ -544,6 +569,24 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_CPAGE_W13              0x1B1D  /* str: Widget 14 */
 #define VF_CPAGE_W14              0x1B1E  /* str: Widget 15 */
 #define VF_CPAGE_W15              0x1B1F  /* str: Widget 16 */
+#define VF_APPR_ON                0x1B40  /* bool: Coming in to land: low (radar altitude under 300 m) and coming down, in a ship */
+#define VF_APPR_TARGET_SINK       0x1B41  /* f32: The sink rate to aim for at this height, m/s (slower near the ground) */
+#define VF_APPR_TTI               0x1B42  /* f32: Seconds to the ground at the current sink rate */
+#define VF_LAND_SEQ               0x1B43  /* i32: Changes at each touchdown (the panels show its grade) */
+#define VF_LAND_GRADE             0x1B44  /* str: The last touchdown's grade: A, B, C or D */
+#define VF_LAND_SINK              0x1B45  /* f32: The last touchdown's sink rate, m/s */
+#define VF_LAND_NOTE              0x1B46  /* str: What made the grade ("gear up", "fast", "smooth") */
+#define VF_LAND_LAST0             0x1B47  /* str: Recent landings, newest first: "where|sink|grade" */
+#define VF_LAND_LAST1             0x1B48  /* str: The one before */
+#define VF_LAND_LAST2             0x1B49  /* str: And the one before that */
+#define VF_UTHEME_NAME            0x1B60  /* str: Your theme's name */
+#define VF_UTHEME_C1              0x1B61  /* str: Colours as RRGGBB, comma-separated: bg,panel,panel2,line,text,dim,accent,on_accent */
+#define VF_UTHEME_C2              0x1B62  /* str: More colours: accent2,ok,caution,on_caution,warning,on_warning,lamp_off,lamp_off_text,bg2 (bg2 000000: flat) */
+#define VF_UTHEME_STYLE           0x1B63  /* str: "frame,gauge,radius,border,flags,font,chrome,shape" */
+#define VF_UTHEME_REV             0x1B64  /* i32: Changes whenever the theme does */
+#define VF_UTHEME_LOGO_REV        0x1B65  /* i32: The boot logo (picture kind 8, RGB565A8; absent: none) */
+#define VF_UTHEME_BOOT            0x1B66  /* i32: The logo (or the words below) fades in at power-up: bit 0 on your theme, bit 1 on every theme */
+#define VF_UTHEME_BOOT_TEXT       0x1B67  /* str: Shown under the logo, or alone on panels that take no pictures (your org's name) */
 
-#define VMFD_FIELD_COUNT 538
+#define VMFD_FIELD_COUNT 581
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

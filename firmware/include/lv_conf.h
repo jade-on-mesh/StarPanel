@@ -20,7 +20,16 @@
 #define LV_DEF_REFR_PERIOD 16  // also how often touch is read
 #define LV_DPI_DEF 130
 
-#define LV_USE_OS LV_OS_NONE
+// Drawing on both cores (ESP32-S3 boards, which have the RAM for it): a page is cut into
+// pieces and two drawing tasks share them. The CYDs and the simulator draw on one.
+#if defined(VMFD_LV_THREADS) && !defined(VMFD_LV_BUILTIN_MEM)
+  #define LV_USE_OS LV_OS_FREERTOS
+  #define LV_DRAW_SW_DRAW_UNIT_CNT 2
+  #define LV_DRAW_THREAD_STACK_SIZE (10 * 1024)
+  #define LV_DRAW_THREAD_PRIO LV_THREAD_PRIO_MID   // under the serial reader and the screen copy
+#else
+  #define LV_USE_OS LV_OS_NONE
+#endif
 #define LV_DRAW_BUF_STRIDE_ALIGN 1
 #define LV_DRAW_BUF_ALIGN 4
 #define LV_DRAW_LAYER_SIMPLE_BUF_SIZE (24 * 1024)

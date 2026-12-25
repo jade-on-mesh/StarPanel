@@ -4,6 +4,7 @@
 #   CHIME <wav file>                           (the acknowledgement sound; send before PHRASES)
 #   AWAKE 1|0                                  (commands alone are heard, without the wake word, until AWAKE 0)
 #   PAUSE [<phrase>|<phrase>...]               (stay silent except for these; PAUSE alone resumes)
+#   CALL <phrase 1>|<phrase 2>|...             (the companion's name: always heard, never chimes; send before PHRASES)
 #   QUIET <phrase 1>|<phrase 2>|...            (no chime for these: they answer in words; send before PHRASES)
 #   PHRASES <wake>|<phrase 1>|<phrase 2>|...   (recognise "<wake> <phrase>")
 #   SAY <text>                                  (speak)
@@ -203,7 +204,8 @@ public static class SpRec {
         if (Array.IndexOf(Quiet, p) < 0) SpChime.Play();
     }
     static int levelPeak;
-    static System.Speech.Recognition.Grammar wakeOnly, cmdOnly;
+    static System.Speech.Recognition.Grammar wakeOnly, cmdOnly, callOnly;
+    public static string[] Calls = new string[0];
     static System.Threading.Timer window;
 
     // After the wake word alone: the commands alone are heard for 6 seconds.
@@ -272,6 +274,17 @@ public static class SpRec {
             cmdOnly.Enabled = false;
             rec.LoadGrammar(cmdOnly);
         }
+        if (Calls.Length > 0) {
+            var callChoices = new System.Speech.Recognition.Choices();
+            foreach (var callPhrase in Calls) if (callPhrase.Length > 0) callChoices.Add(callPhrase);
+            var callBuilder = new System.Speech.Recognition.GrammarBuilder();
+            callBuilder.Culture = culture;
+            if (wake.Length > 0) callBuilder.Append(wake, 0, 1);
+            callBuilder.Append(callChoices);
+            callOnly = new System.Speech.Recognition.Grammar(callBuilder);
+            callOnly.Name = "call";
+            rec.LoadGrammar(callOnly);
+        }
         int id = mic.Length > 0 ? SpMic.Find(mic) : -1;
         string micName = id >= 0 ? SpMic.Names()[id] : (mic.Length > 0 ? mic : "the default microphone");
         bool fed = false;
@@ -308,6 +321,14 @@ public static class SpRec {
                 return;
             }
             chimed = false;
+            if (g == "call") {
+                if (PausedFor.Length > 0) return;
+                CloseWindow();
+                string calledText = e.Result.Text;
+                if (wakeLower.Length > 0 && calledText.ToLowerInvariant().StartsWith(wakeLower + " ")) calledText = calledText.Substring(wakeLower.Length + 1);
+                Say("HEARD " + calledText + "|" + conf);
+                return;
+            }
             if (g == "cmd") { CloseWindow(); ChimeUnlessQuiet(e.Result.Text); Say("HEARD " + wakeText + " " + e.Result.Text + "|" + conf); return; }
             CloseWindow();
             ChimeUnlessQuiet(e.Result.Text);
@@ -423,6 +444,7 @@ while ($true) {
     elseif ($line.StartsWith('CHIME ')) { [SpChime]::Path = $line.Substring(6).Trim() }
     elseif ($line.StartsWith('AWAKE ')) { [SpRec]::SetAwake($line.Substring(6).Trim() -eq '1') }
     elseif ($line.StartsWith('PAUSE')) { [SpRec]::PausedFor = $line.Substring(5).Trim().ToLowerInvariant() }
+    elseif ($line.StartsWith('CALL ')) { [SpRec]::Calls = $line.Substring(5).ToLowerInvariant().Split('|') }
     elseif ($line.StartsWith('QUIET ')) { [SpRec]::Quiet = $line.Substring(6).ToLowerInvariant().Split('|') }
     elseif ($line.StartsWith('PHRASES ')) { $rec = Start-Recognizer $line }
     elseif ($line.StartsWith('SAY ')) { $synth.SpeakAsyncCancelAll(); [void]$synth.SpeakAsync($line.Substring(4)) }

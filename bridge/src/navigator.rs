@@ -165,6 +165,9 @@ pub struct Navigator {
     pts_for: Option<(String, usize, usize)>,
     pts_rev: i32,
     values: HashMap<&'static str, Value>,
+    /// Your track on this body this flight (lat, lon), and which body it's on.
+    track: Vec<(f64, f64)>,
+    track_body: String,
     vg: Vg,
     /// The game's place name last used to place you (so each arrival places you once).
     placed_for: String,
@@ -202,6 +205,8 @@ impl Navigator {
             pts_for: None,
             pts_rev: 0,
             values: HashMap::new(),
+            track: Vec::new(),
+            track_body: String::new(),
             vg: Vg::default(),
             placed_for: String::new(),
         }
@@ -282,6 +287,11 @@ impl Navigator {
             self.list_dirty = true;
             tracing::info!("destination: {}", t.map(|t| t.key()).unwrap_or_else(|| "none".into()));
         }
+    }
+
+    /// The destination you've arrived at, if any (its key).
+    pub fn arrived_at(&self) -> Option<String> {
+        self.dest.filter(|_| self.arrived).map(|t| t.key())
     }
 
     /// Takes in a new /showlocation position, carries an older one on with the game's speed and
@@ -568,6 +578,12 @@ impl Navigator {
             self.put("spot.alt_m", json!(h.alt_m));
             self.put("spot.source", json!(if h.estimated { "estimate" } else { "fix" }));
             if let Some(star) = data.star_of(&c.body.system) {
+                // Where the star is overhead: the globe's day side is around it.
+                if c.body.rot_hours > 0.0 {
+                    let (la, lo, _) = nc::latlon(nc::to_local_km(&c.body, star.body.pos, now));
+                    self.values.insert("sun_lat", Value::F32(la as f32));
+                    self.values.insert("sun_lon", Value::F32(lo as f32));
+                }
                 if let Some(s) = nc::sun(&c.body, star.body.pos, h.lat, h.lon, now) {
                     self.put("sun.known", json!(true));
                     self.put("sun.is_day", json!(s.day));
@@ -578,6 +594,19 @@ impl Navigator {
                     if let Some(st) = s.set_in_s {
                         self.put("sun.set_in_s", json!(st));
                     }
+                }
+            }
+            // Your track on this body: a point each time you've moved on a fair way (it starts
+            // again on another body).
+            if self.track_body != c.body.name {
+                self.track_body = c.body.name.clone();
+                self.track.clear();
+            }
+            let far = self.track.last().is_none_or(|&(la, lo)| nc::great_circle(la, lo, h.lat, h.lon, c.body.radius_m).0 > (c.body.radius_m * 0.004).max(500.0));
+            if far {
+                self.track.push((h.lat, h.lon));
+                if self.track.len() > 40 {
+                    self.track.remove(0);
                 }
             }
             let local = nc::local_km(h.lat, h.lon, (c.body.radius_m + h.alt_m) / 1000.0);
@@ -1068,6 +1097,17 @@ impl Navigator {
         // The local time where you stand: only on a planet or moon (the spoken line starts "HH:MM").
         let lt = VIEW.lock().expect("nav view").local_time.clone();
         snap.put(id::NAV_LOCAL_TIME, if lt.len() >= 5 { Value::Str(lt[..5].to_owned()) } else { Value::Absent });
+        for (fid, k) in [(id::NAV_SUN_LAT, "sun_lat"), (id::NAV_SUN_LON, "sun_lon")] {
+            snap.put(fid, match self.values.get(k) { Some(Value::F32(v)) => Value::F32(*v), _ => Value::Absent });
+        }
+        snap.put(
+            id::NAV_TRACK,
+            if self.track.len() >= 2 {
+                Value::Str(self.track.iter().map(|(a, b)| format!("{a:.2},{b:.2}")).collect::<Vec<_>>().join(";"))
+            } else {
+                Value::Absent
+            },
+        );
         snap.put(id::NAV_QT_LOW, match self.values.get("qt_low") { Some(Value::Bool(b)) => Value::Bool(*b), _ => Value::Absent });
         snap.put(id::NAV_LOCATE, Value::U8(showloc::LOCATE.load(std::sync::atomic::Ordering::Relaxed)));
         snap.put(id::NAV_LIST_CAT, Value::U8(self.cat));
@@ -1309,6 +1349,24 @@ pub fn here_place() -> Option<(String, String)> {
     best.map(|(_, p)| (p.kind.clone(), p.name.clone()))
 }
 
+/// A place's (name, system, position in metres) by its key ("poi:12", "body:3"), for the planner.
+pub fn place_pos(key: &str) -> Option<(String, String, [f64; 3])> {
+    let t = Target::parse(key)?;
+    let data = DATA.lock().expect("starmap");
+    let at = VIEW.lock().expect("nav view").at;
+    match t {
+        Target::Poi(n) => {
+            let p = data.poi(n)?;
+            let c = data.container(&p.planet)?;
+            Some((p.name.clone(), c.body.system.clone(), nc::to_system_m(&c.body, p.local_km, at)))
+        }
+        Target::Body(n) => {
+            let c = data.container_by_id(n)?;
+            Some((c.body.name.clone(), c.body.system.clone(), c.body.pos))
+        }
+    }
+}
+
 /// For the app: places and bodies matching the words, nearest first.
 pub fn search(q: &str, limit: usize) -> Vec<J> {
     let words: Vec<String> = q.split_whitespace().map(|w| w.to_lowercase()).filter(|w| !w.is_empty()).collect();
@@ -1435,6 +1493,8 @@ mod tests {
                 pts_for: None,
                 pts_rev: 0,
                 values: HashMap::new(),
+                track: Vec::new(),
+                track_body: String::new(),
                 vg: Vg::default(),
                 placed_for: String::new(),
             }

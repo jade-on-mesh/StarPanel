@@ -761,6 +761,56 @@ pub mod id {
     pub const NAV_COURSE: u16 = 0x1625;
     /// Compass: 0 no position, 1 ship heading, 2 walking (course from movement), 3 standing still (north up)
     pub const NAV_COURSE_SRC: u16 = 0x1626;
+    /// Where the star is overhead on the body you're on now (subsolar point), latitude, deg: the globe's day and night sides
+    pub const NAV_SUN_LAT: u16 = 0x1627;
+    /// Subsolar point, longitude, deg (the same longitudes as vg_lon)
+    pub const NAV_SUN_LON: u16 = 0x1628;
+    /// Your track on this body this flight, oldest first: "lat,lon;lat,lon;..." (deg, 2 decimals, at most 40 points)
+    pub const NAV_TRACK: u16 = 0x1629;
+    /// Newest message: kind letter, age, '|', text: "A3m|Hangar ready". Kinds: A hangar/ATC, P party, F friend, C contract giver, L law, M medical
+    pub const COMMS_1: u16 = 0x1630;
+    /// The message before it (same form)
+    pub const COMMS_2: u16 = 0x1631;
+    /// Older message
+    pub const COMMS_3: u16 = 0x1632;
+    /// Older message
+    pub const COMMS_4: u16 = 0x1633;
+    /// Older message
+    pub const COMMS_5: u16 = 0x1634;
+    /// Oldest message shown
+    pub const COMMS_6: u16 = 0x1635;
+    /// Goes up by one for each new message (a panel can flash or buzz)
+    pub const COMMS_NEW: u16 = 0x1636;
+    /// A ticker item: "CODE|sell price aUEC/SCU|change % since yesterday (blank: not known yet)", e.g. "QUAN|150882|-2.1"
+    pub const TICKER_1: u16 = 0x1640;
+    /// Ticker item (same form)
+    pub const TICKER_2: u16 = 0x1641;
+    /// Ticker item
+    pub const TICKER_3: u16 = 0x1642;
+    /// Ticker item
+    pub const TICKER_4: u16 = 0x1643;
+    /// Ticker item
+    pub const TICKER_5: u16 = 0x1644;
+    /// Ticker item
+    pub const TICKER_6: u16 = 0x1645;
+    /// Ticker item
+    pub const TICKER_7: u16 = 0x1646;
+    /// Ticker item
+    pub const TICKER_8: u16 = 0x1647;
+    /// Ticker item
+    pub const TICKER_9: u16 = 0x1648;
+    /// Ticker item
+    pub const TICKER_10: u16 = 0x1649;
+    /// Minutes since UEX's prices were fetched (-1: not yet)
+    pub const TICKER_AGE: u16 = 0x164A;
+    /// How many 64x32 panels are chained (1..4)
+    pub const TICKER_PANELS: u16 = 0x164B;
+    /// Scroll speed, 1 slow .. 5 fast
+    pub const TICKER_SPEED: u16 = 0x164C;
+    /// Brightness 5..100 %
+    pub const TICKER_BRIGHT: u16 = 0x164D;
+    /// 0 scroll (big line, a second smaller line below), 1 flip (one whole item at a time)
+    pub const TICKER_STYLE: u16 = 0x164E;
     /// Refinery orders listed (0..4)
     pub const REF_N: u16 = 0x1700;
     /// Refinery order: "station|ores|seconds left" (seconds -1: ready)
@@ -1081,6 +1131,42 @@ pub mod id {
     pub const CPAGE_W14: u16 = 0x1B1E;
     /// Widget 16
     pub const CPAGE_W15: u16 = 0x1B1F;
+    /// Coming in to land: low (radar altitude under 300 m) and coming down, in a ship
+    pub const APPR_ON: u16 = 0x1B40;
+    /// The sink rate to aim for at this height, m/s (slower near the ground)
+    pub const APPR_TARGET_SINK: u16 = 0x1B41;
+    /// Seconds to the ground at the current sink rate
+    pub const APPR_TTI: u16 = 0x1B42;
+    /// Changes at each touchdown (the panels show its grade)
+    pub const LAND_SEQ: u16 = 0x1B43;
+    /// The last touchdown's grade: A, B, C or D
+    pub const LAND_GRADE: u16 = 0x1B44;
+    /// The last touchdown's sink rate, m/s
+    pub const LAND_SINK: u16 = 0x1B45;
+    /// What made the grade ("gear up", "fast", "smooth")
+    pub const LAND_NOTE: u16 = 0x1B46;
+    /// Recent landings, newest first: "where|sink|grade"
+    pub const LAND_LAST0: u16 = 0x1B47;
+    /// The one before
+    pub const LAND_LAST1: u16 = 0x1B48;
+    /// And the one before that
+    pub const LAND_LAST2: u16 = 0x1B49;
+    /// Your theme's name
+    pub const UTHEME_NAME: u16 = 0x1B60;
+    /// Colours as RRGGBB, comma-separated: bg,panel,panel2,line,text,dim,accent,on_accent
+    pub const UTHEME_C1: u16 = 0x1B61;
+    /// More colours: accent2,ok,caution,on_caution,warning,on_warning,lamp_off,lamp_off_text,bg2 (bg2 000000: flat)
+    pub const UTHEME_C2: u16 = 0x1B62;
+    /// "frame,gauge,radius,border,flags,font,chrome,shape"
+    pub const UTHEME_STYLE: u16 = 0x1B63;
+    /// Changes whenever the theme does
+    pub const UTHEME_REV: u16 = 0x1B64;
+    /// The boot logo (picture kind 8, RGB565A8; absent: none)
+    pub const UTHEME_LOGO_REV: u16 = 0x1B65;
+    /// The logo (or the words below) fades in at power-up: bit 0 on your theme, bit 1 on every theme
+    pub const UTHEME_BOOT: u16 = 0x1B66;
+    /// Shown under the logo, or alone on panels that take no pictures (your org's name)
+    pub const UTHEME_BOOT_TEXT: u16 = 0x1B67;
 }
 
 pub const FIELDS: &[(u16, &str, Ty)] = &[
@@ -1462,6 +1548,31 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1624, "nav_dest_local", Ty::Str),
     (0x1625, "nav_course", Ty::F32),
     (0x1626, "nav_course_src", Ty::U8),
+    (0x1627, "nav_sun_lat", Ty::F32),
+    (0x1628, "nav_sun_lon", Ty::F32),
+    (0x1629, "nav_track", Ty::Str),
+    (0x1630, "comms_1", Ty::Str),
+    (0x1631, "comms_2", Ty::Str),
+    (0x1632, "comms_3", Ty::Str),
+    (0x1633, "comms_4", Ty::Str),
+    (0x1634, "comms_5", Ty::Str),
+    (0x1635, "comms_6", Ty::Str),
+    (0x1636, "comms_new", Ty::I32),
+    (0x1640, "ticker_1", Ty::Str),
+    (0x1641, "ticker_2", Ty::Str),
+    (0x1642, "ticker_3", Ty::Str),
+    (0x1643, "ticker_4", Ty::Str),
+    (0x1644, "ticker_5", Ty::Str),
+    (0x1645, "ticker_6", Ty::Str),
+    (0x1646, "ticker_7", Ty::Str),
+    (0x1647, "ticker_8", Ty::Str),
+    (0x1648, "ticker_9", Ty::Str),
+    (0x1649, "ticker_10", Ty::Str),
+    (0x164A, "ticker_age", Ty::I32),
+    (0x164B, "ticker_panels", Ty::U8),
+    (0x164C, "ticker_speed", Ty::U8),
+    (0x164D, "ticker_bright", Ty::U8),
+    (0x164E, "ticker_style", Ty::U8),
     (0x1700, "ref_n", Ty::U8),
     (0x1701, "ref0", Ty::Str),
     (0x1702, "ref1", Ty::Str),
@@ -1622,4 +1733,22 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1B1D, "cpage_w13", Ty::Str),
     (0x1B1E, "cpage_w14", Ty::Str),
     (0x1B1F, "cpage_w15", Ty::Str),
+    (0x1B40, "appr_on", Ty::Bool),
+    (0x1B41, "appr_target_sink", Ty::F32),
+    (0x1B42, "appr_tti", Ty::F32),
+    (0x1B43, "land_seq", Ty::I32),
+    (0x1B44, "land_grade", Ty::Str),
+    (0x1B45, "land_sink", Ty::F32),
+    (0x1B46, "land_note", Ty::Str),
+    (0x1B47, "land_last0", Ty::Str),
+    (0x1B48, "land_last1", Ty::Str),
+    (0x1B49, "land_last2", Ty::Str),
+    (0x1B60, "utheme_name", Ty::Str),
+    (0x1B61, "utheme_c1", Ty::Str),
+    (0x1B62, "utheme_c2", Ty::Str),
+    (0x1B63, "utheme_style", Ty::Str),
+    (0x1B64, "utheme_rev", Ty::I32),
+    (0x1B65, "utheme_logo_rev", Ty::I32),
+    (0x1B66, "utheme_boot", Ty::I32),
+    (0x1B67, "utheme_boot_text", Ty::Str),
 ];

@@ -148,6 +148,16 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## ESP32-HUB75-MatrixPanel-DMA (LED ticker firmware)
+
+The LED ticker firmware (firmware env `ticker_wsmatrix`, `ticker_s3`) drives the HUB75 matrix panels
+with ESP32-HUB75-MatrixPanel-DMA by mrcodetastic (github.com/mrcodetastic/ESP32-HUB75-MatrixPanel-DMA),
+version 3.1.3, MIT License, Copyright (c) 2018-2032 Faptastic. It is fetched at build time and built
+without Adafruit GFX; the ticker's 5x7 letters are StarScreen's own.
+
+UEX (uexcorp.space) supplies the community-reported market prices the ticker shows, from its public
+commodity list; nothing from the game is sent to it.
+
 ## Vosk (optional speech recogniser)
 
 When you choose Vosk for voice commands, StarScreen downloads the Vosk library
@@ -167,3 +177,13 @@ StarScreen.
 
 rustls is licensed under Apache-2.0, ISC or MIT. webpki-roots is licensed under
 CDLA-Permissive-2.0 and carries Mozilla's root certificate list.
+
+## Downloaded on request for the voice companion (not shipped with StarScreen)
+
+When you ask for them in Options › Voice companion, StarScreen downloads these into its data folder (llm/) and runs them on your PC:
+
+- **llama.cpp** (llama-server), by Georgi Gerganov and contributors, MIT licence: https://github.com/ggml-org/llama.cpp
+- **whisper.cpp** (whisper-cli), by Georgi Gerganov and contributors, MIT licence: https://github.com/ggml-org/whisper.cpp
+- **Piper** (release 2023.11.14-2), by Michael Hansen / Rhasspy, MIT licence: https://github.com/rhasspy/piper
+- Models: Qwen2.5 1.5B and 7B Instruct (Apache 2.0, Alibaba Cloud), Phi-3.5 mini instruct (MIT, Microsoft), as GGUF files quantised by bartowski on Hugging Face; Whisper base.en and small.en (MIT, OpenAI) in ggml form from ggerganov/whisper.cpp on Hugging Face.
+- Piper voices from rhasspy/piper-voices: Kristin (en_US, public domain LibriVox recordings), Alba (en_GB, CC BY 4.0, University of Edinburgh), Joe (en_US, CC0, Nabu Casa), Northern English male (en_GB, CC BY-SA 4.0, OpenSLR 83), Cori (en_GB, public domain LibriVox recordings), Linda (en_US LJ Speech, public domain), Norman, John and Bryce (en_US, public domain LibriVox recordings), Sam (en_US, Apache 2.0).

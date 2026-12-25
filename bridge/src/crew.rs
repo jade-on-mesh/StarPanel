@@ -23,6 +23,8 @@ pub enum Event {
     Kill,
     Died,
     NewContract,
+    /// Quantum fuel down to a sixth or less in a powered ship.
+    FuelLow,
 }
 
 impl Event {
@@ -36,6 +38,7 @@ impl Event {
             Event::Kill => "kill",
             Event::Died => "died",
             Event::NewContract => "new_contract",
+            Event::FuelLow => "fuel_low",
         }
     }
     /// The same reaction again only after this long.
@@ -47,6 +50,7 @@ impl Event {
             Event::Kill => 40,
             Event::Died => 30,
             Event::NewContract => 60,
+            Event::FuelLow => 1200,
         })
     }
     pub fn lines(self) -> &'static [&'static str] {
@@ -129,6 +133,14 @@ impl Event {
                 "That's the job, then. Let's do it right.",
                 "New work. I've logged it.",
             ],
+            Event::FuelLow => &[
+                "Quantum fuel's getting low. Worth topping up at the next stop.",
+                "Heads up, the quantum tank's running thin.",
+                "We're short on quantum fuel. I'd refuel before any long jumps.",
+                "Fuel check: quantum's low. Let's not get stranded out here.",
+                "Quantum fuel is down near the bottom of the tank.",
+                "I'd find a refuel soon. The quantum tank won't take us far.",
+            ],
         }
     }
 }
@@ -195,6 +207,8 @@ pub struct Watch {
     kills: i32,
     deaths: i32,
     contract: String,
+    /// Quantum fuel was above the low mark last look (so crossing it is a moment).
+    fuel_ok: bool,
     said: HashMap<Event, Instant>,
     last_any: Option<Instant>,
 }
@@ -225,6 +239,10 @@ impl Watch {
         let contract = match s.get(id::CONTRACT_TITLE) {
             Value::Str(t) => t.clone(),
             _ => String::new(),
+        };
+        let qt_fuel = match s.get(id::QT_FUEL) {
+            Value::F32(v) if v.is_finite() => Some(*v),
+            _ => None,
         };
         let mut ev = None;
         if self.seen {
@@ -268,6 +286,12 @@ impl Watch {
             if !contract.is_empty() && contract != self.contract {
                 ev = ev.or(Some(Event::NewContract));
             }
+            // Quantum fuel falling to a sixth or less, in a powered ship.
+            if let (true, Some(q)) = (powered, qt_fuel) {
+                if q <= 1.0 / 6.0 && q > 0.0 && self.fuel_ok {
+                    ev = ev.or(Some(Event::FuelLow));
+                }
+            }
         } else {
             self.seen = true;
             self.landed = landed;
@@ -279,6 +303,14 @@ impl Watch {
         self.kills = kills;
         self.deaths = deaths;
         self.contract = contract;
+        if let (true, Some(q)) = (powered, qt_fuel) {
+            // Back above a fifth before it can warn again (no flicker at the line).
+            if q > 0.2 {
+                self.fuel_ok = true;
+            } else if q <= 1.0 / 6.0 {
+                self.fuel_ok = false;
+            }
+        }
         let ev = ev?;
         // Not the same reaction too soon, and a breath between any two (a death always gets one).
         if self.said.get(&ev).is_some_and(|t| now.duration_since(*t) < ev.cooldown()) {
@@ -298,6 +330,9 @@ pub fn bank_for(ev: Event) -> (&'static str, &'static [&'static str]) {
 }
 
 // ---- Memory: the conversation and what the pilot asked it to remember, kept on this PC ------------
+
+/// Forgetting asked for in the app, for the companion's own copy: a note, or None for everything.
+pub static FORGET: std::sync::Mutex<Vec<Option<String>>> = std::sync::Mutex::new(Vec::new());
 
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
@@ -330,6 +365,44 @@ impl Memory {
         }
         format!("What the pilot has asked you to remember:\n- {}\n", self.notes.join("\n- "))
     }
+}
+
+/// What the companion knows about the pilot without being told: their org (from their RSI page,
+/// if they gave their handle for the boot logo), and, for a model on this PC only, when they last
+/// flew (from the logbook). Joined to what they asked it to remember.
+pub fn about(mem: &Memory, data_dir: &Path, local: bool) -> String {
+    let mut out = mem.about_pilot();
+    let mut facts = facts(data_dir, local);
+    if !facts.is_empty() {
+        facts.insert(0, String::new());
+        out += &format!("What you know about the pilot:{}\n", facts.join("\n- "));
+    }
+    out
+}
+
+/// The facts, one line each (for the app too).
+pub fn facts(data_dir: &Path, local: bool) -> Vec<String> {
+    let mut v = Vec::new();
+    let boot = crate::orglogo::boot(data_dir);
+    if !boot.text.trim().is_empty() && !boot.rsi_handle.is_empty() {
+        v.push(format!("Flies for {}", boot.text.trim()));
+    }
+    if local {
+        let list = crate::sessions::load(&crate::sessions::file_in(data_dir));
+        if let Some(last) = list.iter().max_by_key(|s| s.start) {
+            let end = last.start + last.secs as i64;
+            let days = (chrono::Utc::now().timestamp() - end).max(0) / 86400;
+            v.push(match days {
+                0 => "Last flight: earlier today".to_owned(),
+                1 => "Last flight: yesterday".to_owned(),
+                d => format!("Last flight: {d} days ago"),
+            });
+        }
+        if !list.is_empty() {
+            v.push(format!("Flights logged: {}", list.len()));
+        }
+    }
+    v
 }
 
 /// "Remember that…" / "forget…", handled here: what to say back.
@@ -597,6 +670,23 @@ mod tests {
         assert!(m.apply(&memory_ask("forget my favourite ship").unwrap()));
         assert!(m.notes.is_empty());
         assert!(memory_ask("what do you remember about Pyro").is_none());
+    }
+
+    #[test]
+    fn low_quantum_fuel_once() {
+        let mut w = Watch::default();
+        let t = Instant::now();
+        let mut s = Snapshot::empty();
+        s.put(id::VEH_PRESENT, Value::Bool(true));
+        s.put(id::PWR_PLANTS, Value::Bool(true));
+        s.put(id::QT_FUEL, Value::F32(0.5));
+        assert_eq!(w.tick(&s, t), None);
+        s.put(id::QT_FUEL, Value::F32(0.4));
+        let _ = w.tick(&s, t + Duration::from_secs(30));
+        s.put(id::QT_FUEL, Value::F32(0.15));
+        assert_eq!(w.tick(&s, t + Duration::from_secs(60)), Some(Event::FuelLow));
+        s.put(id::QT_FUEL, Value::F32(0.14));
+        assert_eq!(w.tick(&s, t + Duration::from_secs(90)), None);
     }
 
     #[test]

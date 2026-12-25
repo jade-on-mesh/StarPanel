@@ -9,10 +9,10 @@
 #include "vmfd_line.h"
 
 const char *const PAGE_NAMES[PG_COUNT] = {"FLT", "SHIP", "CMBT", "SYS", "QT", "WPN", "IFCS", "OPS", "VIT", "NAV", "MAP",
-                                          "MSN", "RES", "TRADE", "WING", "LOG", "PERF", "RADIO", "CUSTOM", "SET"};
+                                          "MSN", "RES", "TRADE", "WING", "LOG", "PERF", "RADIO", "COMMS", "CUSTOM", "SET"};
 const char *const PAGE_TITLES[PG_COUNT] = {"Flight", "Self status", "Combat", "Power management", "Quantum", "Weapon config",
                                            "Configuration", "Operator mode", "Vitals", "Navigation", "Star map", "Mission",
-                                           "Resources", "Trade", "Wing", "Flight recorder", "Diagnostics", "Radio", "Custom page", "Settings"};
+                                           "Resources", "Trade", "Wing", "Flight recorder", "Diagnostics", "Radio", "Comms", "Custom page", "Settings"};
 
 // Widget handles for the page on screen. Reset on every build.
 static struct {
@@ -2107,7 +2107,9 @@ static void build_self(void) {
     if (g_compact) {
         W.v_inj = ui_chip(e3, "NO INJURY");
     } else {
-        lv_obj_t *inj = grow_panel(cols, "injuries", 2);
+        // StarTrip: a wider share, so the figure is as big on the side panels (slim buttons) as
+        // on the centre one.
+        lv_obj_t *inj = grow_panel(cols, "injuries", T->frame == VT_FRAME_ELBOW ? 3 : 2);
         W.v_body = ui_box(inj);
         lv_obj_set_size(W.v_body, LV_PCT(100), LV_PCT(100));
         lv_obj_add_event_cb(W.v_body, body_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
@@ -2673,8 +2675,13 @@ static void build_nav(void) {
     lv_obj_set_flex_align(bp, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_update_layout(col);
     int ps = lv_obj_get_content_height(bp) - 2;
-    int pw = lv_obj_get_content_width(bp) / 2;
+    // Measured before the location card joins the row: this card gets two thirds of it then.
+    int bw = lv_obj_get_content_width(bp) * 2 / 3;
+    int pw = bw / 2;
     if (ps > pw) ps = pw;
+    // Room beside it for the latitude column, however tall the panel is (a narrow window).
+    int beside = g_compact ? 70 : 120;
+    if (ps > bw - beside - gap) ps = bw - beside - gap;
     if (ps < 40) ps = 40;
     W.g_planet = ui_planet(bp, ps, 1);
     lv_obj_t *rd = ui_col(bp, g_compact ? 0 : 2);
@@ -2718,6 +2725,23 @@ static void build_nav(void) {
     W.n_body = ui_label(lp, F.value, T->text, "");
     lv_label_set_long_mode(W.n_body, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(W.n_body, LV_PCT(100));
+    if (T->frame == VT_FRAME_ELBOW) {
+        // StarTrip: the card's title stands alone at the right of its heading, so the place's
+        // name goes on that line, at the left, and the picture gets the height.
+        lv_obj_t *frame = lv_obj_get_parent(lp);
+        lv_obj_t *head = lv_obj_get_child(frame, 0);
+        lv_obj_t *title = head && head != lp ? lv_obj_get_child(head, 0) : NULL;
+        if (title) {
+            lv_obj_set_parent(W.n_body, head);
+            lv_obj_move_to_index(W.n_body, 0);
+            lv_label_set_long_mode(W.n_body, LV_LABEL_LONG_WRAP);   // a long name takes two lines
+            lv_obj_set_width(W.n_body, 1);
+            lv_obj_set_flex_grow(W.n_body, 3);
+            lv_obj_set_flex_grow(title, 0);
+            lv_obj_set_width(title, LV_SIZE_CONTENT);
+            lv_obj_set_flex_align(head, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+        }
+    }
     W.g_route = ui_label(lp, F.body, T->text, "");
     lv_label_set_long_mode(W.g_route, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(W.g_route, LV_PCT(100));
@@ -2731,6 +2755,7 @@ static void build_nav(void) {
     W.g_src = ui_label(lp, &lv_font_montserrat_12, T->dim, "");
     lv_label_set_long_mode(W.g_src, LV_LABEL_LONG_DOT);
     lv_obj_set_width(W.g_src, LV_PCT(100));
+    lv_obj_add_flag(W.g_src, LV_OBJ_FLAG_HIDDEN);   // where the position came from: not shown
     // Your CrimeStat, if any (pale yellow 1 to bright red 5).
     W.g_cs = ui_chip(lp, "CRIMESTAT");
     ui_chip_crimestat(W.g_cs, 0);
@@ -2861,29 +2886,14 @@ static void update_nav(void) {
     const char *vb = vmfd_get_s(VF_VG_BODY);
     snprintf(b, sizeof b, "%s%s%s", sys ? sys : "--", body && vb ? "  >  " : "", body && vb ? body : "");
     ui_set_text(W.n_sys, ui_up(b));
+    show(W.n_sys, sys && *sys);   // nothing known: no line of "--"
     ui_set_text(W.n_body, vb && *vb ? vb : place ? place : body ? body : "");
     if (route) { snprintf(b, sizeof b, "%s %s", LV_SYMBOL_RIGHT, to); ui_set_text(W.g_route, b); }
     else ui_set_text(W.g_route, "");
     show(W.g_route, route);   // an empty line would still take a line's height
-    // Where the position came from.
-    {
-        int src = vmfd_i(VF_NAV_SRC, 0), spot = vmfd_i(VF_VG_SPOT_SRC, 0);
-        int32_t age = 0;
-        bool has_age = vmfd_get_i(VF_NAV_FIX_AGE, &age);
-        const char *pl = vmfd_get_s(VF_LOC_PLACE);
-        if (src == 2) snprintf(b, sizeof b, "Position from VerseGuide");
-        else if (src == 3 && spot == 2 && vmfd_f(VF_SPEED, 0) > 5) snprintf(b, sizeof b, "Estimated from speed and heading");
-        else if (src == 3) snprintf(b, sizeof b, "At %s", pl && *pl ? pl : "a known place");
-        else if (src == 1 && spot == 2) snprintf(b, sizeof b, "Estimated from speed and heading");
-        else if (src == 1 && has_age) {
-            if (age < 60) snprintf(b, sizeof b, "/showlocation %d s ago", (int)age);
-            else if (age < 3600) snprintf(b, sizeof b, "/showlocation %d min ago", (int)(age / 60));
-            else snprintf(b, sizeof b, "/showlocation %d h ago", (int)(age / 3600));
-        } else b[0] = 0;
-        ui_set_text(W.g_src, b);
-        ui_chip_crimestat(W.g_cs, vmfd_i(VF_CRIMESTAT, 0));
-        show(W.g_src, b[0] != 0);
-    }
+    // Where the position came from isn't shown: it only took room.
+    ui_chip_crimestat(W.g_cs, vmfd_i(VF_CRIMESTAT, 0));
+    show(W.g_src, false);
     // What's around you.
     {
         char h[160] = "";
@@ -3142,9 +3152,12 @@ static void theme_pick_cb(lv_event_t *e) {
 
 #define VMFD_THEME_MAX 48  // as many as g_settings.maker_theme has room for
 
+// Your own theme is listed once the app has sent it (made in its Theme designer).
+static bool theme_listed(int i) { return i != vmfd_user_theme_index() || vmfd_user_theme_ready(); }
+
 static bool theme_is_generic(int i) {
     // Generic themes are not tied to a maker or a ship class.
-    return i >= 0 && i < VMFD_THEME_COUNT && !VMFD_THEMES[i].makers[0] && VMFD_THEMES[i].variant == VT_VAR_NONE;
+    return i >= 0 && i < VMFD_THEME_COUNT && theme_listed(i) && !VMFD_THEMES[i].makers[0] && VMFD_THEMES[i].variant == VT_VAR_NONE;
 }
 
 static void maker_pick_cb(lv_event_t *e) {
@@ -3780,7 +3793,7 @@ void settings_build(lv_obj_t *content) {
     lv_obj_set_width(gh, LV_PCT(100));
     theme_btn(p, 0, autoname, T, bw, bh, g_settings.theme == 0);
     for (int i = 0; i < VMFD_THEME_COUNT; i++)
-        theme_btn(p, i + 1, VMFD_THEMES[i].name, &VMFD_THEMES[i], bw, bh, g_settings.theme == i + 1);
+        if (theme_listed(i)) theme_btn(p, i + 1, vmfd_theme_at(i)->name, vmfd_theme_at(i), bw, bh, g_settings.theme == i + 1);
 
     // Per maker: the current ship's maker can use one of the generic themes instead of its own.
     // (A theme picked above for every ship takes priority over this.)
@@ -3801,7 +3814,7 @@ void settings_build(lv_obj_t *content) {
         lv_obj_add_event_cb(own, maker_pick_cb, LV_EVENT_CLICKED, (void *)(intptr_t)0);
         for (int i = 0; i < VMFD_THEME_COUNT; i++) {
             if (!theme_is_generic(i)) continue;
-            lv_obj_t *b = theme_btn(mk, i + 1, VMFD_THEMES[i].name, &VMFD_THEMES[i], bw, bh, cur == i + 1);
+            lv_obj_t *b = theme_btn(mk, i + 1, vmfd_theme_at(i)->name, vmfd_theme_at(i), bw, bh, cur == i + 1);
             lv_obj_remove_event_cb(b, theme_pick_cb);
             lv_obj_add_event_cb(b, maker_pick_cb, LV_EVENT_CLICKED, (void *)(intptr_t)(i + 1));
         }
@@ -3812,7 +3825,7 @@ void settings_build(lv_obj_t *content) {
         int o = g_settings.maker_theme[i];
         if (o <= 0 || o > VMFD_THEME_COUNT) continue;
         char one[48];
-        snprintf(one, sizeof one, "%s%s > %s", list[0] ? ", " : "", VMFD_THEMES[i].name, VMFD_THEMES[o - 1].name);
+        snprintf(one, sizeof one, "%s%s > %s", list[0] ? ", " : "", VMFD_THEMES[i].name, vmfd_theme_at(o - 1)->name);
         strncat(list, one, sizeof list - strlen(list) - 1);
     }
     if (list[0]) {
@@ -3843,11 +3856,11 @@ void settings_build(lv_obj_t *content) {
     opts_txt[0] = 0;
     for (int pass = 0; pass < 2; pass++)
         for (int i = 0; i < VMFD_THEME_COUNT && n < VMFD_THEME_MAX; i++) {
-            if (theme_is_generic(i) != (pass == 0)) continue;
+            if (!theme_listed(i) || theme_is_generic(i) != (pass == 0)) continue;
             if (i == g_settings.fallback % VMFD_THEME_COUNT) sel = n;
             s_fallback_order[n++] = (uint8_t)i;
             if (opts_txt[0]) strncat(opts_txt, "\n", opts_cap - strlen(opts_txt) - 1);
-            strncat(opts_txt, VMFD_THEMES[i].name, opts_cap - strlen(opts_txt) - 1);
+            strncat(opts_txt, vmfd_theme_at(i)->name, opts_cap - strlen(opts_txt) - 1);
         }
     lv_obj_t *dd = lv_dropdown_create(fr);
     lv_dropdown_set_options(dd, opts_txt);
@@ -4317,7 +4330,7 @@ void pages_build(int page, lv_obj_t *content, lv_obj_t *rail) {
         case PG_PERF: build_perf(); break;
         case PG_MINE: ui_mine_build(content, rail); break;
         case PG_SET: settings_build(content); break;
-        case PG_CMBT: case PG_MSN: case PG_RES: case PG_TRADE: case PG_WING: case PG_LOG: case PG_RADIO: more_build(page, content, rail); break;
+        case PG_CMBT: case PG_MSN: case PG_RES: case PG_TRADE: case PG_WING: case PG_LOG: case PG_RADIO: case PG_COMMS: more_build(page, content, rail); break;
         default: break;
     }
     pages_update(page);
@@ -4336,7 +4349,7 @@ void pages_update(int page) {
         case PG_SELF: update_self(); break;
         case PG_NAV: update_nav(); break;
         case PG_PERF: update_perf(); break;
-        case PG_CMBT: case PG_MSN: case PG_RES: case PG_TRADE: case PG_WING: case PG_LOG: case PG_RADIO: more_update(page); break;
+        case PG_CMBT: case PG_MSN: case PG_RES: case PG_TRADE: case PG_WING: case PG_LOG: case PG_RADIO: case PG_COMMS: more_update(page); break;
         case PG_MINE: ui_mine_update(); break;
         case PG_SET: settings_update(); break;
     }

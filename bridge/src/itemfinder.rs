@@ -334,6 +334,23 @@ pub fn look_up(data_dir: &Path, what: &str, here_system: &str) -> Result<String>
     Ok(say)
 }
 
+/// Shops for an item by name, cheapest first, for the app (nothing goes to the panels).
+pub fn shops_for(data_dir: &Path, what: &str) -> Result<Item> {
+    let items = index(data_dir);
+    if items.is_empty() {
+        return Err(anyhow!("the item finder can't be reached"));
+    }
+    let e = find(&items, what).cloned().ok_or_else(|| anyhow!("not in the shop listings"))?;
+    let url = format!("{SITE}/Search/{}", e.id);
+    let page = agent().get(&url).set("User-Agent", UA).call()?.into_string()?;
+    let mut it = parse(&e.id, &page);
+    if it.name.is_empty() {
+        it.name = e.name.clone();
+    }
+    it.url = url;
+    Ok(it)
+}
+
 /// The panels' lines for a shop: "Galleria at HUR-L1, Stanton  1,037 aUEC".
 pub fn shop_line(s: &Shop) -> String {
     format!("{}, {}|{}", short_place(&s.place), system_of(&s.place), auec(s.price))

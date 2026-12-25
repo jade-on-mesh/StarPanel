@@ -56,6 +56,9 @@ pub struct Settings {
     pub roles: String,
     pub mirrors: String,
     pub swap: bool,
+    /// The panel (its port) voice page changes go to; empty: the panel touched last.
+    #[serde(default)]
+    pub voice_panel: String,
     pub baud: String,
     // Features
     pub ship_models: bool,
@@ -89,6 +92,10 @@ pub struct Settings {
     pub qt_theme_colors: bool,
     #[serde(default = "yes")]
     pub situation: bool,
+    /// The approach and landing card on Flight and Navigation, and the grade at touchdown.
+    /// Off unless the player turns it on.
+    #[serde(default)]
+    pub landing_guide: bool,
     // VerseGuide's card, through VerseMFD's StarScreen module
     #[serde(default)]
     pub versemfd: bool,
@@ -155,6 +162,7 @@ impl Default for Settings {
             roles: String::new(),
             mirrors: String::new(),
             swap: false,
+            voice_panel: String::new(),
             baud: String::new(),
             ship_models: false,
             game_models: true,
@@ -174,6 +182,7 @@ impl Default for Settings {
             mic_gain: None,
             qt_theme_colors: false,
             situation: true,
+            landing_guide: false,
             versemfd: false,
             versemfd_port: String::new(),
             planetfab_dir: String::new(),
@@ -247,6 +256,7 @@ pub fn args_for(s: &Settings) -> Vec<String> {
     flag(s.scan_all, "--scan-all");
     flag(s.swap, "--swap");
     flag(!s.situation, "--no-situation");
+    flag(s.landing_guide, "--landing-guide");
     flag(s.ship_models, "--ship-models");
     flag(!s.game_models, "--no-game-models");
     flag(s.trade, "--trade");
@@ -284,6 +294,7 @@ pub fn args_for(s: &Settings) -> Vec<String> {
     }
     if s.voice || s.speech {
         opt("--wake", &s.wake);
+        opt("--voice-panel", &s.voice_panel);
         opt("--tts-voice", &s.tts_voice);
         if s.tts_volume < 100 {
             opt("--tts-volume", &s.tts_volume.to_string());
@@ -866,7 +877,15 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
         ("POST", "/api/quit") => {
             json_ok(&stream, &json!({"ok": true}))?;
             std::thread::sleep(Duration::from_millis(200));
+            crate::localllm::stop();
             std::process::exit(0);
+        }
+        ("GET", "/api/instructor") => {
+            let book = crate::instructor::load(&data_dir());
+            json_ok(&stream, &json!(crate::instructor::DRILLS.iter().map(|(k, name)| {
+                let d = book.get(k);
+                json!({"key": k, "name": name, "best": d.best, "recent": d.recent})
+            }).collect::<Vec<_>>()))
         }
         ("GET", "/api/logbook") => {
             let list = crate::sessions::load(&crate::sessions::file_in(&data_dir()));
@@ -899,6 +918,229 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 Err(e) => json_ok(&stream, &json!({"ok": false, "msg": e.to_string()})),
             }
         }
+        ("POST", "/api/monitor_wall") => {
+            // A monitor wall: panel windows filling a monitor, each starting on its own page.
+            // Opening one closes the wall opened before; "close" just closes it.
+            static WALL: std::sync::Mutex<Vec<std::process::Child>> = std::sync::Mutex::new(Vec::new());
+            for mut c in WALL.lock().expect("wall").drain(..) {
+                let _ = c.kill();
+            }
+            let preset = body["preset"].as_str().unwrap_or("");
+            if preset == "close" {
+                return json_ok(&stream, &json!({"ok": true}));
+            }
+            let Some(cells) = crate::coord::wall_preset(preset) else {
+                return json_ok(&stream, &json!({"ok": false, "msg": "unknown layout"}));
+            };
+            let exe = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join(if cfg!(windows) { "StarScreen-Panel.exe" } else { "starscreen-panel" })));
+            let Some(exe) = exe.filter(|e| e.exists()) else {
+                return json_ok(&stream, &json!({"ok": false, "msg": "StarScreen-Panel.exe isn't beside StarScreen: get it from the latest release"}));
+            };
+            let monitor = body["monitor"].as_u64().filter(|m| *m > 0 && *m < 16).unwrap_or(0);
+            let mut opened = Vec::new();
+            for (name, page, l, t, w, h) in cells {
+                {
+                    let mut roles = crate::coord::EXTRA_ROLES.lock().expect("extra roles");
+                    let port = crate::coord::desk_port(name);
+                    roles.retain(|(p, _)| *p != port);
+                    roles.push((port, vec![(*page).to_owned()]));
+                }
+                let mut cmd = std::process::Command::new(&exe);
+                cmd.arg("--name").arg(name).arg("--cell").arg(format!("{l},{t},{w},{h}"));
+                if monitor > 0 {
+                    cmd.arg("--monitor").arg(monitor.to_string());
+                }
+                match cmd.spawn() {
+                    Ok(c) => opened.push(c),
+                    Err(e) => return json_ok(&stream, &json!({"ok": false, "msg": e.to_string()})),
+                }
+            }
+            *WALL.lock().expect("wall") = opened;
+            json_ok(&stream, &json!({"ok": true}))
+        }
+        ("GET", "/api/ticker") => {
+            let c = crate::ticker::CONFIG.lock().expect("ticker").clone();
+            let m = crate::ticker::MARKET.lock().expect("market").as_ref().map(|(t, l)| (t.elapsed().as_secs() / 60, l.clone()));
+            let connected = crate::panels::PANELS.lock().expect("panels").values().any(|p| p.kind == crate::ticker::KIND);
+            json_ok(&stream, &json!({"ok": true, "config": c, "connected": connected, "age_min": m.as_ref().map(|x| x.0), "commodities": m.map(|x| x.1).unwrap_or_default()}))
+        }
+        ("POST", "/api/ticker") => {
+            match serde_json::from_value::<crate::ticker::Config>(body["config"].clone()) {
+                Ok(mut c) => {
+                    c.codes.retain(|x| !x.is_empty() && x.len() <= 8 && x.chars().all(|ch| ch.is_ascii_alphanumeric()));
+                    c.codes.truncate(10);
+                    c.panels = c.panels.clamp(1, 4);
+                    c.speed = c.speed.clamp(1, 5);
+                    c.brightness = c.brightness.clamp(5, 100);
+                    if c.style != "flip" {
+                        c.style = "scroll".into();
+                    }
+                    match crate::ticker::save(&crate::paths::data_dir(), &c) {
+                        Ok(()) => json_ok(&stream, &json!({"ok": true})),
+                        Err(e) => json_ok(&stream, &json!({"ok": false, "msg": format!("{e:#}")})),
+                    }
+                }
+                Err(e) => json_ok(&stream, &json!({"ok": false, "msg": format!("{e}")})),
+            }
+        }
+        ("GET", "/api/lights") => {
+            let c = crate::lights::CONFIG.lock().expect("lights").clone();
+            let st = crate::lights::STATUS.lock().expect("lights status").clone();
+            json_ok(&stream, &json!({"ok": true, "config": c, "status": st}))
+        }
+        ("POST", "/api/lights") => {
+            use crate::lights;
+            let dir = crate::paths::data_dir();
+            match body["op"].as_str() {
+                Some("save") => match serde_json::from_value::<lights::Config>(body["config"].clone()) {
+                    Ok(mut c) => {
+                        c.brightness = c.brightness.clamp(10, 100);
+                        c.devices.truncate(12);
+                        for d in &mut c.devices {
+                            d.addr = d.addr.trim().chars().take(64).collect();
+                            d.name = d.name.chars().take(40).collect();
+                        }
+                        match lights::save(&dir, &c) {
+                            Ok(()) => json_ok(&stream, &json!({"ok": true})),
+                            Err(e) => json_ok(&stream, &json!({"ok": false, "msg": format!("{e:#}")})),
+                        }
+                    }
+                    Err(e) => json_ok(&stream, &json!({"ok": false, "msg": format!("{e}")})),
+                },
+                Some("pair") => match lights::pair(body["kind"].as_str().unwrap_or(""), body["addr"].as_str().unwrap_or("")) {
+                    Ok(t) => json_ok(&stream, &json!({"ok": true, "token": t})),
+                    Err(e) => json_ok(&stream, &json!({"ok": false, "msg": format!("{e:#}")})),
+                },
+                Some("probe") => match serde_json::from_value::<lights::Device>(body["device"].clone()).map_err(anyhow::Error::from).and_then(|d| lights::probe(&d)) {
+                    Ok(j) => json_ok(&stream, &json!({"ok": true, "info": j})),
+                    Err(e) => json_ok(&stream, &json!({"ok": false, "msg": format!("{e:#}")})),
+                },
+                Some("test") => {
+                    *lights::TEST_UNTIL.lock().expect("lights test") = Some(std::time::Instant::now() + std::time::Duration::from_secs(6));
+                    json_ok(&stream, &json!({"ok": true}))
+                }
+                _ => json_ok(&stream, &json!({"ok": false, "msg": "unknown op"})),
+            }
+        }
+        ("POST", "/api/vr_panels") => {
+            // SteamVR overlays: a panel in each chosen place, each starting on its page. Opening
+            // again replaces the set; an empty list closes them.
+            static VR: std::sync::Mutex<Vec<std::process::Child>> = std::sync::Mutex::new(Vec::new());
+            for mut c in VR.lock().expect("vr").drain(..) {
+                let _ = c.kill();
+            }
+            let empty = Vec::new();
+            let slots = body["slots"].as_array().unwrap_or(&empty);
+            if slots.is_empty() {
+                return json_ok(&stream, &json!({"ok": true}));
+            }
+            let exe = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join(if cfg!(windows) { "StarScreen-Panel.exe" } else { "starscreen-panel" })));
+            let Some(exe) = exe.filter(|e| e.exists()) else {
+                return json_ok(&stream, &json!({"ok": false, "msg": "StarScreen-Panel.exe isn't beside StarScreen: get it from the latest release"}));
+            };
+            let places = [("left", "VR Left"), ("right", "VR Right"), ("low", "VR Low"), ("wrist-left", "VR Left wrist"), ("wrist-right", "VR Right wrist")];
+            let mut opened = Vec::new();
+            for slot in slots.iter().take(5) {
+                let (Some(place), Some(page)) = (slot["place"].as_str(), slot["page"].as_str()) else { continue };
+                let Some((place, name)) = places.iter().find(|(p, _)| *p == place) else { continue };
+                let page = page.to_ascii_uppercase();
+                if page.is_empty() || page.len() > 6 || !page.chars().all(|c| c.is_ascii_alphanumeric()) {
+                    continue;
+                }
+                {
+                    let mut roles = crate::coord::EXTRA_ROLES.lock().expect("extra roles");
+                    let port = crate::coord::desk_port(name);
+                    roles.retain(|(p, _)| *p != port);
+                    roles.push((port, vec![page]));
+                }
+                let wrist = place.starts_with("wrist");
+                let size = slot["size"].as_f64().filter(|m| (0.08..=2.0).contains(m)).unwrap_or(if wrist { 0.16 } else { 0.32 });
+                let mut cmd = std::process::Command::new(&exe);
+                cmd.arg("--name").arg(name).arg("--vr").arg(place).arg("--vr-size").arg(format!("{size:.2}"));
+                // A wrist panel is small: drawn at a size that stays readable there.
+                cmd.arg("--size").arg(if wrist { "480x320" } else { "800x480" });
+                match cmd.spawn() {
+                    Ok(c) => opened.push(c),
+                    Err(e) => return json_ok(&stream, &json!({"ok": false, "msg": e.to_string()})),
+                }
+            }
+            *VR.lock().expect("vr") = opened;
+            json_ok(&stream, &json!({"ok": true}))
+        }
+        ("GET", "/api/loadout/ships") => {
+            // Every ship with components in its default loadout, and the one you're in (by name).
+            let Some(gd) = crate::gamedata::current() else {
+                return json_ok(&stream, &json!({"ships": [], "msg": "The game's files haven't been read yet (Settings, game folder)."}));
+            };
+            let mut ships: Vec<(String, String)> = gd.vehicles.iter().filter(|(_, v)| !v.slots.is_empty() && !v.name.is_empty()).map(|(c, v)| (v.name.clone(), c.clone())).collect();
+            ships.sort();
+            ships.dedup_by(|a, b| a.0 == b.0);
+            let here = crate::plan::LIVE.lock().expect("plan live").as_ref().map(|l| l.ship.clone()).unwrap_or_default();
+            let current = ships.iter().find(|(n, _)| !here.is_empty() && n.eq_ignore_ascii_case(&here)).map(|(_, c)| c.clone());
+            json_ok(&stream, &json!({"ships": ships.iter().map(|(n, c)| json!({"name": n, "class": c})).collect::<Vec<_>>(), "current": current}))
+        }
+        ("GET", "/api/loadout") => {
+            // A ship's fitted components with their stats, and what else fits each (same kind and size).
+            let Some(gd) = crate::gamedata::current() else { return json_ok(&stream, &json!({"slots": []})) };
+            let class = url_decode(&req.param("ship").unwrap_or_default()).to_lowercase();
+            let Some(v) = gd.vehicles.get(&class) else { return json_ok(&stream, &json!({"slots": []})) };
+            let mut slots = Vec::new();
+            let mut wanted: std::collections::BTreeSet<(String, u8)> = Default::default();
+            for (port, part) in &v.slots {
+                let Some(p) = gd.parts.get(part) else { continue };
+                wanted.insert((p.kind.clone(), p.size));
+                slots.push(json!({"port": port, "part": part}));
+            }
+            let mut parts = serde_json::Map::new();
+            let mut options = serde_json::Map::new();
+            for (kind, size) in &wanted {
+                let mut list: Vec<(&String, &crate::gamedata::PartStats)> = gd.parts.iter().filter(|(_, p)| &p.kind == kind && p.size == *size).collect();
+                list.sort_by(|a, b| a.1.name.cmp(&b.1.name));
+                list.dedup_by(|a, b| a.1.name == b.1.name);
+                options.insert(format!("{kind}|{size}"), json!(list.iter().map(|(c, _)| c).collect::<Vec<_>>()));
+                for (c, p) in list {
+                    parts.insert(c.clone(), json!(p));
+                }
+            }
+            for (_, part) in &v.slots {
+                if let Some(p) = gd.parts.get(part) {
+                    parts.insert(part.clone(), json!(p));
+                }
+            }
+            json_ok(&stream, &json!({"name": v.name, "class": class, "slots": slots, "parts": parts, "options": options}))
+        }
+        ("GET", "/api/loadout/buy") => {
+            // Where a component is sold: Cornerstone's item finder (only its name is sent).
+            let name = url_decode(&req.param("name").unwrap_or_default());
+            match crate::itemfinder::shops_for(&data_dir(), &name) {
+                Ok(it) => json_ok(&stream, &json!({"ok": true, "name": it.name, "url": it.url, "shops": it.shops.iter().take(8).map(|s| json!({"place": crate::itemfinder::short_place(&s.place), "price": s.price})).collect::<Vec<_>>()})),
+                Err(e) => json_ok(&stream, &json!({"ok": false, "msg": e.to_string()})),
+            }
+        }
+        ("GET", "/api/plan") => {
+            let pos = |k: &str| crate::navigator::place_pos(k).map(|(_, sys, p)| (sys, p));
+            json_ok(&stream, &crate::plan::worked(&data_dir(), &pos))
+        }
+        ("POST", "/api/plan") => {
+            // The stops (replaced whole), then what to do: "go" from a stop, "stop" the route.
+            let dir = data_dir();
+            if let Some(list) = body["stops"].as_array() {
+                let stops: Vec<crate::plan::Stop> = list.iter().filter_map(|v| serde_json::from_value(v.clone()).ok()).collect();
+                crate::plan::set_stops(&dir, stops);
+            }
+            match body["do"].as_str() {
+                Some("go") => {
+                    let from = body["from"].as_u64().unwrap_or(0) as usize;
+                    if let Some(t) = crate::plan::start(&dir, from).and_then(|k| crate::navigator::Target::parse(&k)) {
+                        crate::navigator::APP_CMDS.lock().expect("nav cmds").push(crate::navigator::Cmd::Set(t));
+                    }
+                }
+                Some("stop") => crate::plan::stop_route(&dir),
+                _ => {}
+            }
+            let pos = |k: &str| crate::navigator::place_pos(k).map(|(_, sys, p)| (sys, p));
+            json_ok(&stream, &crate::plan::worked(&dir, &pos))
+        }
         ("POST", "/api/place") => {
             // Wall layout: where a panel sits. The panel saves it and reports it back.
             if let (Some(port), Some(place)) = (body["port"].as_str(), body["place"].as_u64()) {
@@ -929,6 +1171,7 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 "voice_id": c.voice_id, "brain": c.brain, "agent_id": c.agent_id, "claude_model": c.claude_model,
                 "openai_base": c.openai_base, "openai_model": c.openai_model, "ptt": c.ptt, "name": c.name, "warnings": c.warnings, "volume": c.volume.unwrap_or(100),
                 "reactions": c.reactions.unwrap_or(true), "chatter": c.chatter.unwrap_or(true), "strict_lore": c.strict_lore, "quiet_radio": c.quiet_radio, "effect": c.effect,
+                "builtin_model": c.builtin_model, "builtin_gpu": c.builtin_gpu, "builtin_device": c.builtin_device, "offline_voice": c.offline_voice, "local_voice": c.local_voice, "local_ears": c.local_ears,
                 "ready": c.config().is_some(), "state": st.state, "error": st.error, "log": st.log,
             }))
         }
@@ -945,7 +1188,8 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                     }
                 }
                 for (k, slot) in [("voice_id", &mut c.voice_id), ("brain", &mut c.brain), ("agent_id", &mut c.agent_id), ("claude_model", &mut c.claude_model),
-                                  ("openai_base", &mut c.openai_base), ("openai_model", &mut c.openai_model), ("ptt", &mut c.ptt), ("name", &mut c.name)] {
+                                  ("openai_base", &mut c.openai_base), ("openai_model", &mut c.openai_model), ("ptt", &mut c.ptt), ("name", &mut c.name),
+                                  ("builtin_model", &mut c.builtin_model), ("local_voice", &mut c.local_voice), ("local_ears", &mut c.local_ears)] {
                     if let Some(v) = txt(k, 200) {
                         *slot = v;
                     }
@@ -964,6 +1208,15 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 }
                 if let Some(w) = body["quiet_radio"].as_bool() {
                     c.quiet_radio = w;
+                }
+                if let Some(w) = body["builtin_gpu"].as_bool() {
+                    c.builtin_gpu = w;
+                }
+                if let Some(w) = body["builtin_device"].as_str() {
+                    c.builtin_device = w.chars().filter(|c| c.is_ascii_alphanumeric()).take(24).collect();
+                }
+                if let Some(w) = body["offline_voice"].as_bool() {
+                    c.offline_voice = w;
                 }
                 if let Some(v) = txt("effect", 20) {
                     c.effect = if ["radio", "helmet"].contains(&v.as_str()) { v } else { String::new() };
@@ -1001,6 +1254,74 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             let saved = crate::custompage::save(&data_dir(), page)?;
             json_ok(&stream, &json!({"ok": true, "page": saved}))
         }
+        // Your own theme (2.0): the theme designer.
+        ("GET", "/api/mytheme") => {
+            let t = crate::usertheme::current(&data_dir());
+            let list = |l: &[(u8, &str)]| l.iter().map(|(v, n)| json!({"v": v, "name": n})).collect::<Vec<_>>();
+            use crate::usertheme as u;
+            let logo = crate::orglogo::current(&data_dir()).map(|l| png_uri(&crate::orglogo::png(&l)));
+            json_ok(&stream, &json!({
+                "theme": t, "saved": t.is_some(), "blank": u::Theme::default(), "logo": logo, "boot": crate::orglogo::boot(&data_dir()),
+                "frames": list(u::FRAMES), "gauges": list(u::GAUGES), "fonts": list(u::FONTS), "chromes": list(u::CHROMES), "shapes": list(u::SHAPES),
+            }))
+        }
+        // The boot logo: a picture's bytes as they are (empty: remove it).
+        ("POST", "/api/mytheme/logo") => {
+            if req.body.is_empty() {
+                crate::orglogo::delete(&data_dir());
+                return json_ok(&stream, &json!({"ok": true}));
+            }
+            match crate::orglogo::save(&data_dir(), &req.body) {
+                Ok(l) => json_ok(&stream, &json!({"ok": true, "logo": png_uri(&crate::orglogo::png(&l)), "w": l.w, "h": l.h})),
+                Err(e) => json_ok(&stream, &json!({"ok": false, "error": format!("{e:#}")})),
+            }
+        }
+        // When the logo shows: on your theme's power-up, on every theme's, and the words under it.
+        ("POST", "/api/mytheme/boot") => {
+            let b: crate::orglogo::Boot = serde_json::from_value(body.clone()).unwrap_or_default();
+            let b = crate::orglogo::save_boot(&data_dir(), b)?;
+            json_ok(&stream, &json!({"ok": true, "boot": b}))
+        }
+        // The main organization's logo from an RSI citizen page.
+        ("POST", "/api/mytheme/rsi") => {
+            let handle = body["handle"].as_str().unwrap_or("").trim().to_owned();
+            match crate::orglogo::from_rsi(&data_dir(), &handle) {
+                Ok((o, l)) => {
+                    // The org's name under the logo, unless something else was written there.
+                    let mut b = crate::orglogo::boot(&data_dir());
+                    b.rsi_handle = handle.clone();
+                    if b.text.is_empty() {
+                        b.text = o.name.clone();
+                    }
+                    let b = crate::orglogo::save_boot(&data_dir(), b)?;
+                    json_ok(&stream, &json!({"ok": true, "name": o.name, "sid": o.sid, "logo": png_uri(&crate::orglogo::png(&l)), "boot": b}))
+                }
+                Err(e) => json_ok(&stream, &json!({"ok": false, "error": format!("{e:#}")})),
+            }
+        }
+        ("POST", "/api/mytheme") => {
+            if body["delete"].as_bool() == Some(true) {
+                crate::usertheme::delete(&data_dir());
+                return json_ok(&stream, &json!({"ok": true}));
+            }
+            let t: crate::usertheme::Theme = match serde_json::from_value(body["theme"].clone()) {
+                Ok(t) => t,
+                Err(e) => return json_ok(&stream, &json!({"ok": false, "problems": [format!("|{e}")]})),
+            };
+            match crate::usertheme::save(&data_dir(), t)? {
+                Ok(t) => json_ok(&stream, &json!({"ok": true, "theme": t})),
+                Err(p) => json_ok(&stream, &json!({"ok": false, "problems": p})),
+            }
+        }
+        // A song request to The People's Radio from the app, under your RSI handle.
+        ("POST", "/api/radio/request") => {
+            let song = body["song"].as_str().unwrap_or("").to_owned();
+            let user = body["user"].as_str().map(str::to_owned).filter(|u| !u.trim().is_empty()).unwrap_or_else(|| crate::orglogo::boot(&data_dir()).rsi_handle);
+            match crate::radio::request(&song, &user) {
+                Ok(r) => json_ok(&stream, &json!({"ok": true, "reply": r})),
+                Err(e) => json_ok(&stream, &json!({"ok": false, "msg": format!("{e:#}")})),
+            }
+        }
         ("GET", "/api/radio") => {
             let r = crate::radio::load(&data_dir());
             let playing = crate::radio::PLAYING.load(std::sync::atomic::Ordering::Relaxed);
@@ -1036,6 +1357,54 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             }
             json_ok(&stream, &json!({"ok": true}))
         }
+        ("GET", "/api/llm") => {
+            let dir = data_dir();
+            let mut st = crate::localllm::status(&dir);
+            st["voice"] = crate::localvoice::status(&dir);
+            json_ok(&stream, &st)
+        }
+        ("POST", "/api/llm") => {
+            // Download or remove a model for the companion, or start it now.
+            let dir = data_dir();
+            let id = body["model"].as_str().unwrap_or("small");
+            let r = match body["op"].as_str() {
+                Some("download") => crate::localllm::download(&dir, id),
+                Some("remove") => crate::localllm::remove(&dir, id),
+                Some("start") => crate::localllm::ensure_running(&dir, id, body["gpu"].as_bool() == Some(true), body["device"].as_str().unwrap_or("")),
+                Some("voice_download") => crate::localvoice::download(&dir, body["voice"].as_str(), body["ears"].as_str()),
+                Some("voice_remove") => crate::localvoice::remove(&dir, body["voice"].as_str(), body["ears"].as_str()),
+                _ => Err(anyhow::anyhow!("unknown request")),
+            };
+            match r {
+                Ok(()) => {
+                    let mut st = crate::localllm::status(&dir);
+                    st["voice"] = crate::localvoice::status(&dir);
+                    json_ok(&stream, &st)
+                }
+                Err(e) => json_ok(&stream, &json!({"ok": false, "msg": format!("{e:#}")})),
+            }
+        }
+        ("GET", "/api/companion/memory") => {
+            let dir = data_dir();
+            let mem = crate::crew::Memory::load(&dir);
+            let local = crate::companion::load_settings(&dir).config().is_some_and(|c| c.brain_is_local());
+            json_ok(&stream, &json!({"notes": mem.notes, "facts": crate::crew::facts(&dir, local)}))
+        }
+        ("POST", "/api/companion/memory") => {
+            // Forget one note, or everything; the running companion is told too.
+            let dir = data_dir();
+            let mut mem = crate::crew::Memory::load(&dir);
+            if body["clear"].as_bool() == Some(true) {
+                mem.notes.clear();
+                mem.history.clear();
+                crate::crew::FORGET.lock().expect("forget").push(None);
+            } else if let Some(n) = body["forget"].as_str() {
+                mem.notes.retain(|x| x != n);
+                crate::crew::FORGET.lock().expect("forget").push(Some(n.to_owned()));
+            }
+            mem.save(&dir);
+            json_ok(&stream, &json!({"ok": true}))
+        }
         ("GET", "/api/companion/voices") => {
             let c = crate::companion::load_settings(&data_dir());
             if c.eleven_key.is_empty() {
@@ -1044,6 +1413,18 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             match crate::companion::voices(&c.eleven_key) {
                 Ok(v) => json_ok(&stream, &json!({"ok": true, "voices": v.iter().map(|(id, n)| json!({"id": id, "name": n})).collect::<Vec<_>>()})),
                 Err(e) => json_ok(&stream, &json!({"ok": false, "msg": format!("{e:#}")})),
+            }
+        }
+        // A voice tried before it's saved (the key and voice as they are in the form).
+        ("POST", "/api/companion/preview") => {
+            let key = body["eleven_key"].as_str().unwrap_or("").to_owned();
+            let voice = body["voice_id"].as_str().unwrap_or("").to_owned();
+            let effect = body["effect"].as_str().map(str::to_owned);
+            let dd = data_dir();
+            match std::thread::spawn(move || crate::companion::preview(&dd, &key, &voice, effect.as_deref())).join() {
+                Ok(Ok(())) => json_ok(&stream, &json!({"ok": true})),
+                Ok(Err(e)) => json_ok(&stream, &json!({"ok": false, "msg": format!("{e:#}")})),
+                Err(_) => json_ok(&stream, &json!({"ok": false, "msg": "the preview stopped"})),
             }
         }
         ("POST", "/api/companion/test") => {
@@ -1158,8 +1539,14 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 "port": p.port, "name": p.name, "board": p.board,
                 "theme": match p.theme { 0 => "AUTO".to_owned(), t => crate::themes::CODES.get(t as usize - 1).map(|(c, _)| c.to_string()).unwrap_or_default() },
             })).collect();
+            // Your own theme is listed once it's made, under its own name.
+            let mine = crate::usertheme::current(&data_dir());
             json_ok(&stream, &json!({
-                "themes": crate::themes::CODES.iter().map(|(c, n)| json!({"code": c, "name": n})).collect::<Vec<_>>(),
+                "themes": crate::themes::CODES.iter().filter_map(|(c, n)| match (*c, &mine) {
+                    ("USER", None) => None,
+                    ("USER", Some(t)) => Some(json!({"code": c, "name": format!("{} (yours)", t.name)})),
+                    _ => Some(json!({"code": c, "name": n})),
+                }).collect::<Vec<_>>(),
                 "global": c.global, "per": c.panels, "panels": panels,
             }))
         }
@@ -1194,6 +1581,45 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 crate::wikelo::set(k, i, body["have"].as_u64().unwrap_or(0).min(9999) as u32);
             }
             json_ok(&stream, &json!({"ok": true}))
+        }
+        ("GET", "/api/gather") => {
+            // A Wikelo trade's shopping list: for each thing wanted, how you get it and where.
+            // Mined, salvaged and harvested things come from the game's harvest data (bodies nearest
+            // you first); anything else is bought or looted, looked up on request.
+            let key = url_decode(&req.param("trade").unwrap_or_default());
+            let Some(gd) = crate::gamedata::current() else { return json_ok(&stream, &json!({"items": []})) };
+            let Some(t) = gd.wikelo.iter().find(|t| t.key == key) else { return json_ok(&stream, &json!({"items": []})) };
+            let sm = crate::starmap::DATA.lock().expect("starmap");
+            let here = crate::navigator::VIEW.lock().expect("nav view").pos;
+            let kinds = |k: char| match k { 'S' => "Mine (ship)", 'G' => "Mine (ROC)", 'F' => "Mine (by hand)", 'W' => "Salvage", _ => "Harvest" };
+            let mut items = Vec::new();
+            for (item, need) in &t.wants {
+                let base = item.to_lowercase().replace(" (ore)", "").replace(" (raw)", "").trim().to_owned();
+                let mut found: Vec<J> = Vec::new();
+                let mut how = String::new();
+                for (code, list) in &gd.harvest {
+                    for h in list.iter().filter(|h| {
+                        let n = h.name.to_lowercase();
+                        n == base || (base.len() > 4 && (n.contains(&base) || base.contains(&n) && n.len() > 4))
+                    }) {
+                        let Some(c) = sm.containers.iter().find(|c| &c.code == code) else { continue };
+                        if how.is_empty() {
+                            how = kinds(h.kind).to_owned();
+                        }
+                        let d = here.map(|p| crate::navcore::dist(p, c.body.pos));
+                        found.push(json!({"body": c.body.name, "system": c.body.system, "key": format!("body:{}", c.id), "share": (h.share * 10.0).round() / 10.0, "dist_m": d, "dist": d.map(crate::navcore::fmt_dist)}));
+                    }
+                }
+                // Nearest first when StarScreen knows where you are, else the most common.
+                found.sort_by(|a, b| match (a["dist_m"].as_f64(), b["dist_m"].as_f64()) {
+                    (Some(x), Some(y)) => x.total_cmp(&y),
+                    _ => b["share"].as_f64().unwrap_or(0.0).total_cmp(&a["share"].as_f64().unwrap_or(0.0)),
+                });
+                found.dedup_by(|a, b| a["body"] == b["body"]);
+                found.truncate(4);
+                items.push(json!({"item": item, "need": need, "have": crate::wikelo::have(&t.key, item), "how": if how.is_empty() { "Buy or loot".to_owned() } else { how }, "where": found}));
+            }
+            json_ok(&stream, &json!({"title": t.title, "gives": t.gives, "items": items, "placed": here.is_some()}))
         }
         ("GET", "/api/harvest/search") => {
             // Where something can be mined, salvaged or picked: bodies first by how common it is there.
@@ -1384,6 +1810,7 @@ fn restart() {
         // The new copy waits for this one's port; this one leaves at once.
         let _ = std::process::Command::new(exe).arg("--app-restart").spawn();
     }
+    crate::localllm::stop();
     std::process::exit(0);
 }
 

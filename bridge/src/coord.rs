@@ -18,6 +18,26 @@ use std::collections::HashMap;
 use std::time::Instant;
 
 
+/// Start pages set while running (a monitor wall's panels), by port, alongside --role.
+pub static EXTRA_ROLES: std::sync::Mutex<Vec<(String, Vec<String>)>> = std::sync::Mutex::new(Vec::new());
+
+/// A monitor wall: panel windows filling a monitor, each starting on its own page.
+/// (name, page, left %, top %, width %, height %).
+pub fn wall_preset(name: &str) -> Option<&'static [(&'static str, &'static str, u8, u8, u8, u8)]> {
+    Some(match name {
+        "cockpit" => &[("Wall NAV", "NAV", 0, 0, 50, 100), ("Wall VITALS", "VIT", 50, 0, 25, 50), ("Wall POWER", "SYS", 75, 0, 25, 50), ("Wall COMBAT", "CMBT", 50, 50, 50, 50)],
+        "two" => &[("Wall FLIGHT", "FLT", 0, 0, 50, 100), ("Wall NAV", "NAV", 50, 0, 50, 100)],
+        "nav" => &[("Wall NAV", "NAV", 0, 0, 100, 100)],
+        "four" => &[("Wall FLIGHT", "FLT", 0, 0, 50, 50), ("Wall NAV", "NAV", 50, 0, 50, 50), ("Wall POWER", "SYS", 0, 50, 50, 50), ("Wall SHIP", "SHIP", 50, 50, 50, 50)],
+        _ => return None,
+    })
+}
+
+/// The port a desktop panel of this name connects as (as the bridge names it).
+pub fn desk_port(name: &str) -> String {
+    format!("desk:{}", name.replace(char::is_whitespace, "-"))
+}
+
 const AUTO_ORDER: &[&str] = &["FLT", "SYS", "CMBT", "NAV", "WPN", "MAP", "SHIP", "QT"];
 
 /// After a situation's own pages, the rest in a generally useful order, so any number of panels
@@ -69,6 +89,8 @@ pub struct Coord {
     pub roles: HashMap<String, Vec<String>>,
     pub mirrors: Vec<Vec<String>>,
     pub swap: bool,
+    /// The panel voice page changes go to, by port (empty: the panel touched last).
+    pub voice_panel: String,
     /// What the player is doing, broadly (see situation.rs): "foot", "foot-fight", "ship:<name>"...
     context: String,
 }
@@ -78,15 +100,17 @@ impl Coord {
         Coord { roles, mirrors, swap, ..Default::default() }
     }
 
-    fn role_for(&self, port: &str) -> Option<&Vec<String>> {
-        self.roles.iter().find(|(k, _)| k.eq_ignore_ascii_case(port)).map(|(_, v)| v)
+    fn role_for(&self, port: &str) -> Option<Vec<String>> {
+        self.roles.iter().find(|(k, _)| k.eq_ignore_ascii_case(port)).map(|(_, v)| v.clone()).or_else(|| {
+            EXTRA_ROLES.lock().expect("extra roles").iter().find(|(k, _)| k.eq_ignore_ascii_case(port)).map(|(_, v)| v.clone())
+        })
     }
 
     /// A multifunction panel connected. Returns its id; its first page is queued.
     pub fn join(&mut self, port: &str) -> u64 {
         self.next_id += 1;
         let id = self.next_id;
-        let page = match self.role_for(port).and_then(|r| r.first()) {
+        let page = match self.role_for(port).and_then(|r| r.first().cloned()) {
             Some(p) => p.clone(),
             None => {
                 let used: Vec<&str> = self.panels.iter().map(|p| p.page.as_str()).collect();
@@ -345,9 +369,11 @@ impl Coord {
         }
     }
 
-    /// Puts a page on the panel touched last (voice commands).
+    /// Puts a page on the voice panel when one is set and connected, else the panel touched last
+    /// (voice commands).
     pub fn show_on_primary(&mut self, page: &str) {
-        if let Some(id) = self.panels.iter().max_by_key(|p| p.touched).map(|p| p.id) {
+        let chosen = (!self.voice_panel.is_empty()).then(|| self.panels.iter().find(|p| p.port.eq_ignore_ascii_case(&self.voice_panel)).map(|p| p.id)).flatten();
+        if let Some(id) = chosen.or_else(|| self.panels.iter().max_by_key(|p| p.touched).map(|p| p.id)) {
             // The panel that had this page takes the primary's old one.
             let old = self.panels.iter().find(|p| p.id == id).map(|p| p.page.clone()).unwrap_or_default();
             let other = self.panels.iter().find(|p| p.id != id && p.page == page).map(|p| p.id);

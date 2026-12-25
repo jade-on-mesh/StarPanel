@@ -37,6 +37,8 @@ pub struct Widget {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Page {
+    /// Shown on the panels (CUSTOM in their page list) only when turned on in the app.
+    pub enabled: bool,
     pub name: String,
     pub cols: u8,
     pub rows: u8,
@@ -47,7 +49,7 @@ pub struct Page {
 
 impl Default for Page {
     fn default() -> Self {
-        Page { name: String::new(), cols: 3, rows: 3, widgets: Vec::new(), rev: 0 }
+        Page { enabled: false, name: String::new(), cols: 3, rows: 3, widgets: Vec::new(), rev: 0 }
     }
 }
 
@@ -135,7 +137,7 @@ pub fn wire_widget(w: &Widget) -> Option<String> {
 
 pub fn publish(data_dir: &Path, snap: &mut Snapshot) {
     let p = current(data_dir);
-    if p.name.is_empty() {
+    if !p.enabled || p.name.is_empty() {
         snap.put(id::CPAGE_NAME, Value::Absent);
         return;
     }
@@ -187,6 +189,7 @@ mod tests {
         let dd = std::env::temp_dir().join(format!("mypage{}", std::process::id()));
         std::fs::create_dir_all(&dd).unwrap();
         let p = Page {
+            enabled: true,
             name: "Deck".into(),
             cols: 9,
             rows: 0,
@@ -202,6 +205,14 @@ mod tests {
         assert_eq!((s.widgets[0].x, s.widgets[0].y, s.widgets[0].w), (5, 0, 1));
         assert_eq!(s.widgets[0].label, "a b");
         assert_eq!(s.rev, 1);
+        // Off, nothing goes to the panels.
+        let mut snap = Snapshot::empty();
+        save(&dd, Page { enabled: false, ..s.clone() }).unwrap();
+        publish(&dd, &mut snap);
+        assert!(matches!(snap.get(id::CPAGE_NAME), Value::Absent));
+        save(&dd, Page { enabled: true, ..s.clone() }).unwrap();
+        publish(&dd, &mut snap);
+        assert!(matches!(snap.get(id::CPAGE_NAME), Value::Str(n) if n == "Deck"));
         assert!(field_list().iter().any(|(n, _, _)| n == "qt_fuel"));
     }
 }

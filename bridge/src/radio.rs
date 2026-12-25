@@ -493,6 +493,155 @@ pub fn stop() {
 }
 
 /// Up or down a step (15 of 100), kept for next time.
+/// The People's Radio's request desk (the same one its Twitch !play uses).
+const REQUEST_URL: &str = "https://thepeoplesradio.space/peoples_embed/StationOps/twitchrequest.php";
+
+/// Sends a song request to The People's Radio under the player's name; returns what the station
+/// answered, cleaned up to say aloud.
+pub fn request(song: &str, user: &str) -> Result<String> {
+    let first = request_once(song, user)?;
+    if !not_found(&first) {
+        return Ok(first);
+    }
+    // Speech often runs a name together ("subfocus" for Sub Focus): try it as two words.
+    for v in split_tries(song) {
+        let r = request_once(&v, user)?;
+        if !not_found(&r) {
+            return Ok(r);
+        }
+    }
+    Ok(format!("The People's Radio couldn't find {}.", song.trim()))
+}
+
+fn not_found(reply: &str) -> bool {
+    let r = reply.to_lowercase();
+    r.contains("not found") || r.contains("no match") || r.contains("couldn't find")
+}
+
+/// A single long word split in two, the likeliest first ("subfocus" → "sub focus", …); at most three.
+fn split_tries(song: &str) -> Vec<String> {
+    let w = song.trim();
+    if w.contains(char::is_whitespace) || w.chars().count() < 7 || !w.chars().all(char::is_alphanumeric) {
+        return Vec::new();
+    }
+    let c: Vec<char> = w.chars().collect();
+    let vowel = |ch: char| "aeiouy".contains(ch.to_ascii_lowercase());
+    // Splits between a vowel and a consonant read most like two words.
+    let mut at: Vec<usize> = (3..=c.len() - 3).collect();
+    at.sort_by_key(|&i| (u8::from(!(vowel(c[i - 1]) != vowel(c[i]))), (i as i64 - c.len() as i64 / 2).abs()));
+    at.into_iter().take(3).map(|i| format!("{} {}", c[..i].iter().collect::<String>(), c[i..].iter().collect::<String>())).collect()
+}
+
+fn request_once(song: &str, user: &str) -> Result<String> {
+    let song: String = song.chars().filter(|c| !c.is_control()).take(120).collect();
+    let song = song.trim();
+    if song.is_empty() {
+        anyhow::bail!("say what to play");
+    }
+    let user: String = user.chars().filter(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | ' ')).take(40).collect();
+    let user = if user.trim().is_empty() { "StarScreen listener".to_owned() } else { user.trim().to_owned() };
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(std::time::Duration::from_secs(10))
+        .timeout_read(std::time::Duration::from_secs(20))
+        .user_agent(concat!("StarScreen/", env!("CARGO_PKG_VERSION")))
+        .build();
+    // The station's web host checks for a browser first: it answers with a script that sets a
+    // "humans_…" cookie and reloads. StarScreen sets that cookie and asks again, as a browser
+    // would, and keeps it for the next request.
+    for attempt in 0..2 {
+        let mut req = agent.get(REQUEST_URL).query("input", song).query("username", &user);
+        if let Some(c) = HOST_COOKIE.lock().expect("radio cookie").clone() {
+            req = req.set("Cookie", &c);
+        }
+        let mut body = String::new();
+        let (ok, code) = match req.call() {
+            Ok(r) => {
+                r.into_reader().take(4000).read_to_string(&mut body)?;
+                (true, 200)
+            }
+            Err(ureq::Error::Status(code, r)) => {
+                let _ = r.into_reader().take(4000).read_to_string(&mut body);
+                (false, code)
+            }
+            Err(e) => anyhow::bail!("couldn't reach the station ({})", e.kind()),
+        };
+        if let Some(c) = host_check_cookie(&body) {
+            *HOST_COOKIE.lock().expect("radio cookie") = Some(c);
+            if attempt == 0 {
+                continue;
+            }
+            anyhow::bail!("the station's website is checking for a browser and didn't let StarScreen through");
+        }
+        let why = clean_reply(&body);
+        if ok {
+            return Ok(why);
+        }
+        if why == "Request sent to The People's Radio." {
+            anyhow::bail!("{}", refusal(code))
+        }
+        anyhow::bail!("{why}")
+    }
+    anyhow::bail!("the station didn't answer")
+}
+
+static HOST_COOKIE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// The cookie a web host's browser check sets: `document.cookie = "humans_21909=1"` gives
+/// "humans_21909=1".
+fn host_check_cookie(body: &str) -> Option<String> {
+    let i = body.find("document.cookie")?;
+    let rest = &body[i..];
+    let q = rest.find('"')? + 1;
+    let end = rest[q..].find('"')? + q;
+    let c = rest[q..end].split(';').next()?.trim();
+    let (k, v) = c.split_once('=')?;
+    (!k.is_empty() && k.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_') && v.chars().all(|ch| ch.is_ascii_alphanumeric())).then(|| c.to_owned())
+}
+
+/// What a refusal with no message of its own means.
+fn refusal(code: u16) -> &'static str {
+    match code {
+        409 => "it's already asked for, or asked for too recently",
+        404 => "it couldn't find that song",
+        429 => "too many requests just now; try again in a minute",
+        _ => "the station said no",
+    }
+}
+
+/// The station's answer without markup, one line, short enough to say.
+fn clean_reply(body: &str) -> String {
+    let mut out = String::new();
+    let mut in_tag = false;
+    for c in body.chars() {
+        match c {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            _ if !in_tag => out.push(c),
+            _ => {}
+        }
+    }
+    let out = out.replace("&amp;", "&").replace("&#39;", "'").replace("&quot;", "\"");
+    let out = out.split_whitespace().collect::<Vec<_>>().join(" ");
+    if out.is_empty() || out.contains("Error Connecting To WebProxy Service") {
+        "Request sent to The People's Radio.".into()
+    } else {
+        out.chars().take(200).collect()
+    }
+}
+
+/// The next waveform style (tapped on a panel): bars, fine, equaliser, bars...
+pub fn next_wave(data_dir: &Path) -> String {
+    let mut s = load(data_dir);
+    s.wave = match s.wave.as_str() {
+        "bars" | "" => "fine",
+        "fine" => "eq",
+        _ => "bars",
+    }
+    .into();
+    let _ = save(data_dir, &s);
+    s.wave
+}
+
 pub fn nudge(data_dir: &Path, up: bool) -> u8 {
     let mut s = load(data_dir);
     s.volume = if up { (s.volume + 15).min(100) } else { s.volume.saturating_sub(15).max(5) };
@@ -733,6 +882,21 @@ pub const ANNOUNCE: &[&str] = &[
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn splits_run_together_names() {
+        let t = super::split_tries("subfocus");
+        assert!(t.iter().take(3).any(|x| x == "sub focus"), "{t:?}");
+        assert!(super::split_tries("sub focus").is_empty());
+        assert!(super::split_tries("prodigy").len() <= 3);
+        assert!(super::not_found("Song not found."));
+    }
+
+    #[test]
+    fn reads_the_hosts_browser_check() {
+        let body = r#"<html><body><script>document.cookie = "humans_21909=1"; document.location.reload(true)</script></body></html>"#;
+        assert_eq!(super::host_check_cookie(body).as_deref(), Some("humans_21909=1"));
+        assert_eq!(super::host_check_cookie("Request queued: Zardonic"), None);
+    }
     use super::*;
 
     /// Plays the station (to the panel stream, no speakers) for 20 s and prints the waveform the

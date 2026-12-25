@@ -58,6 +58,16 @@ pub struct Config {
     pub quiet_radio: bool,
     /// How the voice sounds: "" as it is, "radio" or "helmet".
     pub effect: String,
+    /// The voice and ears on this PC instead of ElevenLabs (voice_id is then "piper:<voice>").
+    pub offline: Option<Offline>,
+}
+
+/// The companion's voice and ears on this PC (Piper and whisper.cpp, see localvoice.rs).
+#[derive(Clone, Debug)]
+pub struct Offline {
+    pub data_dir: PathBuf,
+    pub voice: String,
+    pub ears: String,
 }
 
 impl Config {
@@ -159,6 +169,14 @@ pub fn local_question(text: &str) -> Option<Local> {
 
 /// The cockpit warnings that may be spoken in the ElevenLabs voice: fixed text, no game numbers.
 pub const FIXED_PHRASES: &[&str] = &[
+    // The Comms page's messages (no names: those are game data).
+    "Your hangar's ready.",
+    "Careful, ships left here get impounded.",
+    "They've impounded the ship.",
+    "You've got a party invite.",
+    "Someone from the party is jumping to us.",
+    "Your CrimeStat just went up.",
+    "Message from your contract giver.",
     "Warning. Power failure.",
     "Warning. Incoming missile.",
     "Warning. Hull integrity critical.",
@@ -187,6 +205,8 @@ pub enum Req {
     Line(&'static str),
     /// Say this in the voice (the clock, asked as a command).
     Say(String),
+    /// "Request a song": ask which, then take the answer as the request.
+    AskSong,
     /// "What is this place?": the lore of where you are (place, body, system), asked for out loud.
     AboutHere(String, String, String),
 }
@@ -252,6 +272,17 @@ fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Se
             Err(mpsc::RecvTimeoutError::Timeout) => None,
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
         };
+        // Forgetting asked for in the app.
+        for f in std::mem::take(&mut *crew::FORGET.lock().expect("forget")) {
+            match f {
+                Some(n) => mem.notes.retain(|x| *x != n),
+                None => {
+                    mem.notes.clear();
+                    mem.history.clear();
+                }
+            }
+            mem.save(&data_dir);
+        }
         let paused = crate::voice::PAUSED.load(Ordering::Relaxed);
         let r = match req {
             // Quiet for a while, in the 'verse and nothing going on: a remark, at most two until you talk.
@@ -304,6 +335,18 @@ fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Se
                 let hello = format!("Hello. I'm {}. Ask me anything about the 'verse.", cfg.name);
                 speak(&cfg, &hello, &stop).map(|_| log_line("ai", &hello))
             }
+            Some(Req::AskSong) => {
+                SONG_ASKED.store(true, Ordering::Relaxed);
+                let line = "Sure. What song or artist would you like to hear?";
+                log_line("ai", line);
+                let r = speak(&cfg, line, &stop).and_then(|_| {
+                    std::thread::sleep(Duration::from_millis(250));
+                    converse(&cfg, &data_dir, false, &mut mem, &out, &stop).map(|_| ())
+                });
+                SONG_ASKED.store(false, Ordering::Relaxed);
+                last_activity = Instant::now();
+                r
+            }
             Some(Req::Listen { ptt }) => {
                 // Called by the wake word: answer in words (never the same twice running), not a chime.
                 if !ptt {
@@ -350,7 +393,7 @@ fn about_here(cfg: &Config, data_dir: &std::path::Path, mem: &crate::crew::Memor
     );
     // Filler while it's looked up, if the archive is slow.
     let job = {
-        let (cfg, notes, hist, stop) = (cfg.clone(), mem.about_pilot(), mem.history.clone(), stop.clone());
+        let (cfg, notes, hist, stop) = (cfg.clone(), crate::crew::about(mem, data_dir, cfg.brain_is_local()), mem.history.clone(), stop.clone());
         std::thread::spawn(move || -> Result<(String, Option<(Vec<i16>, u32)>)> {
             match &cfg.brain {
                 Brain::Agent { agent_id } => agent_turn(&cfg, agent_id, &ask, &lore, &notes, &hist, &stop).map(|(t, p, r)| (t, Some((p, r)))),
@@ -375,6 +418,20 @@ fn about_here(cfg: &Config, data_dir: &std::path::Path, mem: &crate::crew::Memor
         None => speak(cfg, &reply, stop)?,
     }
     Ok(reply)
+}
+
+/// Set while it waits for the song after "request a song" (the next thing you say is the request).
+static SONG_ASKED: AtomicBool = AtomicBool::new(false);
+
+/// The song out of an answer to "what would you like to hear?" ("play daft punk", "how about one more time").
+fn song_from_answer(t: &str) -> String {
+    let mut s = t.trim();
+    for lead in ["can you play ", "could you play ", "please play ", "play ", "how about ", "something by ", "anything by ", "some ", "i'd like ", "i want ", "let's hear ", "put on "] {
+        if let Some(r) = s.strip_prefix(lead) {
+            s = r.trim();
+        }
+    }
+    s.to_owned()
 }
 
 /// Whether what it said wants an answer: it ends on a question.
@@ -402,7 +459,7 @@ fn follow_up(cfg: &Config, data_dir: &std::path::Path, said: &str, mem: &mut cra
 
 /// An unprompted remark, from the brain (it hears nothing about the ship for this).
 fn remark(cfg: &Config, data_dir: &std::path::Path, mem: &crate::crew::Memory, stop: &Arc<AtomicBool>) -> Result<String> {
-    let notes = mem.about_pilot();
+    let notes = crate::crew::about(mem, data_dir, cfg.brain_is_local());
     let p = crate::crew::QUIET_PROMPT;
     // Something from the records to talk about, so a remark about the 'verse has its facts: by
     // turns an event from the timeline (this month's when there is one) and a Galactapedia article.
@@ -503,8 +560,32 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, mem: &mut crate
         return Ok(None);
     }
     log_line("you", &text);
+    // "Request a song": it asks what you'd like, and your next words are the request.
+    if SONG_ASKED.swap(false, Ordering::Relaxed) {
+        let t = crate::voice::fold(&text, "computer");
+        if matches!(t.as_str(), "never mind" | "nevermind" | "cancel" | "forget it" | "nothing" | "no" | "nope" | "no thanks" | "") {
+            let line = "No problem, no request.";
+            log_line("ai", line);
+            speak(cfg, line, stop)?;
+            return Ok(None);
+        }
+        let song = song_from_answer(&t);
+        let _ = out.send(Out::Command(format!("song request {song}")));
+        let line = "Sending that to The People's Radio.";
+        log_line("ai", line);
+        mem.push(text, line.to_owned());
+        speak(cfg, line, stop)?;
+        return Ok(None);
+    }
+    if crate::voice::song_ask(&crate::voice::fold(&text, "computer")) || crate::voice::song_ask(&crate::voice::fold(&text, &cfg.name)) {
+        SONG_ASKED.store(true, Ordering::Relaxed);
+        let line = "Sure. What song or artist would you like to hear?";
+        log_line("ai", line);
+        speak(cfg, line, stop)?;
+        return Ok(Some(line.to_owned()));
+    }
     // A command said to the companion ("radio off", "gear down below 400 meters"): done at once.
-    if crate::voice::command_by_text(&text, "computer").is_some() {
+    if !crate::voice::commands_by_text(&text, "computer").is_empty() {
         let _ = out.send(Out::Command(text.clone()));
         let line = crew::pick(data_dir, "doing", crew::DOING);
         log_line("ai", line);
@@ -632,7 +713,7 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, mem: &mut crate
     }
     // The reply in the background; if it's slow, a short line meanwhile instead of silence.
     let job = {
-        let (cfg, text, hist, notes, stop, dd) = (cfg.clone(), text.clone(), mem.history.clone(), mem.about_pilot(), stop.clone(), data_dir.to_path_buf());
+        let (cfg, text, hist, notes, stop, dd) = (cfg.clone(), text.clone(), mem.history.clone(), crate::crew::about(mem, data_dir, cfg.brain_is_local()), stop.clone(), data_dir.to_path_buf());
         std::thread::spawn(move || -> Result<(String, Option<(Vec<i16>, u32)>)> {
             let lore = lore_for(&dd, &text);
             match &cfg.brain {
@@ -684,6 +765,9 @@ fn api_err(e: ureq::Error, what: &str) -> anyhow::Error {
 // ---- ElevenLabs: speech to text, text to speech ----------------------------------------------------
 
 fn transcribe(cfg: &Config, samples: &[i16]) -> Result<String> {
+    if let Some(o) = &cfg.offline {
+        return crate::localvoice::hear(&o.data_dir, &o.ears, samples);
+    }
     let boundary = format!("----starscreen{}", std::process::id());
     let mut body = Vec::new();
     let field = |b: &mut Vec<u8>, name: &str, val: &str| {
@@ -705,6 +789,9 @@ fn transcribe(cfg: &Config, samples: &[i16]) -> Result<String> {
 }
 
 fn tts(cfg: &Config, text: &str) -> Result<Vec<i16>> {
+    if let Some(o) = &cfg.offline {
+        return crate::localvoice::speak(&o.data_dir, &o.voice, text, RATE);
+    }
     let resp = agent()
         .post(&format!("{ELEVEN}/v1/text-to-speech/{}?output_format=pcm_16000", cfg.voice_id))
         .set("xi-api-key", &cfg.eleven_key)
@@ -756,6 +843,37 @@ fn cached(cfg: &Config, data_dir: &std::path::Path, text: &str, stop: &AtomicBoo
         }
     };
     play_voice(cfg, &pcm, RATE, stop)
+}
+
+/// Plays a voice before it's saved: a short line through the comms effect picked, made once per
+/// voice and kept on this PC (so trying it again costs nothing).
+pub fn preview(data_dir: &std::path::Path, key: &str, voice_id: &str, effect: Option<&str>) -> Result<()> {
+    let mut st = load_settings(data_dir);
+    // A voice on this PC: "piper:<voice>".
+    if let Some(v) = voice_id.strip_prefix("piper:") {
+        st.offline_voice = true;
+        st.local_voice = v.to_owned();
+    } else {
+        st.offline_voice = false;
+        if !key.trim().is_empty() {
+            st.eleven_key = key.trim().to_owned();
+        }
+        if st.eleven_key.trim().is_empty() {
+            bail!("Add your ElevenLabs API key first");
+        }
+        if voice_id.trim().is_empty() || !voice_id.chars().all(|c| c.is_ascii_alphanumeric()) {
+            bail!("Pick a voice first");
+        }
+        st.voice_id = voice_id.to_owned();
+    }
+    if let Some(e) = effect {
+        st.effect = e.to_owned();
+    }
+    // Only the voice is needed for this: no brain has to be set up yet.
+    st.brain = "local".into();
+    let cfg = st.config_in(data_dir).ok_or_else(|| anyhow::anyhow!("Add your ElevenLabs API key first, or pick a voice on this PC"))?;
+    let stop = AtomicBool::new(false);
+    cached(&cfg, data_dir, "Systems are green and the board is clear. Ready when you are, Captain.", &stop)
 }
 
 pub fn voices(key: &str) -> Result<Vec<(String, String)>> {
@@ -874,7 +992,10 @@ fn doing_prompt() -> String {
          offered (you offered music and they said yes: play the radio), do it: say in a few words that you are, and end \
          your reply with the command in double curly brackets, copied exactly from this list, like {{{{do: play the radio}}}}. \
          To put the landing gear down at a height, use {{{{do: lower landing gear below 400 meters}}}} with the height in \
-         digits. Never do one the pilot didn't ask for or agree to, and never more than two in a reply. The brackets are \
+         digits. You can request songs on The People's Radio for the pilot, under their name: when they name a song or \
+         artist, use {{{{do: song request <the song or artist>}}}}, like {{{{do: song request daft punk}}}}; if they want to \
+         request one but haven't said which, ask what song or artist they'd like. Never say you can't request songs. \
+         Never do one the pilot didn't ask for or agree to, and never more than two in a reply. The brackets are \
          never read out. Commands: {list}."
     )
 }
@@ -1226,11 +1347,53 @@ pub struct Settings {
     pub quiet_radio: bool,
     /// "", "radio" or "helmet".
     pub effect: String,
+    /// The model StarScreen downloads and runs (brain "builtin"): "small", "medium" or "large".
+    #[serde(default)]
+    pub builtin_model: String,
+    /// Run it on the graphics card.
+    #[serde(default)]
+    pub builtin_gpu: bool,
+    /// Which graphics card ("Vulkan1"; empty: llama.cpp picks).
+    #[serde(default)]
+    pub builtin_device: String,
+    /// Voice and ears on this PC (Piper, whisper.cpp) instead of ElevenLabs.
+    #[serde(default)]
+    pub offline_voice: bool,
+    /// The Piper voice ("kristin", "alba", "joe", "northern").
+    #[serde(default)]
+    pub local_voice: String,
+    /// The Whisper model ("base", "small").
+    #[serde(default)]
+    pub local_ears: String,
 }
 
 impl Settings {
+    /// With the downloaded model as the brain: start its server (if it isn't running).
+    pub fn start_builtin(&self, data_dir: &std::path::Path) {
+        if self.brain == "builtin" {
+            let id = if self.builtin_model.is_empty() { "small" } else { self.builtin_model.as_str() };
+            if let Err(e) = crate::localllm::ensure_running(data_dir, id, self.builtin_gpu, &self.builtin_device) {
+                tracing::warn!("local model: {e:#}");
+            }
+        }
+    }
+
     pub fn config(&self) -> Option<Config> {
-        if self.eleven_key.trim().is_empty() || self.voice_id.trim().is_empty() && self.brain != "agent" {
+        self.config_in(&crate::paths::data_dir())
+    }
+
+    pub fn config_in(&self, data_dir: &std::path::Path) -> Option<Config> {
+        let offline = self.offline_voice.then(|| Offline {
+            data_dir: data_dir.to_path_buf(),
+            voice: if self.local_voice.is_empty() { "kristin".into() } else { self.local_voice.clone() },
+            ears: if self.local_ears.is_empty() { "base".into() } else { self.local_ears.clone() },
+        });
+        if offline.is_some() {
+            // An ElevenLabs Agent is ElevenLabs' own: not without it.
+            if self.brain == "agent" {
+                return None;
+            }
+        } else if self.eleven_key.trim().is_empty() || self.voice_id.trim().is_empty() && self.brain != "agent" {
             return None;
         }
         let brain = match self.brain.as_str() {
@@ -1244,6 +1407,7 @@ impl Settings {
                 key: String::new(),
                 model: if self.openai_model.trim().is_empty() { "llama3.1".into() } else { self.openai_model.trim().to_owned() },
             },
+            "builtin" => Brain::OpenAi { base: crate::localllm::base_url(), key: String::new(), model: "local".into() },
             "openai" if !self.openai_key.trim().is_empty() => Brain::OpenAi {
                 base: if self.openai_base.trim().is_empty() { "https://api.openai.com/v1".into() } else { self.openai_base.trim().to_owned() },
                 key: self.openai_key.trim().to_owned(),
@@ -1253,7 +1417,10 @@ impl Settings {
         };
         Some(Config {
             eleven_key: self.eleven_key.trim().to_owned(),
-            voice_id: self.voice_id.trim().to_owned(),
+            voice_id: match &offline {
+                Some(o) => format!("piper:{}", o.voice),
+                None => self.voice_id.trim().to_owned(),
+            },
             brain,
             ptt: voiceaudio::vk_of(&self.ptt),
             name: if self.name.trim().is_empty() { "Nova".into() } else { self.name.trim().to_owned() },
@@ -1263,6 +1430,7 @@ impl Settings {
             strict_lore: self.strict_lore,
             quiet_radio: self.quiet_radio,
             effect: self.effect.trim().to_owned(),
+            offline,
         })
     }
 }
@@ -1286,6 +1454,13 @@ pub fn save_settings(data_dir: &std::path::Path, s: &Settings) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn song_answers() {
+        assert_eq!(song_from_answer("play daft punk"), "daft punk");
+        assert_eq!(song_from_answer("how about something by the prodigy"), "the prodigy");
+        assert_eq!(song_from_answer("one more time"), "one more time");
+    }
 
     #[test]
     fn grounded_keeps_only_supported() {

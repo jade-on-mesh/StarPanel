@@ -1,5 +1,6 @@
 // StarScreen panel firmware entry point: board drivers + LVGL + the StarScreen core.
 // Unofficial and independent; not endorsed or supported by Cloud Imperium Games.
+#ifndef VMFD_TICKER   // the LED ticker has its own entry point (src/ticker/)
 #include <Arduino.h>
 #include <stdarg.h>
 #include <Preferences.h>
@@ -760,3 +761,4 @@ void loop() {
 #endif
     delay(1);
 }
+#endif  // VMFD_TICKER

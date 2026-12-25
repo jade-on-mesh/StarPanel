@@ -114,7 +114,8 @@ static void build_tab(void) {
         lv_obj_t *a = ui_nav_btn(s_tab_area, "AUTO (by maker)", theme_cb, (void *)(intptr_t)0, g_settings.theme == 0);
         grid_btn_size(a, 1, bh);
         for (int i = 0; i < VMFD_THEME_COUNT; i++) {
-            lv_obj_t *t = ui_nav_btn(s_tab_area, VMFD_THEMES[i].name, theme_cb, (void *)(intptr_t)(i + 1), g_settings.theme == i + 1);
+            if (i == vmfd_user_theme_index() && !vmfd_user_theme_ready()) continue;
+            lv_obj_t *t = ui_nav_btn(s_tab_area, vmfd_theme_at(i)->name, theme_cb, (void *)(intptr_t)(i + 1), g_settings.theme == i + 1);
             grid_btn_size(t, 2, bh);
             lv_label_set_long_mode(lv_obj_get_child(t, 0), LV_LABEL_LONG_DOT);
             lv_obj_set_width(lv_obj_get_child(t, 0), LV_PCT(95));

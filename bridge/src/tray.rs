@@ -169,6 +169,7 @@ unsafe fn menu(hwnd: HWND) {
         ID_QUIT => {
             Shell_NotifyIconW(NIM_DELETE, &icon_data(hwnd));
             tracing::info!("quit from the tray icon");
+            crate::localllm::stop();
             std::process::exit(0);
         }
         _ => {}

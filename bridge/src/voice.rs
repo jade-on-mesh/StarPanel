@@ -58,7 +58,25 @@ pub enum Cmd {
     AbortJump,
     /// The whole jump: quantum mode if it isn't on, the drive spooled, then engage held (B).
     Jump,
+    /// Arm an automatic command (watches.rs) with its number (0: the usual one).
+    Watch(crate::watches::Watch, u32),
+    /// End an automatic command (None: all of them).
+    Unwatch(Option<crate::watches::Watch>),
+    /// Say what's being watched.
+    ListWatches,
+    /// Press several actions: (action, ms after the one before, hold ms).
+    Seq(&'static [(&'static str, u16, u16)]),
+    /// Say something back.
+    Say(&'static str),
+    /// "Request a song": the companion asks which song or artist.
+    SongAsk,
+    /// Ask The People's Radio to play this (an artist or a song).
+    RadioRequest(&'static str),
 }
+
+/// A line to say once it's ready (an answer that came back on another thread), with the
+/// Windows voice when there's no companion.
+pub static SAY_LATER: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
 /// The acknowledgement sound when a command or the wake word is heard (22,050 Hz mono WAV).
 pub const ACK_WAV: &[u8] = include_bytes!("../assets/ack.wav");
@@ -136,7 +154,69 @@ pub fn list_mics() -> Vec<String> {
 }
 
 /// Every phrase the recogniser listens for (after the wake word).
+/// What the recognisers listen for: every built-in phrase, the plainest ways of saying each
+/// catalog command and the game's actions (every catalog phrase still works said to the
+/// companion or typed).
+/// The companion's name, said on its own ("Nova", "hey Nova"): it answers "Yes?" instead of the
+/// chime, with or without the wake word. Set before the voice starts.
+pub static CALL_NAME: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+/// The ways of calling the companion by name (none without a usable name).
+pub fn call_phrases() -> Vec<&'static str> {
+    static MADE: std::sync::Mutex<Option<(String, Vec<&'static str>)>> = std::sync::Mutex::new(None);
+    let name: String = CALL_NAME.lock().expect("call name").to_lowercase().chars().map(|c| if c.is_alphanumeric() || c == '\'' || c == ' ' { c } else { ' ' }).collect();
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    if name.len() < 2 {
+        return Vec::new();
+    }
+    let mut m = MADE.lock().expect("call phrases");
+    if let Some((n, v)) = &*m {
+        if *n == name {
+            return v.clone();
+        }
+    }
+    let v: Vec<&'static str> = [name.clone(), format!("hey {name}"), format!("ok {name}"), format!("okay {name}"), format!("{name} are you there")]
+        .into_iter()
+        .map(|p| &*Box::leak(p.into_boxed_str()))
+        .collect();
+    *m = Some((name, v.clone()));
+    v
+}
+
+/// Whether this is the companion being called by name.
+/// How sure the recogniser must be of the companion's name said on its own.
+pub const CALL_MIN_CONF: f32 = 0.3;
+
+pub fn is_call(text: &str) -> bool {
+    let t = text.trim().to_lowercase();
+    call_phrases().iter().any(|p| *p == t)
+}
+
+pub fn grammar_phrases() -> Vec<(&'static str, Cmd)> {
+    phrases_with(true)
+}
+
 pub fn phrases() -> Vec<(&'static str, Cmd)> {
+    phrases_with(false)
+}
+
+/// The full list every call would rebuild otherwise: kept once built (the game's actions can
+/// arrive later, so rebuilt when their count changes).
+fn phrases_with(grammar: bool) -> Vec<(&'static str, Cmd)> {
+    static CACHE: std::sync::Mutex<[Option<(usize, Vec<(&'static str, Cmd)>)>; 2]> = std::sync::Mutex::new([None, None]);
+    let n = crate::voicecat::game_phrases_len();
+    let k = usize::from(grammar);
+    if let Some((m, v)) = &CACHE.lock().expect("phrases")[k] {
+        if *m == n {
+            return v.clone();
+        }
+    }
+    let v = build_phrases(grammar);
+    CACHE.lock().expect("phrases")[k] = Some((n, v.clone()));
+    v
+}
+
+fn build_phrases(grammar: bool) -> Vec<(&'static str, Cmd)> {
     use Cmd::*;
     let mut v: Vec<(&'static str, Cmd)> = vec![
         ("locate", Locate),
@@ -167,6 +247,8 @@ pub fn phrases() -> Vec<(&'static str, Cmd)> {
         ("show resources", Page("RES")),
         ("show recorder", Page("LOG")),
         ("show debrief", Page("LOG")),
+        ("show comms", Page("COMMS")),
+        ("show messages", Page("COMMS")),
         ("show wing", Page("WING")),
         ("show settings", Page("SET")),
         ("status report", Status),
@@ -286,6 +368,23 @@ pub fn phrases() -> Vec<(&'static str, Cmd)> {
     for (p, h) in GEAR_BELOW.iter() {
         v.push((p.as_str(), GearBelow(*h)));
     }
+    // The catalog (assets/voice_catalog.txt), its numbered watches, then the game's own actions
+    // by the names its options show: each phrase only once, the built-in meaning first.
+    {
+        let mut have: std::collections::HashSet<&'static str> = v.iter().map(|(p, _)| *p).collect();
+        let cat = crate::voicecat::catalog();
+        let from = if grammar { &cat.grammar } else { &cat.phrases };
+        for (p, c) in from.iter().chain(crate::voicecat::numbered_phrases().iter()) {
+            if have.insert(p) {
+                v.push((p, c.clone()));
+            }
+        }
+        for (p, c) in crate::voicecat::game_phrases() {
+            if have.insert(p) {
+                v.push((p, c));
+            }
+        }
+    }
     // "Computer, vitals" works as well as "computer, show vitals".
     let short: Vec<(&'static str, Cmd)> = v.iter().filter_map(|(p, c)| p.strip_prefix("show ").map(|s| (s, c.clone()))).collect();
     for (p, c) in short {
@@ -321,7 +420,7 @@ pub fn height_words(h: u32) -> String {
 
 /// Folds what was said or written to how the phrases are written: lower case, no punctuation,
 /// no wake word ("Computer, radio off." -> "radio off").
-fn fold(text: &str, wake: &str) -> String {
+pub fn fold(text: &str, wake: &str) -> String {
     let t: String = text.to_lowercase().chars().map(|c| if c.is_alphanumeric() || c == '\'' { c } else { ' ' }).collect();
     let t = t.split_whitespace().collect::<Vec<_>>().join(" ").replace("metres", "meters");
     let w = wake.to_lowercase();
@@ -352,6 +451,14 @@ pub fn command_by_text(text: &str, wake: &str) -> Option<(&'static str, Cmd)> {
     if let Some(hit) = phrases().into_iter().find(|(p, _)| *p == t) {
         return Some(hit);
     }
+    // A song request: "tell the people's radio to play daft punk", "play neural link on the radio".
+    if let Some(song) = radio_request_text(&t) {
+        return Some(("a request to The People's Radio", Cmd::RadioRequest(Box::leak(song.into_boxed_str()))));
+    }
+    // A numbered watch said with any number ("gear up above 250 meters").
+    if let Some(c) = crate::voicecat::numbered(&t) {
+        return Some(("an automatic command", c));
+    }
     // Digits: "lower the landing gear below 400 meters", "gear down below 250 m".
     let gear = ["lower landing gear", "lower the landing gear", "gear down", "landing gear down", "lower gear", "drop the gear", "drop gear"];
     let rest = gear.iter().find_map(|g| t.strip_prefix(g))?.trim().strip_prefix("below ")?.trim_start_matches("at ");
@@ -364,13 +471,78 @@ pub fn command_by_text(text: &str, wake: &str) -> Option<(&'static str, Cmd)> {
     Some(("lower landing gear below a height", Cmd::GearBelow(n)))
 }
 
+/// "Request a song" with no song named: the companion asks which.
+pub fn song_ask(t: &str) -> bool {
+    let t = t.trim_start_matches("can you ").trim_start_matches("could you ").trim_start_matches("i'd like to ").trim_start_matches("i want to ").trim_start_matches("let's ");
+    let base = ["request a song", "request a track", "make a request", "make a song request", "song request", "radio request", "request something", "put in a request", "send a request", "request a song from the radio", "request a song on the radio"];
+    let st = ["", " from the people's radio", " on the people's radio", " to the people's radio", " from the radio", " on the radio", " to the radio", " from people's radio"];
+    if base.iter().any(|b| st.iter().any(|x| t == format!("{b}{x}"))) {
+        return true;
+    }
+    // Asked in other words, with no song named: "are you able to request songs", "do you take song requests".
+    let w: Vec<&str> = t.split_whitespace().collect();
+    let asks_request = w.iter().any(|x| x.starts_with("request"));
+    let about_music = w.iter().any(|x| matches!(*x, "song" | "songs" | "track" | "tracks" | "music" | "tune" | "tunes"));
+    asks_request && about_music && w.len() <= 12 && radio_request_text(t).is_none()
+}
+
+/// The song in a request sentence, if it is one.
+pub fn radio_request_text(t: &str) -> Option<String> {
+    let station = ["the people's radio", "the peoples radio", "people's radio", "peoples radio", "the radio", "the station", "radio"];
+    let mut song: Option<&str> = None;
+    for st in station {
+        for lead in ["tell", "ask", "get"] {
+            if let Some(r) = t.strip_prefix(&format!("{lead} {st} to play ")) {
+                song = Some(r);
+            }
+        }
+        for tail in [format!(" on {st}"), format!(" from {st}")] {
+            for lead in ["play ", "request ", "put on ", "queue ", "queue up "] {
+                if let Some(r) = t.strip_prefix(lead).and_then(|r| r.strip_suffix(tail.as_str())) {
+                    song = song.or(Some(r));
+                }
+            }
+        }
+        if let Some(r) = t.strip_prefix(&format!("{st} play ")).or_else(|| t.strip_prefix(&format!("{st} request "))) {
+            song = song.or(Some(r));
+        }
+    }
+    for lead in ["song request ", "radio request ", "request the song ", "make a request for "] {
+        if let Some(r) = t.strip_prefix(lead) {
+            song = song.or(Some(r));
+        }
+    }
+    let s = song?.trim().trim_start_matches("some ").trim();
+    (s.len() >= 2 && !matches!(s, "music" | "something" | "a song" | "the radio")).then(|| s.to_owned())
+}
+
+/// One or more commands in a sentence: the whole of it, or its parts joined by "and" / "then"
+/// ("prepare for launch and gear up at one hundred meters"). Every part has to be a command,
+/// so a sentence that only mentions one isn't acted on.
+pub fn commands_by_text(text: &str, wake: &str) -> Vec<(&'static str, Cmd)> {
+    if let Some(c) = command_by_text(text, wake) {
+        return vec![c];
+    }
+    let t = fold(text, wake);
+    let mut s = t.clone();
+    for sep in [" and then ", " then ", " and also ", " and ", " also ", " after that "] {
+        s = s.replace(sep, "|");
+    }
+    let parts: Vec<&str> = s.split('|').map(str::trim).filter(|p| !p.is_empty()).collect();
+    if parts.len() < 2 || parts.len() > 4 {
+        return Vec::new();
+    }
+    let found: Vec<(&'static str, Cmd)> = parts.iter().filter_map(|p| command_by_text(p, wake)).collect();
+    if found.len() == parts.len() { found } else { Vec::new() }
+}
+
 /// The commands the companion may carry out when a conversation leads to one, one phrase per
 /// kind (no page shortcuts or listening controls).
 pub fn companion_commands() -> Vec<&'static str> {
     let mut seen: Vec<Cmd> = Vec::new();
     let mut out = Vec::new();
     for (p, c) in phrases() {
-        let ok = matches!(c, Cmd::Radio(_) | Cmd::Action { .. } | Cmd::Page(_) | Cmd::BattleStations | Cmd::Locate | Cmd::LaunchMissile | Cmd::StayAlive(_) | Cmd::Panic | Cmd::Hold { .. } | Cmd::AbortJump | Cmd::Jump);
+        let ok = matches!(c, Cmd::Radio(_) | Cmd::RadioRequest(_) | Cmd::Action { .. } | Cmd::Page(_) | Cmd::BattleStations | Cmd::Locate | Cmd::LaunchMissile | Cmd::StayAlive(_) | Cmd::Panic | Cmd::Hold { .. } | Cmd::AbortJump | Cmd::Jump);
         if ok && !seen.contains(&c) {
             seen.push(c);
             out.push(p);
@@ -785,7 +957,7 @@ impl Voice {
         };
         cmd.stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null());
+            .stderr(Stdio::piped());
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -795,6 +967,17 @@ impl Voice {
         *DIAG.lock().expect("voice diag") = Diag { running: true, listening: listen, ..Default::default() };
         let mut stdin = child.stdin.take().ok_or_else(|| anyhow::anyhow!("no stdin"))?;
         let stdout = child.stdout.take().ok_or_else(|| anyhow::anyhow!("no stdout"))?;
+        // What the helper complains about (a script that won't start says why here), into the log.
+        if let Some(err) = child.stderr.take() {
+            std::thread::spawn(move || {
+                for line in BufReader::new(err).lines().map_while(Result::ok).take(60) {
+                    let line = line.trim();
+                    if !line.is_empty() {
+                        tracing::warn!("voice helper: {line}");
+                    }
+                }
+            });
+        }
         let (tx, rx) = mpsc::channel();
         let vosk_tx = tx.clone();
         std::thread::spawn(move || {
@@ -810,7 +993,14 @@ impl Voice {
                     Heard::Phrase(text.to_owned(), conf.replace(',', ".").parse().unwrap_or(0.0))
                 } else if let Some(h) = line.strip_prefix("MISSED ") {
                     let (text, conf) = h.rsplit_once('|').unwrap_or((h, "0"));
-                    Heard::Missed(text.to_owned(), conf.replace(',', ".").parse().unwrap_or(0.0))
+                    let conf: f32 = conf.replace(',', ".").parse().unwrap_or(0.0);
+                    // A name on its own is short, so Windows often turns it down while fairly sure:
+                    // fairly sure is enough for the companion's name.
+                    if is_call(text) && conf >= CALL_MIN_CONF {
+                        Heard::Phrase(text.to_owned(), conf)
+                    } else {
+                        Heard::Missed(text.to_owned(), conf)
+                    }
                 } else if line == "WAKE" {
                     Heard::Wake
                 } else if let Some(p) = line.strip_prefix("PROBLEM ") {
@@ -825,7 +1015,7 @@ impl Voice {
                 }
             }
         });
-        let list = phrases();
+        let list = grammar_phrases();
         if let Some(v) = voice_name {
             writeln!(stdin, "VOICE {v}")?;
         }
@@ -858,8 +1048,12 @@ impl Voice {
                 writeln!(stdin, "CHIME {}", ack.display())?;
             }
             let all: Vec<&str> = list.iter().map(|(p, _)| *p).collect();
-            let quiet: Vec<&str> = list.iter().filter(|(_, c)| *c == Cmd::Talk || *c == Cmd::StopListening).map(|(p, _)| *p).collect();
+            let quiet: Vec<&str> = list.iter().filter(|(_, c)| matches!(c, Cmd::Talk | Cmd::StopListening | Cmd::SongAsk)).map(|(p, _)| *p).collect();
             writeln!(stdin, "QUIET {}", quiet.join("|"))?;
+            let calls = call_phrases();
+            if !calls.is_empty() {
+                writeln!(stdin, "CALL {}", calls.join("|"))?;
+            }
             writeln!(stdin, "PHRASES {}|{}", wake, all.join("|"))?;
         }
         stdin.flush()?;
@@ -894,6 +1088,9 @@ impl Voice {
     pub fn command_for(&self, sentence: &str) -> Option<(&'static str, Cmd)> {
         let s = sentence.to_lowercase();
         let rest = s.strip_prefix(&self.wake.to_lowercase()).unwrap_or(&s).trim().to_owned();
+        if let Some(p) = call_phrases().into_iter().find(|p| *p == rest) {
+            return Some((p, Cmd::Talk));
+        }
         self.list.iter().find(|(p, _)| *p == rest).cloned()
     }
 }
@@ -945,6 +1142,24 @@ impl Drop for Voice {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn calling_by_name() {
+        *CALL_NAME.lock().unwrap() = "Nova".into();
+        assert!(is_call("nova") && is_call("hey nova") && !is_call("nova gear down"));
+        *CALL_NAME.lock().unwrap() = String::new();
+        assert!(call_phrases().is_empty());
+    }
+
+    #[test]
+    fn song_asks() {
+        for t in ["can you request a song", "could you request a song for me please", "are you able to request songs", "do you take song requests", "request a song on the people's radio", "make a request"] {
+            assert!(song_ask(&fold(t, "computer")), "{t}");
+        }
+        for t in ["play daft punk on the radio", "radio off", "request landing"] {
+            assert!(!song_ask(&fold(t, "computer")), "{t}");
+        }
+    }
 
     #[test]
     fn the_games_power_off() {
