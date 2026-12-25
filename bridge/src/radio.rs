@@ -499,6 +499,40 @@ const REQUEST_URL: &str = "https://thepeoplesradio.space/peoples_embed/StationOp
 /// Sends a song request to The People's Radio under the player's name; returns what the station
 /// answered, cleaned up to say aloud.
 pub fn request(song: &str, user: &str) -> Result<String> {
+    let first = request_once(song, user)?;
+    if !not_found(&first) {
+        return Ok(first);
+    }
+    // Speech often runs a name together ("subfocus" for Sub Focus): try it as two words.
+    for v in split_tries(song) {
+        let r = request_once(&v, user)?;
+        if !not_found(&r) {
+            return Ok(r);
+        }
+    }
+    Ok(format!("The People's Radio couldn't find {}.", song.trim()))
+}
+
+fn not_found(reply: &str) -> bool {
+    let r = reply.to_lowercase();
+    r.contains("not found") || r.contains("no match") || r.contains("couldn't find")
+}
+
+/// A single long word split in two, the likeliest first ("subfocus" → "sub focus", …); at most three.
+fn split_tries(song: &str) -> Vec<String> {
+    let w = song.trim();
+    if w.contains(char::is_whitespace) || w.chars().count() < 7 || !w.chars().all(char::is_alphanumeric) {
+        return Vec::new();
+    }
+    let c: Vec<char> = w.chars().collect();
+    let vowel = |ch: char| "aeiouy".contains(ch.to_ascii_lowercase());
+    // Splits between a vowel and a consonant read most like two words.
+    let mut at: Vec<usize> = (3..=c.len() - 3).collect();
+    at.sort_by_key(|&i| (u8::from(!(vowel(c[i - 1]) != vowel(c[i]))), (i as i64 - c.len() as i64 / 2).abs()));
+    at.into_iter().take(3).map(|i| format!("{} {}", c[..i].iter().collect::<String>(), c[i..].iter().collect::<String>())).collect()
+}
+
+fn request_once(song: &str, user: &str) -> Result<String> {
     let song: String = song.chars().filter(|c| !c.is_control()).take(120).collect();
     let song = song.trim();
     if song.is_empty() {
@@ -848,6 +882,15 @@ pub const ANNOUNCE: &[&str] = &[
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn splits_run_together_names() {
+        let t = super::split_tries("subfocus");
+        assert!(t.iter().take(3).any(|x| x == "sub focus"), "{t:?}");
+        assert!(super::split_tries("sub focus").is_empty());
+        assert!(super::split_tries("prodigy").len() <= 3);
+        assert!(super::not_found("Song not found."));
+    }
+
     #[test]
     fn reads_the_hosts_browser_check() {
         let body = r#"<html><body><script>document.cookie = "humans_21909=1"; document.location.reload(true)</script></body></html>"#;
