@@ -849,6 +849,7 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
         ("POST", "/api/quit") => {
             json_ok(&stream, &json!({"ok": true}))?;
             std::thread::sleep(Duration::from_millis(200));
+            crate::localllm::stop();
             std::process::exit(0);
         }
         ("GET", "/api/logbook") => {
@@ -1071,6 +1072,7 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 "voice_id": c.voice_id, "brain": c.brain, "agent_id": c.agent_id, "claude_model": c.claude_model,
                 "openai_base": c.openai_base, "openai_model": c.openai_model, "ptt": c.ptt, "name": c.name, "warnings": c.warnings, "volume": c.volume.unwrap_or(100),
                 "reactions": c.reactions.unwrap_or(true), "chatter": c.chatter.unwrap_or(true), "strict_lore": c.strict_lore, "quiet_radio": c.quiet_radio, "effect": c.effect,
+                "builtin_model": c.builtin_model, "builtin_gpu": c.builtin_gpu, "offline_voice": c.offline_voice, "local_voice": c.local_voice, "local_ears": c.local_ears,
                 "ready": c.config().is_some(), "state": st.state, "error": st.error, "log": st.log,
             }))
         }
@@ -1087,7 +1089,8 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                     }
                 }
                 for (k, slot) in [("voice_id", &mut c.voice_id), ("brain", &mut c.brain), ("agent_id", &mut c.agent_id), ("claude_model", &mut c.claude_model),
-                                  ("openai_base", &mut c.openai_base), ("openai_model", &mut c.openai_model), ("ptt", &mut c.ptt), ("name", &mut c.name)] {
+                                  ("openai_base", &mut c.openai_base), ("openai_model", &mut c.openai_model), ("ptt", &mut c.ptt), ("name", &mut c.name),
+                                  ("builtin_model", &mut c.builtin_model), ("local_voice", &mut c.local_voice), ("local_ears", &mut c.local_ears)] {
                     if let Some(v) = txt(k, 200) {
                         *slot = v;
                     }
@@ -1106,6 +1109,12 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 }
                 if let Some(w) = body["quiet_radio"].as_bool() {
                     c.quiet_radio = w;
+                }
+                if let Some(w) = body["builtin_gpu"].as_bool() {
+                    c.builtin_gpu = w;
+                }
+                if let Some(w) = body["offline_voice"].as_bool() {
+                    c.offline_voice = w;
                 }
                 if let Some(v) = txt("effect", 20) {
                     c.effect = if ["radio", "helmet"].contains(&v.as_str()) { v } else { String::new() };
@@ -1245,6 +1254,33 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 _ => {}
             }
             json_ok(&stream, &json!({"ok": true}))
+        }
+        ("GET", "/api/llm") => {
+            let dir = data_dir();
+            let mut st = crate::localllm::status(&dir);
+            st["voice"] = crate::localvoice::status(&dir);
+            json_ok(&stream, &st)
+        }
+        ("POST", "/api/llm") => {
+            // Download or remove a model for the companion, or start it now.
+            let dir = data_dir();
+            let id = body["model"].as_str().unwrap_or("small");
+            let r = match body["op"].as_str() {
+                Some("download") => crate::localllm::download(&dir, id),
+                Some("remove") => crate::localllm::remove(&dir, id),
+                Some("start") => crate::localllm::ensure_running(&dir, id, body["gpu"].as_bool() == Some(true)),
+                Some("voice_download") => crate::localvoice::download(&dir, body["voice"].as_str(), body["ears"].as_str()),
+                Some("voice_remove") => crate::localvoice::remove(&dir, body["voice"].as_str(), body["ears"].as_str()),
+                _ => Err(anyhow::anyhow!("unknown request")),
+            };
+            match r {
+                Ok(()) => {
+                    let mut st = crate::localllm::status(&dir);
+                    st["voice"] = crate::localvoice::status(&dir);
+                    json_ok(&stream, &st)
+                }
+                Err(e) => json_ok(&stream, &json!({"ok": false, "msg": format!("{e:#}")})),
+            }
         }
         ("GET", "/api/companion/memory") => {
             let dir = data_dir();
@@ -1633,6 +1669,7 @@ fn restart() {
         // The new copy waits for this one's port; this one leaves at once.
         let _ = std::process::Command::new(exe).arg("--app-restart").spawn();
     }
+    crate::localllm::stop();
     std::process::exit(0);
 }
 

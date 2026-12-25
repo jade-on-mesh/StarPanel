@@ -58,6 +58,16 @@ pub struct Config {
     pub quiet_radio: bool,
     /// How the voice sounds: "" as it is, "radio" or "helmet".
     pub effect: String,
+    /// The voice and ears on this PC instead of ElevenLabs (voice_id is then "piper:<voice>").
+    pub offline: Option<Offline>,
+}
+
+/// The companion's voice and ears on this PC (Piper and whisper.cpp, see localvoice.rs).
+#[derive(Clone, Debug)]
+pub struct Offline {
+    pub data_dir: PathBuf,
+    pub voice: String,
+    pub ears: String,
 }
 
 impl Config {
@@ -747,6 +757,9 @@ fn api_err(e: ureq::Error, what: &str) -> anyhow::Error {
 // ---- ElevenLabs: speech to text, text to speech ----------------------------------------------------
 
 fn transcribe(cfg: &Config, samples: &[i16]) -> Result<String> {
+    if let Some(o) = &cfg.offline {
+        return crate::localvoice::hear(&o.data_dir, &o.ears, samples);
+    }
     let boundary = format!("----starscreen{}", std::process::id());
     let mut body = Vec::new();
     let field = |b: &mut Vec<u8>, name: &str, val: &str| {
@@ -768,6 +781,9 @@ fn transcribe(cfg: &Config, samples: &[i16]) -> Result<String> {
 }
 
 fn tts(cfg: &Config, text: &str) -> Result<Vec<i16>> {
+    if let Some(o) = &cfg.offline {
+        return crate::localvoice::speak(&o.data_dir, &o.voice, text, RATE);
+    }
     let resp = agent()
         .post(&format!("{ELEVEN}/v1/text-to-speech/{}?output_format=pcm_16000", cfg.voice_id))
         .set("xi-api-key", &cfg.eleven_key)
@@ -825,22 +841,29 @@ fn cached(cfg: &Config, data_dir: &std::path::Path, text: &str, stop: &AtomicBoo
 /// voice and kept on this PC (so trying it again costs nothing).
 pub fn preview(data_dir: &std::path::Path, key: &str, voice_id: &str, effect: Option<&str>) -> Result<()> {
     let mut st = load_settings(data_dir);
-    if !key.trim().is_empty() {
-        st.eleven_key = key.trim().to_owned();
+    // A voice on this PC: "piper:<voice>".
+    if let Some(v) = voice_id.strip_prefix("piper:") {
+        st.offline_voice = true;
+        st.local_voice = v.to_owned();
+    } else {
+        st.offline_voice = false;
+        if !key.trim().is_empty() {
+            st.eleven_key = key.trim().to_owned();
+        }
+        if st.eleven_key.trim().is_empty() {
+            bail!("Add your ElevenLabs API key first");
+        }
+        if voice_id.trim().is_empty() || !voice_id.chars().all(|c| c.is_ascii_alphanumeric()) {
+            bail!("Pick a voice first");
+        }
+        st.voice_id = voice_id.to_owned();
     }
-    if st.eleven_key.trim().is_empty() {
-        bail!("Add your ElevenLabs API key first");
-    }
-    if voice_id.trim().is_empty() || !voice_id.chars().all(|c| c.is_ascii_alphanumeric()) {
-        bail!("Pick a voice first");
-    }
-    st.voice_id = voice_id.to_owned();
     if let Some(e) = effect {
         st.effect = e.to_owned();
     }
     // Only the voice is needed for this: no brain has to be set up yet.
     st.brain = "local".into();
-    let cfg = st.config().ok_or_else(|| anyhow::anyhow!("Add your ElevenLabs API key first"))?;
+    let cfg = st.config_in(data_dir).ok_or_else(|| anyhow::anyhow!("Add your ElevenLabs API key first, or pick a voice on this PC"))?;
     let stop = AtomicBool::new(false);
     cached(&cfg, data_dir, "Systems are green and the board is clear. Ready when you are, Captain.", &stop)
 }
@@ -1316,11 +1339,50 @@ pub struct Settings {
     pub quiet_radio: bool,
     /// "", "radio" or "helmet".
     pub effect: String,
+    /// The model StarScreen downloads and runs (brain "builtin"): "small", "medium" or "large".
+    #[serde(default)]
+    pub builtin_model: String,
+    /// Run it on the graphics card.
+    #[serde(default)]
+    pub builtin_gpu: bool,
+    /// Voice and ears on this PC (Piper, whisper.cpp) instead of ElevenLabs.
+    #[serde(default)]
+    pub offline_voice: bool,
+    /// The Piper voice ("kristin", "alba", "joe", "northern").
+    #[serde(default)]
+    pub local_voice: String,
+    /// The Whisper model ("base", "small").
+    #[serde(default)]
+    pub local_ears: String,
 }
 
 impl Settings {
+    /// With the downloaded model as the brain: start its server (if it isn't running).
+    pub fn start_builtin(&self, data_dir: &std::path::Path) {
+        if self.brain == "builtin" {
+            let id = if self.builtin_model.is_empty() { "small" } else { self.builtin_model.as_str() };
+            if let Err(e) = crate::localllm::ensure_running(data_dir, id, self.builtin_gpu) {
+                tracing::warn!("local model: {e:#}");
+            }
+        }
+    }
+
     pub fn config(&self) -> Option<Config> {
-        if self.eleven_key.trim().is_empty() || self.voice_id.trim().is_empty() && self.brain != "agent" {
+        self.config_in(&crate::paths::data_dir())
+    }
+
+    pub fn config_in(&self, data_dir: &std::path::Path) -> Option<Config> {
+        let offline = self.offline_voice.then(|| Offline {
+            data_dir: data_dir.to_path_buf(),
+            voice: if self.local_voice.is_empty() { "kristin".into() } else { self.local_voice.clone() },
+            ears: if self.local_ears.is_empty() { "base".into() } else { self.local_ears.clone() },
+        });
+        if offline.is_some() {
+            // An ElevenLabs Agent is ElevenLabs' own: not without it.
+            if self.brain == "agent" {
+                return None;
+            }
+        } else if self.eleven_key.trim().is_empty() || self.voice_id.trim().is_empty() && self.brain != "agent" {
             return None;
         }
         let brain = match self.brain.as_str() {
@@ -1334,6 +1396,7 @@ impl Settings {
                 key: String::new(),
                 model: if self.openai_model.trim().is_empty() { "llama3.1".into() } else { self.openai_model.trim().to_owned() },
             },
+            "builtin" => Brain::OpenAi { base: crate::localllm::base_url(), key: String::new(), model: "local".into() },
             "openai" if !self.openai_key.trim().is_empty() => Brain::OpenAi {
                 base: if self.openai_base.trim().is_empty() { "https://api.openai.com/v1".into() } else { self.openai_base.trim().to_owned() },
                 key: self.openai_key.trim().to_owned(),
@@ -1343,7 +1406,10 @@ impl Settings {
         };
         Some(Config {
             eleven_key: self.eleven_key.trim().to_owned(),
-            voice_id: self.voice_id.trim().to_owned(),
+            voice_id: match &offline {
+                Some(o) => format!("piper:{}", o.voice),
+                None => self.voice_id.trim().to_owned(),
+            },
             brain,
             ptt: voiceaudio::vk_of(&self.ptt),
             name: if self.name.trim().is_empty() { "Nova".into() } else { self.name.trim().to_owned() },
@@ -1353,6 +1419,7 @@ impl Settings {
             strict_lore: self.strict_lore,
             quiet_radio: self.quiet_radio,
             effect: self.effect.trim().to_owned(),
+            offline,
         })
     }
 }

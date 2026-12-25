@@ -167,3 +167,13 @@ StarScreen.
 
 rustls is licensed under Apache-2.0, ISC or MIT. webpki-roots is licensed under
 CDLA-Permissive-2.0 and carries Mozilla's root certificate list.
+
+## Downloaded on request for the voice companion (not shipped with StarScreen)
+
+When you ask for them in Options › Voice companion, StarScreen downloads these into its data folder (llm/) and runs them on your PC:
+
+- **llama.cpp** (llama-server), by Georgi Gerganov and contributors, MIT licence: https://github.com/ggml-org/llama.cpp
+- **whisper.cpp** (whisper-cli), by Georgi Gerganov and contributors, MIT licence: https://github.com/ggml-org/whisper.cpp
+- **Piper** (release 2023.11.14-2), by Michael Hansen / Rhasspy, MIT licence: https://github.com/rhasspy/piper
+- Models: Qwen2.5 1.5B and 7B Instruct (Apache 2.0, Alibaba Cloud), Phi-3.5 mini instruct (MIT, Microsoft), as GGUF files quantised by bartowski on Hugging Face; Whisper base.en and small.en (MIT, OpenAI) in ggml form from ggerganov/whisper.cpp on Hugging Face.
+- Piper voices from rhasspy/piper-voices: Kristin (en_US, public domain LibriVox recordings), Alba (en_GB, CC BY 4.0, University of Edinburgh), Joe (en_US, CC0, Nabu Casa), Northern English male (en_GB, CC BY-SA 4.0, OpenSLR 83).

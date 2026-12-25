@@ -634,18 +634,27 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
 
     <div class="card" id="cp-card"><h2>Voice companion</h2>
       <p class="dim">Talk with an AI crewmate about the Star Citizen universe in one of your ElevenLabs voices. Hold the talk key (or say the wake word, then "let's talk") and ask about places, factions, ships, history or in-universe news. <span class="linux-only"><b>Listening and speaking need Windows.</b></span></p>
-      <p class="dim">Your words go to ElevenLabs and to the brain you pick, with your own keys; lore comes from RSI's <a href="https://robertsspaceindustries.com/galactapedia" target="_blank" rel="noopener">Galactapedia</a> first, searched on this PC, and the <a href="https://starcitizen.tools" target="_blank" rel="noopener">Star Citizen Wiki</a> (CC BY-SA) for what it doesn't cover. Nothing from your game goes out: questions about your own ship (fuel, arrival, threats, where you are) are answered on this PC by the Windows voice. Use voices you have the rights to: ElevenLabs needs the speaker's consent for a cloned voice.</p>
+      <p class="dim">Your words go to ElevenLabs and to the brain you pick, with your own keys (or stay on this PC, with the voice, ears and model StarScreen can download for you); lore comes from RSI's <a href="https://robertsspaceindustries.com/galactapedia" target="_blank" rel="noopener">Galactapedia</a> first, searched on this PC, and the <a href="https://starcitizen.tools" target="_blank" rel="noopener">Star Citizen Wiki</a> (CC BY-SA) for what it doesn't cover. Nothing from your game goes out: questions about your own ship (fuel, arrival, threats, where you are) are answered on this PC by the Windows voice. Use voices you have the rights to: ElevenLabs needs the speaker's consent for a cloned voice.</p>
       <div class="fields">
-        <label>ElevenLabs API key <input type="password" id="cp-ekey" autocomplete="off" placeholder="sk_…"><span class="dim" id="cp-ekey-note"></span></label>
-        <label>Voice <span class="row" style="gap:6px"><select id="cp-voice" style="flex:1"><option value="">Pick a voice</option></select><button class="btn ghost" id="cp-voices" type="button">Load my voices</button></span>
+      </div>
+      <label class="sw"><input type="checkbox" id="cp-offline"><span><b>Voice and ears on this PC (no ElevenLabs)</b><span class="dim">StarScreen downloads a voice (Piper) and speech recognition (whisper.cpp), both MIT licensed, and runs them here: no account, no key, nothing you say leaves the PC. They sound plainer than ElevenLabs, and they can't use an ElevenLabs Agent.</span></span></label>
+      <div class="fields">
+        <label class="cp-off-only">Voice on this PC <select id="cp-lvoice"></select><span class="dim" id="cp-lvoice-note"></span></label>
+        <label class="cp-off-only">Ears on this PC <select id="cp-lears"></select></label>
+        <label class="cp-off-only"><span>&nbsp;</span><span class="row" style="gap:6px"><button class="btn ghost" id="cp-ldl" type="button">Download the voice and ears</button></span></label>
+        <label class="cp-eleven">ElevenLabs API key <input type="password" id="cp-ekey" autocomplete="off" placeholder="sk_…"><span class="dim" id="cp-ekey-note"></span></label>
+        <label class="cp-eleven">Voice <span class="row" style="gap:6px"><select id="cp-voice" style="flex:1"><option value="">Pick a voice</option></select><button class="btn ghost" id="cp-voices" type="button">Load my voices</button></span>
           <span class="row" style="gap:6px;justify-content:flex-end"><button class="btn ghost" id="cp-preview" type="button">Preview this voice</button></span>
           <span class="dim">Plays a short line in the voice you picked, through the effect you picked, before you save. Each voice's line is made once and kept on this PC.</span></label>
         <label>Brain <select id="cp-brain">
           <option value="claude">Claude (Anthropic API key)</option>
           <option value="agent">ElevenLabs Agent (made on ElevenLabs)</option>
+          <option value="builtin">A model StarScreen downloads (offline, no key)</option>
           <option value="local">Model on this PC (Ollama, LM Studio)</option>
           <option value="openai">OpenAI-compatible service</option>
         </select></label>
+        <label class="cp-b cp-builtin">Model <select id="cp-lmodel"></select><span class="dim" id="cp-lmodel-note"></span></label>
+        <label class="cp-b cp-builtin"><span>&nbsp;</span><span class="row" style="gap:6px;flex-wrap:wrap"><button class="btn ghost" id="cp-lmdl" type="button">Download this model</button><button class="btn ghost" id="cp-lmrm" type="button">Remove it</button></span></label>
         <label class="cp-b cp-agent">Agent ID <input type="text" id="cp-agent" placeholder="From the agent's page on ElevenLabs"></label>
         <label class="cp-b cp-claude">Anthropic API key <input type="password" id="cp-ckey" autocomplete="off" placeholder="sk-ant-…"><span class="dim" id="cp-ckey-note"></span></label>
         <label class="cp-b cp-claude">Claude model <input type="text" id="cp-cmodel" placeholder="claude-haiku-5-5"></label>
@@ -655,6 +664,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
         <label>Talk key <input type="text" id="cp-ptt" placeholder="e.g. F8, Mouse4, CapsLock"><span class="dim">Hold it while you speak; works while the game has focus.</span></label>
         <label>Companion's name <input type="text" id="cp-name" placeholder="Nova"></label>
       </div>
+      <label class="cp-b cp-builtin sw"><input type="checkbox" id="cp-lgpu"><span><b>Run the model on the graphics card</b><span class="dim">Much quicker answers, but it takes graphics memory from the game (about the model's size). Off: it runs on the processor, at low priority so the game comes first.</span></span></label>
       <div class="fields"><label for="cp-vol">Volume <span class="row" style="gap:8px;align-items:center"><input type="range" id="cp-vol" min="0" max="100" step="5" style="flex:1"><span id="cp-vol-t" class="dim" style="min-width:3em">100%</span></span></label></div>
       <label class="sw"><input type="checkbox" id="cp-warn"><span><b>Warnings in this voice</b><span class="dim">The fixed cockpit warnings ("Shields down.", "Incoming missile.") are made once in your ElevenLabs voice and kept on this PC. No game numbers are sent; anything else is said by Windows.</span></span></label>
       <label class="sw"><input type="checkbox" id="cp-react"><span><b>Reacts to what happens</b><span class="dim">A word in character when you power up, jump, arrive, land, take off, score a kill, take a new contract or go down. The lines are fixed text, made once in your voice and kept on this PC: nothing from the game is sent.</span></span></label>
@@ -664,6 +674,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <div class="fields"><label>Voice sound <select id="cp-fx"><option value="">As it is</option><option value="radio">Comms radio</option><option value="helmet">Inside the helmet</option></select><span class="dim">Played on this PC through a filter; the waveform on the panels follows it.</span></label></div>
       <p class="dim">When it asks you something, just answer: it listens for a few seconds without the wake word or the talk key, and the conversation goes on for as long as you both keep it going. Say nothing and it lets it drop. It remembers your conversations, and anything you ask it to ("remember that I fly for the Wildcats"), in StarScreen's folder on this PC. Say "forget that…" or "forget everything". With a model on this PC as its brain, it also knows how the ship is doing; a cloud brain never does.</p>
       <div class="row" style="gap:8px;margin-top:10px"><button class="btn" id="cp-save" type="button">Save</button><button class="btn ghost" id="cp-test" type="button">Say hello</button><button class="btn ghost" id="cp-clear" type="button">Remove keys</button><span id="cp-msg" class="dim grow"></span></div>
+      <p id="cp-dl" class="dim" aria-live="polite" style="margin:8px 0 0"></p>
       <div id="cp-log" class="cp-log" aria-live="polite"></div>
     </div>
     <div class="card" id="cm-card"><h2>What the companion remembers</h2>
@@ -2094,6 +2105,39 @@ $("cp-brain").onchange = () => {
   $("cp-omodel").placeholder = b === "openai" ? "gpt-4o-mini" : "llama3.1";
 };
 const CP_STATE = ["Off", "Ready", "Listening…", "Thinking…", "Speaking…"];
+// Downloads for the companion: the model, the voice and the ears (one at a time).
+let LLM = null, llmTimer = null;
+const cpOffline = () => {
+  const off = $("cp-offline").checked;
+  document.querySelectorAll(".cp-off-only").forEach((e) => e.classList.toggle("hide", !off));
+  document.querySelectorAll(".cp-eleven").forEach((e) => e.classList.toggle("hide", off));
+  [...$("cp-brain").options].forEach((o) => { if (o.value === "agent") o.disabled = off; });
+};
+$("cp-offline").onchange = cpOffline;
+async function llmLoad() {
+  let r; try { r = await api("/api/llm"); } catch (e) { return; }
+  if (r.ok === false) { $("cp-dl").textContent = r.msg; $("cp-dl").className = "warn"; return; }
+  LLM = r;
+  const keep = (id, list, fmt) => { const el = $(id), v = el.value; el.innerHTML = list.map(fmt).join(""); if (v && list.some((x) => x.id === v)) el.value = v; };
+  keep("cp-lmodel", r.models, (m) => `<option value="${esc(m.id)}">${esc(m.name)} · ${m.gb} GB${m.have ? " · downloaded" : ""}</option>`);
+  keep("cp-lvoice", r.voice.voices, (v) => `<option value="${esc(v.id)}">${esc(v.name)} · ${esc(v.about)}${v.have ? " · downloaded" : ""}</option>`);
+  keep("cp-lears", r.voice.ears, (e) => `<option value="${esc(e.id)}">${esc(e.name)} · ${e.mb} MB${e.have ? " · downloaded" : ""}</option>`);
+  const m = r.models.find((x) => x.id === $("cp-lmodel").value);
+  if (m) $("cp-lmodel-note").textContent = `${m.about} Licence: ${m.licence}. Runs with llama.cpp (MIT).`;
+  const v = r.voice.voices.find((x) => x.id === $("cp-lvoice").value);
+  if (v) $("cp-lvoice-note").textContent = `Recordings: ${v.licence}.`;
+  const pct = r.total ? Math.floor(r.done / r.total * 100) : 0;
+  $("cp-dl").textContent = r.busy ? `${r.what}${r.total ? ` · ${pct}% (${(r.done / 1e6).toFixed(0)} of ${(r.total / 1e6).toFixed(0)} MB)` : ""}` : (r.error ? "Download stopped: " + r.error + " (press Download again to carry on)" : r.what);
+  $("cp-dl").className = r.error && !r.busy ? "warn" : "dim";
+  ["cp-lmdl", "cp-ldl"].forEach((i) => $(i).disabled = !!r.busy);
+  clearTimeout(llmTimer);
+  if (r.busy) llmTimer = setTimeout(llmLoad, 1000);
+}
+$("cp-lmodel").onchange = llmLoad;
+$("cp-lvoice").onchange = llmLoad;
+$("cp-lmdl").onclick = async () => { const r = await api("/api/llm", { op: "download", model: $("cp-lmodel").value }); if (r.ok === false) $("cp-dl").textContent = r.msg; llmLoad(); };
+$("cp-lmrm").onclick = async () => { if (!confirm("Remove this model from your PC?")) return; await api("/api/llm", { op: "remove", model: $("cp-lmodel").value }); llmLoad(); };
+$("cp-ldl").onclick = async () => { const r = await api("/api/llm", { op: "voice_download", voice: $("cp-lvoice").value, ears: $("cp-lears").value }); if (r.ok === false) $("cp-dl").textContent = r.msg; llmLoad(); };
 async function cpLoad(full) {
   const c = await api("/api/companion");
   if (full || !cpLoaded) {
@@ -2107,6 +2151,14 @@ async function cpLoad(full) {
     $("cp-agent").value = c.agent_id || ""; $("cp-cmodel").value = c.claude_model || "";
     $("cp-base").value = c.openai_base || ""; $("cp-omodel").value = c.openai_model || "";
     $("cp-ptt").value = c.ptt || ""; $("cp-name").value = c.name || ""; $("cp-warn").checked = !!c.warnings; $("cp-react").checked = c.reactions !== false; $("cp-chat").checked = c.chatter !== false; $("cp-strict").checked = !!c.strict_lore; $("cp-quietradio").checked = !!c.quiet_radio; $("cp-fx").value = c.effect || ""; $("cp-vol").value = c.volume ?? 100; $("cp-vol-t").textContent = $("cp-vol").value + "%";
+    $("cp-offline").checked = !!c.offline_voice;
+    await llmLoad();
+    if (c.builtin_model) $("cp-lmodel").value = c.builtin_model;
+    if (c.local_voice) $("cp-lvoice").value = c.local_voice;
+    if (c.local_ears) $("cp-lears").value = c.local_ears;
+    $("cp-lgpu").checked = !!c.builtin_gpu;
+    cpOffline();
+    llmLoad();
     $("cp-brain").onchange();
   }
   $("cp-msg").textContent = c.error ? c.error : (c.ready ? CP_STATE[c.state] || "" : "Add your keys and a voice, then Save.");
@@ -2138,8 +2190,8 @@ $("rd-req-go").onclick = async () => {
   if (r.ok) $("rd-req").value = "";
 };
 $("cp-preview").onclick = async () => {
-  const voice = $("cp-voice").value;
-  if (!voice) { $("cp-msg").textContent = "Pick a voice first (Load my voices fills the list)."; return; }
+  const voice = $("cp-offline").checked ? "piper:" + $("cp-lvoice").value : $("cp-voice").value;
+  if (!voice || voice === "piper:") { $("cp-msg").textContent = "Pick a voice first (Load my voices fills the list)."; return; }
   $("cp-preview").disabled = true;
   $("cp-msg").textContent = "Playing a preview…";
   const r = await api("/api/companion/preview", { eleven_key: $("cp-ekey").value.trim(), voice_id: voice, effect: $("cp-fx").value });
@@ -2152,10 +2204,11 @@ $("cp-save").onclick = async () => {
     voice_id: $("cp-voice").value, brain: $("cp-brain").value, agent_id: $("cp-agent").value, claude_model: $("cp-cmodel").value,
     openai_base: $("cp-base").value, openai_model: $("cp-omodel").value, ptt: $("cp-ptt").value, name: $("cp-name").value, warnings: $("cp-warn").checked, volume: Number($("cp-vol").value),
     reactions: $("cp-react").checked, chatter: $("cp-chat").checked, strict_lore: $("cp-strict").checked, quiet_radio: $("cp-quietradio").checked, effect: $("cp-fx").value,
+    offline_voice: $("cp-offline").checked, local_voice: $("cp-lvoice").value, local_ears: $("cp-lears").value, builtin_model: $("cp-lmodel").value, builtin_gpu: $("cp-lgpu").checked,
   });
   ["cp-ekey", "cp-ckey", "cp-okey"].forEach((i) => $(i).value = "");
   await cpLoad(true);
-  $("cp-msg").textContent = r.ready ? "Saved. The companion is on." : "Saved, but something's missing: an ElevenLabs key, a voice, and the brain's key or agent ID.";
+  $("cp-msg").textContent = r.ready ? "Saved. The companion is on." : ($("cp-offline").checked ? "Saved, but something's missing: download the voice and ears, and pick a brain (not an ElevenLabs Agent)." : "Saved, but something's missing: an ElevenLabs key, a voice, and the brain's key or agent ID.");
 };
 $("mic-gain").oninput = () => { $("mic-gain-t").textContent = $("mic-gain").value + "%"; };
 $("mic-gain").onchange = () => api("/api/micgain", { gain: Number($("mic-gain").value) });

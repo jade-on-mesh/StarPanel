@@ -55,6 +55,8 @@ mod companion;
 mod crew;
 mod itemfinder;
 mod uexask;
+mod localllm;
+mod localvoice;
 mod lore;
 mod lorebook;
 mod loot;
@@ -977,6 +979,7 @@ async fn main() -> Result<()> {
     // The voice companion (ElevenLabs voice, your choice of brain); settings from the app.
     let data_dir = paths::data_dir();
     let _ = radio::load(&data_dir);   // the panels' waveform style, the volume
+    companion::load_settings(&data_dir).start_builtin(&data_dir);
     let mut companion = companion::load_settings(&data_dir).config().map(|c| companion::Companion::start(c, data_dir.clone()));
     if companion.is_some() && voice.is_none() {
         // Answers about your own game are said by the Windows voice, so start it to speak.
@@ -1370,6 +1373,7 @@ async fn main() -> Result<()> {
 
         // The voice companion: settings changed in the app, push-to-talk, and its local questions.
         if companion::RELOAD.swap(false, std::sync::atomic::Ordering::Relaxed) {
+            companion::load_settings(&data_dir).start_builtin(&data_dir);
             companion = companion::load_settings(&data_dir).config().map(|c| companion::Companion::start(c, data_dir.clone()));
             *voice::CALL_NAME.lock().expect("call name") = companion.as_ref().map(|c| c.cfg.name.clone()).unwrap_or_default();
             if companion.is_none() {
