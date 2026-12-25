@@ -28,6 +28,7 @@ mod threat;
 mod comms;
 mod lights;
 mod ticker;
+mod shaker;
 mod combat;
 mod debrief;
 mod sessions;
@@ -872,6 +873,7 @@ async fn main() -> Result<()> {
     let mut comms = comms::Comms::default();
     let mut room_lights = lights::Lights::start(&paths::data_dir());
     let mut ticker = ticker::Ticker::new(&paths::data_dir());
+    let mut shaker = shaker::Shaker::start(&paths::data_dir());
     let mut comms_say: Option<String> = None;
     let mut combat = combat::Combat::new();
     let mut debrief = debrief::Debrief::new();
@@ -1931,6 +1933,7 @@ async fn main() -> Result<()> {
         nav.tick(&live);
         instructor.tick(&live, now);
         room_lights.tick(&live, now);
+        shaker.tick(&live, now);
         if args.landing_guide {
             landing.tick(&live, now);
         }

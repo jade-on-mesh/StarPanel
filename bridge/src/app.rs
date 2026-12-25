@@ -958,6 +958,38 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             *WALL.lock().expect("wall") = opened;
             json_ok(&stream, &json!({"ok": true}))
         }
+        ("GET", "/api/shaker") => {
+            let c = crate::shaker::CONFIG.lock().expect("shaker").clone();
+            json_ok(&stream, &json!({"ok": true, "config": c, "devices": crate::shaker::output::devices(), "windows": cfg!(windows)}))
+        }
+        ("POST", "/api/shaker") => {
+            if body["op"].as_str() == Some("test") {
+                crate::shaker::test_hit();
+                return json_ok(&stream, &json!({"ok": true}));
+            }
+            match serde_json::from_value::<crate::shaker::Config>(body["config"].clone()) {
+                Ok(mut c) => {
+                    for v in [&mut c.master, &mut c.thrust, &mut c.hits, &mut c.gear, &mut c.quantum, &mut c.touchdown] {
+                        *v = (*v).min(100);
+                    }
+                    c.device = c.device.chars().take(80).collect();
+                    let moved = crate::shaker::CONFIG.lock().expect("shaker").device != c.device;
+                    match crate::shaker::save(&crate::paths::data_dir(), &c) {
+                        Ok(()) => {
+                            if moved {
+                                crate::shaker::output::GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                            }
+                            if c.enabled {
+                                crate::shaker::output::start();
+                            }
+                            json_ok(&stream, &json!({"ok": true}))
+                        }
+                        Err(e) => json_ok(&stream, &json!({"ok": false, "msg": format!("{e:#}")})),
+                    }
+                }
+                Err(e) => json_ok(&stream, &json!({"ok": false, "msg": format!("{e}")})),
+            }
+        }
         ("GET", "/api/ticker") => {
             let c = crate::ticker::CONFIG.lock().expect("ticker").clone();
             let m = crate::ticker::MARKET.lock().expect("market").as_ref().map(|(t, l)| (t.elapsed().as_secs() / 60, l.clone()));

@@ -582,6 +582,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <button type="button" role="tab" data-ot="nav" data-i18n="ot.nav">Navigation</button>
       <button type="button" role="tab" data-ot="wing" data-i18n="ot.wing">Wing</button>
       <button type="button" role="tab" data-ot="lights" data-i18n="ot.lights">Room lighting</button>
+      <button type="button" role="tab" data-ot="tactile" data-i18n="ot.tactile">Bass shaker</button>
       <button type="button" role="tab" data-ot="tools" data-i18n="ot.tools">Other tools</button>
     </div>
     <p class="lead" data-i18n="opt.lead">Everything the bridge can do. Saving restarts it with these options.</p>
@@ -798,6 +799,17 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <div class="row" style="gap:8px;margin-top:8px"><button class="btn ghost" id="lt-add" type="button">+ Add a light</button></div>
       <div class="row" style="gap:8px;margin-top:14px"><button class="btn" id="lt-save" type="button">Save</button><button class="btn ghost" id="lt-test" type="button">Test alarm</button><span id="lt-msg" class="dim" aria-live="polite"></span></div>
       <p class="dim" style="margin-top:8px">WLED runs on the same kind of ESP32 as the panels (kno.wled.ge). Hue: press the round button on the bridge, then <i>Pair</i>. Nanoleaf: hold its power button 5 to 7 seconds until the lights flash, then <i>Pair</i>.</p>
+    </div>
+    <div data-otab="tactile" class="card" id="bs-card"><h2 data-i18n="card.shaker">Bass shaker</h2>
+      <p class="dim">A seat transducer (a bass shaker or "butt kicker") on any audio output: StarScreen makes low sound from the game's telemetry and plays it there. Only frequencies under about 80 Hz, so a speaker on it just hums.</p>
+      <label class="sw"><input type="checkbox" id="bs-on"><span><b>Shake the seat</b><span class="dim">While you're in a ship, not in the menu.</span></span></label>
+      <div class="fields">
+        <label>Output <select id="bs-dev"></select><span class="dim">The amplifier your transducer is on. Pick a separate output from your headset so the game's sound doesn't go to it.</span></label>
+        <label for="bs-master">Master <span class="row" style="gap:8px;align-items:center"><input type="range" id="bs-master" min="0" max="100" step="5" style="flex:1"><span id="bs-master-t" class="dim" style="min-width:3em"></span></span></label>
+      </div>
+      <h3 class="lt-h">Effects</h3>
+      <div class="fields" id="bs-fx"></div>
+      <div class="row" style="gap:8px;margin-top:12px"><button class="btn" id="bs-save" type="button">Save</button><button class="btn ghost" id="bs-test" type="button">Feel a test hit</button><span id="bs-msg" class="dim" aria-live="polite"></span></div>
     </div>
     <div data-otab="tools" class="card"><h2 data-i18n="opt.other_tools_title">Other tools</h2>
       <p class="dim" data-i18n="opt.other_tools.note">Send every value the panels get to tools on this PC or your home network: SimHub dashboards, Home Assistant, Node-RED, LED strips. Only local addresses are allowed: game telemetry stays on your own devices.</p>
@@ -1017,6 +1029,7 @@ function otab(name) {
   try { localStorage.setItem("ss-otab", name); } catch (e) { /* no storage here */ }
   if (name === "lights") ltLoad();
   if (name === "panels") tkLoad();
+  if (name === "tactile") bsLoad();
 }
 document.querySelectorAll(".otabs [data-ot]").forEach((b) => b.onclick = () => otab(b.dataset.ot));
 {
@@ -1104,6 +1117,37 @@ function ltDraw() {
     });
   });
 }
+// ---- Bass shaker ------------------------------------------------------------------------------
+let BS = null;
+const BS_FX = [["thrust", "Main thrust", "A rumble that follows the G you pull and the boost"], ["hits", "Hits taken", "A thump for every hit, as hard as it was"], ["gear", "Landing gear", "A clunk as it moves and as it locks"], ["quantum", "Quantum drive", "Spooling, the jump and the hum while you travel"], ["touchdown", "Touchdown", "As hard as you landed"]];
+async function bsLoad() {
+  let r; try { r = await api("/api/shaker"); } catch (e) { return; }
+  if (r.ok === false) return;
+  BS = r.config;
+  $("bs-on").checked = !!BS.enabled;
+  const devs = r.devices || [];
+  $("bs-dev").innerHTML = `<option value="">Windows default output</option>` + devs.map((d) => `<option value="${esc(d)}">${esc(d)}</option>`).join("") + (BS.device && !devs.includes(BS.device) ? `<option value="${esc(BS.device)}">${esc(BS.device)} (not plugged in)</option>` : "");
+  $("bs-dev").value = BS.device || "";
+  $("bs-master").value = BS.master; $("bs-master-t").textContent = BS.master + "%";
+  $("bs-fx").innerHTML = BS_FX.map(([k, name, note]) => `<label for="bs-${k}">${esc(name)} <span class="row" style="gap:8px;align-items:center"><input type="range" id="bs-${k}" data-bs="${k}" min="0" max="100" step="5" value="${BS[k]}" style="flex:1"><span class="dim" style="min-width:3em" id="bs-${k}-t">${BS[k]}%</span></span><span class="dim">${esc(note)}</span></label>`).join("");
+  document.querySelectorAll("[data-bs]").forEach((el) => el.oninput = () => { BS[el.dataset.bs] = +el.value; $(`bs-${el.dataset.bs}-t`).textContent = el.value + "%"; });
+  if (!r.windows) $("bs-msg").textContent = "The bass shaker plays on Windows only for now.";
+}
+$("bs-on").onchange = () => { BS.enabled = $("bs-on").checked; };
+$("bs-dev").onchange = () => { BS.device = $("bs-dev").value; };
+$("bs-master").oninput = () => { BS.master = +$("bs-master").value; $("bs-master-t").textContent = BS.master + "%"; };
+$("bs-save").onclick = async () => {
+  const r = await api("/api/shaker", { config: BS });
+  $("bs-msg").textContent = r.ok === false ? r.msg : "Saved.";
+  $("bs-msg").className = r.ok === false ? "warn" : "dim";
+};
+$("bs-test").onclick = async () => {
+  await api("/api/shaker", { config: BS });
+  await api("/api/shaker", { op: "test" });
+  $("bs-msg").textContent = "A hit, a gear clunk and a quantum jump, one after another.";
+  $("bs-msg").className = "dim";
+};
+
 // ---- LED ticker -------------------------------------------------------------------------------
 let TK = null;
 const TK_SPEED = ["", "Slow", "Easy", "Medium", "Brisk", "Fast"];

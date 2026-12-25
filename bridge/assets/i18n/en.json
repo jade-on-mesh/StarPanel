@@ -664,5 +664,7 @@
   "card.instructor": "Flight instructor",
   "card.memory": "What the companion remembers",
   "card.lights": "Room lighting",
-  "card.ticker": "LED ticker"
+  "card.ticker": "LED ticker",
+  "ot.tactile": "Bass shaker",
+  "card.shaker": "Bass shaker"
 }
