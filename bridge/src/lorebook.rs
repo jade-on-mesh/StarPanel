@@ -10,6 +10,10 @@ const SYSTEM_STARS: &str = include_str!("../assets/lore/system_stars.csv");
 const TIMELINE: &str = include_str!("../assets/lore/timeline.csv");
 /// keys (names, "|"-separated), source, note: lore from the notes Jade gathers (her notebooks).
 const NOTES: &str = include_str!("../assets/lore/notes.csv");
+/// keys, source ("Comm-Link: <title>"), note: in-universe lore read from every lore Comm-Link
+/// (fiction, Galactic Guides, Portfolios, Time Capsules and more), in our own words, with the
+/// out-of-universe parts (sales, development news) left out.
+const COMMLINKS: &str = include_str!("../assets/lore/commlinks.csv");
 
 /// Told to the brain every time.
 pub const SETTING: &str = "The 'verse lies within our own Milky Way galaxy. Its history is Earth's own up to the 2030s, \
@@ -50,18 +54,9 @@ fn said(q: &[String], name: &str) -> bool {
 pub fn for_question(question: &str) -> String {
     let q = words(question);
     let mut out = String::new();
-    // Notes on people, music, places and events, matched by any of their names (at most four).
-    let mut n = 0;
-    for line in NOTES.lines().skip(1) {
-        let f = fields(line);
-        if f.len() < 3 || n >= 4 {
-            continue;
-        }
-        if f[0].split('|').any(|k| !k.trim().is_empty() && said(&q, k.trim())) {
-            out += &format!("[Lore notes: {}] {}\n", f[1], f[2]);
-            n += 1;
-        }
-    }
+    // Notes on people, music, places, events and Comm-Link lore, matched by any of their names.
+    // The most specific matches win (a longer name said beats a short one), at most four.
+    out += &notes_for(&q);
     for line in SYSTEM_STARS.lines().skip(1) {
         let f = fields(line);
         if f.len() < 9 {
@@ -110,6 +105,37 @@ pub fn for_question(question: &str) -> String {
     if history.iter().any(|h| t.contains(h)) && !ships.is_empty() && !out.contains("[Ship history") {
         let list: Vec<String> = ships.iter().map(|(s, y)| format!("{y} {s}")).collect();
         out += &format!("[Ship history: when each was introduced] {}\n", list.join("; "));
+    }
+    out
+}
+
+/// The notes whose names the question says, best (most specific name) first, at most four.
+fn notes_for(q: &[String]) -> String {
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    for (book, src) in [(0usize, NOTES), (1, COMMLINKS)] {
+        for line in src.lines().skip(1) {
+            let f = fields(line);
+            if f.len() < 3 {
+                continue;
+            }
+            let best = f[0]
+                .split('|')
+                .map(str::trim)
+                .filter(|k| !k.is_empty() && said(q, k))
+                .map(|k| words(k).len() * 100 + k.len())
+                .max();
+            if let Some(score) = best {
+                // Jade's own notebook comes first on a tie.
+                hits.push((score, book, format!("[Lore notes: {}] {}\n", f[1], f[2])));
+            }
+        }
+    }
+    hits.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    let mut out = String::new();
+    for (_, _, line) in hits.into_iter().take(4) {
+        if !out.contains(&line) {
+            out += &line;
+        }
     }
     out
 }
@@ -233,12 +259,32 @@ mod tests {
         assert!(a.contains("fronts Eridanus"), "{a}");
         let b = for_question("tell me about the band eridanus");
         assert!(b.contains("heavy metal supergroup"), "{b}");
-        assert!(!for_question("what's the weather on hurston").contains("Lore notes"));
+        assert!(!for_question("how are you today").contains("Lore notes"));
         assert!(for_question("what is jynx gin?").contains("omphalotus"));
         assert!(for_question("tell me about the lumborbs on nyx i").contains("seed pods"));
         assert!(for_question("who is thorean basque").contains("Governing Committee"));
-        for line in NOTES.lines().skip(1) {
+        for line in NOTES.lines().skip(1).chain(COMMLINKS.lines().skip(1)) {
             assert_eq!(fields(line).len(), 3, "{line}");
+        }
+    }
+
+    #[test]
+    fn commlink_lore() {
+        let a = for_question("Who was Jerry, the first Banu?");
+        assert!(a.contains("Vernon Tar") && a.contains("Comm-Link"), "{a}");
+        let b = for_question("What is the Zona Souli?");
+        assert!(b.contains("Banu protection outfit"), "{b}");
+        let c = for_question("tell me about the Siege of Orison");
+        assert!(c.contains("Mendo Ren"), "{c}");
+        // At most four notes, the most specific name first.
+        let d = for_question("Tell me about Nine Tails, XenoThreat, Grim HEX, the CDF and the Vanduul");
+        assert!(d.matches("[Lore notes").count() <= 4, "{d}");
+        // Out-of-universe words never made it into the Comm-Link notes.
+        for line in COMMLINKS.lines().skip(1) {
+            let l = words(line);
+            for w in ["pledge", "backers", "star citizen", "cloud imperium", "livestream", "concept sale"] {
+                assert!(!said(&l, w), "{w}: {line}");
+            }
         }
     }
 
