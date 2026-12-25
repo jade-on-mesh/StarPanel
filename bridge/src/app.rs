@@ -967,6 +967,56 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             *VR.lock().expect("vr") = opened;
             json_ok(&stream, &json!({"ok": true}))
         }
+        ("GET", "/api/loadout/ships") => {
+            // Every ship with components in its default loadout, and the one you're in (by name).
+            let Some(gd) = crate::gamedata::current() else {
+                return json_ok(&stream, &json!({"ships": [], "msg": "The game's files haven't been read yet (Settings, game folder)."}));
+            };
+            let mut ships: Vec<(String, String)> = gd.vehicles.iter().filter(|(_, v)| !v.slots.is_empty() && !v.name.is_empty()).map(|(c, v)| (v.name.clone(), c.clone())).collect();
+            ships.sort();
+            ships.dedup_by(|a, b| a.0 == b.0);
+            let here = crate::plan::LIVE.lock().expect("plan live").as_ref().map(|l| l.ship.clone()).unwrap_or_default();
+            let current = ships.iter().find(|(n, _)| !here.is_empty() && n.eq_ignore_ascii_case(&here)).map(|(_, c)| c.clone());
+            json_ok(&stream, &json!({"ships": ships.iter().map(|(n, c)| json!({"name": n, "class": c})).collect::<Vec<_>>(), "current": current}))
+        }
+        ("GET", "/api/loadout") => {
+            // A ship's fitted components with their stats, and what else fits each (same kind and size).
+            let Some(gd) = crate::gamedata::current() else { return json_ok(&stream, &json!({"slots": []})) };
+            let class = url_decode(&req.param("ship").unwrap_or_default()).to_lowercase();
+            let Some(v) = gd.vehicles.get(&class) else { return json_ok(&stream, &json!({"slots": []})) };
+            let mut slots = Vec::new();
+            let mut wanted: std::collections::BTreeSet<(String, u8)> = Default::default();
+            for (port, part) in &v.slots {
+                let Some(p) = gd.parts.get(part) else { continue };
+                wanted.insert((p.kind.clone(), p.size));
+                slots.push(json!({"port": port, "part": part}));
+            }
+            let mut parts = serde_json::Map::new();
+            let mut options = serde_json::Map::new();
+            for (kind, size) in &wanted {
+                let mut list: Vec<(&String, &crate::gamedata::PartStats)> = gd.parts.iter().filter(|(_, p)| &p.kind == kind && p.size == *size).collect();
+                list.sort_by(|a, b| a.1.name.cmp(&b.1.name));
+                list.dedup_by(|a, b| a.1.name == b.1.name);
+                options.insert(format!("{kind}|{size}"), json!(list.iter().map(|(c, _)| c).collect::<Vec<_>>()));
+                for (c, p) in list {
+                    parts.insert(c.clone(), json!(p));
+                }
+            }
+            for (_, part) in &v.slots {
+                if let Some(p) = gd.parts.get(part) {
+                    parts.insert(part.clone(), json!(p));
+                }
+            }
+            json_ok(&stream, &json!({"name": v.name, "class": class, "slots": slots, "parts": parts, "options": options}))
+        }
+        ("GET", "/api/loadout/buy") => {
+            // Where a component is sold: Cornerstone's item finder (only its name is sent).
+            let name = url_decode(&req.param("name").unwrap_or_default());
+            match crate::itemfinder::shops_for(&data_dir(), &name) {
+                Ok(it) => json_ok(&stream, &json!({"ok": true, "name": it.name, "url": it.url, "shops": it.shops.iter().take(8).map(|s| json!({"place": crate::itemfinder::short_place(&s.place), "price": s.price})).collect::<Vec<_>>()})),
+                Err(e) => json_ok(&stream, &json!({"ok": false, "msg": e.to_string()})),
+            }
+        }
         ("GET", "/api/plan") => {
             let pos = |k: &str| crate::navigator::place_pos(k).map(|(_, sys, p)| (sys, p));
             json_ok(&stream, &crate::plan::worked(&data_dir(), &pos))

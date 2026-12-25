@@ -156,6 +156,9 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
 .plan-dot{width:12px;height:12px;border-radius:6px;background:var(--accent);flex:none}
 .plan-dot.warm{background:var(--caution)}
 .plan-what{width:100%;max-width:340px}
+.lo-bar{height:8px;border-radius:4px;background:var(--line);margin:4px 0 6px;overflow:hidden}
+.lo-bar i{display:block;height:8px;border-radius:4px;background:var(--accent);width:0}
+.lo-bar i.over{background:var(--warn)}
 </style>
 </head>
 <body>
@@ -165,6 +168,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
   <button data-tab="home" aria-current="page">Status</button>
   <button data-tab="navigate">Navigation</button>
   <button data-tab="refinery">Resources</button>
+  <button data-tab="loadout">Loadout lab</button>
   <button data-tab="wall">Wall layout</button>
   <button data-tab="themes">Themes</button>
   <button data-tab="mypage">Page designer</button>
@@ -233,6 +237,30 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <div class="row" style="gap:8px;margin-top:12px"><button class="btn" id="pl-go">Send route to NAV</button><button class="btn ghost" id="pl-stop">Stop the route</button><button class="btn ghost" id="pl-clear">Clear the plan</button></div>
     </div>
     <div class="card"><h2>About the data</h2><p class="dim">Places, bodies and screenshots come from <a href="https://starmap.space" target="_blank" rel="noopener">StarMap</a> (by Graupunkt and its contributors), downloaded at most once a day and kept on this PC. Screenshots are fetched only for your destination and credited to whoever uploaded them. Spotted a missing or wrong place? Add it on StarMap.</p></div>
+  </section>
+
+  <section id="loadout" class="hide">
+    <h1>Loadout lab</h1>
+    <p class="lead">Try other components in a ship and see what changes: power, cooling, signatures, shields, quantum speed. Everything comes from the game's own files on this PC (each ship's default loadout and each component's figures). Nothing is changed in the game.</p>
+    <div class="card"><div class="row" style="gap:10px;flex-wrap:wrap;align-items:center">
+      <label>Ship <select id="lo-ship" style="min-width:260px"></select></label>
+      <input type="text" id="lo-find" placeholder="Find a ship" style="max-width:220px" autocomplete="off">
+      <button class="btn ghost" id="lo-reset">Back to the default loadout</button>
+      <span id="lo-msg" class="dim"></span></div></div>
+    <div class="plan-wrap">
+      <div class="card grow" style="min-width:0"><h2>Slots</h2>
+        <p class="dim" style="font-size:13px">Each slot offers the components of the same kind and size as the one fitted (the game's slot limits are in files the game keeps encrypted, so other sizes aren't offered). Changed slots are marked.</p>
+        <div id="lo-slots"></div></div>
+      <div class="plan-side" style="width:280px">
+        <div><div class="plan-lbl">POWER (EVERYTHING ON)</div><div class="lo-bar"><i id="lo-pw-bar"></i></div><div id="lo-pw" style="font-size:14px"></div></div>
+        <div><div class="plan-lbl">COOLING SUPPLY</div><div id="lo-cool" style="font-size:14px"></div></div>
+        <div><div class="plan-lbl">SIGNATURES</div><div id="lo-sig" style="font-size:14px"></div></div>
+        <div><div class="plan-lbl">SHIELDS</div><div id="lo-sh" style="font-size:14px"></div></div>
+        <div><div class="plan-lbl">QUANTUM DRIVE</div><div id="lo-qd" style="font-size:14px"></div></div>
+        <p class="dim" style="font-size:12px;margin:0">Power is in the ship's power segments, if every component were switched on at once (in flight you share them out with the power screen). Cooling is what the coolers supply. EM and IR are the game's nominal figures.</p>
+      </div>
+    </div>
+    <div class="card"><h2>Where to buy</h2><p class="dim" id="lo-buy-note">Press <b>Where to buy</b> beside a component. Shops and prices come from <a href="https://finder.cstone.space" target="_blank" rel="noopener">Cornerstone's Universal Item Finder</a> (by Meepowski, used with his permission); only the component's name is sent.</p><div id="lo-buy"></div></div>
   </section>
 
   <section id="refinery" class="hide">
@@ -1642,6 +1670,111 @@ $("n-locate").onclick = () => api("/api/nav", { op: "locate" });
 $("n-clear").onclick = () => api("/api/nav", { op: "clear" }).then(() => setTimeout(navRefresh, 300));
 document.querySelector('nav button[data-tab="navigate"]').addEventListener("click", () => { navRefresh(); navSearch(); planRefresh(); });
 
+// ---- Loadout lab ---------------------------------------------------------------------------------
+let LO = { ships: [], data: null, pick: {} };
+const loNice = (port) => {
+  const top = port.split("/")[0].replace(/^hardpoint_/i, "").replace(/_/g, " ").replace(/\s+/g, " ").trim();
+  return top.charAt(0).toUpperCase() + top.slice(1);
+};
+const loGrade = (g) => g >= 1 && g <= 4 ? "DCBA"[4 - g] : "";
+const loFmt = (n, d) => n >= 1e6 ? (n / 1e6).toFixed(1) + " M" : n >= 1e4 ? Math.round(n / 1e3) + "k" : n.toFixed(d || 0);
+function loSave() { try { localStorage.setItem("lo:" + LO.data.class, JSON.stringify(LO.pick)); } catch (e) { /* not kept */ } }
+async function loShips() {
+  let r; try { r = await api("/api/loadout/ships"); } catch (e) { return; }
+  LO.ships = r.ships || [];
+  $("lo-msg").textContent = r.msg || "";
+  loFill(r.current);
+}
+function loFill(pick) {
+  const q = $("lo-find").value.trim().toLowerCase();
+  const list = LO.ships.filter((s) => !q || s.name.toLowerCase().includes(q));
+  const keep = pick || $("lo-ship").value;
+  $("lo-ship").innerHTML = list.map((s) => `<option value="${esc(s.class)}">${esc(s.name)}</option>`).join("");
+  if (keep && list.some((s) => s.class === keep)) $("lo-ship").value = keep;
+  if (list.length) loLoad($("lo-ship").value);
+}
+async function loLoad(cls) {
+  let r; try { r = await api("/api/loadout?ship=" + encodeURIComponent(cls)); } catch (e) { return; }
+  LO.data = r;
+  try { LO.pick = JSON.parse(localStorage.getItem("lo:" + cls) || "{}") || {}; } catch (e) { LO.pick = {}; }
+  loDraw();
+}
+// Slots grouped: the same part on the same top-level port (a rack's missiles) is one row.
+function loGroups() {
+  const g = new Map();
+  for (const s of LO.data.slots) {
+    const p = LO.data.parts[s.part]; if (!p) continue;
+    const key = s.port.split("/")[0] + "|" + p.kind + "|" + s.part;
+    if (!g.has(key)) g.set(key, { key, label: loNice(s.port), kind: p.kind, size: p.size, part: s.part, n: 0 });
+    g.get(key).n++;
+  }
+  const order = ["PowerPlant", "Cooler", "Shield", "QuantumDrive", "Radar", "LifeSupportGenerator", "WeaponGun", "MissileLauncher", "Missile"];
+  return [...g.values()].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || a.label.localeCompare(b.label));
+}
+const LO_KIND = { PowerPlant: "Power plant", Cooler: "Cooler", Shield: "Shield", QuantumDrive: "Quantum drive", Radar: "Radar", LifeSupportGenerator: "Life support", WeaponGun: "Gun", MissileLauncher: "Missile rack", Missile: "Missile" };
+function loTotals(groups, usePick) {
+  const t = { gen: 0, draw: 0, cool: 0, em: 0, ir: 0, sh: 0, regen: 0, qd: null };
+  for (const g of groups) {
+    const p = LO.data.parts[usePick ? (LO.pick[g.key] || g.part) : g.part]; if (!p) continue;
+    t.gen += p.power_gen * g.n; t.draw += p.power_draw * g.n; t.cool += p.coolant * g.n;
+    t.em += p.em * g.n; t.ir += p.ir * g.n; t.sh += p.shield_hp * g.n; t.regen += p.shield_regen * g.n;
+    if (p.kind === "QuantumDrive") t.qd = p;
+  }
+  return t;
+}
+const loDelta = (now, was, better, unit) => {
+  const d = now - was;
+  if (Math.abs(d) < 1e-6) return "";
+  const good = better === "up" ? d > 0 : d < 0;
+  return ` <span class="${good ? "ok" : "warn"}">(${d > 0 ? "+" : "−"}${loFmt(Math.abs(d), unit)})</span>`;
+};
+function loDraw() {
+  const D = LO.data;
+  if (!D || !D.slots || !D.slots.length) { $("lo-slots").innerHTML = '<p class="dim">No components known for this ship.</p>'; return; }
+  const groups = loGroups();
+  $("lo-slots").innerHTML = groups.map((g) => {
+    const opts = (D.options[g.kind + "|" + g.size] || [g.part]).map((c) => {
+      const p = D.parts[c] || {};
+      const graded = !["WeaponGun", "Missile", "MissileLauncher"].includes(p.kind);
+      return `<option value="${esc(c)}">${esc(p.name)}${graded && p.grade ? " (grade " + loGrade(p.grade) + ")" : ""} · ${esc(p.maker || "")}</option>`;
+    }).join("");
+    const cur = LO.pick[g.key] || g.part;
+    const changed = cur !== g.part;
+    return `<div class="plan-row"><div class="row" style="gap:10px;align-items:center;flex-wrap:wrap">
+      <div style="min-width:150px"><b>${esc(LO_KIND[g.kind] || g.kind)}${g.n > 1 ? " ×" + g.n : ""}</b><div class="dim" style="font-size:12px">${esc(g.label)} · S${g.size}</div></div>
+      <select class="lo-pick grow" data-k="${esc(g.key)}" style="min-width:220px">${opts}</select>
+      ${changed ? '<span class="ok" style="font-size:12px">changed</span>' : ""}
+      <button class="btn ghost" data-lo-buy="${esc(cur)}">Where to buy</button></div></div>`;
+  }).join("");
+  document.querySelectorAll(".lo-pick").forEach((sel) => {
+    sel.value = LO.pick[sel.dataset.k] || groups.find((g) => g.key === sel.dataset.k).part;
+    sel.onchange = () => { const g = groups.find((x) => x.key === sel.dataset.k); if (sel.value === g.part) delete LO.pick[g.key]; else LO.pick[g.key] = sel.value; loSave(); loDraw(); };
+  });
+  document.querySelectorAll("[data-lo-buy]").forEach((b) => b.onclick = () => loBuy(D.parts[b.dataset.loBuy]));
+  const now = loTotals(groups, true), was = loTotals(groups, false);
+  const pct = now.gen > 0 ? Math.round(now.draw / now.gen * 100) : 0;
+  $("lo-pw").innerHTML = `${loFmt(now.draw, 1)} of ${loFmt(now.gen)} segments${loDelta(now.gen, was.gen, "up", 0) ? " · made" + loDelta(now.gen, was.gen, "up", 0) : ""}${loDelta(now.draw, was.draw, "down", 1) ? " · drawn" + loDelta(now.draw, was.draw, "down", 1) : ""}${now.draw > now.gen ? '<div class="dim" style="font-size:12px">More than the plants make: not everything can be on at once.</div>' : ""}`;
+  $("lo-pw-bar").style.width = Math.min(100, pct) + "%";
+  $("lo-pw-bar").className = now.draw > now.gen ? "over" : "";
+  $("lo-cool").innerHTML = `${loFmt(now.cool)} a second${loDelta(now.cool, was.cool, "up", 0)}`;
+  $("lo-sig").innerHTML = `EM ${loFmt(now.em)}${loDelta(now.em, was.em, "down", 0)} · IR ${loFmt(now.ir)}${loDelta(now.ir, was.ir, "down", 0)}`;
+  $("lo-sh").innerHTML = now.sh ? `${loFmt(now.sh)} HP${loDelta(now.sh, was.sh, "up", 0)} · ${loFmt(now.regen)}/s back${loDelta(now.regen, was.regen, "up", 0)}` : "None";
+  const q = now.qd, qw = was.qd;
+  $("lo-qd").innerHTML = q ? `${Math.round(q.qd_speed / 1000).toLocaleString()} km/s${qw ? loDelta(q.qd_speed / 1000, qw.qd_speed / 1000, "up", 0) : ""} · spool ${q.qd_spool.toFixed(1)} s${qw ? loDelta(q.qd_spool, qw.qd_spool, "down", 1) : ""}` : "None";
+}
+async function loBuy(p) {
+  if (!p) return;
+  $("lo-buy").innerHTML = `<p class="dim">Looking up ${esc(p.name)}…</p>`;
+  let r; try { r = await api("/api/loadout/buy?name=" + encodeURIComponent(p.name)); } catch (e) { r = { ok: false, msg: "no answer" }; }
+  if (!r.ok) { $("lo-buy").innerHTML = `<p class="warn">${esc(p.name)}: ${esc(r.msg || "not found")}</p>`; return; }
+  $("lo-buy").innerHTML = `<h3 style="margin:8px 0">${esc(r.name)} <a href="${esc(r.url)}" target="_blank" rel="noopener" style="font-size:13px;font-weight:400">on the item finder</a></h3>` +
+    (r.shops.length ? r.shops.map((s) => `<div class="row" style="border-top:1px solid var(--line);padding:6px 0"><span class="grow">${esc(s.place)}</span><b>${Number(s.price).toLocaleString()} aUEC</b></div>`).join("") : '<p class="dim">Not sold in any shop the finder knows (loot or rewards only?).</p>');
+}
+$("lo-ship").onchange = () => loLoad($("lo-ship").value);
+$("lo-find").oninput = () => loFill();
+$("lo-reset").onclick = () => { LO.pick = {}; loSave(); loDraw(); };
+document.querySelector('nav button[data-tab="loadout"]').addEventListener("click", () => { if (!LO.ships.length) loShips(); });
+
 // ---- Tonight's plan ------------------------------------------------------------------------------
 let PLAN = { rows: [] };
 const planStops = () => PLAN.rows.map((r) => r.stop);
@@ -1685,7 +1818,7 @@ function planDraw() {
   const rb = PLAN.refuel_before;
   $("pl-warn").textContent = rb != null ? `Quantum fuel runs out before stop ${rb + 1} (${Math.round((PLAN.fuel_now || 0) * 100)}% left): add a refuel before it.` : "";
   const d = PLAN.drive || {};
-  $("pl-drive").textContent = !PLAN.ship ? "Times are rough until you're in a ship StarScreen has timed a jump in." : d.jumps ? `Times and fuel from ${d.jumps} of your jumps in the ${PLAN.ship}.` : `Rough times: StarScreen hasn't timed a jump in the ${PLAN.ship} yet (it learns from the next one). No fuel figure until then.`;
+  $("pl-drive").textContent = !PLAN.ship ? "Times are rough until you're in a ship StarScreen has timed a jump in." : d.jumps ? `Times and fuel from ${d.jumps} of your jumps in the ${PLAN.ship}.` : d.files ? `Times from the ${PLAN.ship}'s quantum drive in the game's files, until StarScreen has timed a jump of yours. No fuel figure until then.` : `Rough times: StarScreen hasn't timed a jump in the ${PLAN.ship} yet (it learns from the next one). No fuel figure until then.`;
   $("pl-state").textContent = PLAN.running ? "Route running" : "";
   $("pl-state").className = PLAN.running ? "ok" : "dim";
   // Quick adds: the tracked contract, trade runs from here, a refuel.

@@ -21,7 +21,7 @@ use serde_json::Value;
 
 use crate::datacore::{ref_id, DataCore};
 
-const VERSION: u32 = 19;
+const VERSION: u32 = 20;
 const CONTRACT_TYPES: [&str; 3] = ["CareerContract", "Contract", "ContractLegacy"];
 
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -73,6 +73,10 @@ pub struct GameData {
     /// Vehicle class (lowercase) -> its model and animation files, for the hologram.
     #[serde(default)]
     pub vehicles: HashMap<String, VehicleFiles>,
+    /// Ship components (power plants, coolers, shields, quantum drives, radars, guns, missile racks):
+    /// class (lowercase) -> what the game's files say about each, for the loadout lab.
+    #[serde(default)]
+    pub parts: HashMap<String, PartStats>,
     /// Landing gear models (lowercase path) -> their animation lists.
     #[serde(default)]
     pub gear_adb: HashMap<String, String>,
@@ -747,6 +751,140 @@ pub struct VehicleFiles {
     /// The ship's own power columns, as its power screen lays them out: "W4|E4|S2|C2|…" (power_columns).
     #[serde(default)]
     pub power_cols: String,
+    /// The game's name for the ship.
+    #[serde(default)]
+    pub name: String,
+    /// Its fitted components, from the default loadout: (port, part class), nested ports as
+    /// "parent/child" (a gun on a mount, missiles on a rack). Only the kinds in `parts`.
+    #[serde(default)]
+    pub slots: Vec<(String, String)>,
+}
+
+/// The component kinds the loadout lab knows.
+pub const PART_KINDS: &[&str] = &["PowerPlant", "Cooler", "Shield", "QuantumDrive", "Radar", "WeaponGun", "MissileLauncher", "Missile", "LifeSupportGenerator"];
+
+/// One ship component, from its record: size and grade, and what it makes, draws and gives off.
+/// Power is in the ship's power segments; coolant in the game's units per second; signatures are
+/// the game's nominal EM and IR figures.
+#[derive(Default, Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct PartStats {
+    pub kind: String,
+    pub name: String,
+    pub maker: String,
+    pub size: u8,
+    pub grade: u8,
+    #[serde(default)]
+    pub power_gen: f64,
+    #[serde(default)]
+    pub power_draw: f64,
+    #[serde(default)]
+    pub coolant: f64,
+    #[serde(default)]
+    pub em: f64,
+    #[serde(default)]
+    pub ir: f64,
+    #[serde(default)]
+    pub shield_hp: f64,
+    #[serde(default)]
+    pub shield_regen: f64,
+    /// Quantum drive: m/s, spool seconds, and the game's fuel requirement figure.
+    #[serde(default)]
+    pub qd_speed: f64,
+    #[serde(default)]
+    pub qd_spool: f64,
+    #[serde(default)]
+    pub qd_fuel: f64,
+}
+
+/// A component's stats from its record (depth enough for its components' values).
+fn part_stats(rd: &mut Reader, rec: &Value) -> Option<PartStats> {
+    let mut p = PartStats::default();
+    for c in rec["Components"].as_array().into_iter().flatten() {
+        match c["_type"].as_str() {
+            Some("SAttachableComponentParams") => {
+                let a = &c["AttachDef"];
+                p.kind = a["Type"].as_str().unwrap_or("").to_owned();
+                p.size = a["Size"].as_u64().unwrap_or(0).min(20) as u8;
+                p.grade = a["Grade"].as_u64().unwrap_or(0).min(9) as u8;
+                p.name = rd.text(&a["Localization"]["Name"]);
+                if let Some(m) = rd.dc.find(&a["Manufacturer"], 3) {
+                    p.maker = rd.text(&m["Localization"]["Name"]);
+                    if p.maker.is_empty() {
+                        p.maker = m["Code"].as_str().unwrap_or("").to_owned();
+                    }
+                }
+            }
+            Some("ItemResourceComponentParams") => {
+                // The busiest state (usually "Online"): the most it makes, draws and gives off.
+                for st in c["states"].as_array().into_iter().flatten() {
+                    let (mut gen, mut draw, mut cool) = (0.0f64, 0.0f64, 0.0f64);
+                    for d in st["deltas"].as_array().into_iter().flatten() {
+                        let amount = |a: &Value| a["resourceAmountPerSecond"]["units"].as_f64().or_else(|| a["resourceAmountPerSecond"]["standardResourceUnits"].as_f64()).unwrap_or(0.0);
+                        for (key, side) in [("generation", true), ("consumption", false)] {
+                            let a = &d[key];
+                            match (a["resource"].as_str(), side) {
+                                (Some("Power"), true) => gen += amount(a),
+                                (Some("Power"), false) => draw += amount(a),
+                                (Some("Coolant"), true) => cool += amount(a),
+                                _ => {}
+                            }
+                        }
+                    }
+                    p.power_gen = p.power_gen.max(gen);
+                    p.power_draw = p.power_draw.max(draw);
+                    p.coolant = p.coolant.max(cool);
+                    let sig = &st["signatureParams"];
+                    p.em = p.em.max(sig["EMSignature"]["nominalSignature"].as_f64().unwrap_or(0.0));
+                    p.ir = p.ir.max(sig["IRSignature"]["nominalSignature"].as_f64().unwrap_or(0.0));
+                }
+            }
+            Some("SCItemShieldGeneratorParams") => {
+                p.shield_hp = c["MaxShieldHealth"].as_f64().unwrap_or(0.0);
+                p.shield_regen = c["MaxShieldRegen"].as_f64().unwrap_or(0.0);
+            }
+            Some("SCItemQuantumDriveParams") => {
+                p.qd_fuel = c["quantumFuelRequirement"].as_f64().unwrap_or(0.0);
+                p.qd_speed = c["params"]["driveSpeed"].as_f64().unwrap_or(0.0);
+                p.qd_spool = c["params"]["spoolUpTime"].as_f64().unwrap_or(0.0);
+            }
+            _ => {}
+        }
+    }
+    (PART_KINDS.contains(&p.kind.as_str()) && !p.name.is_empty() && p.size > 0).then_some(p)
+}
+
+/// A ship's fitted components (of the lab's kinds), walking nested ports: (port path, class).
+fn ship_slots(rd: &mut Reader, ship: &Value, parts: &HashMap<String, PartStats>) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let mut stack: Vec<(String, Value)> = Vec::new();
+    for c in ship["Components"].as_array().into_iter().flatten() {
+        if c["_type"] == "SEntityComponentDefaultLoadoutParams" {
+            for e in c["loadout"]["entries"].as_array().into_iter().flatten() {
+                stack.push((String::new(), e.clone()));
+            }
+        }
+    }
+    let mut seen = 0;
+    while let Some((parent, e)) = stack.pop() {
+        seen += 1;
+        if seen > 600 {
+            break;
+        }
+        let port = e["itemPortName"].as_str().unwrap_or("").to_owned();
+        let path = if parent.is_empty() { port } else { format!("{parent}/{port}") };
+        for k in e["loadout"]["entries"].as_array().into_iter().flatten() {
+            stack.push((path.clone(), k.clone()));
+        }
+        let class = match rd.dc.find(&e["entityClassReference"], 0) {
+            Some(r) => r["_record"].as_str().unwrap_or("").trim_start_matches("EntityClassDefinition.").to_lowercase(),
+            None => e["entityClassName"].as_str().unwrap_or("").to_lowercase(),
+        };
+        if parts.contains_key(&class) {
+            out.push((path, class));
+        }
+    }
+    out.sort();
+    out
 }
 
 /// The model (.cga) and animation list of an entity record, from its components.
@@ -1240,6 +1378,18 @@ pub fn extract(dcb: Vec<u8>, ini: &str, key: &str) -> Result<GameData> {
     // Vehicles: their model, animations and separate landing gear, for the moving hologram, and
     // their power as the ship's screen shows it.
     let classes = class_index(&rd.dc);
+    // Ship components, for the loadout lab: everything under scitem/ships of the lab's kinds.
+    for i in rd.dc.records_of("EntityClassDefinition") {
+        let file = rd.dc.record_file(i).to_lowercase();
+        if !file.contains("entities/scitem/ships/") || file.contains("/test") || file.contains("template") {
+            continue;
+        }
+        let rec = rd.dc.record(i, 7);
+        if let Some(p) = part_stats(&mut rd, &rec) {
+            let class = rd.dc.record_name(i).trim_start_matches("EntityClassDefinition.").to_lowercase();
+            gd.parts.insert(class, p);
+        }
+    }
     for i in rd.dc.records_of("EntityClassDefinition") {
         let file = rd.dc.record_file(i);
         if file.contains("landinggear") || file.contains("landing_gear") || rd.dc.record_name(i).to_lowercase().contains("landing") {
@@ -1285,7 +1435,14 @@ pub fn extract(dcb: Vec<u8>, ini: &str, key: &str) -> Result<GameData> {
         let items = power_items(&mut rd.dc, &rec, &classes);
         let power = (!items.is_empty()).then(|| power_sum(&items));
         let power_cols = power_columns(&items);
-        gd.vehicles.insert(class, VehicleFiles { cga, adb, gear, power, power_cols });
+        let slots = ship_slots(&mut rd, &rec, &gd.parts);
+        let mut name = String::new();
+        for c in rec["Components"].as_array().into_iter().flatten() {
+            if c["_type"] == "VehicleComponentParams" {
+                name = rd.text(&c["vehicleName"]);
+            }
+        }
+        gd.vehicles.insert(class, VehicleFiles { cga, adb, gear, power, power_cols, name, slots });
     }
 
     // What a character wears: each piece's female and male models (tagged in its SubGeometry).
@@ -1505,6 +1662,97 @@ pub fn read_and_cache(data_dir: &Path, p4k: &Path) -> Result<GameData> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Development: a ship's record and its default loadout's items, as JSON, from a real Data.p4k.
+    /// P4K=path DUMP_SHIP=class DUMP_OUT=file cargo test dump_ship -- --ignored
+    #[test]
+    #[ignore]
+    fn dump_ship() {
+        let p4k = std::path::PathBuf::from(std::env::var("P4K").expect("P4K"));
+        let ship = std::env::var("DUMP_SHIP").unwrap_or_else(|_| "drak_cutlass_black".into()).to_lowercase();
+        let found = crate::p4k::find(&p4k, &["data/game2.dcb"]).unwrap();
+        let dcb = crate::p4k::read(&p4k, found[0].as_ref().unwrap()).unwrap();
+        let mut dc = DataCore::new(dcb).unwrap();
+        let by_name = class_index(&dc);
+        let i = *by_name.get(&ship).expect("no such ship");
+        let rec = dc.record(i, 7);
+        let mut items = serde_json::Map::new();
+        let mut stack: Vec<Value> = Vec::new();
+        for c in rec["Components"].as_array().into_iter().flatten() {
+            if c["_type"] == "SEntityComponentDefaultLoadoutParams" {
+                stack.extend(c["loadout"]["entries"].as_array().into_iter().flatten().cloned());
+            }
+        }
+        let mut fitted = Vec::new();
+        while let Some(e) = stack.pop() {
+            stack.extend(e["loadout"]["entries"].as_array().into_iter().flatten().cloned());
+            let name = e["entityClassName"].as_str().unwrap_or("").to_lowercase();
+            let item = dc.find(&e["entityClassReference"], 6).or_else(|| by_name.get(&name).map(|&k| dc.record(k, 6)));
+            let Some(v) = item else { continue };
+            let key = v["_record"].as_str().map(|r| r.trim_start_matches("EntityClassDefinition.").to_lowercase()).unwrap_or(name.clone());
+            fitted.push(serde_json::json!([e["itemPortName"], key]));
+            if !items.contains_key(&key) && items.len() < 80 {
+                items.insert(key, v);
+            }
+        }
+        // The hardpoints (sizes and kinds) are in the vehicle's definition XML.
+        let mut def = String::new();
+        for c in rec["Components"].as_array().into_iter().flatten() {
+            if c["_type"] == "VehicleComponentParams" {
+                def = c["vehicleDefinition"].as_str().unwrap_or("").replace('\\', "/").to_lowercase();
+            }
+        }
+        let mut xml_ports = Vec::new();
+        if !def.is_empty() {
+            let f = crate::p4k::find(&p4k, &[def.as_str()]).unwrap();
+            if let Some(e) = &f[0] {
+                if let Some(x) = crate::p4k::read(&p4k, e).ok().and_then(|b| crate::scfiles::cryxml(&b).ok()) {
+                    let mut all = Vec::new();
+                    x.walk(&mut all);
+                    for n in all {
+                        if n.tag == "ItemPort" {
+                            let types: Vec<String> = n.kids.iter().filter(|k| k.tag == "Types").flat_map(|t| t.kids.iter()).map(|t| format!("{}.{}", t.attr("type").unwrap_or(""), t.attr("subtypes").unwrap_or(""))).collect();
+                            xml_ports.push(serde_json::json!({"attrs": n.attrs, "types": types}));
+                        }
+                    }
+                }
+            }
+        }
+        // Every component kind there is, with how many items of each (to see the catalogue's shape).
+        let mut kinds: std::collections::BTreeMap<String, usize> = Default::default();
+        for (_, &k) in by_name.iter().take(200000) {
+            let v = dc.record(k, 2);
+            for c in v["Components"].as_array().into_iter().flatten() {
+                if c["_type"] == "SAttachableComponentParams" {
+                    let t = c["AttachDef"]["Type"].as_str().unwrap_or("").to_owned();
+                    *kinds.entry(t).or_default() += 1;
+                }
+            }
+        }
+        let out = serde_json::json!({"ship": rec, "items": items, "kinds": kinds, "fitted": fitted, "def": def, "xml_ports": xml_ports});
+        std::fs::write(std::env::var("DUMP_OUT").unwrap_or_else(|_| "dump.json".into()), serde_json::to_string(&out).unwrap()).unwrap();
+    }
+
+    /// Development: the loadout lab's data from a real Data.p4k, summed up.
+    /// P4K=path DUMP_OUT=file cargo test dump_loadout -- --ignored
+    #[test]
+    #[ignore]
+    fn dump_loadout() {
+        let p4k = std::path::PathBuf::from(std::env::var("P4K").expect("P4K"));
+        let found = crate::p4k::find(&p4k, &["data/game2.dcb", "data/localization/english/global.ini"]).unwrap();
+        let dcb = crate::p4k::read(&p4k, found[0].as_ref().unwrap()).unwrap();
+        let ini = String::from_utf8_lossy(&crate::p4k::read(&p4k, found[1].as_ref().unwrap()).unwrap()).into_owned();
+        let gd = extract(dcb, &ini, "test").unwrap();
+        let mut kinds: BTreeMap<String, usize> = BTreeMap::new();
+        for p in gd.parts.values() {
+            *kinds.entry(p.kind.clone()).or_default() += 1;
+        }
+        let cut = gd.vehicles.get("drak_cutlass_black").cloned();
+        let slots: Vec<serde_json::Value> = cut.as_ref().map(|v| v.slots.iter().map(|(port, c)| serde_json::json!([port, c, gd.parts.get(c)])).collect()).unwrap_or_default();
+        let with_slots = gd.vehicles.values().filter(|v| !v.slots.is_empty()).count();
+        let out = serde_json::json!({"kinds": kinds, "parts": gd.parts.len(), "ships_with_slots": with_slots, "ships": gd.vehicles.len(), "cutlass_name": cut.map(|v| v.name), "cutlass": slots});
+        std::fs::write(std::env::var("DUMP_OUT").unwrap_or_else(|_| "loadout.json".into()), serde_json::to_string_pretty(&out).unwrap()).unwrap();
+    }
 
     #[test]
     fn titles_with_placeholders() {

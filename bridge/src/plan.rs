@@ -245,7 +245,27 @@ pub fn tick(dir: &Path, live: &Snapshot, snap: &Snapshot, arrived_at: Option<&st
 }
 
 pub fn drive_for(dir: &Path, ship: &str) -> Drive {
-    with(dir, |s| s.jumps.get(ship).map(|j| drive_from(j)).unwrap_or_else(Drive::guess))
+    let learned = with(dir, |s| s.jumps.get(ship).map(|j| drive_from(j)));
+    match learned {
+        Some(d) if d.jumps > 0 => d,
+        _ => from_game_files(ship).unwrap_or_else(Drive::guess),
+    }
+}
+
+/// Before any jump is timed: the ship's fitted quantum drive from the game's files (its top speed
+/// and spool-up; the time to speed up and slow down is guessed). `jumps` stays 0.
+fn from_game_files(ship: &str) -> Option<Drive> {
+    let gd = crate::gamedata::current()?;
+    let v = gd.vehicles.values().find(|v| !ship.is_empty() && v.name.eq_ignore_ascii_case(ship))?;
+    let qd = v.slots.iter().filter_map(|(_, c)| gd.parts.get(c)).find(|p| p.kind == "QuantumDrive" && p.qd_speed > 0.0)?;
+    // Most of a short jump is speeding up and slowing down: a rough 0.7 of top speed on average.
+    Some(Drive { speed: qd.qd_speed * 0.7, fixed_s: qd.qd_spool + 15.0, fuel_per_gm: None, jumps: 0 })
+}
+
+/// Whether a ship's drive figures come from the game's files (no jump of yours timed yet).
+pub fn from_files(dir: &Path, ship: &str) -> bool {
+    let learned = with(dir, |s| s.jumps.get(ship).is_some_and(|j| !j.is_empty()));
+    !learned && from_game_files(ship).is_some()
 }
 
 pub fn set_stops(dir: &Path, stops: Vec<Stop>) {
@@ -323,7 +343,7 @@ pub fn worked(dir: &Path, pos: &dyn Fn(&str) -> Option<(String, [f64; 3])>) -> J
         "refuel_before": short_at,
         "profit": profit,
         "ship": live.ship,
-        "drive": {"jumps": drive.jumps, "speed": drive.speed, "fixed_s": drive.fixed_s, "fuel_per_gm": drive.fuel_per_gm},
+        "drive": {"jumps": drive.jumps, "speed": drive.speed, "fixed_s": drive.fixed_s, "fuel_per_gm": drive.fuel_per_gm, "files": from_files(dir, &live.ship)},
         "running": plan.active.is_some(),
         "suggest": {
             "contract": if live.contract_title.is_empty() { J::Null } else { json!({"title": live.contract_title, "place": live.contract_place, "minutes": live.contract_minutes}) },
