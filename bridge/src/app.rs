@@ -958,6 +958,29 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             *WALL.lock().expect("wall") = opened;
             json_ok(&stream, &json!({"ok": true}))
         }
+        ("GET", "/api/sounds") => {
+            let c = crate::sounds::CONFIG.lock().expect("sounds").clone();
+            let packs: Vec<J> = crate::sounds::PACKS.iter().map(|(code, name, about)| json!({"code": code, "name": name, "about": about})).collect();
+            json_ok(&stream, &json!({"ok": true, "config": c, "packs": packs}))
+        }
+        ("POST", "/api/sounds") => {
+            if body["op"].as_str() == Some("preview") {
+                let ok = crate::sounds::preview(body["pack"].as_str().unwrap_or(""), body["which"].as_u64().unwrap_or(0) as u8);
+                return json_ok(&stream, &json!({"ok": ok}));
+            }
+            match serde_json::from_value::<crate::sounds::Config>(body["config"].clone()) {
+                Ok(mut c) => {
+                    if !crate::sounds::PACKS.iter().any(|(code, _, _)| *code == c.pack) {
+                        c.pack.clear();
+                    }
+                    match crate::sounds::save(&crate::paths::data_dir(), &c) {
+                        Ok(()) => json_ok(&stream, &json!({"ok": true})),
+                        Err(e) => json_ok(&stream, &json!({"ok": false, "msg": format!("{e:#}")})),
+                    }
+                }
+                Err(e) => json_ok(&stream, &json!({"ok": false, "msg": format!("{e}")})),
+            }
+        }
         ("GET", "/api/shaker") => {
             let c = crate::shaker::CONFIG.lock().expect("shaker").clone();
             json_ok(&stream, &json!({"ok": true, "config": c, "devices": crate::shaker::output::devices(), "windows": cfg!(windows)}))

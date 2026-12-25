@@ -282,6 +282,9 @@ fn run_session_inner(
     let mut last_link: Option<LinkState> = None;
     let mut last_full = Instant::now() - FULL_RESEND;
     let mut last_state = Instant::now();
+    // Sounds: 0 sends the pack choice once the panel is up; previews from before it connected stay unplayed.
+    let mut sound_gen: u32 = 0;
+    let mut preview_seq: u32 = crate::sounds::PREVIEW.lock().expect("sounds preview").0;
     let mut last_ping = Instant::now();
     let mut last_rx = Instant::now();
     let mut event_seen = published.borrow().event_seq;
@@ -465,6 +468,20 @@ fn run_session_inner(
         }
         if let Some(t) = THEME_SET.lock().expect("themes").remove(&port) {
             out.extend(wire::frame(&wire::setting(2, t)));
+        }
+        // Cockpit sounds: the pack and alarm choice when it changes (and on connecting), previews
+        // asked for since.
+        let g = crate::sounds::GEN.load(std::sync::atomic::Ordering::SeqCst);
+        if g != sound_gen {
+            sound_gen = g;
+            let c = crate::sounds::CONFIG.lock().expect("sounds").clone();
+            out.extend(wire::frame(&wire::setting(3, crate::sounds::pack_value(&c))));
+            out.extend(wire::frame(&wire::setting(5, u8::from(c.pack_alarm))));
+        }
+        let (pseq, pval) = *crate::sounds::PREVIEW.lock().expect("sounds preview");
+        if pseq != preview_seq {
+            preview_seq = pseq;
+            out.extend(wire::frame(&wire::setting(4, pval)));
         }
 
         // State: changes at most every 33 ms (30 a second), everything every 2 s.

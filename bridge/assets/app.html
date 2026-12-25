@@ -102,6 +102,12 @@ button.pill:disabled { cursor: default; background: transparent; color: var(--di
 .seg button { font: inherit; padding: 8px 16px; border: 0; background: transparent; color: var(--text); cursor: pointer; }
 .seg button + button { border-left: 1px solid var(--line); }
 .seg button[aria-checked="true"] { background: var(--accent); color: var(--accent-text); font-weight: 600; }
+.snd-packs { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin-top: 12px; }
+.snd-packs > div { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+.snd-packs > div.on { border-color: var(--accent); }
+.snd-packs b { font-size: 16px; }
+.snd-packs .row { flex-wrap: wrap; gap: 6px; }
+.snd-packs .btn { padding: 6px 10px; font-size: 13px; }
 .tk-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 2px 14px; max-height: 300px; overflow: auto; margin-top: 8px; padding: 6px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .tk-list label { display: flex; gap: 6px; align-items: center; font-size: 14px; padding: 3px 0; }
 .tk-list .n { color: var(--dim); font-variant-numeric: tabular-nums; margin-left: auto; }
@@ -836,6 +842,15 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <details><summary class="dim" data-i18n="opt.pf.output">PlanetFab's output</summary><pre id="pf-log" style="max-height:220px;overflow:auto;white-space:pre-wrap"></pre></details>
     </div>
 
+    <div data-otab="panels" class="card" id="snd-card"><h2 data-i18n="card.sounds">Cockpit sounds</h2>
+      <p class="dim">The panels make their own sounds (no game audio): each maker has its clicks, page changes, power-up and an alarm. Play them here: they sound on your panels.</p>
+      <div class="fields">
+        <label>Sound pack <select id="snd-pack"></select><span class="dim">Follow the theme gives each panel its maker's sounds.</span></label>
+      </div>
+      <label class="sw"><input type="checkbox" id="snd-alarm"><span><b>Each pack's own alarm</b><span class="dim">The pack's warning sound instead of the shared triple beep. Still three beats, so it reads as a warning; cautions and missile locks stay the same everywhere.</span></span></label>
+      <div id="snd-packs" class="snd-packs"></div>
+      <div class="row" style="gap:8px;margin-top:12px"><button class="btn" id="snd-save" type="button">Save</button><span id="snd-msg" class="dim" aria-live="polite"></span></div>
+    </div>
     <div data-otab="panels" class="card" id="tk-card"><h2 data-i18n="card.ticker">LED ticker</h2>
       <p class="dim">UEX market prices scrolling on HUB75 RGB LED matrix panels (64 × 32, chained), driven by an ESP32-S3: flash it with the <i>ticker</i> firmware and plug it into this PC like a panel. Prices are UEX's averages for selling a unit of cargo (aUEC per SCU); the arrow is the change since yesterday, from the prices StarScreen keeps on this PC.</p>
       <p id="tk-state" class="dim"></p>
@@ -1028,7 +1043,7 @@ function otab(name) {
   document.querySelectorAll(".otabs [data-ot]").forEach((b) => b.setAttribute("aria-selected", b.dataset.ot === name ? "true" : "false"));
   try { localStorage.setItem("ss-otab", name); } catch (e) { /* no storage here */ }
   if (name === "lights") ltLoad();
-  if (name === "panels") tkLoad();
+  if (name === "panels") { tkLoad(); sndLoad(); }
   if (name === "tactile") bsLoad();
 }
 document.querySelectorAll(".otabs [data-ot]").forEach((b) => b.onclick = () => otab(b.dataset.ot));
@@ -1117,6 +1132,33 @@ function ltDraw() {
     });
   });
 }
+// ---- Cockpit sounds -----------------------------------------------------------------------------
+let SND = null;
+async function sndLoad() {
+  let r; try { r = await api("/api/sounds"); } catch (e) { return; }
+  if (r.ok === false) return;
+  SND = r;
+  $("snd-pack").innerHTML = `<option value="">Follow the theme</option>` + r.packs.map((p) => `<option value="${esc(p.code)}">${esc(p.name)}</option>`).join("");
+  $("snd-pack").value = r.config.pack || "";
+  $("snd-alarm").checked = !!r.config.pack_alarm;
+  sndDraw();
+}
+function sndDraw() {
+  $("snd-packs").innerHTML = SND.packs.map((p) => `<div class="${SND.config.pack === p.code ? "on" : ""}"><b>${esc(p.name)}</b><span class="dim">${esc(p.about)}</span>
+    <span class="row"><button class="btn ghost" type="button" data-snd="${esc(p.code)}" data-w="0">Click</button><button class="btn ghost" type="button" data-snd="${esc(p.code)}" data-w="1">Page</button><button class="btn ghost" type="button" data-snd="${esc(p.code)}" data-w="2">Power-up</button><button class="btn ghost" type="button" data-snd="${esc(p.code)}" data-w="3">Alarm</button></span></div>`).join("");
+  document.querySelectorAll("[data-snd]").forEach((b) => b.onclick = async () => {
+    const r = await api("/api/sounds", { op: "preview", pack: b.dataset.snd, which: +b.dataset.w });
+    $("snd-msg").textContent = r.ok ? "Playing on your panels (their volume is on each panel's Settings page)." : "Couldn't play that.";
+  });
+}
+$("snd-pack").onchange = () => { SND.config.pack = $("snd-pack").value; sndDraw(); };
+$("snd-alarm").onchange = () => { SND.config.pack_alarm = $("snd-alarm").checked; };
+$("snd-save").onclick = async () => {
+  const r = await api("/api/sounds", { config: SND.config });
+  $("snd-msg").textContent = r.ok === false ? r.msg : "Saved. The panels switch now.";
+  $("snd-msg").className = r.ok === false ? "warn" : "dim";
+};
+
 // ---- Bass shaker ------------------------------------------------------------------------------
 let BS = null;
 const BS_FX = [["thrust", "Main thrust", "A rumble that follows the G you pull and the boost"], ["hits", "Hits taken", "A thump for every hit, as hard as it was"], ["gear", "Landing gear", "A clunk as it moves and as it locks"], ["quantum", "Quantum drive", "Spooling, the jump and the hum while you travel"], ["touchdown", "Touchdown", "As hard as you landed"]];

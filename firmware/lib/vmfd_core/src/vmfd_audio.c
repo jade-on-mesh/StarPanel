@@ -29,6 +29,7 @@ typedef struct {
 } sound_t;
 
 #define N(w, a, b, d, l, v, k) {w, a, b, d, l, v, k, 0}
+#define PREVIEW_BASE 64   // queued sound numbers from here on are previews: 64 + pack * 4 + (click, page, power-up, alarm)
 #define NA(w, a, b, d, l, v, k, at) {w, a, b, d, l, v, k, at}   // with a swell-in
 
 // ---- Per-maker sounds: click, page change, power-up ------------------------------------------------
@@ -120,6 +121,34 @@ static const sound_t PROFILE[VMFD_PROF_COUNT][3] = {
     },
 };
 
+// ---- Each pack's own alarm (the warning, when the app turns pack alarms on) -----------------------
+// Still three beats over about half a second, like the shared warning, so it reads as a warning.
+static const sound_t PACK_ALARM[VMFD_PROF_COUNT] = {
+    [VMFD_PROF_DEFAULT] = {{N(W_SQUARE, 1400, 1400, 0, 90, 60, 0), N(W_SQUARE, 1400, 1400, 150, 90, 60, 0), N(W_SQUARE, 1400, 1400, 300, 90, 60, 0)}},
+    [VMFD_PROF_DRAKE] = {{N(W_SAW, 230, 200, 0, 140, 60, 0), N(W_NOISE, 1800, 1800, 0, 140, 25, 0), N(W_SAW, 230, 200, 190, 140, 60, 0),
+                          N(W_NOISE, 1800, 1800, 190, 140, 25, 0), N(W_SAW, 230, 200, 380, 160, 60, 0), N(W_NOISE, 1800, 1800, 380, 160, 25, 0)}},
+    [VMFD_PROF_ORIGIN] = {{N(W_SINE, 1568, 1568, 0, 240, 50, 110), N(W_SINE, 1175, 1175, 170, 240, 50, 110), N(W_SINE, 1568, 1568, 340, 300, 50, 140)}},
+    [VMFD_PROF_AEGIS] = {{N(W_SQUARE, 1000, 1000, 0, 100, 55, 0), N(W_SQUARE, 1400, 1400, 110, 100, 55, 0), N(W_SQUARE, 1000, 1000, 220, 100, 55, 0),
+                          N(W_SQUARE, 1400, 1400, 330, 100, 55, 0)}},
+    [VMFD_PROF_ANVIL] = {{N(W_TRI, 600, 1400, 0, 220, 60, 0), N(W_TRI, 1400, 600, 220, 220, 60, 0), N(W_TRI, 600, 1400, 440, 220, 60, 0)}},
+    [VMFD_PROF_RSI] = {{N(W_SINE, 800, 1100, 0, 120, 55, 0), N(W_SINE, 1000, 1350, 160, 120, 55, 0), N(W_SINE, 1200, 1600, 320, 180, 55, 0)}},
+    [VMFD_PROF_MISC] = {{N(W_SQUARE, 1200, 1200, 0, 70, 50, 0), N(W_TRI, 1200, 1200, 0, 70, 30, 0), N(W_SQUARE, 1200, 1200, 130, 70, 50, 0),
+                         N(W_TRI, 1200, 1200, 130, 70, 30, 0), N(W_SQUARE, 1200, 1200, 260, 70, 50, 0), N(W_TRI, 1200, 1200, 260, 70, 30, 0)}},
+    [VMFD_PROF_ARGO] = {{N(W_SAW, 185, 185, 0, 200, 60, 0), N(W_THUMP, 90, 50, 0, 120, 50, 40), N(W_SAW, 185, 185, 260, 260, 60, 0),
+                         N(W_THUMP, 90, 50, 260, 120, 50, 40)}},
+    [VMFD_PROF_CRUSADER] = {{N(W_SINE, 1800, 1800, 0, 160, 55, 60), N(W_SINE, 1800, 1800, 170, 160, 55, 60), N(W_SINE, 2400, 2400, 340, 220, 50, 90)}},
+    [VMFD_PROF_BANU] = {{N(W_FM, 600, 1000, 0, 150, 55, 0), N(W_FM, 1000, 600, 170, 150, 55, 0), N(W_FM, 600, 1200, 340, 200, 55, 0)}},
+    [VMFD_PROF_VANDUUL] = {{N(W_SAW, 110, 160, 0, 140, 60, 0), N(W_NOISE, 900, 900, 0, 140, 25, 30), N(W_SAW, 110, 160, 180, 140, 60, 0),
+                            N(W_NOISE, 900, 900, 180, 140, 25, 30), N(W_SAW, 110, 180, 360, 200, 60, 0)}},
+    [VMFD_PROF_ESPERIA] = {{N(W_SINE, 700, 1800, 0, 140, 55, 0), N(W_SINE, 700, 1800, 170, 140, 55, 0), N(W_SINE, 700, 2200, 340, 200, 55, 0)}},
+    [VMFD_PROF_AOPOA] = {{N(W_BELL, 1760, 1760, 0, 260, 50, 100), N(W_BELL, 1760, 1760, 170, 260, 50, 100), N(W_BELL, 2349, 2349, 340, 360, 50, 140)}},
+    [VMFD_PROF_GREYS] = {{N(W_SQUARE, 700, 650, 0, 110, 50, 0), N(W_NOISE, 3000, 3000, 0, 110, 35, 20), N(W_SQUARE, 700, 650, 160, 110, 50, 0),
+                          N(W_NOISE, 3000, 3000, 160, 110, 35, 20), N(W_SQUARE, 900, 850, 320, 150, 50, 0), N(W_NOISE, 3000, 3000, 320, 150, 35, 20)}},
+    [VMFD_PROF_TRIP] = {{N(W_SINE, 600, 1250, 0, 300, 55, 0), N(W_SINE, 600, 1250, 320, 300, 55, 0)}},   // a rising whoop, twice (original)
+    [VMFD_PROF_RETRO] = {{N(W_SQUARE, 2000, 2000, 0, 40, 50, 0), N(W_SQUARE, 2000, 2000, 120, 40, 50, 0), N(W_SQUARE, 2000, 2000, 240, 40, 50, 0),
+                          N(W_SQUARE, 1000, 1000, 360, 140, 45, 0)}},
+};
+
 // ---- Shared alerts ------------------------------------------------------------------------------
 static const sound_t ALERT[VMFD_SND_COUNT - VMFD_SND_CAUTION] = {
     // caution: a soft two-tone chime
@@ -199,7 +228,23 @@ static void init_tables(void) {
 }
 
 void vmfd_audio_set_volume(uint8_t v) { s_volume = v > 100 ? 100 : v; }
-void vmfd_audio_set_profile(int p) { s_profile = (uint8_t)((p >= 0 && p < VMFD_PROF_COUNT) ? p : 0); }
+// The theme's pack, unless the app picked one (s_pack >= 0).
+static volatile int8_t s_pack = -1;
+static volatile uint8_t s_theme_profile;
+static volatile bool s_pack_alarm;
+void vmfd_audio_set_profile(int p) {
+    s_theme_profile = (uint8_t)((p >= 0 && p < VMFD_PROF_COUNT) ? p : 0);
+    s_profile = s_pack >= 0 ? (uint8_t)s_pack : s_theme_profile;
+}
+void vmfd_audio_set_pack(int p) {
+    s_pack = (int8_t)((p >= 0 && p < VMFD_PROF_COUNT) ? p : -1);
+    s_profile = s_pack >= 0 ? (uint8_t)s_pack : s_theme_profile;
+}
+void vmfd_audio_set_pack_alarm(bool on) { s_pack_alarm = on; }
+void vmfd_audio_preview(int pack, int which) {
+    if (pack < 0 || pack >= VMFD_PROF_COUNT || which < 0 || which > 3) return;
+    vmfd_audio_play(PREVIEW_BASE + pack * 4 + which);
+}
 
 void vmfd_audio_play(int snd) {
     if (s_volume == 0 && snd != VMFD_SND_HIT) return;
@@ -214,6 +259,11 @@ void vmfd_audio_haptic_pulse(uint16_t ms) {
 }
 
 static const sound_t *sound_for(int snd) {
+    if (snd >= PREVIEW_BASE && snd < PREVIEW_BASE + VMFD_PROF_COUNT * 4) {
+        int pk = (snd - PREVIEW_BASE) / 4, which = (snd - PREVIEW_BASE) % 4;
+        return which == 3 ? &PACK_ALARM[pk] : &PROFILE[pk][which];
+    }
+    if (snd == VMFD_SND_WARNING && s_pack_alarm) return &PACK_ALARM[s_profile];
     if (snd >= VMFD_SND_CLICK && snd <= VMFD_SND_BOOT) return &PROFILE[s_profile][snd - VMFD_SND_CLICK];
     if (snd >= VMFD_SND_CAUTION && snd < VMFD_SND_COUNT) return &ALERT[snd - VMFD_SND_CAUTION];
     return NULL;

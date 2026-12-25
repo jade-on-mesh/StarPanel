@@ -26,6 +26,11 @@ enum {
 void vmfd_audio_play(int snd);
 void vmfd_audio_set_volume(uint8_t v);
 void vmfd_audio_set_profile(int profile);
+// The app's choice of sound pack (-1: the theme's own), pack alarms, and previews of a pack's sound
+// (which: 0 click, 1 page change, 2 power-up, 3 alarm).
+void vmfd_audio_set_pack(int pack);
+void vmfd_audio_set_pack_alarm(bool on);
+void vmfd_audio_preview(int pack, int which);
 void vmfd_audio_haptic_pulse(uint16_t ms);
 // The radio from the bridge: 16 kHz μ-law samples, mixed in with the panel's own sounds.
 void vmfd_audio_stream(const uint8_t *ulaw_bytes, size_t n);

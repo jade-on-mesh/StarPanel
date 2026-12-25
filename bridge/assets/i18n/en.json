@@ -666,5 +666,6 @@
   "card.lights": "Room lighting",
   "card.ticker": "LED ticker",
   "ot.tactile": "Bass shaker",
-  "card.shaker": "Bass shaker"
+  "card.shaker": "Bass shaker",
+  "card.sounds": "Cockpit sounds"
 }

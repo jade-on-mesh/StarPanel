@@ -3772,6 +3772,11 @@ void vmfd_ui_setting(uint8_t key, uint8_t value) {
         vmfd_send_theme(g_settings.theme);
         return;
     }
+    // Cockpit sounds from the app: 3 = pack (0 the theme's own, else pack + 1), 4 = preview
+    // (pack * 4 + which), 5 = the pack's own alarm on or off.
+    if (key == 3) { vmfd_audio_set_pack(value == 0 ? -1 : value - 1); return; }
+    if (key == 4) { vmfd_audio_preview(value / 4, value % 4); return; }
+    if (key == 5) { vmfd_audio_set_pack_alarm(value != 0); return; }
     if (key == 1 && value <= 5 && g_settings.reserved[3] != value) {
         g_settings.reserved[3] = value;
         vmfd_board_save_settings(&g_settings);

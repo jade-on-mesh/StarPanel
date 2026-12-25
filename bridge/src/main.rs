@@ -29,6 +29,7 @@ mod comms;
 mod lights;
 mod ticker;
 mod shaker;
+mod sounds;
 mod combat;
 mod debrief;
 mod sessions;
@@ -874,6 +875,7 @@ async fn main() -> Result<()> {
     let mut room_lights = lights::Lights::start(&paths::data_dir());
     let mut ticker = ticker::Ticker::new(&paths::data_dir());
     let mut shaker = shaker::Shaker::start(&paths::data_dir());
+    sounds::init(&paths::data_dir());
     let mut comms_say: Option<String> = None;
     let mut combat = combat::Combat::new();
     let mut debrief = debrief::Debrief::new();
