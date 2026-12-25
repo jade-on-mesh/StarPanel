@@ -254,6 +254,17 @@ fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Se
             Err(mpsc::RecvTimeoutError::Timeout) => None,
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
         };
+        // Forgetting asked for in the app.
+        for f in std::mem::take(&mut *crew::FORGET.lock().expect("forget")) {
+            match f {
+                Some(n) => mem.notes.retain(|x| *x != n),
+                None => {
+                    mem.notes.clear();
+                    mem.history.clear();
+                }
+            }
+            mem.save(&data_dir);
+        }
         let paused = crate::voice::PAUSED.load(Ordering::Relaxed);
         let r = match req {
             // Quiet for a while, in the 'verse and nothing going on: a remark, at most two until you talk.
@@ -364,7 +375,7 @@ fn about_here(cfg: &Config, data_dir: &std::path::Path, mem: &crate::crew::Memor
     );
     // Filler while it's looked up, if the archive is slow.
     let job = {
-        let (cfg, notes, hist, stop) = (cfg.clone(), mem.about_pilot(), mem.history.clone(), stop.clone());
+        let (cfg, notes, hist, stop) = (cfg.clone(), crate::crew::about(mem, data_dir, cfg.brain_is_local()), mem.history.clone(), stop.clone());
         std::thread::spawn(move || -> Result<(String, Option<(Vec<i16>, u32)>)> {
             match &cfg.brain {
                 Brain::Agent { agent_id } => agent_turn(&cfg, agent_id, &ask, &lore, &notes, &hist, &stop).map(|(t, p, r)| (t, Some((p, r)))),
@@ -430,7 +441,7 @@ fn follow_up(cfg: &Config, data_dir: &std::path::Path, said: &str, mem: &mut cra
 
 /// An unprompted remark, from the brain (it hears nothing about the ship for this).
 fn remark(cfg: &Config, data_dir: &std::path::Path, mem: &crate::crew::Memory, stop: &Arc<AtomicBool>) -> Result<String> {
-    let notes = mem.about_pilot();
+    let notes = crate::crew::about(mem, data_dir, cfg.brain_is_local());
     let p = crate::crew::QUIET_PROMPT;
     // Something from the records to talk about, so a remark about the 'verse has its facts: by
     // turns an event from the timeline (this month's when there is one) and a Galactapedia article.
@@ -684,7 +695,7 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, mem: &mut crate
     }
     // The reply in the background; if it's slow, a short line meanwhile instead of silence.
     let job = {
-        let (cfg, text, hist, notes, stop, dd) = (cfg.clone(), text.clone(), mem.history.clone(), mem.about_pilot(), stop.clone(), data_dir.to_path_buf());
+        let (cfg, text, hist, notes, stop, dd) = (cfg.clone(), text.clone(), mem.history.clone(), crate::crew::about(mem, data_dir, cfg.brain_is_local()), stop.clone(), data_dir.to_path_buf());
         std::thread::spawn(move || -> Result<(String, Option<(Vec<i16>, u32)>)> {
             let lore = lore_for(&dd, &text);
             match &cfg.brain {

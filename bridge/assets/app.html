@@ -159,6 +159,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
 .lo-bar{height:8px;border-radius:4px;background:var(--line);margin:4px 0 6px;overflow:hidden}
 .lo-bar i{display:block;height:8px;border-radius:4px;background:var(--accent);width:0}
 .lo-bar i.over{background:var(--warn)}
+.chip{display:inline-block;padding:4px 10px;border-radius:6px;border:1px solid var(--line);font-size:13px;color:var(--text)}
 </style>
 </head>
 <body>
@@ -664,6 +665,12 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <p class="dim">When it asks you something, just answer: it listens for a few seconds without the wake word or the talk key, and the conversation goes on for as long as you both keep it going. Say nothing and it lets it drop. It remembers your conversations, and anything you ask it to ("remember that I fly for the Wildcats"), in StarScreen's folder on this PC. Say "forget that…" or "forget everything". With a model on this PC as its brain, it also knows how the ship is doing; a cloud brain never does.</p>
       <div class="row" style="gap:8px;margin-top:10px"><button class="btn" id="cp-save" type="button">Save</button><button class="btn ghost" id="cp-test" type="button">Say hello</button><button class="btn ghost" id="cp-clear" type="button">Remove keys</button><span id="cp-msg" class="dim grow"></span></div>
       <div id="cp-log" class="cp-log" aria-live="polite"></div>
+    </div>
+    <div class="card" id="cm-card"><h2>What the companion remembers</h2>
+      <p class="dim">What you've asked it to remember ("remember that my favourite ship is the Cutlass"), and what it knows without being told: your org, from your RSI page if you gave your handle for the boot logo, and, only with a model on this PC, when you last flew. Kept in companion_memory.json on this PC. Say "forget that…" or remove a note here.</p>
+      <div id="cm-facts" class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px"></div>
+      <div id="cm-notes"></div>
+      <div class="row" style="gap:8px;margin-top:8px"><button class="btn ghost" id="cm-clear" type="button">Forget everything</button><span id="cm-msg" class="dim"></span></div>
     </div>
 
     <div class="card" id="rd-card"><h2>Radio</h2>
@@ -2066,6 +2073,16 @@ setInterval(refRefresh, 5000);
 
 refresh();
 setInterval(refresh, 1000);
+
+// What the companion remembers.
+async function cmLoad() {
+  let r; try { r = await api("/api/companion/memory"); } catch (e) { return; }
+  $("cm-facts").innerHTML = (r.facts || []).map((f) => `<span class="chip">${esc(f)}</span>`).join("") || '<span class="dim">Nothing it knows on its own yet.</span>';
+  $("cm-notes").innerHTML = (r.notes || []).length ? r.notes.map((n, i) => `<div class="row" style="border-top:1px solid var(--line);padding:6px 0;gap:8px"><span class="grow">${esc(n)}</span><button class="btn ghost" data-cm-forget="${i}" aria-label="Forget this">Forget</button></div>`).join("") : '<p class="dim">Nothing you\'ve asked it to remember yet.</p>';
+  $("cm-notes").querySelectorAll("[data-cm-forget]").forEach((b) => b.onclick = async () => { await api("/api/companion/memory", { forget: r.notes[+b.dataset.cmForget] }); cmLoad(); });
+}
+$("cm-clear").onclick = async () => { if (!confirm("Forget everything the companion remembers, and your conversations?")) return; await api("/api/companion/memory", { clear: true }); $("cm-msg").textContent = "Forgotten"; cmLoad(); };
+document.querySelector('nav button[data-tab="options"]').addEventListener("click", cmLoad);
 
 // Voice companion.
 let cpLoaded = false, cpLogLen = -1;

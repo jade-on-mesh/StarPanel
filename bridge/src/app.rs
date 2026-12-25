@@ -1246,6 +1246,27 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             }
             json_ok(&stream, &json!({"ok": true}))
         }
+        ("GET", "/api/companion/memory") => {
+            let dir = data_dir();
+            let mem = crate::crew::Memory::load(&dir);
+            let local = crate::companion::load_settings(&dir).config().is_some_and(|c| c.brain_is_local());
+            json_ok(&stream, &json!({"notes": mem.notes, "facts": crate::crew::facts(&dir, local)}))
+        }
+        ("POST", "/api/companion/memory") => {
+            // Forget one note, or everything; the running companion is told too.
+            let dir = data_dir();
+            let mut mem = crate::crew::Memory::load(&dir);
+            if body["clear"].as_bool() == Some(true) {
+                mem.notes.clear();
+                mem.history.clear();
+                crate::crew::FORGET.lock().expect("forget").push(None);
+            } else if let Some(n) = body["forget"].as_str() {
+                mem.notes.retain(|x| x != n);
+                crate::crew::FORGET.lock().expect("forget").push(Some(n.to_owned()));
+            }
+            mem.save(&dir);
+            json_ok(&stream, &json!({"ok": true}))
+        }
         ("GET", "/api/companion/voices") => {
             let c = crate::companion::load_settings(&data_dir());
             if c.eleven_key.is_empty() {
