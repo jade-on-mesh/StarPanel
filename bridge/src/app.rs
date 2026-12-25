@@ -1256,7 +1256,7 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 "has_eleven_key": !c.eleven_key.is_empty(), "has_claude_key": !c.claude_key.is_empty(), "has_openai_key": !c.openai_key.is_empty(),
                 "voice_id": c.voice_id, "brain": c.brain, "agent_id": c.agent_id, "claude_model": c.claude_model,
                 "openai_base": c.openai_base, "openai_model": c.openai_model, "ptt": c.ptt, "name": c.name, "warnings": c.warnings, "volume": c.volume.unwrap_or(100), "output": c.output,
-                "reactions": c.reactions.unwrap_or(true), "chatter": c.chatter.unwrap_or(true), "strict_lore": c.strict_lore, "quiet_radio": c.quiet_radio, "share_flying": c.share_flying.unwrap_or(true), "effect": c.effect,
+                "reactions": c.reactions.unwrap_or(true), "chatter": c.chatter.unwrap_or(true), "strict_lore": c.strict_lore, "quiet_radio": c.quiet_radio, "share_flying": c.share_flying.unwrap_or(false), "effect": c.effect,
                 "builtin_model": c.builtin_model, "builtin_gpu": c.builtin_gpu, "builtin_device": c.builtin_device, "offline_voice": c.offline_voice, "local_voice": c.local_voice, "local_ears": c.local_ears,
                 "ready": c.config().is_some(), "state": st.state, "error": st.error, "log": st.log,
             }))

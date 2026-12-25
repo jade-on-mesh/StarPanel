@@ -96,7 +96,7 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
 ## New in 2.0.1
 
 - **The sun is on the right side of the planet.** StarScreen counted longitude the way StarMap does, half a turn away from VerseGuide and PlanetFab. With VerseGuide giving your position, the Navigation page could show night by day and the wrong local time, put the Places dots on the wrong side of the globe, and steer wrongly to a destination picked in StarScreen. With StarScreen's own `/showlocation` position, the PlanetFab map and biome were read from the opposite side. All of them now agree, on every planet and moon. Longitudes from your own position now read as VerseGuide shows them, 180° from StarMap's website.
-- **A companion with a mind of her own.** She has tastes and views about the 'verse and gives real answers with her reasons instead of turning a question back to you. She also has thoughts about your flying: your last few sessions, the places you go most and how the ship stands right now. A brain on your PC always knows these; a cloud brain hears them with *Tell a cloud brain about my flying* (Options › Voice companion, on by default). Turn it off and a cloud brain hears nothing from the game. *Strict records* now lets her opinions through, as long as every place, ship or thing she names is one the archive knows.
+- **A companion with a mind of her own.** She has tastes and views about the 'verse and gives real answers with her reasons instead of turning a question back to you. She also has thoughts about your flying: your last few sessions, the places you go most and how the ship stands right now. A brain on your PC always knows these; a cloud brain hears them only if you turn on *Tell a cloud brain about my flying* (Options › Voice companion, off by default). Left off, a cloud brain hears nothing from the game. *Strict records* now lets her opinions through, as long as every place, ship or thing she names is one the archive knows.
 - **Pick her speakers.** Options › Voice companion › *Speakers* chooses where the companion's voice plays: your speakers, a headset or any other output, with *Test* to hear which is which. If the one you picked is unplugged, the default plays it.
 - **Hear the cockpit sounds on your PC.** Options › Panels › Cockpit sounds plays each pack's click, page change, power-up and alarm on this PC or on your panels, and the startup jingle too.
 
@@ -161,7 +161,7 @@ Everything else is as in 2.0.0.
 - **Every commodity a terminal trades.** The Trade page lists up to 14, out-of-stock ones included (as the game's own list shows them), scrolling when they don't all fit.
 - **Two radio waveforms.** Pick *Bars* (as before) or *Fine*, thin lines zoomed out over the last few seconds with a bright centre line, under Options › Radio. A waveform that stalled with its newest part flat now catches up by itself.
 - **A powered-off ship keeps the panels dark.** Sitting in a ship with its power off, the panels show only *Ship power off* (no pages behind it) until it powers up; tap a panel to power the ship on.
-- **A mind of her own.** She has tastes and views about the 'verse (favourite places, ships, stories, what she makes of its history and news) and gives real answers with her reasons instead of turning a question back to you. Each answer brings a few more corners of the 'verse from the Comm-Link notes to think with, and when you ask what she'd do or pick, a wider look to choose from. She also has thoughts about your flying: your last few sessions, the places you go most and how the ship stands right now. A brain on your PC always knows these; a cloud brain hears them only with *Tell a cloud brain about my flying* on (Options › Voice companion, on by default), and nothing else from the game.
+- **A mind of her own.** She has tastes and views about the 'verse (favourite places, ships, stories, what she makes of its history and news) and gives real answers with her reasons instead of turning a question back to you. Each answer brings a few more corners of the 'verse from the Comm-Link notes to think with, and when you ask what she'd do or pick, a wider look to choose from. She also has thoughts about your flying: your last few sessions, the places you go most and how the ship stands right now. A brain on your PC always knows these; a cloud brain hears them only with *Tell a cloud brain about my flying* on (Options › Voice companion, off by default), and nothing else from the game.
 - **Strict records (optional, off by default).** Under Voice companion in Options. With it on, every fact the companion gives about the 'verse has to come from its sources (StarScreen's lore sheets, the Galactapedia and the Star Citizen Wiki), and each answer is checked against them on your PC before it's spoken, with no extra wait: anything they don't back up is left out. Her own opinions still get through ("I'd go to Terra for its history"), as long as every place, ship or thing she names is one the archive knows. Off, it works as before.
 - **Quiet-time remarks come from the archive**: an event from the timeline (this month's when there is one) or a Galactapedia article.
 - **Quiet while the radio plays**: a companion setting that holds its quiet-time remarks while the radio is on.
@@ -725,9 +725,9 @@ talk key, and **Save**. Windows only for listening and speaking.
 - **Your own game stays home.** Questions about your ship and session (fuel, arrival, who is
   shooting, where you are, status, best contract, trade run, this rock, servers) are caught before
   anything is sent and answered on your PC by the Windows voice. The brain gets your words and the
-  wiki text, plus (with *Tell a cloud brain about my flying* on) a short summary of your recent
+  wiki text, plus (only if you turn on *Tell a cloud brain about my flying*) a short summary of your recent
   sessions, the places you go and how the ship stands, so it can have thoughts about your flying.
-  Turn that off and a cloud brain hears nothing from the game.
+  It's off by default, and while it's off a cloud brain hears nothing from the game.
 - **Warnings in this voice** (optional): the fixed warnings (*Shields down.*, *Incoming missile.*...)
   are made once in your ElevenLabs voice and kept in `%LOCALAPPDATA%\StarScreen\voice_cache`.
   They're fixed phrases, so no game numbers are ever sent.
@@ -774,7 +774,7 @@ talk key, and **Save**. Windows only for listening and speaking.
 - **Voice sound:** as it is, a comms radio or inside the helmet. While it speaks, the panels show its
   waveform, kept in step with what the speakers are playing.
 - **A model on your PC** as the brain also gets the ship's state (hull, shields, fuel, place,
-  contract), so it can talk about it in its own voice; a cloud brain never does.
+  contract), so it can talk about it in its own voice; a cloud brain does only with *Tell a cloud brain about my flying* on.
 - Your words go to ElevenLabs (speech to text and the voice) and to the brain you chose, under
   their terms and on your account. Keys are kept in `companion.json` in StarScreen's data folder
   and never shown back in the app; **Remove keys** deletes them.
@@ -1052,11 +1052,11 @@ page then shows a VerseGuide card. A development bridge doesn't update itself.
 ## Data and privacy
 
 - Telemetry goes from the game to the bridge on your PC and to the panels on its USB ports, and
-  nowhere else. Flights are recorded in `%LOCALAPPDATA%\StarScreen\flights` on your PC.
-- Nothing from the game leaves your PC. The network is used only when you ask: `--fetch-models`
+  nowhere else, with one exception you turn on yourself (the next point). Flights are recorded in `%LOCALAPPDATA%\StarScreen\flights` on your PC.
+- Nothing from the game leaves your PC unless you turn on *Tell a cloud brain about my flying* (Options › Voice companion, off by default). Then the cloud brain you chose gets a short summary of your recent sessions, the places you go and how the ship stands, with each thing the companion says, under that service's terms; turn it off and nothing more is sent. The network is used only when you ask: `--fetch-models`
   (FleetYards, ships you name, before you play), `--trade` (UEX, the whole market, on a timer),
   `--wing` (your handle and pings, encrypted). The mining helper downloads public game data
-  (Star Citizen Wiki API) and prices (UEX); nothing about you is sent. Voice commands use Windows' own speech engine, on your PC. The voice companion, if you set it up, sends what you say (never game data) to ElevenLabs and the brain you chose.
+  (Star Citizen Wiki API) and prices (UEX); nothing about you is sent. Voice commands use Windows' own speech engine, on your PC. The voice companion, if you set it up, sends what you say (and no game data, unless you turned that option on) to ElevenLabs and the brain you chose.
 - If you share builds of StarScreen with others, add your own support and privacy contact here, as
   the Developer Terms ask.
 

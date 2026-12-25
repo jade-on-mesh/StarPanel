@@ -1501,7 +1501,7 @@ pub struct Settings {
     /// Quiet while the radio plays (absent: off).
     #[serde(default)]
     pub quiet_radio: bool,
-    /// A cloud brain hears about the pilot's flying too (absent: on).
+    /// A cloud brain hears about the pilot's flying too (absent: off; the pilot turns it on).
     #[serde(default)]
     pub share_flying: Option<bool>,
     /// "", "radio" or "helmet".
@@ -1591,7 +1591,7 @@ impl Settings {
             chatter: self.chatter.unwrap_or(true),
             strict_lore: self.strict_lore,
             quiet_radio: self.quiet_radio,
-            share_flying: self.share_flying.unwrap_or(true),
+            share_flying: self.share_flying.unwrap_or(false),
             effect: self.effect.trim().to_owned(),
             offline,
         })
@@ -1617,6 +1617,21 @@ pub fn save_settings(data_dir: &std::path::Path, s: &Settings) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    /// Nothing about the pilot's flying goes to a cloud brain until the pilot turns it on.
+    #[test]
+    fn a_cloud_brain_hears_nothing_of_the_flying_by_default() {
+        let set = |extra: &str| -> super::Settings {
+            serde_json::from_str(&format!(r#"{{"eleven_key":"k","voice_id":"v","brain":"agent","agent_id":"a"{extra}}}"#)).unwrap()
+        };
+        let cloud = set("").config().expect("a cloud brain");
+        assert!(!cloud.brain_is_local());
+        assert!(!cloud.sees_flying(), "off until the pilot turns it on");
+        assert!(set(r#","share_flying":true"#).config().unwrap().sees_flying());
+        let mut home = set("");
+        home.brain = "local".into();
+        assert!(home.config().unwrap().sees_flying(), "a brain on this PC always knows");
+    }
+
     #[test]
     fn song_lines_never_repeat() {
         let dir = std::env::temp_dir().join(format!("ss-song-{}", std::process::id()));

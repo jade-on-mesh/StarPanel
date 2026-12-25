@@ -562,7 +562,7 @@
   "cp.quiet": "Quiet while the radio plays",
   "cp.quiet.note": "No remarks when it's quiet while the radio is on (answers to you, warnings and callouts still come). Turn off \"Talks when it's quiet\" to stop them altogether.",
   "cp.share": "Tell a cloud brain about my flying",
-  "cp.share.note": "So she can have thoughts about it: your last few sessions (time, ships, earnings, kills, crashes, contracts), the places you go most and lately, and how the ship stands. A brain on this PC always knows. Off: a cloud brain hears nothing from the game.",
+  "cp.share.note": "So she can have thoughts about it: your last few sessions (time, ships, earnings, kills, crashes, contracts), the places you go most and lately, and how the ship stands. Sent to the brain you chose, under its terms. A brain on this PC always knows. Off (as it comes): a cloud brain hears nothing from the game.",
   "cp.strict": "Strict records",
   "cp.strict.note": "Every fact it gives about the 'verse has to come from the archive records, and each answer is checked against them on this PC before it's spoken; anything they don't back up is left out. Off: the records guide it as before, and it can fill in from what the model knows. Works with Claude, OpenAI and models on this PC, not an ElevenLabs Agent.",
   "cp.sound": "Voice sound",
