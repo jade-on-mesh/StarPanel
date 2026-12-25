@@ -234,6 +234,9 @@ mod tests {
         let b = for_question("tell me about the band eridanus");
         assert!(b.contains("heavy metal supergroup"), "{b}");
         assert!(!for_question("what's the weather on hurston").contains("Lore notes"));
+        assert!(for_question("what is jynx gin?").contains("omphalotus"));
+        assert!(for_question("tell me about the lumborbs on nyx i").contains("seed pods"));
+        assert!(for_question("who is thorean basque").contains("Governing Committee"));
         for line in NOTES.lines().skip(1) {
             assert_eq!(fields(line).len(), 3, "{line}");
         }
