@@ -30,9 +30,9 @@
 <p align="center">
   <img src="docs/img/cockpit-photo.jpg" width="100%" alt="Star Citizen on the monitor, parked in a hangar, with three StarScreen touchscreens below it showing the Nyx star map, the page menu and the flight configuration switches">
 </p>
-<p align="center">
-  <img src="docs/img/cockpit-power-up.webp" width="100%" alt="Video: the ship powers up in Star Citizen, and the three StarScreen touchscreens below the monitor go dark, fade in the Black Star org logo, then show their pages">
-</p>
+
+https://github.com/user-attachments/assets/46030190-a861-448c-a184-61660e2cb519
+
 <p align="center">
   <img src="docs/img/starscreen-2.0-at-a-glance.png" width="100%" alt="StarScreen 2.0 at a glance: the panels, any screen, cockpit feel, navigation, your game files, voice, lore, community data, logbook, crew, accessibility, privacy, and The People's Radio of Levski">
 </p>
