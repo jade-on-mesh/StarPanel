@@ -93,6 +93,15 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
+## New in 2.0.1
+
+- **The sun is on the right side of the planet.** StarScreen counted longitude the way StarMap does, half a turn away from VerseGuide and PlanetFab. With VerseGuide giving your position, the Navigation page could show night by day and the wrong local time, put the Places dots on the wrong side of the globe, and steer wrongly to a destination picked in StarScreen. With StarScreen's own `/showlocation` position, the PlanetFab map and biome were read from the opposite side. All of them now agree, on every planet and moon. Longitudes from your own position now read as VerseGuide shows them, 180° from StarMap's website.
+- **A companion with a mind of her own.** She has tastes and views about the 'verse and gives real answers with her reasons instead of turning a question back to you. With a brain on your PC she also has thoughts about your flying: your last few sessions, the places you go most and how the ship stands right now. A cloud brain never gets any of that. *Strict records* now lets her opinions through, as long as every place, ship or thing she names is one the archive knows.
+- **Pick her speakers.** Options › Voice companion › *Speakers* chooses where the companion's voice plays: your speakers, a headset or any other output, with *Test* to hear which is which. If the one you picked is unplugged, the default plays it.
+- **Hear the cockpit sounds on your PC.** Options › Panels › Cockpit sounds plays each pack's click, page change, power-up and alarm on this PC or on your panels, and the startup jingle too.
+
+Everything else is as in 2.0.0.
+
 ## New in 2.0
 
 🎄❄️ **Happy Holidays from StarScreen!** 🎁✨ StarScreen 2.0 is the biggest update yet: a theme and page designer of your own, a Comms page, room lighting, an LED price ticker, a bass shaker, cockpit sound packs, 3D flight replays, a career logbook, accessibility options, and a companion that can run entirely on your PC. ⛄🌟
