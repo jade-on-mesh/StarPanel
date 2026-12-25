@@ -700,7 +700,10 @@ static bool foot_now(void) {
 }
 
 // The pages that make sense on foot, in the order the rail lists them there.
-static const int FOOT_PAGES[] = {PG_SELF, PG_MSN, PG_RES, PG_TRADE, PG_MAP, PG_NAV, PG_WING, PG_PERF, PG_RADIO, PG_MINE, PG_SET};
+static const int FOOT_PAGES[] = {PG_SELF, PG_MSN, PG_RES, PG_TRADE, PG_MAP, PG_NAV, PG_PERF, PG_RADIO, PG_COMMS, PG_MINE, PG_SET, PG_WING};
+// The order the rail lists every page in a vehicle (Wing comes last, below Settings).
+static const int RAIL_PAGES[PG_COUNT] = {PG_FLT, PG_SHIP, PG_CMBT, PG_SYS, PG_QT, PG_WPN, PG_IFCS, PG_OPS, PG_SELF, PG_NAV, PG_MAP, PG_MSN,
+                                         PG_RES, PG_TRADE, PG_LOG, PG_PERF, PG_RADIO, PG_COMMS, PG_MINE, PG_SET, PG_WING};
 #define FOOT_N ((int)(sizeof FOOT_PAGES / sizeof FOOT_PAGES[0]))
 
 static bool s_on_foot;
@@ -738,8 +741,10 @@ static int page_list(int *out) {
     int n = 0;
     bool mine = ui_mine_present();   // your own page, once you've made one in the app
     if (!s_on_foot) {
-        for (int i = 0; i < PG_COUNT; i++)
+        for (int k = 0; k < PG_COUNT; k++) {
+            int i = RAIL_PAGES[k];
             if ((!s_ground || ground_page(i)) && (i != PG_MINE || mine)) out[n++] = i;
+        }
         return n;
     }
     for (int i = 0; i < FOOT_N; i++)

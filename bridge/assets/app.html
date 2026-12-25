@@ -687,6 +687,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
         <label>Companion's name <input type="text" id="cp-name" placeholder="Nova"></label>
       </div>
       <label class="cp-b cp-builtin sw"><input type="checkbox" id="cp-lgpu"><span><b>Run the model on the graphics card</b><span class="dim">Much quicker answers, but it takes graphics memory from the game (about the model's size). Off: it runs on the processor, at low priority so the game comes first.</span></span></label>
+      <div class="fields hide" id="cp-ldev-row"><label>Graphics card <select id="cp-ldev"></select><span class="dim">This PC has more than one. Pick the one that runs the model; a second card keeps it off the game's.</span></label></div>
       <div class="fields"><label for="cp-vol">Volume <span class="row" style="gap:8px;align-items:center"><input type="range" id="cp-vol" min="0" max="100" step="5" style="flex:1"><span id="cp-vol-t" class="dim" style="min-width:3em">100%</span></span></label></div>
       <label class="sw"><input type="checkbox" id="cp-warn"><span><b>Warnings in this voice</b><span class="dim">The fixed cockpit warnings ("Shields down.", "Incoming missile.") are made once in your ElevenLabs voice and kept on this PC. No game numbers are sent; anything else is said by Windows.</span></span></label>
       <label class="sw"><input type="checkbox" id="cp-react"><span><b>Reacts to what happens</b><span class="dim">A word in character when you power up, jump, arrive, land, take off, score a kill, take a new contract or go down. The lines are fixed text, made once in your voice and kept on this PC: nothing from the game is sent.</span></span></label>
@@ -1239,7 +1240,7 @@ $("b-wall").onclick = async () => {
 };
 $("b-wall-close").onclick = async () => { await api("/api/monitor_wall", { preset: "close" }); $("wall-msg").textContent = "Closed"; $("wall-msg").className = "dim"; };
 {
-  const VR_PAGES = [["", "Off"], ["NAV", "Navigation"], ["FLT", "Flight"], ["VIT", "Vitals"], ["SYS", "Power"], ["CMBT", "Combat"], ["SHIP", "Ship status"], ["QT", "Quantum"], ["WPN", "Weapons"], ["MSN", "Mission"], ["MAP", "Star map"], ["RADIO", "Radio"], ["TRADE", "Trade"]];
+  const VR_PAGES = [["", "Off"], ["NAV", "Navigation"], ["FLT", "Flight"], ["VIT", "Vitals"], ["SYS", "Power"], ["CMBT", "Combat"], ["SHIP", "Ship status"], ["QT", "Quantum"], ["WPN", "Weapons"], ["MSN", "Mission"], ["MAP", "Star map"], ["RADIO", "Radio"], ["COMMS", "Comms"], ["TRADE", "Trade"]];
   const VR_DEFAULT = { left: "NAV", right: "VIT", low: "", "wrist-left": "", "wrist-right": "" };
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem("vrSlots") || "{}") || {}; } catch (e) { saved = {}; }
@@ -2192,10 +2193,12 @@ let cpLoaded = false, cpLogLen = -1;
 const cpBrain = () => document.querySelectorAll(".cp-b").forEach((e) => e.classList.toggle("hide", !e.classList.contains("cp-" + $("cp-brain").value)));
 $("cp-brain").onchange = () => {
   cpBrain();
+  cpDev();
   const b = $("cp-brain").value;
   $("cp-base").placeholder = b === "openai" ? "https://api.openai.com/v1" : "http://localhost:11434/v1 (LM Studio: http://localhost:1234/v1)";
   $("cp-omodel").placeholder = b === "openai" ? "gpt-4o-mini" : "llama3.1";
 };
+$("cp-lgpu").addEventListener("change", () => cpDev());
 const CP_STATE = ["Off", "Ready", "Listening…", "Thinking…", "Speaking…"];
 // Downloads for the companion: the model, the voice and the ears (one at a time).
 let LLM = null, llmTimer = null;
@@ -2206,6 +2209,11 @@ const cpOffline = () => {
   [...$("cp-brain").options].forEach((o) => { if (o.value === "agent") o.disabled = off; });
 };
 $("cp-offline").onchange = cpOffline;
+// The graphics-card picker: with the downloaded model on the card, on a PC with more than one.
+function cpDev() {
+  const show = $("cp-brain").value === "builtin" && $("cp-lgpu").checked && (LLM?.devices || []).length > 1;
+  $("cp-ldev-row").classList.toggle("hide", !show);
+}
 async function llmLoad() {
   let r; try { r = await api("/api/llm"); } catch (e) { return; }
   if (r.ok === false) return;
@@ -2214,6 +2222,11 @@ async function llmLoad() {
   keep("cp-lmodel", r.models, (m) => `<option value="${esc(m.id)}">${esc(m.name)} · ${m.gb} GB${m.have ? " · downloaded" : ""}</option>`);
   keep("cp-lvoice", r.voice.voices, (v) => `<option value="${esc(v.id)}">${esc(v.name)} · ${esc(v.about)}${v.have ? " · downloaded" : ""}</option>`);
   keep("cp-lears", r.voice.ears, (e) => `<option value="${esc(e.id)}">${esc(e.name)} · ${e.mb} MB${e.have ? " · downloaded" : ""}</option>`);
+  const dev = $("cp-ldev"), want = dev.dataset.want ?? dev.value;
+  dev.innerHTML = `<option value="">Automatic</option>` + (r.devices || []).map((d) => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join("");
+  if ([...dev.options].some((o) => o.value === want)) dev.value = want;
+  delete dev.dataset.want;
+  cpDev();
   const m = r.models.find((x) => x.id === $("cp-lmodel").value);
   if (m) $("cp-lmodel-note").textContent = `${m.about} Licence: ${m.licence}. Runs with llama.cpp (MIT).`;
   const v = r.voice.voices.find((x) => x.id === $("cp-lvoice").value);
@@ -2267,6 +2280,8 @@ async function cpLoad(full) {
     if (c.local_voice) $("cp-lvoice").value = c.local_voice;
     if (c.local_ears) $("cp-lears").value = c.local_ears;
     $("cp-lgpu").checked = !!c.builtin_gpu;
+    $("cp-ldev").dataset.want = c.builtin_device || "";
+    $("cp-ldev").value = c.builtin_device || "";
     cpOffline();
     llmLoad();
     $("cp-brain").onchange();
@@ -2314,7 +2329,7 @@ $("cp-save").onclick = async () => {
     voice_id: $("cp-voice").value, brain: $("cp-brain").value, agent_id: $("cp-agent").value, claude_model: $("cp-cmodel").value,
     openai_base: $("cp-base").value, openai_model: $("cp-omodel").value, ptt: $("cp-ptt").value, name: $("cp-name").value, warnings: $("cp-warn").checked, volume: Number($("cp-vol").value),
     reactions: $("cp-react").checked, chatter: $("cp-chat").checked, strict_lore: $("cp-strict").checked, quiet_radio: $("cp-quietradio").checked, effect: $("cp-fx").value,
-    offline_voice: $("cp-offline").checked, local_voice: $("cp-lvoice").value, local_ears: $("cp-lears").value, builtin_model: $("cp-lmodel").value, builtin_gpu: $("cp-lgpu").checked,
+    offline_voice: $("cp-offline").checked, local_voice: $("cp-lvoice").value, local_ears: $("cp-lears").value, builtin_model: $("cp-lmodel").value, builtin_gpu: $("cp-lgpu").checked, builtin_device: $("cp-ldev").value,
   });
   ["cp-ekey", "cp-ckey", "cp-okey"].forEach((i) => $(i).value = "");
   await cpLoad(true);

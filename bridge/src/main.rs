@@ -25,6 +25,7 @@ mod rig;
 mod gamedata;
 mod flightcalc;
 mod threat;
+mod comms;
 mod combat;
 mod debrief;
 mod sessions;
@@ -866,6 +867,8 @@ async fn main() -> Result<()> {
     let mut logbook = logbook::Logbook::new(&paths::data_dir());
     let mut flightcalc = flightcalc::FlightCalc::new(&paths::data_dir());
     let mut threat = threat::Threat::default();
+    let mut comms = comms::Comms::default();
+    let mut comms_say: Option<String> = None;
     let mut combat = combat::Combat::new();
     let mut debrief = debrief::Debrief::new();
     let mut sessions = sessions::Sessions::new(&paths::data_dir());
@@ -1191,6 +1194,11 @@ async fn main() -> Result<()> {
                         refinery::BOOK.lock().expect("refinery").log_says_done(line);
                         continue;
                     }
+                    if comms.note_log(&e, now) {
+                        if let Some(say) = comms.spoken.take() {
+                            comms_say = Some(say.to_owned());
+                        }
+                    }
                     body.worn.note_log(&e, &logbook.handle);
                     if logbook.handle(&e, &mut extras, &where_, game_ms, now) {
                         if let Some(d) = director.as_mut() {
@@ -1248,6 +1256,7 @@ async fn main() -> Result<()> {
                 flightcalc.apply(&mut snap, now);
                 combat.apply(&mut snap, now);
                 threat.apply(&mut snap, now);
+                comms.apply(&mut snap, now);
                 mining::publish_advice(&mut snap);
                 {
                     let gd = gamedata::current();
@@ -1355,7 +1364,7 @@ async fn main() -> Result<()> {
                     companion::IN_GAME.store(is_game || veh || qt, std::sync::atomic::Ordering::Relaxed);
                     *companion::BRIEF.lock().expect("brief") = format!("{} {}", voice::status_report(&snap), navigator::spoken());
                 }
-                if let Some(a) = announcer.check(&snap, now).or(warn) {
+                if let Some(a) = announcer.check(&snap, now).or(warn).or_else(|| comms_say.take()) {
                     match &companion {
                         Some(c) if c.takes_warning(&a) => {
                             let _ = c.tx.send(companion::Req::Fixed(a));

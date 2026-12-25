@@ -767,6 +767,20 @@ pub mod id {
     pub const NAV_SUN_LON: u16 = 0x1628;
     /// Your track on this body this flight, oldest first: "lat,lon;lat,lon;..." (deg, 2 decimals, at most 40 points)
     pub const NAV_TRACK: u16 = 0x1629;
+    /// Newest message: kind letter, age, '|', text: "A3m|Hangar ready". Kinds: A hangar/ATC, P party, F friend, C contract giver, L law, M medical
+    pub const COMMS_1: u16 = 0x1630;
+    /// The message before it (same form)
+    pub const COMMS_2: u16 = 0x1631;
+    /// Older message
+    pub const COMMS_3: u16 = 0x1632;
+    /// Older message
+    pub const COMMS_4: u16 = 0x1633;
+    /// Older message
+    pub const COMMS_5: u16 = 0x1634;
+    /// Oldest message shown
+    pub const COMMS_6: u16 = 0x1635;
+    /// Goes up by one for each new message (a panel can flash or buzz)
+    pub const COMMS_NEW: u16 = 0x1636;
     /// Refinery orders listed (0..4)
     pub const REF_N: u16 = 0x1700;
     /// Refinery order: "station|ores|seconds left" (seconds -1: ready)
@@ -1507,6 +1521,13 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1627, "nav_sun_lat", Ty::F32),
     (0x1628, "nav_sun_lon", Ty::F32),
     (0x1629, "nav_track", Ty::Str),
+    (0x1630, "comms_1", Ty::Str),
+    (0x1631, "comms_2", Ty::Str),
+    (0x1632, "comms_3", Ty::Str),
+    (0x1633, "comms_4", Ty::Str),
+    (0x1634, "comms_5", Ty::Str),
+    (0x1635, "comms_6", Ty::Str),
+    (0x1636, "comms_new", Ty::I32),
     (0x1700, "ref_n", Ty::U8),
     (0x1701, "ref0", Ty::Str),
     (0x1702, "ref1", Ty::Str),

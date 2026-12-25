@@ -169,6 +169,14 @@ pub fn local_question(text: &str) -> Option<Local> {
 
 /// The cockpit warnings that may be spoken in the ElevenLabs voice: fixed text, no game numbers.
 pub const FIXED_PHRASES: &[&str] = &[
+    // The Comms page's messages (no names: those are game data).
+    "Your hangar's ready.",
+    "Careful, ships left here get impounded.",
+    "They've impounded the ship.",
+    "You've got a party invite.",
+    "Someone from the party is jumping to us.",
+    "Your CrimeStat just went up.",
+    "Message from your contract giver.",
     "Warning. Power failure.",
     "Warning. Incoming missile.",
     "Warning. Hull integrity critical.",
@@ -1345,6 +1353,9 @@ pub struct Settings {
     /// Run it on the graphics card.
     #[serde(default)]
     pub builtin_gpu: bool,
+    /// Which graphics card ("Vulkan1"; empty: llama.cpp picks).
+    #[serde(default)]
+    pub builtin_device: String,
     /// Voice and ears on this PC (Piper, whisper.cpp) instead of ElevenLabs.
     #[serde(default)]
     pub offline_voice: bool,
@@ -1361,7 +1372,7 @@ impl Settings {
     pub fn start_builtin(&self, data_dir: &std::path::Path) {
         if self.brain == "builtin" {
             let id = if self.builtin_model.is_empty() { "small" } else { self.builtin_model.as_str() };
-            if let Err(e) = crate::localllm::ensure_running(data_dir, id, self.builtin_gpu) {
+            if let Err(e) = crate::localllm::ensure_running(data_dir, id, self.builtin_gpu, &self.builtin_device) {
                 tracing::warn!("local model: {e:#}");
             }
         }

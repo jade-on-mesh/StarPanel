@@ -244,6 +244,8 @@ fn build_phrases(grammar: bool) -> Vec<(&'static str, Cmd)> {
         ("show resources", Page("RES")),
         ("show recorder", Page("LOG")),
         ("show debrief", Page("LOG")),
+        ("show comms", Page("COMMS")),
+        ("show messages", Page("COMMS")),
         ("show wing", Page("WING")),
         ("show settings", Page("SET")),
         ("status report", Status),

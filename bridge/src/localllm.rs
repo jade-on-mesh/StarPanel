@@ -80,7 +80,48 @@ pub(crate) struct Job {
 }
 
 static JOB: Mutex<Option<Job>> = Mutex::new(None);
-static SERVER: Mutex<Option<(Child, String, bool)>> = Mutex::new(None);
+static SERVER: Mutex<Option<(Child, String, bool, String)>> = Mutex::new(None);
+/// The graphics cards llama-server sees ("Vulkan0", "NVIDIA GeForce RTX 4070"), asked once.
+static DEVICES: Mutex<Option<Vec<(String, String)>>> = Mutex::new(None);
+
+/// Reads `llama-server --list-devices`: lines like "  Vulkan0: NVIDIA GeForce RTX 4070 (12282 MiB,
+/// 11000 MiB free)" give ("Vulkan0", "NVIDIA GeForce RTX 4070 (12282 MiB, 11000 MiB free)").
+fn parse_devices(out: &str) -> Vec<(String, String)> {
+    out.lines()
+        .filter_map(|l| {
+            let (id, name) = l.trim().split_once(": ")?;
+            (!id.is_empty() && !id.contains(' ') && id.chars().any(|c| c.is_ascii_digit())).then(|| (id.to_owned(), name.trim().to_owned()))
+        })
+        .collect()
+}
+
+/// The graphics cards the model could run on (empty before llama-server is downloaded).
+pub fn devices(data_dir: &Path) -> Vec<(String, String)> {
+    let mut g = DEVICES.lock().expect("llm devices");
+    if let Some(d) = g.as_ref() {
+        return d.clone();
+    }
+    let Some(exe) = server_exe(data_dir) else { return Vec::new() };
+    let mut cmd = Command::new(&exe);
+    cmd.arg("--list-devices");
+    if let Some(p) = exe.parent() {
+        cmd.current_dir(p);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let d = match cmd.output() {
+        Ok(o) => parse_devices(&format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr))),
+        Err(e) => {
+            tracing::warn!("local model: listing graphics cards: {e}");
+            Vec::new()
+        }
+    };
+    *g = Some(d.clone());
+    d
+}
 
 pub(crate) fn dir(data_dir: &Path) -> PathBuf {
     data_dir.join("llm")
@@ -119,12 +160,14 @@ pub fn have_model(data_dir: &Path, id: &str) -> bool {
 /// For the app: each model (downloaded or not), whether the server is here, what's happening.
 pub fn status(data_dir: &Path) -> J {
     let job = JOB.lock().expect("llm job").clone().unwrap_or_default();
-    let running = SERVER.lock().expect("llm server").as_ref().map(|(_, m, g)| json!({"model": m, "gpu": g}));
+    let running = SERVER.lock().expect("llm server").as_ref().map(|(_, m, g, d)| json!({"model": m, "gpu": g, "device": d}));
+    let devices: Vec<J> = devices(data_dir).into_iter().map(|(id, name)| json!({"id": id, "name": name})).collect();
     json!({
         "models": MODELS.iter().map(|m| json!({"id": m.id, "name": m.name, "about": m.about, "gb": (m.bytes as f64 / 1e9 * 10.0).round() / 10.0, "licence": m.licence, "have": have_model(data_dir, m.id)})).collect::<Vec<_>>(),
         "server": server_exe(data_dir).is_some(),
         "busy": job.busy, "kind": job.kind, "what": job.what, "done": job.done, "total": job.total, "error": job.error,
         "running": running,
+        "devices": devices,
     })
 }
 
@@ -302,15 +345,18 @@ pub fn download(data_dir: &Path, id: &str) -> Result<()> {
 }
 
 /// Starts the server with this model (stopping one running another), unless it's already running it.
-pub fn ensure_running(data_dir: &Path, id: &str, gpu: bool) -> Result<()> {
+/// `device` picks the graphics card ("Vulkan1"; empty: llama.cpp's choice).
+pub fn ensure_running(data_dir: &Path, id: &str, gpu: bool, device: &str) -> Result<()> {
     let m = model(id).ok_or_else(|| anyhow!("no such model"))?;
+    // Only a card llama-server still lists (a card taken out falls back to its own choice).
+    let device = if gpu && !device.is_empty() && devices(data_dir).iter().any(|(d, _)| d == device) { device } else { "" };
     let mut g = SERVER.lock().expect("llm server");
-    if let Some((c, mid, gg)) = g.as_mut() {
-        if mid == id && *gg == gpu && c.try_wait().ok().flatten().is_none() {
+    if let Some((c, mid, gg, dd)) = g.as_mut() {
+        if mid == id && *gg == gpu && dd == device && c.try_wait().ok().flatten().is_none() {
             return Ok(());
         }
     }
-    if let Some((mut c, _, _)) = g.take() {
+    if let Some((mut c, _, _, _)) = g.take() {
         let _ = c.kill();
     }
     if !have_model(data_dir, id) {
@@ -333,6 +379,10 @@ pub fn ensure_running(data_dir: &Path, id: &str, gpu: bool) -> Result<()> {
     cmd.arg("-m").arg(dir(data_dir).join(m.file)).args(["--host", "127.0.0.1", "--port", &PORT.to_string(), "-c", &CTX.to_string(), "--alias", "local"]);
     // On the graphics card: much quicker, but it takes memory from the game.
     cmd.args(["-ngl", if gpu { "99" } else { "0" }]);
+    if !device.is_empty() {
+        // All of it on that one card.
+        cmd.args(["--device", device, "-sm", "none"]);
+    }
     if let Some(p) = exe.parent() {
         cmd.current_dir(p);
     }
@@ -343,8 +393,8 @@ pub fn ensure_running(data_dir: &Path, id: &str, gpu: bool) -> Result<()> {
         cmd.creation_flags(0x0800_0000 | 0x0000_4000); // no window; below-normal priority, so the game comes first
     }
     let child = cmd.spawn().with_context(|| format!("starting {}", exe.display()))?;
-    tracing::info!("local model: {} running on 127.0.0.1:{PORT}{}", m.name, if gpu { " (graphics card)" } else { "" });
-    *g = Some((child, id.to_owned(), gpu));
+    tracing::info!("local model: {} running on 127.0.0.1:{PORT}{}", m.name, if !gpu { String::new() } else if device.is_empty() { " (graphics card)".into() } else { format!(" (graphics card {device})") });
+    *g = Some((child, id.to_owned(), gpu, device.to_owned()));
     Ok(())
 }
 
@@ -368,7 +418,7 @@ fn kill_stale() {
 }
 
 pub fn stop() {
-    if let Some((mut c, _, _)) = SERVER.lock().expect("llm server").take() {
+    if let Some((mut c, _, _, _)) = SERVER.lock().expect("llm server").take() {
         let _ = c.kill();
     }
 }
@@ -376,7 +426,7 @@ pub fn stop() {
 /// Takes a model off this PC.
 pub fn remove(data_dir: &Path, id: &str) -> Result<()> {
     let m = model(id).ok_or_else(|| anyhow!("no such model"))?;
-    if SERVER.lock().expect("llm server").as_ref().is_some_and(|(_, mid, _)| mid == id) {
+    if SERVER.lock().expect("llm server").as_ref().is_some_and(|(_, mid, _, _)| mid == id) {
         stop();
     }
     let f = dir(data_dir).join(m.file);
@@ -385,4 +435,16 @@ pub fn remove(data_dir: &Path, id: &str) -> Result<()> {
         std::fs::remove_file(f)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn reads_the_card_list() {
+        let out = "ggml_vulkan: Found 2 Vulkan devices:\nAvailable devices:\n  Vulkan0: NVIDIA GeForce RTX 4070 (12282 MiB, 11000 MiB free)\n  Vulkan1: AMD Radeon(TM) Graphics (2048 MiB, 1900 MiB free)\n";
+        let d = super::parse_devices(out);
+        assert_eq!(d.len(), 2);
+        assert_eq!(d[1].0, "Vulkan1");
+        assert!(d[1].1.starts_with("AMD Radeon"));
+    }
 }

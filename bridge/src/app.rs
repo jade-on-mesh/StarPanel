@@ -1079,7 +1079,7 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 "voice_id": c.voice_id, "brain": c.brain, "agent_id": c.agent_id, "claude_model": c.claude_model,
                 "openai_base": c.openai_base, "openai_model": c.openai_model, "ptt": c.ptt, "name": c.name, "warnings": c.warnings, "volume": c.volume.unwrap_or(100),
                 "reactions": c.reactions.unwrap_or(true), "chatter": c.chatter.unwrap_or(true), "strict_lore": c.strict_lore, "quiet_radio": c.quiet_radio, "effect": c.effect,
-                "builtin_model": c.builtin_model, "builtin_gpu": c.builtin_gpu, "offline_voice": c.offline_voice, "local_voice": c.local_voice, "local_ears": c.local_ears,
+                "builtin_model": c.builtin_model, "builtin_gpu": c.builtin_gpu, "builtin_device": c.builtin_device, "offline_voice": c.offline_voice, "local_voice": c.local_voice, "local_ears": c.local_ears,
                 "ready": c.config().is_some(), "state": st.state, "error": st.error, "log": st.log,
             }))
         }
@@ -1119,6 +1119,9 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 }
                 if let Some(w) = body["builtin_gpu"].as_bool() {
                     c.builtin_gpu = w;
+                }
+                if let Some(w) = body["builtin_device"].as_str() {
+                    c.builtin_device = w.chars().filter(|c| c.is_ascii_alphanumeric()).take(24).collect();
                 }
                 if let Some(w) = body["offline_voice"].as_bool() {
                     c.offline_voice = w;
@@ -1275,7 +1278,7 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             let r = match body["op"].as_str() {
                 Some("download") => crate::localllm::download(&dir, id),
                 Some("remove") => crate::localllm::remove(&dir, id),
-                Some("start") => crate::localllm::ensure_running(&dir, id, body["gpu"].as_bool() == Some(true)),
+                Some("start") => crate::localllm::ensure_running(&dir, id, body["gpu"].as_bool() == Some(true), body["device"].as_str().unwrap_or("")),
                 Some("voice_download") => crate::localvoice::download(&dir, body["voice"].as_str(), body["ears"].as_str()),
                 Some("voice_remove") => crate::localvoice::remove(&dir, body["voice"].as_str(), body["ears"].as_str()),
                 _ => Err(anyhow::anyhow!("unknown request")),

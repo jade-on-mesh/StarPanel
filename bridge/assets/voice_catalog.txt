@@ -120,6 +120,7 @@ page:NAV | (show|open|switch to|go to|bring up|display) [the] (navigation|nav|co
 page:SHIP | (show|open|switch to|go to|bring up|display) [the] (ship|self status|status|hologram|damage|ship status) (page|screen|display|panel) ; (self status|ship status) [page|screen]
 page:CMBT | (show|open|switch to|go to|bring up|display) [the] (combat|fight|battle|weapons|target) (page|screen|display|panel) ; (combat|battle) (page|screen|display)
 page:SYS | (show|open|switch to|go to|bring up|display) [the] (systems|power|engineering|power management|resources) (page|screen|display|panel) ; (systems|power) (page|screen|display)
+page:COMMS | (show|open|switch to|go to|bring up|display) [the] (comms|communications|messages|message|inbox) (page|screen|display|panel) ; (comms|messages) (page|screen|display) ; any messages
 page:QT | (show|open|switch to|go to|bring up|display) [the] (quantum|jump|travel) (page|screen|display|panel) ; quantum (page|screen|display)
 page:VIT | (show|open|switch to|go to|bring up|display) [the] (vitals|health|body|medical|suit|me) (page|screen|display|panel) ; (vitals|health|medical) (page|screen|display) ; how am i doing
 page:MSN | (show|open|switch to|go to|bring up|display) [the] (mission|missions|contract|contracts|job|jobs) (page|screen|display|panel) ; (mission|contract) (page|screen|display)

@@ -387,6 +387,13 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_NAV_SUN_LAT            0x1627  /* f32: Where the star is overhead on the body you're on now (subsolar point), latitude, deg: the globe's day and night sides */
 #define VF_NAV_SUN_LON            0x1628  /* f32: Subsolar point, longitude, deg (the same longitudes as vg_lon) */
 #define VF_NAV_TRACK              0x1629  /* str: Your track on this body this flight, oldest first: "lat,lon;lat,lon;..." (deg, 2 decimals, at most 40 points) */
+#define VF_COMMS_1                0x1630  /* str: Newest message: kind letter, age, '|', text: "A3m|Hangar ready". Kinds: A hangar/ATC, P party, F friend, C contract giver, L law, M medical */
+#define VF_COMMS_2                0x1631  /* str: The message before it (same form) */
+#define VF_COMMS_3                0x1632  /* str: Older message */
+#define VF_COMMS_4                0x1633  /* str: Older message */
+#define VF_COMMS_5                0x1634  /* str: Older message */
+#define VF_COMMS_6                0x1635  /* str: Oldest message shown */
+#define VF_COMMS_NEW              0x1636  /* i32: Goes up by one for each new message (a panel can flash or buzz) */
 #define VF_REF_N                  0x1700  /* u8: Refinery orders listed (0..4) */
 #define VF_REF0                   0x1701  /* str: Refinery order: "station|ores|seconds left" (seconds -1: ready) */
 #define VF_REF1                   0x1702  /* str: Refinery order */
@@ -566,5 +573,5 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_UTHEME_BOOT            0x1B66  /* i32: The logo (or the words below) fades in at power-up: bit 0 on your theme, bit 1 on every theme */
 #define VF_UTHEME_BOOT_TEXT       0x1B67  /* str: Shown under the logo, or alone on panels that take no pictures (your org's name) */
 
-#define VMFD_FIELD_COUNT 559
+#define VMFD_FIELD_COUNT 566
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

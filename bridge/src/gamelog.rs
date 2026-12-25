@@ -53,6 +53,9 @@ pub enum LogEvent {
     QtArrived { utc_ms: i64 },
     /// Someone joined or left your party (`channel` empty) or a ship's channel ("Ship : Owner").
     Crew { utc_ms: i64, who: String, joined: bool, channel: String },
+    /// A mission contact speaking to you: "Agnor Kent" of "Bounty Hunter Guild", at a stage
+    /// ("accept", "intro", "update").
+    MissionComms { utc_ms: i64, org: String, contact: String, stage: String },
 }
 
 fn quoted_after<'a>(line: &'a str, marker: &str) -> Option<&'a str> {
@@ -106,13 +109,111 @@ fn split_notice(n: &str) -> (String, String) {
 }
 
 /// Parses one log line.
+/// A notice over two lines: "Friend Added\nLorelai" gives ("Friend Added", "Lorelai"); "Lorelai\n
+/// Party Invite Received: Accept Invitation?" gives ("Party Invite Received", "Lorelai").
+fn split_multi(n: &str) -> (String, String) {
+    let Some((a, b)) = n.split_once('\n') else { return split_notice(n) };
+    let (b1, b2) = split_notice(&b.replace('\n', " "));
+    if b2.is_empty() || a.contains(' ') {
+        (a.trim().to_owned(), b1)
+    } else {
+        (b1, a.trim().to_owned())
+    }
+}
+
+/// Joins a notification that the game wrote over several lines (its text has line breaks) back
+/// into one line. Feed it every line; it gives back the lines to parse.
+#[derive(Default)]
+pub struct Joiner {
+    pending: Option<(String, u8)>,
+}
+
+impl Joiner {
+    pub fn feed(&mut self, line: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        if let Some((mut p, n)) = self.pending.take() {
+            match continuation(line).or_else(|| bare_continuation(line)) {
+                Some(t) => {
+                    p.push('\n');
+                    p.push_str(t);
+                    if t.contains('"') || n >= 4 {
+                        out.push(p);
+                    } else {
+                        self.pending = Some((p, n + 1));
+                    }
+                    // The line on its own too ("Bob has joined the channel …" is a crew event).
+                    out.push(line.to_owned());
+                    return out;
+                }
+                None => out.push(p),
+            }
+        }
+        if let Some(i) = line.find("Added notification \"") {
+            if !line[i + 20..].contains('"') {
+                self.pending = Some((line.to_owned(), 1));
+                return out;
+            }
+        }
+        out.push(line.to_owned());
+        out
+    }
+}
+
+/// A continuation line with a single space after the timestamp ("<ts> Lorelai: \" [29] to queue").
+fn bare_continuation(line: &str) -> Option<&str> {
+    let rest = line.strip_prefix('<')?.split_once('>')?.1;
+    let t = rest.strip_prefix(' ')?;
+    (!t.starts_with('[') && !t.starts_with('<')).then_some(t.trim_end())
+}
+
+/// "AgnorKent" → "Agnor Kent", "BountyHunterGuild" → "Bounty Hunter Guild".
+fn spaced(s: &str) -> String {
+    let mut o = String::new();
+    let mut prev_lower = false;
+    for c in s.chars() {
+        if c.is_uppercase() && prev_lower {
+            o.push(' ');
+        }
+        prev_lower = c.is_lowercase() || c.is_ascii_digit();
+        o.push(c);
+    }
+    o
+}
+
 pub fn parse_line(line: &str) -> Option<LogEvent> {
     let utc_ms = || timestamp(line);
+    if line.contains("<CommsNotifications> SendCommsNotification") {
+        let tags = line.split("SendCommsNotification +").nth(1)?.split(" - ").next()?;
+        let (mut org, mut contact, mut stage) = (String::new(), String::new(), String::new());
+        for t in tags.split(',') {
+            let t = t.trim().trim_start_matches("Missions.");
+            if let Some(o) = t.strip_prefix("Organization.") {
+                let mut parts = o.split('.');
+                let a = parts.next().unwrap_or("");
+                if org.is_empty() {
+                    org = spaced(a);
+                }
+                if let Some(c) = parts.next() {
+                    contact = spaced(c);
+                }
+            } else if t.ends_with("MissionAccept") {
+                stage = "accept".into();
+            } else if t.ends_with("MissionIntro") && stage.is_empty() {
+                stage = "intro".into();
+            } else if t.starts_with("MissionPhase.") && stage.is_empty() {
+                stage = "update".into();
+            }
+        }
+        if org.is_empty() && contact.is_empty() {
+            return None;
+        }
+        return Some(LogEvent::MissionComms { utc_ms: utc_ms(), org, contact, stage: if stage.is_empty() { "update".into() } else { stage } });
+    }
     if line.contains("<SHUDEvent_OnNotification>") {
         let i = line.find("Added notification \"")? + 20;
         let z = line[i..].find('"')? + i;
         let id = line[z..].split('[').nth(1)?.split(']').next()?.trim().parse().ok()?;
-        let (title, text) = split_notice(&line[i..z]);
+        let (title, text) = split_multi(&line[i..z]);
         let mission = bracket(line, "MissionId: ").unwrap_or("").to_owned();
         let mission = if mission.starts_with("00000000-0000-0000-0000") { String::new() } else { mission };
         return Some(LogEvent::Notice { utc_ms: utc_ms(), id, title, text, mission });
@@ -274,7 +375,8 @@ pub fn utc_of(e: &LogEvent) -> Option<i64> {
         | LogEvent::ShopResult { utc_ms, .. }
         | LogEvent::Claim { utc_ms, .. }
         | LogEvent::QtArrived { utc_ms }
-        | LogEvent::Crew { utc_ms, .. } => *utc_ms,
+        | LogEvent::Crew { utc_ms, .. }
+        | LogEvent::MissionComms { utc_ms, .. } => *utc_ms,
         LogEvent::RefineryDone(_) | LogEvent::ContractKind { .. } | LogEvent::Attached { .. } => 0,
     };
     (t > 0).then_some(t)
@@ -367,6 +469,7 @@ pub fn follow(game_dir: Option<PathBuf>, tx: mpsc::Sender<LogEvent>) {
         let mut path: Option<PathBuf> = None;
         let mut pos: u64 = 0;
         let mut partial = String::new();
+        let mut joiner = Joiner::default();
         let mut first = true;
         loop {
             if let Some(p) = newest_log(&dirs) {
@@ -385,10 +488,12 @@ pub fn follow(game_dir: Option<PathBuf>, tx: mpsc::Sender<LogEvent>) {
                         pos = len;
                         partial.push_str(&String::from_utf8_lossy(&chunk));
                         while let Some(i) = partial.find('\n') {
-                            let line: String = partial.drain(..=i).collect();
-                            if let Some(e) = parse_line(line.trim_end()) {
-                                if tx.send(e).is_err() {
-                                    return;
+                            let raw: String = partial.drain(..=i).collect();
+                            for line in joiner.feed(raw.trim_end()) {
+                                if let Some(e) = parse_line(&line) {
+                                    if tx.send(e).is_err() {
+                                        return;
+                                    }
                                 }
                             }
                         }
@@ -442,6 +547,46 @@ mod tests {
     const V5_CRASH: &str = "<2026-11-15T22:15:19.291Z> [Notice] <FatalCollision> Fatal Collision occured for vehicle DRAK_Dragonfly_Pink_875857537752 [Part: Nose, Pos: x: 335543.809477, y: 831172.852842, z: -443713.747945, Zone: nyx1, PlayerPilot: 1] after hitting entity: UNKNOWN [Zone: UNKNOWN State: ]. Hit Pos: x: 0.000000, y: 0.000000, z: 0.000000, Distance: 6.092858, Relative Vel: x: -42.538548, y: -1.190282, z: -79.717201, Collider [Id: -1";
     const V5_VEH: &str = "<2026-11-15T20:58:59.622Z> [Notice] <Vehicle Destroyed> Vehicle 'RSI_Constellation_Taurus_GS_875834662350' [875834662350] class 'RSI_Constellation_Taurus_GS' (owner player [200000000002], driver [0]) destroyed: reason [Combat] level [0] -> [2] flags [4066] killer 'Bandit42' [200000000077] authority [0] [Team_CGP4][Vehicle]";
     const V5_KILL: &str = "<2026-11-15T21:52:37.562Z> [Notice] <Vehicle Destroyed> Vehicle 'ORIG_m80_875800922516' [875800922516] class 'ORIG_m80' (owner player [200000000077], driver [0]) destroyed: reason [Combat] level [0] -> [2] flags [4066] killer 'Jade' [200000000002] authority [0] [Team_CGP4][Vehicle]";
+    fn joined(lines: &[&str]) -> Vec<LogEvent> {
+        let mut j = Joiner::default();
+        lines.iter().flat_map(|l| j.feed(l)).filter_map(|l| parse_line(&l)).collect()
+    }
+
+    #[test]
+    fn notices_over_two_lines() {
+        let tail = "\" [29] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]";
+        let ev = joined(&[
+            "<2026-12-05T20:04:28.628Z> [Notice] <SHUDEvent_OnNotification> Added notification \"Friend Added",
+            &format!("<2026-12-05T20:04:28.628Z> Lorelai: {tail}"),
+            "<2026-12-05T20:04:28.628Z>    \"Friend Added",
+        ]);
+        assert!(matches!(&ev[0], LogEvent::Notice { title, text, .. } if title == "Friend Added" && text == "Lorelai"), "{ev:?}");
+        let ev = joined(&[
+            "<2026-12-05T20:04:49.763Z> [Notice] <SHUDEvent_OnNotification> Added notification \"Lorelai",
+            &format!("<2026-12-05T20:04:49.763Z> Party Invite Received: Accept Invitation?: {tail}"),
+        ]);
+        assert!(matches!(&ev[0], LogEvent::Notice { title, text, .. } if title == "Party Invite Received" && text == "Lorelai"), "{ev:?}");
+        let ev = joined(&[
+            "<2026-12-05T21:59:44.800Z> [Notice] <SHUDEvent_OnNotification> Added notification \"New Member Joined",
+            &format!("<2026-12-05T21:59:44.800Z> Aspasia has joined the channel 'RSI Lynx : JadeStarwatcher'.: {tail}"),
+        ]);
+        assert!(matches!(&ev[0], LogEvent::Notice { title, text, .. } if title == "New Member Joined" && text.starts_with("Aspasia has joined")), "{ev:?}");
+        assert!(ev.iter().any(|e| matches!(e, LogEvent::Crew { who, joined: true, .. } if who == "Aspasia")), "{ev:?}");
+        // A one-line notice after a pending one still comes through.
+        let ev = joined(&[
+            "<2026-12-05T20:04:28.628Z> [Notice] <SHUDEvent_OnNotification> Added notification \"Hangar Request Completed: \" [10] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [x]",
+        ]);
+        assert!(matches!(&ev[0], LogEvent::Notice { title, .. } if title == "Hangar Request Completed"));
+    }
+
+    #[test]
+    fn mission_comms() {
+        let l = "<2026-12-10T06:47:06.478Z> [Notice] <CommsNotifications> SendCommsNotification +Missions.Organization.BountyHunterGuild.AgnorKent,Missions.Organization.BountyHunterGuild,Missions.MissionType.Bounty,Missions.CommsNotifications.MissionAccept - [36772b07-2e11-41ba-b40f-02e71ba2b7b2] - Mission: [cc934], Player: X [x]";
+        assert!(matches!(parse_line(l), Some(LogEvent::MissionComms { ref org, ref contact, ref stage, .. }) if org == "Bounty Hunter Guild" && contact == "Agnor Kent" && stage == "accept"));
+        let l = "<2026-12-10T06:47:06.478Z> [Notice] <CommsNotifications> SendCommsNotification +Missions.Organization.NorthRock,Missions.Organization.NorthRock.Dubuisson,Missions.MissionSetup.SOO2,Missions.MissionPhase.Phase1 - [a] - Mission: [b], Player: X [x]";
+        assert!(matches!(parse_line(l), Some(LogEvent::MissionComms { ref org, ref contact, ref stage, .. }) if org == "North Rock" && contact == "Dubuisson" && stage == "update"));
+    }
+
     const V5_NOTE: &str = "<2026-12-17T06:47:06.478Z> [Notice] <SHUDEvent_OnNotification> Added notification \"Received Blueprint: LifeGuard Refill: \" [47] to queue. New queue size: 2, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]";
     const V5_INJ: &str = "<2026-12-10T06:47:06.478Z> [Notice] <SHUDEvent_OnNotification> Added notification \"Minor Injury Detected - Left arm - Tier 3 Treatment Required : \" [12] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]";
     const V5_JOIN: &str = "<2026-11-15T20:52:28.586Z> [Notice] <Join PU> address[10.0.0.1] port[64315] shard[pub_use1b_13189690_040] locationId[562954248454145] [Team_GameServices][GIM][Matchmaking]";
