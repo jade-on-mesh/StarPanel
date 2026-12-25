@@ -60,6 +60,9 @@ pub struct Config {
     pub effect: String,
     /// The voice and ears on this PC instead of ElevenLabs (voice_id is then "piper:<voice>").
     pub offline: Option<Offline>,
+    /// A cloud brain hears about the pilot's flying too (their recent sessions, places and how the
+    /// ship stands), so it can have thoughts about it. A brain on this PC always does.
+    pub share_flying: bool,
 }
 
 /// The companion's voice and ears on this PC (Piper and whisper.cpp, see localvoice.rs).
@@ -74,6 +77,12 @@ impl Config {
     /// A model on this PC: the only brain that may hear the ship's state.
     pub fn brain_is_local(&self) -> bool {
         matches!(&self.brain, Brain::OpenAi { base, .. } if base.contains("localhost") || base.contains("127.0.0.1"))
+    }
+
+    /// Whether the brain hears about the pilot's flying and the ship: always on this PC, and for a
+    /// cloud brain when the pilot allows it.
+    pub fn sees_flying(&self) -> bool {
+        self.brain_is_local() || self.share_flying
     }
 }
 
@@ -399,7 +408,7 @@ fn about_here(cfg: &Config, data_dir: &std::path::Path, mem: &crate::crew::Memor
     );
     // Filler while it's looked up, if the archive is slow.
     let job = {
-        let (cfg, notes, hist, stop) = (cfg.clone(), crate::crew::about(mem, data_dir, cfg.brain_is_local()), mem.history.clone(), stop.clone());
+        let (cfg, notes, hist, stop) = (cfg.clone(), crate::crew::about(mem, data_dir, cfg.sees_flying()), mem.history.clone(), stop.clone());
         std::thread::spawn(move || -> Result<(String, Option<(Vec<i16>, u32)>)> {
             match &cfg.brain {
                 Brain::Agent { agent_id } => agent_turn(&cfg, agent_id, &ask, &lore, &notes, &hist, &stop).map(|(t, p, r)| (t, Some((p, r)))),
@@ -558,7 +567,7 @@ fn follow_up(cfg: &Config, data_dir: &std::path::Path, said: &str, mem: &mut cra
 
 /// An unprompted remark, from the brain (it hears nothing about the ship for this).
 fn remark(cfg: &Config, data_dir: &std::path::Path, mem: &crate::crew::Memory, stop: &Arc<AtomicBool>) -> Result<String> {
-    let notes = crate::crew::about(mem, data_dir, cfg.brain_is_local());
+    let notes = crate::crew::about(mem, data_dir, cfg.sees_flying());
     let p = crate::crew::QUIET_PROMPT;
     // Something from the records to talk about, so a remark about the 'verse has its facts: by
     // turns an event from the timeline (this month's when there is one) and a Galactapedia article.
@@ -812,7 +821,7 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, mem: &mut crate
     }
     // The reply in the background; if it's slow, a short line meanwhile instead of silence.
     let job = {
-        let (cfg, text, hist, notes, stop, dd) = (cfg.clone(), text.clone(), mem.history.clone(), crate::crew::about(mem, data_dir, cfg.brain_is_local()), stop.clone(), data_dir.to_path_buf());
+        let (cfg, text, hist, notes, stop, dd) = (cfg.clone(), text.clone(), mem.history.clone(), crate::crew::about(mem, data_dir, cfg.sees_flying()), stop.clone(), data_dir.to_path_buf());
         std::thread::spawn(move || -> Result<(String, Option<(Vec<i16>, u32)>)> {
             let mut lore = lore_for(&dd, &text);
             // Every time, a few more corners of the 'verse to think with; more to pick from when asked.
@@ -1085,7 +1094,7 @@ const HER_EYE: &str = "You see how the ship stands and what the pilot has been d
 
 fn system_prompt(cfg: &Config, lore: &str, notes: &str) -> String {
     // Only a model on this PC hears how the ship stands; a cloud brain is told it can't see.
-    let ship = if cfg.brain_is_local() {
+    let ship = if cfg.sees_flying() {
         let b = BRIEF.lock().map(|b| b.clone()).unwrap_or_default();
         if b.is_empty() { "The ship's systems aren't reporting right now.".to_owned() } else { format!("How the ship and the pilot stand right now: {b}") }
     } else {
@@ -1102,7 +1111,7 @@ fn system_prompt(cfg: &Config, lore: &str, notes: &str) -> String {
         facts = if cfg.strict_lore { STRICT_FACTS } else { GUIDED_FACTS },
         opinion = if lore.contains(PICK_MARK) { format!(" {HER_OPINION}") } else { String::new() },
         mind = HER_MIND,
-        eye = if cfg.brain_is_local() { format!(" {HER_EYE}") } else { String::new() },
+        eye = if cfg.sees_flying() { format!(" {HER_EYE}") } else { String::new() },
         doing = doing_prompt(),
         in_world = IN_WORLD,
         clock = crate::crew::set_now(),
@@ -1492,6 +1501,9 @@ pub struct Settings {
     /// Quiet while the radio plays (absent: off).
     #[serde(default)]
     pub quiet_radio: bool,
+    /// A cloud brain hears about the pilot's flying too (absent: on).
+    #[serde(default)]
+    pub share_flying: Option<bool>,
     /// "", "radio" or "helmet".
     pub effect: String,
     /// The speakers the voice plays on (a name from voiceaudio::list_outputs; empty: the default).
@@ -1579,6 +1591,7 @@ impl Settings {
             chatter: self.chatter.unwrap_or(true),
             strict_lore: self.strict_lore,
             quiet_radio: self.quiet_radio,
+            share_flying: self.share_flying.unwrap_or(true),
             effect: self.effect.trim().to_owned(),
             offline,
         })
@@ -1611,7 +1624,7 @@ mod tests {
         let cfg = super::Config {
             eleven_key: String::new(), voice_id: String::new(), brain: super::Brain::Agent { agent_id: String::new() },
             ptt: None, name: "Nova".into(), warnings: true, reactions: true, chatter: true, strict_lore: false,
-            quiet_radio: false, effect: String::new(), offline: None,
+            quiet_radio: false, effect: String::new(), offline: None, share_flying: false,
         };
         let ok = crate::radio::Outcome { queued: true, asked: "prodigy".into(), song: "The Prodigy - Voodoo People".into(), reply: "Request submitted.".into() };
         let mut said: Vec<String> = Vec::new();
