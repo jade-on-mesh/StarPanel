@@ -518,6 +518,13 @@ fn request_full(song: &str, user: &str) -> Result<String> {
     if !not_found(&first) {
         return Ok(first);
     }
+    // "The Prodigy": the station's search may only know "Prodigy".
+    let t = song.trim();
+    if let Some(rest) = t.strip_prefix("the ").or_else(|| t.strip_prefix("The ")).or_else(|| t.strip_prefix("THE ")) {
+        if !rest.trim().is_empty() {
+            return request_full(rest, user);
+        }
+    }
     // Speech often runs a name together ("subfocus" for Sub Focus): try it as two words.
     for v in split_tries(song) {
         let r = request_once(&v, user)?;
