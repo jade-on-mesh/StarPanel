@@ -1487,6 +1487,45 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             }
             json_ok(&stream, &json!({"ok": true}))
         }
+        ("GET", "/api/gather") => {
+            // A Wikelo trade's shopping list: for each thing wanted, how you get it and where.
+            // Mined, salvaged and harvested things come from the game's harvest data (bodies nearest
+            // you first); anything else is bought or looted, looked up on request.
+            let key = url_decode(&req.param("trade").unwrap_or_default());
+            let Some(gd) = crate::gamedata::current() else { return json_ok(&stream, &json!({"items": []})) };
+            let Some(t) = gd.wikelo.iter().find(|t| t.key == key) else { return json_ok(&stream, &json!({"items": []})) };
+            let sm = crate::starmap::DATA.lock().expect("starmap");
+            let here = crate::navigator::VIEW.lock().expect("nav view").pos;
+            let kinds = |k: char| match k { 'S' => "Mine (ship)", 'G' => "Mine (ROC)", 'F' => "Mine (by hand)", 'W' => "Salvage", _ => "Harvest" };
+            let mut items = Vec::new();
+            for (item, need) in &t.wants {
+                let base = item.to_lowercase().replace(" (ore)", "").replace(" (raw)", "").trim().to_owned();
+                let mut found: Vec<J> = Vec::new();
+                let mut how = String::new();
+                for (code, list) in &gd.harvest {
+                    for h in list.iter().filter(|h| {
+                        let n = h.name.to_lowercase();
+                        n == base || (base.len() > 4 && (n.contains(&base) || base.contains(&n) && n.len() > 4))
+                    }) {
+                        let Some(c) = sm.containers.iter().find(|c| &c.code == code) else { continue };
+                        if how.is_empty() {
+                            how = kinds(h.kind).to_owned();
+                        }
+                        let d = here.map(|p| crate::navcore::dist(p, c.body.pos));
+                        found.push(json!({"body": c.body.name, "system": c.body.system, "key": format!("body:{}", c.id), "share": (h.share * 10.0).round() / 10.0, "dist_m": d, "dist": d.map(crate::navcore::fmt_dist)}));
+                    }
+                }
+                // Nearest first when StarScreen knows where you are, else the most common.
+                found.sort_by(|a, b| match (a["dist_m"].as_f64(), b["dist_m"].as_f64()) {
+                    (Some(x), Some(y)) => x.total_cmp(&y),
+                    _ => b["share"].as_f64().unwrap_or(0.0).total_cmp(&a["share"].as_f64().unwrap_or(0.0)),
+                });
+                found.dedup_by(|a, b| a["body"] == b["body"]);
+                found.truncate(4);
+                items.push(json!({"item": item, "need": need, "have": crate::wikelo::have(&t.key, item), "how": if how.is_empty() { "Buy or loot".to_owned() } else { how }, "where": found}));
+            }
+            json_ok(&stream, &json!({"title": t.title, "gives": t.gives, "items": items, "placed": here.is_some()}))
+        }
         ("GET", "/api/harvest/search") => {
             // Where something can be mined, salvaged or picked: bodies first by how common it is there.
             let q = url_decode(&req.param("q").unwrap_or_default()).trim().to_lowercase();

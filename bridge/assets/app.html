@@ -162,6 +162,11 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
 .chip{display:inline-block;padding:4px 10px;border-radius:6px;border:1px solid var(--line);font-size:13px;color:var(--text)}
 .ins-spark{display:flex;align-items:flex-end;gap:2px;height:32px;min-width:80px}
 .ins-spark i{display:block;width:5px;background:var(--accent);border-radius:2px}
+.dl-bar{height:12px;border-radius:6px;background:var(--line);overflow:hidden;margin:6px 0 4px}
+.dl-bar i{display:block;height:12px;border-radius:6px;background:var(--accent);width:0;transition:width .4s}
+.dl-bar.busy i{background:repeating-linear-gradient(90deg,var(--accent) 0 16px,transparent 16px 28px);animation:dlmove 1s linear infinite}
+@keyframes dlmove{from{background-position:0 0}to{background-position:28px 0}}
+@media (prefers-reduced-motion:reduce){.dl-bar.busy i{animation:none}}
 </style>
 </head>
 <body>
@@ -679,6 +684,11 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <div class="fields"><label>Voice sound <select id="cp-fx"><option value="">As it is</option><option value="radio">Comms radio</option><option value="helmet">Inside the helmet</option></select><span class="dim">Played on this PC through a filter; the waveform on the panels follows it.</span></label></div>
       <p class="dim">When it asks you something, just answer: it listens for a few seconds without the wake word or the talk key, and the conversation goes on for as long as you both keep it going. Say nothing and it lets it drop. It remembers your conversations, and anything you ask it to ("remember that I fly for the Wildcats"), in StarScreen's folder on this PC. Say "forget that…" or "forget everything". With a model on this PC as its brain, it also knows how the ship is doing; a cloud brain never does.</p>
       <div class="row" style="gap:8px;margin-top:10px"><button class="btn" id="cp-save" type="button">Save</button><button class="btn ghost" id="cp-test" type="button">Say hello</button><button class="btn ghost" id="cp-clear" type="button">Remove keys</button><span id="cp-msg" class="dim grow"></span></div>
+      <div id="cp-dl-wrap" class="hide" style="margin:10px 0 0">
+        <div class="row" style="gap:8px;align-items:center"><span id="cp-dl-what" class="grow" style="font-size:14px"></span><b id="cp-dl-pct" style="font-variant-numeric:tabular-nums"></b></div>
+        <div class="dl-bar" role="progressbar" aria-label="Download progress" aria-valuemin="0" aria-valuemax="100" id="cp-dl-bar"><i></i></div>
+        <div id="cp-dl-size" class="dim" style="font-size:12px"></div>
+      </div>
       <p id="cp-dl" class="dim" aria-live="polite" style="margin:8px 0 0"></p>
       <div id="cp-log" class="cp-log" aria-live="polite"></div>
     </div>
@@ -1973,6 +1983,7 @@ function wkShow(loaded = true) {
   $("wk-list").innerHTML = list.length ? list.map((t) => {
     const done = t.wants.every((w) => w.have >= w.need);
     return `<details style="border-top:1px solid var(--line);padding:8px 0"><summary><b>${esc(t.title)}</b> <span class="dim">${esc(t.group)}</span>${done ? ' <span class="ok">all gathered</span>' : ""}${t.gives.length ? '<div class="dim" style="font-size:13px">Gives: ' + esc(t.gives.join(", ")) + "</div>" : ""}</summary>
+      <div class="row" style="gap:8px;margin:6px 0"><button class="btn ghost" data-gp="${esc(t.key)}">Plan the gathering</button></div><div class="gp-box" data-gp-box="${esc(t.key)}"></div>
       ${t.wants.map((w) => `<div class="row" style="padding:4px 0"><span class="grow ${w.have >= w.need ? "ok" : ""}">${esc(w.item)}</span>
         <input type="number" min="0" max="9999" value="${w.have}" data-wk-key="${esc(t.key)}" data-wk-item="${esc(w.item)}" style="width:80px" aria-label="How many ${esc(w.item)} you have"> <span class="dim" style="min-width:50px">of ${w.need}</span></div>`).join("")}</details>`;
   }).join("") : `<p class="dim">${loaded ? "No trades match." : "The game's data is still loading."}</p>`;
@@ -1983,6 +1994,59 @@ function wkShow(loaded = true) {
     const open = i.closest("details"); wkShow(); if (open) { const d = [...$("wk-list").querySelectorAll("details")].find((x) => x.querySelector(`[data-wk-key="${CSS.escape(t.key)}"]`)); if (d) d.open = true; }
   });
 }
+// ---- Gathering planner: a trade's shopping list, how and where, routed into Tonight's plan.
+async function gpPlanAdd(stops) {
+  let r; try { r = await api("/api/plan"); } catch (e) { return false; }
+  const have = (r.rows || []).map((x) => x.stop);
+  for (const st of stops) if (!have.some((h) => h.key && h.key === st.key && h.what === st.what)) have.push(st);
+  await api("/api/plan", { stops: have });
+  return true;
+}
+async function gpShow(key) {
+  const box = document.querySelector(`[data-gp-box="${CSS.escape(key)}"]`);
+  if (!box) return;
+  box.innerHTML = '<p class="dim">Working it out…</p>';
+  let r; try { r = await api("/api/gather?trade=" + encodeURIComponent(key)); } catch (e) { return; }
+  const got = r.items.reduce((a, i) => a + Math.min(i.have, i.need), 0), all = r.items.reduce((a, i) => a + i.need, 0);
+  box.innerHTML = `<div class="gp">
+    <div class="row" style="gap:10px;align-items:center;margin-bottom:6px"><div class="grow"><div class="plan-lbl">GATHERED ${got} OF ${all}</div><div class="lo-bar"><i style="width:${all ? Math.round(got / all * 100) : 0}%"></i></div></div>
+      <button class="btn" data-gp-route="${esc(key)}">Route it</button></div>
+    ${r.placed ? "" : '<p class="dim" style="font-size:12px;margin:0 0 6px">Place yourself (Locate) to have the nearest places first.</p>'}
+    ${r.items.map((i, k) => `<div class="plan-row"><div class="row" style="gap:10px;align-items:flex-start;flex-wrap:wrap">
+      <div style="min-width:180px"><b class="${i.have >= i.need ? "ok" : ""}">${esc(i.item)}</b><div class="dim" style="font-size:12px">${esc(i.how)} · ${i.have} of ${i.need}</div></div>
+      <div class="grow" style="font-size:13px">${i.where.length ? i.where.map((w) => `<div class="row" style="gap:8px"><span class="grow">${esc(w.body)} <span class="dim">${esc(w.system)}${w.dist ? " · " + esc(w.dist) : ""} · ${w.share < 1 ? "<1" : Math.round(w.share)}%</span></span><button class="btn ghost" style="min-height:30px;padding:4px 10px" data-gp-add="${esc(w.key)}" data-gp-name="${esc(w.body)}" data-gp-what="${esc(i.how + ": " + i.item)}">+ Plan</button></div>`).join("") : `<button class="btn ghost" style="min-height:30px;padding:4px 10px" data-gp-buy="${k}">Where to buy</button><div data-gp-shops="${k}"></div>`}</div>
+    </div></div>`).join("")}
+    <p class="dim" style="font-size:12px">Mining, salvage and plants: from the game's harvest data, the share is how much of that kind there it makes up. Shops: <a href="https://finder.cstone.space" target="_blank" rel="noopener">Cornerstone's Universal Item Finder</a> (by Meepowski, used with his permission), looked up only when you press Where to buy. Not sold anywhere means loot or a reward.</p></div>`;
+  box.querySelectorAll("[data-gp-add]").forEach((b) => b.onclick = async () => { await gpPlanAdd([{ key: b.dataset.gpAdd, name: b.dataset.gpName, what: b.dataset.gpWhat, stay_min: 15, profit: 0 }]); b.textContent = "Added"; });
+  box.querySelectorAll("[data-gp-buy]").forEach((b) => b.onclick = async () => {
+    const i = r.items[+b.dataset.gpBuy], out = box.querySelector(`[data-gp-shops="${b.dataset.gpBuy}"]`);
+    out.innerHTML = '<span class="dim">Looking up…</span>';
+    let s; try { s = await api("/api/loadout/buy?name=" + encodeURIComponent(i.item)); } catch (e) { s = { ok: false, msg: "no answer" }; }
+    if (!s.ok || !s.shops.length) { out.innerHTML = `<span class="dim">${s.ok ? "Not sold in any shop the finder knows: loot or a reward." : esc(s.msg)}</span>`; return; }
+    out.innerHTML = s.shops.slice(0, 4).map((x, n) => `<div class="row" style="gap:8px"><span class="grow">${esc(x.place)} <b>${Number(x.price).toLocaleString()} aUEC</b></span><button class="btn ghost" style="min-height:30px;padding:4px 10px" data-gp-shop="${n}">+ Plan</button></div>`).join("");
+    out.querySelectorAll("[data-gp-shop]").forEach((bb) => bb.onclick = async () => {
+      const place = s.shops[+bb.dataset.gpShop].place, at = place.includes(" at ") ? place.split(" at ").pop() : place;
+      const p = await placeKey(at);
+      await gpPlanAdd([{ key: p ? p.key : "", name: p ? p.name : at, what: "Buy " + i.item, stay_min: 10, profit: 0 }]);
+      bb.textContent = "Added";
+    });
+  });
+  box.querySelector("[data-gp-route]").onclick = async (ev) => {
+    // The nearest place for everything still to gather that the game's data places.
+    const seen = new Set(), stops = [];
+    for (const i of r.items) {
+      if (i.have >= i.need || !i.where.length) continue;
+      const w = i.where[0];
+      if (seen.has(w.key)) { const st = stops.find((x) => x.key === w.key); st.what += ", " + i.item; continue; }
+      seen.add(w.key);
+      stops.push({ key: w.key, name: w.body, what: i.how + ": " + i.item, stay_min: 20, profit: 0 });
+    }
+    if (!stops.length) { ev.target.textContent = "Nothing to route"; return; }
+    await gpPlanAdd(stops);
+    ev.target.textContent = `${stops.length} stop${stops.length > 1 ? "s" : ""} in Tonight's plan`;
+  };
+}
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-gp]"); if (b) gpShow(b.dataset.gp); });
 $("wk-q").oninput = () => wkShow();
 $("wk-mine").onchange = () => wkShow();
 document.querySelector('nav button[data-tab="refinery"]').addEventListener("click", wkLoad);
@@ -2148,7 +2212,18 @@ async function llmLoad() {
   const v = r.voice.voices.find((x) => x.id === $("cp-lvoice").value);
   if (v) $("cp-lvoice-note").textContent = `Recordings: ${v.licence}.`;
   const pct = r.total ? Math.floor(r.done / r.total * 100) : 0;
-  $("cp-dl").textContent = r.busy ? `${r.what}${r.total ? ` · ${pct}% (${(r.done / 1e6).toFixed(0)} of ${(r.total / 1e6).toFixed(0)} MB)` : ""}` : (r.error ? "Download stopped: " + r.error + " (press Download again to carry on)" : r.what);
+  // The bar: how far the file under way has come (each file of a download fills it in turn).
+  $("cp-dl-wrap").classList.toggle("hide", !r.busy);
+  if (r.busy) {
+    $("cp-dl-what").textContent = r.what;
+    $("cp-dl-pct").textContent = r.total ? pct + "%" : "";
+    const bar = $("cp-dl-bar");
+    bar.classList.toggle("busy", !r.total);
+    bar.firstElementChild.style.width = (r.total ? pct : 100) + "%";
+    bar.setAttribute("aria-valuenow", String(pct));
+    $("cp-dl-size").textContent = r.total ? `${(r.done / 1e6).toFixed(0)} of ${(r.total / 1e6).toFixed(0)} MB` : (r.done ? `${(r.done / 1e6).toFixed(0)} MB so far` : "");
+  }
+  $("cp-dl").textContent = r.busy ? "" : (r.error ? "Download stopped: " + r.error + " (press Download again to carry on)" : r.what);
   $("cp-dl").className = r.error && !r.busy ? "warn" : "dim";
   ["cp-lmdl", "cp-ldl"].forEach((i) => $(i).disabled = !!r.busy);
   clearTimeout(llmTimer);

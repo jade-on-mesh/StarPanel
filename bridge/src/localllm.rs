@@ -178,22 +178,10 @@ pub(crate) fn fetch(url: &str, to: &Path, expect: Option<u64>) -> Result<()> {
     Ok(())
 }
 
-/// The newest llama.cpp release's Windows (or Linux) archive: Vulkan (any graphics card) first.
+/// llama.cpp's archive for this PC: Vulkan (any graphics card) first.
 fn server_asset() -> Result<(String, String)> {
-    let rel: J = agent()
-        .get("https://api.github.com/repos/ggml-org/llama.cpp/releases/latest")
-        .set("User-Agent", UA)
-        .call()
-        .map_err(|e| anyhow!("{e}"))?
-        .into_json()?;
-    let assets = rel["assets"].as_array().ok_or_else(|| anyhow!("no files in the newest llama.cpp release"))?;
     let wants: &[&str] = if cfg!(windows) { &["-bin-win-vulkan-x64.zip", "-bin-win-cpu-x64.zip"] } else { &["-bin-ubuntu-vulkan-x64.zip", "-bin-ubuntu-x64.zip", "-bin-ubuntu-vulkan-x64.tar.gz", "-bin-ubuntu-x64.tar.gz"] };
-    for w in wants {
-        if let Some(a) = assets.iter().find(|a| a["name"].as_str().is_some_and(|n| n.ends_with(w))) {
-            return Ok((a["name"].as_str().unwrap_or("").to_owned(), a["browser_download_url"].as_str().unwrap_or("").to_owned()));
-        }
-    }
-    bail!("the newest llama.cpp release has no build for this PC")
+    release_asset("ggml-org/llama.cpp", wants)
 }
 
 /// Unpacks an archive with the system's tar (Windows 10 and later have it; it reads zip too).
@@ -241,16 +229,20 @@ pub(crate) fn run_job(done_text: String, f: impl FnOnce() -> Result<()> + Send +
     Ok(())
 }
 
-/// The newest release of a GitHub project: the first file whose name ends with one of `wants`.
+/// A GitHub project's newest release that has a build for this PC: the first file whose name ends
+/// with one of `wants` (in that order), looking through the recent releases, nightly builds too
+/// (whisper.cpp puts its builds only on those; its tagged releases carry no files).
 pub(crate) fn release_asset(repo: &str, wants: &[&str]) -> Result<(String, String)> {
-    let rel: J = agent().get(&format!("https://api.github.com/repos/{repo}/releases/latest")).set("User-Agent", UA).call().map_err(|e| anyhow!("{e}"))?.into_json()?;
-    let assets = rel["assets"].as_array().ok_or_else(|| anyhow!("no files in {repo}'s newest release"))?;
-    for w in wants {
-        if let Some(a) = assets.iter().find(|a| a["name"].as_str().is_some_and(|n| n.ends_with(w))) {
-            return Ok((a["name"].as_str().unwrap_or("").to_owned(), a["browser_download_url"].as_str().unwrap_or("").to_owned()));
+    let list: J = agent().get(&format!("https://api.github.com/repos/{repo}/releases?per_page=20")).set("User-Agent", UA).call().map_err(|e| anyhow!("{e}"))?.into_json()?;
+    for rel in list.as_array().into_iter().flatten() {
+        let Some(assets) = rel["assets"].as_array() else { continue };
+        for w in wants {
+            if let Some(a) = assets.iter().find(|a| a["name"].as_str().is_some_and(|n| n.ends_with(w))) {
+                return Ok((a["name"].as_str().unwrap_or("").to_owned(), a["browser_download_url"].as_str().unwrap_or("").to_owned()));
+            }
         }
     }
-    bail!("{repo}'s newest release has no build for this PC")
+    bail!("none of {repo}'s recent releases has a build for this PC")
 }
 
 /// Downloads the server (if it isn't here) and the model, on a thread; the app watches status().
