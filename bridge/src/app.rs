@@ -852,6 +852,13 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             crate::localllm::stop();
             std::process::exit(0);
         }
+        ("GET", "/api/instructor") => {
+            let book = crate::instructor::load(&data_dir());
+            json_ok(&stream, &json!(crate::instructor::DRILLS.iter().map(|(k, name)| {
+                let d = book.get(k);
+                json!({"key": k, "name": name, "best": d.best, "recent": d.recent})
+            }).collect::<Vec<_>>()))
+        }
         ("GET", "/api/logbook") => {
             let list = crate::sessions::load(&crate::sessions::file_in(&data_dir()));
             let bp = crate::logbook::owned_count(&data_dir());

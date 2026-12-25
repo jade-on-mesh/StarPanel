@@ -160,6 +160,8 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
 .lo-bar i{display:block;height:8px;border-radius:4px;background:var(--accent);width:0}
 .lo-bar i.over{background:var(--warn)}
 .chip{display:inline-block;padding:4px 10px;border-radius:6px;border:1px solid var(--line);font-size:13px;color:var(--text)}
+.ins-spark{display:flex;align-items:flex-end;gap:2px;height:32px;min-width:80px}
+.ins-spark i{display:block;width:5px;background:var(--accent);border-radius:2px}
 </style>
 </head>
 <body>
@@ -511,6 +513,9 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
     <h1>Logbook</h1>
     <p class="lead">Your sessions, from Game.log and your panels' data on this PC. Nothing here leaves this PC.</p>
     <div class="stats" id="lb-stats"></div>
+    <div class="card"><h2>Flight instructor</h2>
+      <p class="dim">Drills graded from telemetry while you fly, out of 100; each one comes up as a card on your panels. Landings: how gently you touch down, the gear down by 60 m, the approach from 300 m. Quantum alignment: how quickly you go from aligning to travelling. Evasion: in a fight of 20 seconds or more, how few hits a minute you take and how much hull you keep. (The game doesn't say where pads are, so lining up isn't graded.)</p>
+      <div id="ins-list"></div></div>
     <div class="card"><h2>Earnings per session</h2><div class="chart" id="lb-chart" role="img" aria-label="Earnings per session"></div></div>
     <div class="grid2">
       <div class="card"><h2>Personal bests</h2><table><tbody id="lb-bests"></tbody></table></div>
@@ -826,7 +831,7 @@ function show(tab) {
   document.querySelectorAll("main > section").forEach((s) => s.classList.toggle("hide", s.id !== tab));
   document.querySelectorAll("nav button").forEach((b) => b.setAttribute("aria-current", b.dataset.tab === tab ? "page" : "false"));
   if (tab === "flash") scan();
-  if (tab === "logbook") loadLogbook();
+  if (tab === "logbook") { loadLogbook(); insLoad(); }
   if (tab === "themes") loadThemes();
   if (tab === "mypage") loadMyPage();
   if (tab === "mytheme") loadMyTheme();
@@ -1687,6 +1692,22 @@ document.querySelector('nav button[data-tab="options"]').addEventListener("click
 $("n-locate").onclick = () => api("/api/nav", { op: "locate" });
 $("n-clear").onclick = () => api("/api/nav", { op: "clear" }).then(() => setTimeout(navRefresh, 300));
 document.querySelector('nav button[data-tab="navigate"]').addEventListener("click", () => { navRefresh(); navSearch(); planRefresh(); });
+
+// ---- Flight instructor -------------------------------------------------------------------------
+async function insLoad() {
+  let r; try { r = await api("/api/instructor"); } catch (e) { return; }
+  const when = (t) => new Date(t * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  $("ins-list").innerHTML = r.map((d) => {
+    const last = d.recent[0];
+    const spark = d.recent.slice(0, 12).reverse().map((a) => `<i title="${a.score}" style="height:${Math.max(3, a.score * 0.3)}px"></i>`).join("");
+    return `<div class="plan-row"><div class="row" style="gap:14px;align-items:center;flex-wrap:wrap">
+      <div style="min-width:170px"><b>${esc(d.name)}</b><div class="dim" style="font-size:12px">${d.recent.length ? d.recent.length + " graded" : "Not flown yet"}</div></div>
+      <div style="min-width:70px"><div class="plan-big" style="font-size:24px">${d.best ?? "—"}</div><div class="plan-lbl">BEST</div></div>
+      <div class="ins-spark" aria-hidden="true">${spark}</div>
+      <div class="grow dim" style="font-size:13px">${last ? `Last: <b style="color:var(--text)">${last.score}</b> on ${when(last.at)}${last.ship ? " in the " + esc(last.ship) : ""} · ${last.parts.map((p) => esc(p[0]) + " " + esc(p[1])).join(" · ")}` : ""}</div>
+    </div></div>`;
+  }).join("");
+}
 
 // ---- Loadout lab ---------------------------------------------------------------------------------
 let LO = { ships: [], data: null, pick: {} };

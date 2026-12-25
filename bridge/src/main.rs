@@ -53,6 +53,7 @@ mod voiceaudio;
 mod vosk;
 mod companion;
 mod crew;
+mod instructor;
 mod itemfinder;
 mod uexask;
 mod localllm;
@@ -996,6 +997,7 @@ async fn main() -> Result<()> {
     // (a moment after missile mode).
     let mut actions_logged = 0usize;
     let mut landing = landing::Guide::new(&data_dir);
+    let mut instructor = instructor::Instructor::new(&data_dir);
     let (mut gear_armed, mut missile_at): (Option<u32>, Option<std::time::Instant>) = (None, None);
     // "Stay alive": when the mouse was last nudged (None: off). "Panic mode": actions still to press, and when.
     let mut stay_alive: Option<std::time::Instant> = None;
@@ -1904,6 +1906,7 @@ async fn main() -> Result<()> {
             }
         }
         nav.tick(&live);
+        instructor.tick(&live, now);
         if args.landing_guide {
             landing.tick(&live, now);
         }
