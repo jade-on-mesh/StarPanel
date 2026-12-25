@@ -384,6 +384,9 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_NAV_DEST_LOCAL         0x1624  /* str: The local time at the destination, "09:12" (a place on a planet or moon) */
 #define VF_NAV_COURSE             0x1625  /* f32: Compass: the way you face (in a seat: the ship's heading) or walk (on foot, from your last positions), deg */
 #define VF_NAV_COURSE_SRC         0x1626  /* u8: Compass: 0 no position, 1 ship heading, 2 walking (course from movement), 3 standing still (north up) */
+#define VF_NAV_SUN_LAT            0x1627  /* f32: Where the star is overhead on the body you're on now (subsolar point), latitude, deg: the globe's day and night sides */
+#define VF_NAV_SUN_LON            0x1628  /* f32: Subsolar point, longitude, deg (the same longitudes as vg_lon) */
+#define VF_NAV_TRACK              0x1629  /* str: Your track on this body this flight, oldest first: "lat,lon;lat,lon;..." (deg, 2 decimals, at most 40 points) */
 #define VF_REF_N                  0x1700  /* u8: Refinery orders listed (0..4) */
 #define VF_REF0                   0x1701  /* str: Refinery order: "station|ores|seconds left" (seconds -1: ready) */
 #define VF_REF1                   0x1702  /* str: Refinery order */
@@ -563,5 +566,5 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_UTHEME_BOOT            0x1B66  /* i32: The logo (or the words below) fades in at power-up: bit 0 on your theme, bit 1 on every theme */
 #define VF_UTHEME_BOOT_TEXT       0x1B67  /* str: Shown under the logo, or alone on panels that take no pictures (your org's name) */
 
-#define VMFD_FIELD_COUNT 556
+#define VMFD_FIELD_COUNT 559
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

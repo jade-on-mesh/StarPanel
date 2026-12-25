@@ -199,6 +199,11 @@ typedef struct {
     // Markers: you and the destination (NAN when unknown).
     float ylat, ylon, dlat, dlon;
     char dest[40];
+    // Where the star is overhead (NAN: not known, then the old day or night look), and your track.
+    float slat, slon;
+    float track[40][2];
+    int track_n;
+    uint32_t track_hash;
     // The close-up box when the picture is one.
     vmfd_planet_t box;
     // Turned by hand: the centre the player dragged it to, until a tap brings it back.
@@ -256,6 +261,16 @@ static void render(planet_t *st, const vmfd_planet_t *tex, bool have_tex, int st
     // Sunlight in view space: up and to the left by day; from behind and to the right at night, so
     // where you are is dark with a lit rim.
     float lx = st->day ? -0.48f : 0.82f, ly = st->day ? 0.52f : 0.22f, lz = st->day ? 0.70f : -0.52f;
+    // With the star's real place, its light falls where it does on the body: day around the point
+    // under it, night on the far side, a soft edge between.
+    bool real_sun = !isnan(st->slat) && !isnan(st->slon);
+    float sx = 0, sy = 0, sz = 0;
+    if (real_sun) {
+        float sp = st->slat * DEG, sl = st->slon * DEG;
+        sx = cosf(sp) * cosf(sl);
+        sy = sinf(sp);
+        sz = cosf(sp) * sinf(sl);
+    }
     // step > 1 while the globe is being turned: one colour per step×step block, so it keeps up.
     if (step < 1) step = 1;
     for (int y = 0; y < S; y += step) {
@@ -277,8 +292,17 @@ static void render(planet_t *st, const vmfd_planet_t *tex, bool have_tex, int st
             uint32_t c;
             if (have_tex) c = tex_color(tex, asinf(by) / DEG, atan2f(bz, bx) / DEG);
             else c = drawn_color(L, bx, bz, by, oct);
-            float lit = X * lx + Y * ly + Z * lz;
-            float k = 0.12f + 0.98f * (lit > 0 ? lit : 0) * (0.75f + 0.25f * Z);
+            float k;
+            if (real_sun) {
+                float sun = bx * sx + by * sy + bz * sz;          // the star's height in the sky there
+                float d = (sun + 0.05f) / 0.18f;                  // dusk and dawn over a few degrees
+                if (d < 0) d = 0;
+                if (d > 1) d = 1;
+                k = 0.13f + 0.87f * d * (0.62f + 0.38f * (sun > 0 ? sun : 0)) * (0.8f + 0.2f * Z);
+            } else {
+                float lit = X * lx + Y * ly + Z * lz;
+                k = 0.12f + 0.98f * (lit > 0 ? lit : 0) * (0.75f + 0.25f * Z);
+            }
             uint16_t px = to565(c, k);
             if (step == 1) {
                 rgb[i] = px;
@@ -323,6 +347,37 @@ static void planet_draw_cb_(lv_event_t *e) {
         r.bg_color = C(look_for(st->body)->mid);
         r.radius = LV_RADIUS_CIRCLE;
         lv_draw_rect(layer, &r, &ia);
+    }
+    // Where you've been on this body this flight: a thin line, under everything else.
+    if (st->track_n >= 2 && !st->closeup) {
+        lv_draw_line_dsc_t l;
+        lv_draw_line_dsc_init(&l);
+        l.width = S > 200 ? 2 : 1;
+        l.round_start = l.round_end = 1;
+        l.color = C(T->accent);
+        l.opa = LV_OPA_70;
+        float px = 0, py = 0;
+        bool pv = false;
+        for (int k = 0; k < st->track_n; k++) {
+            float qx, qy;
+            bool qv = project(st, st->track[k][0], st->track[k][1], &qx, &qy);
+            if (qv && pv) {
+                l.p1.x = a.x1 + (int32_t)px; l.p1.y = a.y1 + (int32_t)py;
+                l.p2.x = a.x1 + (int32_t)qx; l.p2.y = a.y1 + (int32_t)qy;
+                if (!(l.p1.x == l.p2.x && l.p1.y == l.p2.y)) {
+                    // A dark edge first, so it reads on any ground, day or night.
+                    l.color = lv_color_hex(0x000000);
+                    l.opa = LV_OPA_50;
+                    l.width = (S > 200 ? 3 : 2) + 2;
+                    lv_draw_line(layer, &l);
+                    l.color = C(T->accent);
+                    l.opa = LV_OPA_COVER;
+                    l.width = S > 200 ? 3 : 2;
+                    lv_draw_line(layer, &l);
+                }
+            }
+            px = qx; py = qy; pv = qv;
+        }
     }
     // The way from you to the destination, then the two markers.
     float yx, yy, dx, dy;
@@ -520,6 +575,7 @@ lv_obj_t *ui_planet(lv_obj_t *parent, int size, int mode) {
     st->clat = st->clon = NAN;
     st->ylat = st->ylon = st->dlat = st->dlon = NAN;
     st->day = -1;
+    st->slat = st->slon = NAN;
     st->buf = malloc((size_t)size * size * 3);
     if (st->buf) {
         st->img.header.magic = LV_IMAGE_HEADER_MAGIC;
@@ -557,12 +613,36 @@ void ui_planet_update(lv_obj_t *o) {
     known = vmfd_get_b(VF_VG_SUN_DAY, &dayb);
     int day = known ? (dayb ? 1 : 0) : 1;
     const char *to = vmfd_get_s(VF_VG_ROUTE_TO);
+    float slat = vmfd_f(VF_NAV_SUN_LAT, NAN), slon = vmfd_f(VF_NAV_SUN_LON, NAN);
+    // The track: parsed again only when it changes.
+    const char *tr = vmfd_get_s(VF_NAV_TRACK);
+    uint32_t th = 5381;
+    for (const char *c = tr ? tr : ""; *c; c++) th = th * 33 + (uint8_t)*c;
+    bool track_changed = th != st->track_hash;
+    if (track_changed) {
+        st->track_hash = th;
+        st->track_n = 0;
+        const char *c = tr ? tr : "";
+        while (*c && st->track_n < 40) {
+            char *end;
+            float la = strtof(c, &end);
+            if (end == c || *end != ',') break;
+            float lo = strtof(end + 1, &end);
+            st->track[st->track_n][0] = la;
+            st->track[st->track_n][1] = lo;
+            st->track_n++;
+            c = *end == ';' ? end + 1 : end;
+            if (!*end) break;
+        }
+    }
     vmfd_planet_t globe = {0}, close = {0};
     bool hg = vmfd_planet(0, &globe), hc = st->mode == 1 && vmfd_planet(1, &close);
     float clat = isnan(ylat) ? 0 : ylat, clon = isnan(ylon) ? 0 : ylon;
     if (st->turned && !hc) { clat = st->vlat; clon = st->vlon; }
     uint32_t gen = hc ? close.gen + 0x10000u : hg ? globe.gen : 0;
-    bool redraw = !st->drawn || strncmp(st->body, body ? body : "", sizeof st->body) || st->day != day || st->tex_gen != gen ||
+    // The star moves across the body as it turns: drawn again every couple of degrees.
+    bool sun_moved = isnan(slat) != isnan(st->slat) || (!isnan(slat) && (fabsf(slat - st->slat) > 2.0f || fabsf(remainderf(slon - st->slon, 360.0f)) > 2.0f));
+    bool redraw = !st->drawn || strncmp(st->body, body ? body : "", sizeof st->body) || st->day != day || st->tex_gen != gen || sun_moved ||
                   st->closeup != (int)hc ||
                   (!hc && (st->turned ? (clat != st->clat || clon != st->clon) : (fabsf(clat - st->clat) > 1.0f || fabsf(clon - st->clon) > 1.0f)));
     bool moved = !(st->ylat == ylat || (isnan(st->ylat) && isnan(ylat))) || !(st->ylon == ylon || (isnan(st->ylon) && isnan(ylon))) ||
@@ -574,6 +654,8 @@ void ui_planet_update(lv_obj_t *o) {
     if (redraw && st->buf) {
         snprintf(st->body, sizeof st->body, "%s", body ? body : "");
         st->day = day;
+        st->slat = slat;
+        st->slon = slon;
         st->tex_gen = gen;
         st->closeup = hc;
         st->clat = clat;
@@ -592,7 +674,7 @@ void ui_planet_update(lv_obj_t *o) {
         st->pts_on = on;
         moved = true;
     }
-    if (redraw || moved) lv_obj_invalidate(o);
+    if (redraw || moved || track_changed) lv_obj_invalidate(o);
 }
 
 bool ui_planet_has_map(void) {

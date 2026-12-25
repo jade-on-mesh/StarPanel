@@ -761,6 +761,12 @@ pub mod id {
     pub const NAV_COURSE: u16 = 0x1625;
     /// Compass: 0 no position, 1 ship heading, 2 walking (course from movement), 3 standing still (north up)
     pub const NAV_COURSE_SRC: u16 = 0x1626;
+    /// Where the star is overhead on the body you're on now (subsolar point), latitude, deg: the globe's day and night sides
+    pub const NAV_SUN_LAT: u16 = 0x1627;
+    /// Subsolar point, longitude, deg (the same longitudes as vg_lon)
+    pub const NAV_SUN_LON: u16 = 0x1628;
+    /// Your track on this body this flight, oldest first: "lat,lon;lat,lon;..." (deg, 2 decimals, at most 40 points)
+    pub const NAV_TRACK: u16 = 0x1629;
     /// Refinery orders listed (0..4)
     pub const REF_N: u16 = 0x1700;
     /// Refinery order: "station|ores|seconds left" (seconds -1: ready)
@@ -1498,6 +1504,9 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1624, "nav_dest_local", Ty::Str),
     (0x1625, "nav_course", Ty::F32),
     (0x1626, "nav_course_src", Ty::U8),
+    (0x1627, "nav_sun_lat", Ty::F32),
+    (0x1628, "nav_sun_lon", Ty::F32),
+    (0x1629, "nav_track", Ty::Str),
     (0x1700, "ref_n", Ty::U8),
     (0x1701, "ref0", Ty::Str),
     (0x1702, "ref1", Ty::Str),

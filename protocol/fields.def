@@ -429,6 +429,9 @@
 0x1624  nav_dest_local       str     The local time at the destination, "09:12" (a place on a planet or moon)
 0x1625  nav_course           f32     Compass: the way you face (in a seat: the ship's heading) or walk (on foot, from your last positions), deg
 0x1626  nav_course_src       u8      Compass: 0 no position, 1 ship heading, 2 walking (course from movement), 3 standing still (north up)
+0x1627  nav_sun_lat          f32     Where the star is overhead on the body you're on now (subsolar point), latitude, deg: the globe's day and night sides
+0x1628  nav_sun_lon          f32     Subsolar point, longitude, deg (the same longitudes as vg_lon)
+0x1629  nav_track            str     Your track on this body this flight, oldest first: "lat,lon;lat,lon;..." (deg, 2 decimals, at most 40 points)
 
 # --- refinery orders (entered in the app; done ones from Game.log too) and the rock signature helper --
 0x1700  ref_n                u8      Refinery orders listed (0..4)
