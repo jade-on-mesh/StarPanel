@@ -6781,10 +6781,16 @@ static void update_chrome(void) {
             case VMFD_LINK_REJECTED: t = "PASS?"; sev = SEV_WARNING; break;
             default:
                 if (vmfd_i(VF_REC_STATE, 0) >= 2) { t = "REPLAY"; sev = SEV_CAUTION; }
-                else if (vmfd_i(VF_GAME_STATE, 3) != 3) { t = vmfd_i(VF_GAME_STATE, 3) == 2 ? "LOADING" : "MENU"; sev = SEV_NONE; }
+                // At the game's menu or loading screen: nothing worth a pill (it read like a button).
+                else if (vmfd_i(VF_GAME_STATE, 3) != 3) t = NULL;
                 break;
         }
-        ui_chip_set(s_top_link, t, sev);
+        if (t) {
+            ui_chip_set(s_top_link, t, sev);
+            lv_obj_remove_flag(s_top_link, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_add_flag(s_top_link, LV_OBJ_FLAG_HIDDEN);
+        }
     }
 
     // Overlay card.

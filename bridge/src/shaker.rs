@@ -305,8 +305,9 @@ pub mod output {
             for i in 0..n {
                 let mut caps: WAVEOUTCAPSW = std::mem::zeroed();
                 if waveOutGetDevCapsW(i as usize, &mut caps, std::mem::size_of::<WAVEOUTCAPSW>() as u32) == 0 {
-                    let end = caps.szPname.iter().position(|&c| c == 0).unwrap_or(caps.szPname.len());
-                    v.push(String::from_utf16_lossy(&caps.szPname[..end]));
+                    let name = caps.szPname; // copied out of the packed struct
+                    let end = name.iter().position(|&c| c == 0).unwrap_or(name.len());
+                    v.push(String::from_utf16_lossy(&name[..end]));
                 }
             }
         }
@@ -340,7 +341,7 @@ pub mod output {
         let mut hdrs: Vec<WAVEHDR> = (0..NBUF).map(|_| unsafe { std::mem::zeroed() }).collect();
         unsafe {
             let mut h: HWAVEOUT = std::ptr::null_mut();
-            let r = waveOutOpen(&mut h, id as usize, &f, 0, 0, CALLBACK_NULL);
+            let r = waveOutOpen(&mut h, id, &f, 0, 0, CALLBACK_NULL);
             if r != 0 {
                 anyhow::bail!("couldn't open the audio output (error {r})");
             }
