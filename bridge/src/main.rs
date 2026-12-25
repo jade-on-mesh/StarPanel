@@ -1622,16 +1622,26 @@ async fn main() -> Result<()> {
                         let say_tx = companion.as_ref().map(|c| c.tx.clone());
                         tracing::info!("radio: requesting \"{song}\" for {user} (StarScreen build {} {})", env!("CARGO_PKG_VERSION"), option_env!("SS_BUILD").unwrap_or("dev"));
                         std::thread::spawn(move || {
-                            let line = match radio::request(&song, &user) {
-                                Ok(r) => r,
-                                Err(e) => format!("The People's Radio didn't take the request: {e:#}"),
-                            };
-                            tracing::info!("radio request: {line}");
+                            let outcome = radio::request_outcome(&song, &user).unwrap_or_else(|e| radio::Outcome {
+                                queued: false,
+                                asked: song.clone(),
+                                song: song.clone(),
+                                reply: format!("{e:#}"),
+                            });
+                            tracing::info!("radio request: {} ({})", if outcome.queued { "queued" } else { "not queued" }, outcome.reply);
                             match say_tx {
+                                // She puts it in her own words.
                                 Some(tx) => {
-                                    let _ = tx.send(companion::Req::Say(line));
+                                    let _ = tx.send(companion::Req::SongDone(outcome));
                                 }
-                                None => *voice::SAY_LATER.lock().expect("say later") = Some(line),
+                                None => {
+                                    let line = if outcome.queued {
+                                        format!("Request sent: {}.", outcome.song)
+                                    } else {
+                                        format!("The People's Radio didn't take the request: {}", outcome.reply)
+                                    };
+                                    *voice::SAY_LATER.lock().expect("say later") = Some(line);
+                                }
                             }
                         });
                     }

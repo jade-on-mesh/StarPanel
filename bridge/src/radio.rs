@@ -500,10 +500,37 @@ const REQUEST_URL: &str = "https://thepeoplesradio.space/peoples_embed/StationOp
 /// answered, cleaned up to say aloud.
 pub fn request(song: &str, user: &str) -> Result<String> {
     // Short enough to say.
-    request_full(song, user).map(|r| if r.chars().count() > 200 { format!("{}…", r.chars().take(200).collect::<String>()) } else { r })
+    request_full(song, user).map(|(r, _)| if r.chars().count() > 200 { format!("{}…", r.chars().take(200).collect::<String>()) } else { r })
 }
 
-fn request_full(song: &str, user: &str) -> Result<String> {
+/// How a song request went, for the companion to tell in her own words.
+#[derive(Clone, Debug)]
+pub struct Outcome {
+    /// The station took it.
+    pub queued: bool,
+    /// What was asked for (the pilot's words).
+    pub asked: String,
+    /// What went in: "The Prodigy - Voodoo People (Jetfire Remix)" when StarScreen picked from the
+    /// station's list, else what was asked for.
+    pub song: String,
+    /// The station's own answer, cleaned up.
+    pub reply: String,
+}
+
+pub fn request_outcome(song: &str, user: &str) -> Result<Outcome> {
+    let (reply, used) = request_full(song, user)?;
+    let r = reply.to_lowercase();
+    let queued = !not_found(&reply) && (r.contains("submitted") || r.contains("queued") || r.contains("added to"));
+    Ok(Outcome { queued, asked: song.trim().to_owned(), song: used, reply })
+}
+
+/// The station's answer, and the song that answer is about.
+fn request_full(song: &str, user: &str) -> Result<(String, String)> {
+    let used = song.trim().to_owned();
+    request_full_inner(song, user).map(|(r, u)| (r, u.unwrap_or(used)))
+}
+
+fn request_full_inner(song: &str, user: &str) -> Result<(String, Option<String>)> {
     let first = request_once(song, user)?;
     // Just an artist: the station lists some of their songs. Ask for one of those, and only a
     // song (not a fun fact, a station ID or an advert).
@@ -514,32 +541,32 @@ fn request_full(song: &str, user: &str) -> Result<String> {
         if let Some((_, title)) = pick.split_once(" - ") {
             let r = request_once(title.trim(), user)?;
             if !not_found(&r) && song_choices(&r).is_empty() {
-                return Ok(r);
+                return Ok((r, Some(pick.clone())));
             }
         }
-        return request_once(pick, user);
+        return request_once(pick, user).map(|r| (r, Some(pick.clone())));
     }
     if first.to_lowercase().starts_with("ambiguous") {
-        return Ok(format!("The People's Radio found nothing but station extras for {}; try a song title.", song.trim()));
+        return Ok((format!("The People's Radio found nothing but station extras for {}; try a song title.", song.trim()), None));
     }
     if !not_found(&first) {
-        return Ok(first);
+        return Ok((first, None));
     }
     // "The Prodigy": the station's search may only know "Prodigy".
     let t = song.trim();
     if let Some(rest) = t.strip_prefix("the ").or_else(|| t.strip_prefix("The ")).or_else(|| t.strip_prefix("THE ")) {
         if !rest.trim().is_empty() {
-            return request_full(rest, user);
+            return request_full_inner(rest, user);
         }
     }
     // Speech often runs a name together ("subfocus" for Sub Focus): try it as two words.
     for v in split_tries(song) {
         let r = request_once(&v, user)?;
         if !not_found(&r) {
-            return Ok(r);
+            return Ok((r, Some(v.clone())));
         }
     }
-    Ok(format!("The People's Radio couldn't find {}.", song.trim()))
+    Ok((format!("The People's Radio couldn't find {}.", song.trim()), None))
 }
 
 /// The songs in the station's "Ambiguous input. Did you mean one of the following? A -OR- B -OR- C"

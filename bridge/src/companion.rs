@@ -207,6 +207,8 @@ pub enum Req {
     Say(String),
     /// "Request a song": ask which, then take the answer as the request.
     AskSong,
+    /// How a song request went: she tells the pilot in a line of her own.
+    SongDone(crate::radio::Outcome),
     /// "What is this place?": the lore of where you are (place, body, system), asked for out loud.
     AboutHere(String, String, String),
 }
@@ -327,6 +329,10 @@ fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Se
                 })
             }
             Some(Req::Say(text)) => speak(&cfg, &text, &stop).map(|_| log_line("ai", &text)),
+            Some(Req::SongDone(o)) => {
+                let line = song_line(&cfg, &data_dir, &o);
+                speak(&cfg, &line, &stop).map(|_| log_line("ai", &line))
+            }
             Some(Req::Fixed(text)) => fixed(&cfg, &data_dir, &text, &stop).or_else(|e| {
                 let _ = out.send(Out::WindowsSay(text));
                 Err(e)
@@ -418,6 +424,99 @@ fn about_here(cfg: &Config, data_dir: &std::path::Path, mem: &crate::crew::Memor
         None => speak(cfg, &reply, stop)?,
     }
     Ok(reply)
+}
+
+// ---- Telling the pilot how a song request went ---------------------------------------------------
+
+/// What she has said about song requests lately (kept on this PC), so no line comes twice.
+fn song_lines_file(data_dir: &std::path::Path) -> std::path::PathBuf {
+    data_dir.join("companion_song_lines.json")
+}
+
+fn same_line(a: &str, b: &str) -> bool {
+    let n = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
+    n(a) == n(b)
+}
+
+/// Canned lines for when the brain can't be asked: {song} is the song, {asked} the pilot's words.
+const SONG_OK: &[&str] = &[
+    "Done. {song} is in the queue at The People's Radio.",
+    "Request's in. {song}, coming up on The People's Radio.",
+    "The People's Radio took it: {song} is on its way.",
+    "Queued. Keep the channel open for {song}.",
+    "You're on the list. {song} plays soon.",
+    "Sent from the cockpit to Levski: {song} is lined up.",
+    "Good pick. {song} is queued.",
+    "The station says yes. {song} is up shortly.",
+    "{song}, requested under your name. Stay tuned.",
+    "Got it through. Listen out for {song}.",
+];
+const SONG_NO: &[&str] = &[
+    "The People's Radio couldn't find {asked}. Try another title?",
+    "No luck with {asked}. The station doesn't have it.",
+    "{asked} isn't in the station's library. Pick something else?",
+    "The station came back empty on {asked}.",
+    "Couldn't get {asked} on. Want to try a different song?",
+    "Levski's shelves don't have {asked}. Another one?",
+    "That one didn't go through. {asked} isn't on the station's list.",
+    "Nothing for {asked}. Maybe try the song's title.",
+];
+
+fn fill(t: &str, o: &crate::radio::Outcome) -> String {
+    t.replace("{song}", &o.song).replace("{asked}", &o.asked)
+}
+
+/// A line about the request: the brain thinks one up, told what happened and what she said before;
+/// a canned one (never the last few) when it can't. Only the song and the station's answer go to
+/// the brain: nothing from the game.
+fn song_line(cfg: &Config, data_dir: &std::path::Path, o: &crate::radio::Outcome) -> String {
+    let mut recent: Vec<String> = std::fs::read(song_lines_file(data_dir)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let fresh = |l: &str, recent: &[String]| !l.trim().is_empty() && !recent.iter().any(|r| same_line(r, l));
+    let mut line = None;
+    if !matches!(cfg.brain, Brain::Agent { .. }) {
+        let what = if o.queued {
+            format!("The station took it: \"{}\" is in the queue (the pilot asked for \"{}\").", o.song, o.asked)
+        } else {
+            format!("The station couldn't put it on. The pilot asked for \"{}\"; the station said: \"{}\".", o.asked, o.reply)
+        };
+        let before: String = recent.iter().rev().take(12).map(|l| format!("- {l}\n")).collect();
+        let ask = format!(
+            "(You just sent the pilot's song request to The People's Radio of Levski. {what} Tell the pilot in one short spoken \
+             sentence, under 22 words, in your own voice: warm, playful, a little different every time. Name the song. \
+             No quotation marks, no stage directions, no lists. Don't reuse any of these lines or open the same way:\n{before})"
+        );
+        let sys = system_prompt(cfg, "", "");
+        for _ in 0..2 {
+            match model_call(cfg, &sys, vec![json!({"role": "user", "content": ask})]) {
+                Ok(t) => {
+                    let (t, _) = take_commands(&t);
+                    let t = in_world(t.trim().trim_matches('"').trim());
+                    let t: String = t.lines().next().unwrap_or("").chars().take(220).collect();
+                    if fresh(&t, &recent) {
+                        line = Some(t);
+                        break;
+                    }
+                }
+                Err(e) => {
+                    tracing::info!("companion: no song line from the brain ({e:#}), using a stock one");
+                    break;
+                }
+            }
+        }
+    }
+    let line = line.unwrap_or_else(|| {
+        let bank = if o.queued { SONG_OK } else { SONG_NO };
+        let start = (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0) as usize) % bank.len();
+        (0..bank.len())
+            .map(|i| fill(bank[(start + i) % bank.len()], o))
+            .find(|l| fresh(l, &recent))
+            .unwrap_or_else(|| fill(bank[start], o))
+    });
+    recent.push(line.clone());
+    let keep = recent.len().saturating_sub(40);
+    recent.drain(..keep);
+    let _ = serde_json::to_vec(&recent).map(|b| std::fs::write(song_lines_file(data_dir), b));
+    line
 }
 
 /// Set while it waits for the song after "request a song" (the next thing you say is the request).
@@ -1453,6 +1552,29 @@ pub fn save_settings(data_dir: &std::path::Path, s: &Settings) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn song_lines_never_repeat() {
+        let dir = std::env::temp_dir().join(format!("ss-song-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let cfg = super::Config {
+            eleven_key: String::new(), voice_id: String::new(), brain: super::Brain::Agent { agent_id: String::new() },
+            ptt: None, name: "Nova".into(), warnings: true, reactions: true, chatter: true, strict_lore: false,
+            quiet_radio: false, effect: String::new(), offline: None,
+        };
+        let ok = crate::radio::Outcome { queued: true, asked: "prodigy".into(), song: "The Prodigy - Voodoo People".into(), reply: "Request submitted.".into() };
+        let mut said: Vec<String> = Vec::new();
+        for _ in 0..super::SONG_OK.len() {
+            let l = super::song_line(&cfg, &dir, &ok);
+            assert!(l.contains("Voodoo People"), "{l}");
+            assert!(!said.iter().any(|x| super::same_line(x, &l)), "said twice: {l}");
+            said.push(l);
+        }
+        let no = crate::radio::Outcome { queued: false, asked: "subfocus".into(), song: "subfocus".into(), reply: "Song not found.".into() };
+        let l = super::song_line(&cfg, &dir, &no);
+        assert!(l.contains("subfocus"), "{l}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     use super::*;
 
     #[test]
