@@ -284,6 +284,11 @@ impl Navigator {
         }
     }
 
+    /// The destination you've arrived at, if any (its key).
+    pub fn arrived_at(&self) -> Option<String> {
+        self.dest.filter(|_| self.arrived).map(|t| t.key())
+    }
+
     /// Takes in a new /showlocation position, carries an older one on with the game's speed and
     /// heading, and works out everything the panels show. `live` is the game's telemetry.
     pub fn tick(&mut self, live: &Snapshot) {
@@ -1307,6 +1312,24 @@ pub fn here_place() -> Option<(String, String)> {
         }
     }
     best.map(|(_, p)| (p.kind.clone(), p.name.clone()))
+}
+
+/// A place's (name, system, position in metres) by its key ("poi:12", "body:3"), for the planner.
+pub fn place_pos(key: &str) -> Option<(String, String, [f64; 3])> {
+    let t = Target::parse(key)?;
+    let data = DATA.lock().expect("starmap");
+    let at = VIEW.lock().expect("nav view").at;
+    match t {
+        Target::Poi(n) => {
+            let p = data.poi(n)?;
+            let c = data.container(&p.planet)?;
+            Some((p.name.clone(), c.body.system.clone(), nc::to_system_m(&c.body, p.local_km, at)))
+        }
+        Target::Body(n) => {
+            let c = data.container_by_id(n)?;
+            Some((c.body.name.clone(), c.body.system.clone(), c.body.pos))
+        }
+    }
 }
 
 /// For the app: places and bodies matching the words, nearest first.

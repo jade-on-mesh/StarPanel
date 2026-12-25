@@ -967,6 +967,30 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             *VR.lock().expect("vr") = opened;
             json_ok(&stream, &json!({"ok": true}))
         }
+        ("GET", "/api/plan") => {
+            let pos = |k: &str| crate::navigator::place_pos(k).map(|(_, sys, p)| (sys, p));
+            json_ok(&stream, &crate::plan::worked(&data_dir(), &pos))
+        }
+        ("POST", "/api/plan") => {
+            // The stops (replaced whole), then what to do: "go" from a stop, "stop" the route.
+            let dir = data_dir();
+            if let Some(list) = body["stops"].as_array() {
+                let stops: Vec<crate::plan::Stop> = list.iter().filter_map(|v| serde_json::from_value(v.clone()).ok()).collect();
+                crate::plan::set_stops(&dir, stops);
+            }
+            match body["do"].as_str() {
+                Some("go") => {
+                    let from = body["from"].as_u64().unwrap_or(0) as usize;
+                    if let Some(t) = crate::plan::start(&dir, from).and_then(|k| crate::navigator::Target::parse(&k)) {
+                        crate::navigator::APP_CMDS.lock().expect("nav cmds").push(crate::navigator::Cmd::Set(t));
+                    }
+                }
+                Some("stop") => crate::plan::stop_route(&dir),
+                _ => {}
+            }
+            let pos = |k: &str| crate::navigator::place_pos(k).map(|(_, sys, p)| (sys, p));
+            json_ok(&stream, &crate::plan::worked(&dir, &pos))
+        }
         ("POST", "/api/place") => {
             // Wall layout: where a panel sits. The panel saves it and reports it back.
             if let (Some(port), Some(place)) = (body["port"].as_str(), body["place"].as_u64()) {

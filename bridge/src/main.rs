@@ -35,6 +35,7 @@ mod cigstatus;
 mod panels;
 mod planet;
 mod passphrase;
+mod plan;
 mod paths;
 mod recorder;
 mod shipmodel;
@@ -1908,6 +1909,13 @@ async fn main() -> Result<()> {
             nav.publish(&mut snap, vg_live, &maps);
         }
         published.planet[3] = nav.points();
+        // The evening planner: learns quantum jumps, and moves a running route on at each stop.
+        if let Some(next) = plan::tick(&data_dir, &live, &snap, nav.arrived_at().as_deref()) {
+            if let Some(t) = navigator::Target::parse(&next) {
+                tracing::info!("evening plan: on to {next}");
+                nav.command(navigator::Cmd::Set(t));
+            }
+        }
         // Refinery orders, and the rock signature helper.
         if let Some(say) = refinery.tick() {
             tracing::info!("{say}");
