@@ -576,6 +576,15 @@ fn split_tries(song: &str) -> Vec<String> {
 }
 
 fn request_once(song: &str, user: &str) -> Result<String> {
+    let r = request_once_inner(song, user);
+    match &r {
+        Ok(a) => tracing::info!("radio request: asked for \"{song}\", the station said: {}", a.chars().take(300).collect::<String>()),
+        Err(e) => tracing::info!("radio request: asked for \"{song}\": {e:#}"),
+    }
+    r
+}
+
+fn request_once_inner(song: &str, user: &str) -> Result<String> {
     let song: String = song.chars().filter(|c| !c.is_control()).take(120).collect();
     let song = song.trim();
     if song.is_empty() {

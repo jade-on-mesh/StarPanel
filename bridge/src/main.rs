@@ -610,7 +610,7 @@ async fn main() -> Result<()> {
         if !background {
             app::open_window(&key);
         }
-        tracing::info!("StarScreen {} running with: {}", env!("CARGO_PKG_VERSION"), app::shown_args(&app::load_settings()));
+        tracing::info!("StarScreen {} ({}) running with: {}", env!("CARGO_PKG_VERSION"), option_env!("SS_BUILD").unwrap_or("dev"), app::shown_args(&app::load_settings()));
     }
     if !args.no_scan {
         let cfg = panels::DiscoveryConfig { explicit_ports: args.ports.clone(), scan_all: args.scan_all, baud: args.baud };
@@ -1620,7 +1620,7 @@ async fn main() -> Result<()> {
                         };
                         let song = song.to_owned();
                         let say_tx = companion.as_ref().map(|c| c.tx.clone());
-                        tracing::info!("radio: requesting \"{song}\" for {user}");
+                        tracing::info!("radio: requesting \"{song}\" for {user} (StarScreen build {} {})", env!("CARGO_PKG_VERSION"), option_env!("SS_BUILD").unwrap_or("dev"));
                         std::thread::spawn(move || {
                             let line = match radio::request(&song, &user) {
                                 Ok(r) => r,
