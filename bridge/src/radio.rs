@@ -510,6 +510,13 @@ fn request_full(song: &str, user: &str) -> Result<String> {
     let choices = song_choices(&first);
     if !choices.is_empty() {
         let pick = &choices[(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0) as usize) % choices.len()];
+        // The station searches song titles: ask for the title, then the whole "Artist - Title".
+        if let Some((_, title)) = pick.split_once(" - ") {
+            let r = request_once(title.trim(), user)?;
+            if !not_found(&r) && song_choices(&r).is_empty() {
+                return Ok(r);
+            }
+        }
         return request_once(pick, user);
     }
     if first.to_lowercase().starts_with("ambiguous") {
