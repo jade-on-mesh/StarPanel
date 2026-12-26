@@ -196,6 +196,49 @@ pub fn read(p4k: &Path, e: &Entry) -> Result<Vec<u8>> {
     Ok(data)
 }
 
+/// A small zip inside the archive (.socpak), its names lowercase with forward slashes.
+pub struct Pak {
+    b: Vec<u8>,
+    /// name -> (method, where its header is, packed size)
+    dir: std::collections::HashMap<String, (u16, usize, usize)>,
+}
+
+impl Pak {
+    pub fn open(b: Vec<u8>) -> Result<Pak> {
+        let end = b.windows(4).rposition(|w| w == b"PK\x05\x06").filter(|e| e + 22 <= b.len()).ok_or_else(|| anyhow!("not a zip"))?;
+        let (n, mut p) = (u16_at(&b, end + 10) as usize, u32_at(&b, end + 16) as usize);
+        let mut dir = std::collections::HashMap::with_capacity(n);
+        for _ in 0..n {
+            if p + 46 > b.len() || &b[p..p + 4] != b"PK\x01\x02" {
+                bail!("the zip's directory is cut short");
+            }
+            let (nl, xl, cl) = (u16_at(&b, p + 28) as usize, u16_at(&b, p + 30) as usize, u16_at(&b, p + 32) as usize);
+            let name = b.get(p + 46..p + 46 + nl).ok_or_else(|| anyhow!("a name runs off the end"))?;
+            let name = String::from_utf8_lossy(name).replace('\\', "/").to_lowercase();
+            dir.insert(name, (u16_at(&b, p + 10), u32_at(&b, p + 42) as usize, u32_at(&b, p + 20) as usize));
+            p += 46 + nl + xl + cl;
+        }
+        Ok(Pak { b, dir })
+    }
+
+    pub fn get(&self, name: &str) -> Option<Vec<u8>> {
+        let &(method, at, size) = self.dir.get(name)?;
+        self.b.get(at..at + 30)?;
+        let from = at + 30 + u16_at(&self.b, at + 26) as usize + u16_at(&self.b, at + 28) as usize;
+        let raw = self.b.get(from..from.checked_add(size)?)?;
+        match method {
+            0 => Some(raw.to_vec()),
+            8 => miniz_oxide::inflate::decompress_to_vec(raw).ok(),
+            100 => {
+                let mut out = Vec::new();
+                ruzstd::decoding::StreamingDecoder::new(raw).ok()?.read_to_end(&mut out).ok()?;
+                Some(out)
+            }
+            _ => None,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -251,5 +294,14 @@ mod tests {
         assert_eq!(read(&p, found[0].as_ref().unwrap()).unwrap(), big);
         assert_eq!(read(&p, found[1].as_ref().unwrap()).unwrap(), b"k=v\n");
         std::fs::remove_file(&p).unwrap();
+    }
+
+    #[test]
+    fn opens_a_zip_inside() {
+        let p = Pak::open(zip(&[("A_B\\C.XML", 0, b"<x/>"), ("d.soc", 100, b"abcabcabcabc")])).unwrap();
+        assert_eq!(p.get("a_b/c.xml").unwrap(), b"<x/>");
+        assert_eq!(p.get("d.soc").unwrap(), b"abcabcabcabc");
+        assert!(p.get("e").is_none());
+        assert!(Pak::open(b"nothing".to_vec()).is_err());
     }
 }

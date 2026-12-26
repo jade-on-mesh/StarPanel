@@ -284,13 +284,21 @@ impl Companion {
     }
 }
 
+/// Takes what has queued up and leaves out the listens and reactions (their moment has passed).
+/// Everything else is kept: an answer to the pilot is often waiting there behind an "On it."
+fn still_wanted(rx: &mpsc::Receiver<Req>) -> Vec<Req> {
+    rx.try_iter().filter(|r| !matches!(r, Req::Listen { .. } | Req::React(_))).collect()
+}
+
 fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Sender<Out>) {
     use crate::crew;
     let stop = Arc::new(AtomicBool::new(false));
     let mut mem = crew::Memory::load(&data_dir);
     let (mut last_activity, mut gap, mut remarks) = (Instant::now(), crew::quiet_gap(), 0u32);
+    // What came in while she was talking and still wants doing.
+    let mut kept: std::collections::VecDeque<Req> = Default::default();
     loop {
-        let req = match rx.recv_timeout(Duration::from_secs(2)) {
+        let req = match kept.pop_front().map_or_else(|| rx.recv_timeout(Duration::from_secs(2)), Ok) {
             Ok(r) => Some(r),
             Err(mpsc::RecvTimeoutError::Timeout) => None,
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
@@ -344,12 +352,26 @@ fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Se
             Some(Req::AboutHere(place, body, system)) => {
                 last_activity = Instant::now();
                 set_state(3);
-                about_here(&cfg, &data_dir, &mem, &place, &body, &system, &stop).and_then(|said| {
+                about_here(&cfg, &data_dir, &mem, &place, &body, &system, &stop).or_else(|e| {
+                    // The brain or the voice can't be reached: where you are, at least.
+                    let at: Vec<&str> = [&place, &body, &system].into_iter().map(|s| s.trim()).filter(|s| !s.is_empty()).collect();
+                    if at.is_empty() {
+                        return Err(e);
+                    }
+                    let line = format!("We're at {}.", at.join(", "));
+                    log_line("ai", &line);
+                    let _ = out.send(Out::WindowsSay(line.clone()));
+                    tracing::warn!("voice companion: {e:#}");
+                    Ok(line)
+                }).and_then(|said| {
                     mem.push("What is this place?".into(), said.clone());
                     follow_up(&cfg, &data_dir, &said, &mut mem, &out, &stop)
                 })
             }
-            Some(Req::Say(text)) => speak(&cfg, &text, &stop).map(|_| log_line("ai", &text)),
+            Some(Req::Say(text)) => speak(&cfg, &text, &stop).map(|_| log_line("ai", &text)).or_else(|e| {
+                let _ = out.send(Out::WindowsSay(text));
+                Err(e)
+            }),
             Some(Req::SongDone(o)) => {
                 let line = song_line(&cfg, &data_dir, &o);
                 speak(&cfg, &line, &stop).map(|_| log_line("ai", &line))
@@ -396,7 +418,7 @@ fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Se
         }
         set_state(1);
         // Drop listens and reactions that queued up meanwhile (a key held through a long reply).
-        while let Ok(Req::Listen { .. } | Req::React(_)) = rx.try_recv() {}
+        kept.extend(still_wanted(&rx));
     }
 }
 
@@ -415,7 +437,7 @@ fn about_here(cfg: &Config, data_dir: &std::path::Path, mem: &crate::crew::Memor
     }
     let here = names.join(", ");
     let ask = format!(
-        "(The pilot asks what this place is. We're at {here}. Tell them about it in character from the archive records: \
+        "(The pilot asks where we are. We're at {here}. Say so first, by name, then tell them about it in character from the archive records: \
          what it is, who runs it or lives there, and a little of its history. Up to four short sentences.)"
     );
     // Filler while it's looked up, if the archive is slow.
@@ -717,8 +739,13 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, mem: &mut crate
         return Ok(None);
     }
     // A command said to the companion ("radio off", "gear down below 400 meters"): done at once.
-    if !crate::voice::commands_by_text(&text, "computer").is_empty() {
+    let asked = crate::voice::commands_by_text(&text, "computer");
+    if !asked.is_empty() {
         let _ = out.send(Out::Command(text.clone()));
+        // A question ("where are we"): the answer comes next, with no "Done." before it.
+        if asked.iter().all(|(_, c)| c.answers()) {
+            return Ok(None);
+        }
         let line = crew::pick(data_dir, "doing", crew::DOING);
         log_line("ai", line);
         mem.push(text, line.to_owned());
@@ -1790,6 +1817,20 @@ mod tests {
         let first: std::collections::HashSet<&String> = said[..ACKS.len()].iter().collect();
         assert_eq!(first.len(), ACKS.len());
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// "Where are we?" "On it." and nothing more: the answer was cleared away with the old listens.
+    #[test]
+    fn an_answer_in_the_queue_is_kept() {
+        let (tx, rx) = mpsc::channel();
+        for r in [Req::Listen { ptt: false }, Req::AboutHere("Levski".into(), String::new(), "Nyx".into()), Req::Listen { ptt: true }, Req::Say("Nobody's hitting us.".into())] {
+            tx.send(r).unwrap();
+        }
+        let left = still_wanted(&rx);
+        assert!(matches!(&left[..], [Req::AboutHere(p, ..), Req::Say(_)] if p == "Levski"));
+        for t in ["where are we", "Where am I?", "scan the area"] {
+            assert!(crate::voice::commands_by_text(t, "computer").iter().all(|(_, c)| c.answers()), "{t}");
+        }
     }
 
     #[test]

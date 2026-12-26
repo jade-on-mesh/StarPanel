@@ -242,7 +242,7 @@ pub fn points_in(pos: Vec<V3>, tri: Vec<([u32; 3], u8)>, rev: i32, surface: usiz
     let (seen, dirs) = exposure(&pos, &tri);
     let vis: Vec<usize> = (0..tri.len()).filter(|&i| seen[i] > 0).collect();
     let expo: Vec<f32> = seen.iter().map(|&s| s as f32 / dirs.max(1) as f32).collect();
-    let lines = if lines > 0 { crate::hololines::build(&pos, &tri, &part_of, &expo, lines) } else { Vec::new() };
+    let lines = if lines > 0 { crate::hololines::build(&pos, &tri, &part_of, &expo, lines, crate::hololines::MIN_LEN) } else { Vec::new() };
     let normal: Vec<V3> = tri
         .iter()
         .map(|t| {

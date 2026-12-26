@@ -25,7 +25,7 @@ pub const LAYOUT: f32 = 1.0;
 pub const BUDGET: usize = 7000;
 const FOLD_DEG: f32 = 28.0;
 /// Shorter than this (model units, the ship is 254 long) is a speck on a panel.
-const MIN_LEN: f32 = 1.6;
+pub const MIN_LEN: f32 = 1.6;
 /// Lines nearer than this and running the same way are one line. Three helpings: the ship's main
 /// lines, well apart, then what fits between them, then the finest. A small picture draws only the
 /// first, so its lines stay lines; a bigger one, or zooming in, brings out the rest.
@@ -34,7 +34,7 @@ const APART: [f32; 3] = [3.4, 1.9, 1.0];
 const PIECE: f32 = 9.0;
 const RES: usize = 1024;
 
-type V3 = [f32; 3];
+pub type V3 = [f32; 3];
 fn sub(a: V3, b: V3) -> V3 {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
@@ -247,8 +247,8 @@ struct Line {
     level: u8,
 }
 
-fn choose(mut ch: Vec<Chain>, budget: usize) -> Vec<Line> {
-    ch.retain(|c| c.len >= MIN_LEN || c.part != 0);
+fn choose(mut ch: Vec<Chain>, budget: usize, min_len: f32) -> Vec<Line> {
+    ch.retain(|c| c.len >= min_len || c.part != 0);
     // A moving part (a wing, a leg) must never be left as a blank.
     let score = |c: &Chain| c.len.min(60.0) * c.sharp * (0.35 + c.expo) * if c.part != 0 { 2.0 } else { 1.0 };
     ch.sort_by(|x, y| score(y).total_cmp(&score(x)));
@@ -396,10 +396,11 @@ pub fn levels(rec: &[u16]) -> (usize, usize) {
     (upto(0), upto(1))
 }
 
-/// The lines of a ship, `REC` u16 each, from welded triangles in the −127..127 cube.
-pub fn build(pos: &[V3], tri: &[[u32; 3]], part: &[u8], expo: &[f32], budget: usize) -> Vec<u16> {
+/// The lines of a ship, `REC` u16 each, from welded triangles in the −127..127 cube; none that
+/// belong to an edge shorter than `min_len`.
+pub fn build(pos: &[V3], tri: &[[u32; 3]], part: &[u8], expo: &[f32], budget: usize, min_len: f32) -> Vec<u16> {
     let e = edges(pos, tri, part, expo);
-    let lines = choose(chains(pos, &e), budget);
+    let lines = choose(chains(pos, &e), budget, min_len);
     let mut seen = look(pos, tri, &lines);
     // A moving part may be stowed in the pose the model is stored in, and hidden there: then it's
     // judged on its own, for when it comes out.
@@ -451,7 +452,7 @@ mod tests {
         let (pos, tri) = cube(50.0);
         let e = edges(&pos, &tri, &[0; 12], &[1.0; 12]);
         assert_eq!(e.len(), 12, "the diagonals across flat sides aren't edges");
-        let px = build(&pos, &tri, &[0; 12], &[1.0; 12], 1000);
+        let px = build(&pos, &tri, &[0; 12], &[1.0; 12], 1000, MIN_LEN);
         let n = px.len() / REC;
         assert_eq!(n, 12 * (100.0f32 / PIECE).ceil() as usize);
         // From a corner, nine edges show and three are behind the box.
@@ -464,10 +465,10 @@ mod tests {
     #[test]
     fn a_line_beside_another_is_left_out() {
         let c = |y: f32, l: f32| Chain { pts: vec![[0.0, y, 0.0], [l, y, 0.0]], part: 0, sharp: 1.0, expo: 1.0, len: l };
-        assert_eq!(choose(vec![c(0.1, 8.0), c(0.5, 7.0)], 100).len(), 1);
-        assert_eq!(choose(vec![c(0.1, 8.0), c(4.5, 7.0)], 100).len(), 2);
+        assert_eq!(choose(vec![c(0.1, 8.0), c(0.5, 7.0)], 100, MIN_LEN).len(), 1);
+        assert_eq!(choose(vec![c(0.1, 8.0), c(4.5, 7.0)], 100, MIN_LEN).len(), 2);
         // Near enough to wait for a bigger picture, in order.
-        let l = choose(vec![c(0.1, 8.0), c(3.0, 7.0)], 100);
+        let l = choose(vec![c(0.1, 8.0), c(3.0, 7.0)], 100, MIN_LEN);
         assert_eq!(l.iter().map(|l| l.level).collect::<Vec<_>>(), [0, 1]);
     }
 }

@@ -52,6 +52,8 @@ pub enum Cmd {
     Locate,
     Pick(usize),
     Category(u8),
+    /// The list moved by this many rows (a finger on it).
+    Scroll(i32),
     Page(i32),
     Clear,
     Favourite,
@@ -70,6 +72,7 @@ impl Cmd {
             2 => Cmd::Pick(arg.max(0) as usize),
             3 => Cmd::Category(arg.clamp(0, 7) as u8),
             4 => Cmd::Page(arg as i32),
+            10 => Cmd::Scroll(arg as i32),
             5 => Cmd::Clear,
             6 => Cmd::Favourite,
             7 => Cmd::OpenList,
@@ -153,7 +156,8 @@ pub struct Navigator {
     arrived: bool,
     mine: Mine,
     cat: u8,
-    page: usize,
+    /// The first row shown.
+    top: usize,
     rows: Vec<Target>,
     total: usize,
     list_dirty: bool,
@@ -194,7 +198,7 @@ impl Navigator {
             arrived: false,
             mine: Mine::load(),
             cat: 0,
-            page: 0,
+            top: 0,
             rows: Vec::new(),
             total: 0,
             list_dirty: true,
@@ -247,12 +251,18 @@ impl Navigator {
             }
             Cmd::Category(k) => {
                 self.cat = k.min(7);
-                self.page = 0;
+                self.top = 0;
                 self.list_dirty = true;
             }
             Cmd::Page(d) => {
-                let pages = self.total.div_ceil(LIST_ROWS).max(1);
-                self.page = (self.page as i64 + d as i64).rem_euclid(pages as i64) as usize;
+                // A page on or back; past either end, round to the other.
+                let (last, step) = (self.total.saturating_sub(LIST_ROWS) as i64, d as i64 * LIST_ROWS as i64);
+                let at = self.top as i64;
+                self.top = if step > 0 && at >= last { 0 } else if step < 0 && at == 0 { last } else { (at + step).clamp(0, last) } as usize;
+                self.list_dirty = true;
+            }
+            Cmd::Scroll(d) => {
+                self.top = (self.top as i64 + d as i64).clamp(0, self.total.saturating_sub(LIST_ROWS) as i64) as usize;
                 self.list_dirty = true;
             }
             Cmd::Clear => self.set_dest(None),
@@ -888,11 +898,8 @@ impl Navigator {
             _ => rank(&a.0).cmp(&rank(&b.0)).then_with(|| Self::name_of(a.0, data).cmp(&Self::name_of(b.0, data))),
         });
         self.total = scored.len();
-        let pages = self.total.div_ceil(LIST_ROWS).max(1);
-        if self.page >= pages {
-            self.page = 0;
-        }
-        let shown: Vec<(Target, Option<f64>)> = scored.into_iter().skip(self.page * LIST_ROWS).take(LIST_ROWS).collect();
+        self.top = self.top.min(self.total.saturating_sub(LIST_ROWS));
+        let shown: Vec<(Target, Option<f64>)> = scored.into_iter().skip(self.top).take(LIST_ROWS).collect();
         self.rows = shown.iter().map(|r| r.0).collect();
         let mut rows = Vec::new();
         for (t, d) in &shown {
@@ -914,7 +921,7 @@ impl Navigator {
         let title = if self.total == 0 {
             if data.pois.is_empty() { "Getting StarMap's places…".to_owned() } else { format!("{}: nothing here", CATEGORIES[self.cat as usize]) }
         } else {
-            let a = self.page * LIST_ROWS + 1;
+            let a = self.top + 1;
             let head = match (&h, &anchor, &system) {
                 (None, Some(p), _) if self.cat == 0 => format!("Near {}", p.name),
                 (None, None, Some(sys)) if self.cat == 0 => format!("In {sys}"),
@@ -1490,7 +1497,7 @@ mod tests {
                 arrived: false,
                 mine: Mine::default(),
                 cat: 0,
-                page: 0,
+                top: 0,
                 rows: Vec::new(),
                 total: 0,
                 list_dirty: true,

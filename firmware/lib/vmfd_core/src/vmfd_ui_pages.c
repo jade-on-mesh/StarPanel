@@ -38,7 +38,7 @@ static struct {
     lv_obj_t *n_sys, *n_body, *n_place, *n_juris, *n_arm, *n_cs, *n_uec, *c_title, *c_giver, *c_obj, *c_prog, *c_time, *c_none;
     lv_obj_t *g_tape, *g_arrow, *g_instr, *g_to, *g_dist, *g_eta, *g_hdg, *g_msg, *g_steer, *g_st_title, *g_planet, *g_surf, *g_lat, *g_lon, *g_alt, *g_ltime, *g_sun,
         *g_route, *g_src, *g_cs, *g_compass, *g_pic, *g_credit, *g_card, *g_zone, *g_here, *g_layer, *g_pois, *g_rd;
-    lv_obj_t *pk, *pk_title, *pk_cats[8], *pk_rows[8], *pk_name[8], *pk_dist[8], *pk_fav, *pk_layer, *pk_pois;
+    lv_obj_t *pk, *pk_list, *pk_title, *pk_cats[8], *pk_rows[8], *pk_name[8], *pk_dist[8], *pk_fav, *pk_layer, *pk_pois;
     lv_obj_t *p_fps, *p_frame, *p_gpu, *p_main, *p_render, *p_ping, *p_loss, *p_srv, *p_vram, *p_shard, *p_off, *p_region, *p_up, *p_cig;
     lv_obj_t *v_body, *v_inj, *qt_spare;
     lv_obj_t *h_mode1, *h_mode2, *h_spd_bar, *h_spd, *h_g, *h_ab, *h_h, *h_ab_bar, *h_decoy, *h_noise, *h_dsq, *h_nsq;
@@ -2342,7 +2342,52 @@ static void locate_cb(lv_event_t *e) {
 static void pick_open_cb(lv_event_t *e) { (void)e; pick_show(true); vmfd_send_nav(7, 0); }
 static void pick_close_cb(lv_event_t *e) { (void)e; pick_show(false); }
 static void pick_cat_cb(lv_event_t *e) { vmfd_send_nav(3, (int16_t)(intptr_t)lv_event_get_user_data(e)); }
+// A finger up or down the list scrolls it, a row at a time, and a flick carries on a little: the
+// bridge has the whole list and sends the eight rows in view.
+static int16_t s_pk_dy, s_pk_v;
+static bool s_pk_moved;
+static void pick_scroll_cb(lv_event_t *e) {
+    lv_event_code_t c = lv_event_get_code(e);
+    if (c == LV_EVENT_PRESSED) { s_pk_dy = s_pk_v = 0; s_pk_moved = false; return; }
+    int h = lv_obj_get_height(lv_event_get_target(e));
+    if (h < 8) return;
+    if (c == LV_EVENT_PRESSING) {
+        lv_point_t v;
+        lv_indev_get_vect(lv_indev_active(), &v);
+        s_pk_dy += v.y;
+        s_pk_v = (int16_t)((s_pk_v + v.y) / 2);
+        int n = s_pk_dy / h;
+        if (!n && !s_pk_moved && LV_ABS(s_pk_dy) > h / 2) n = s_pk_dy > 0 ? 1 : -1;
+        if (!n) return;
+        s_pk_dy -= n * h;
+        s_pk_moved = true;
+        vmfd_send_nav(10, (int16_t)-n);
+    } else if (s_pk_moved && LV_ABS(s_pk_v) > h / 4) {
+        vmfd_send_nav(10, (int16_t)(-s_pk_v * 6 / h));
+    }
+}
+// Where in the list the rows in view are, at its right edge. From the heading: "Near you 9-16 of 112".
+static void pick_bar_cb(lv_event_t *e) {
+    const char *t = vmfd_get_s(VF_NAV_LIST_TITLE), *of = t ? strstr(t, " of ") : NULL;
+    if (!of) return;
+    const char *p = of;
+    while (p > t && p[-1] != ' ') p--;
+    int a = atoi(p), n = atoi(of + 4);
+    if (n <= 8 || a < 1) return;
+    lv_area_t o;
+    lv_obj_get_coords(lv_event_get_target(e), &o);
+    int H = lv_area_get_height(&o), h = H * 8 / n;
+    if (h < 14) h = 14;
+    lv_draw_rect_dsc_t d;
+    lv_draw_rect_dsc_init(&d);
+    d.bg_color = C(T->accent);
+    d.radius = 2;
+    lv_area_t b = {o.x2 - 3, o.y1 + (H - h) * (a - 1) / (n - 8), o.x2, 0};
+    b.y2 = b.y1 + h - 1;
+    lv_draw_rect(lv_event_get_layer(e), &d, &b);
+}
 static void pick_row_cb(lv_event_t *e) {
+    if (s_pk_moved) return;   // the end of a scroll, not a tap
     int i = (int)(intptr_t)lv_event_get_user_data(e);
     if (i >= vmfd_i(VF_NAV_LIST_N, 0)) return;
     vmfd_send_nav(2, (int16_t)i);
@@ -2400,8 +2445,16 @@ static void build_picker(void) {
     lv_obj_t *list = ui_col(pk, gap);
     lv_obj_set_width(list, LV_PCT(100));
     lv_obj_set_flex_grow(list, 1);
+    lv_obj_set_style_pad_right(list, 8, 0);
+    lv_obj_remove_flag(list, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_event_cb(list, pick_bar_cb, LV_EVENT_DRAW_POST, NULL);
+    W.pk_list = list;
     for (int i = 0; i < 8; i++) {
         lv_obj_t *r = ui_nav_btn(list, "", pick_row_cb, (void *)(intptr_t)i, false);
+        static const lv_event_code_t ev[] = {LV_EVENT_PRESSED, LV_EVENT_PRESSING, LV_EVENT_RELEASED, LV_EVENT_PRESS_LOST};
+        for (int k = 0; k < 4; k++) lv_obj_add_event_cb(r, pick_scroll_cb, ev[k], NULL);
+        lv_obj_remove_flag(r, LV_OBJ_FLAG_SCROLL_CHAIN_VER);
+        lv_obj_add_flag(r, LV_OBJ_FLAG_PRESS_LOCK);
         lv_obj_set_width(r, LV_PCT(100));
         lv_obj_set_height(r, LV_PCT(11));   // eight to the list, however many there are
         lv_obj_set_style_pad_hor(r, 6, 0);
@@ -2465,6 +2518,7 @@ static void layer_texts(void) {
 static void pick_update(void) {
     if (!W.pk || lv_obj_has_flag(W.pk, LV_OBJ_FLAG_HIDDEN)) return;
     const char *t = vmfd_get_s(VF_NAV_LIST_TITLE);
+    if (strcmp(lv_label_get_text(W.pk_title), ui_up(t && *t ? t : "Destination"))) lv_obj_invalidate(W.pk_list);
     ui_set_text(W.pk_title, ui_up(t && *t ? t : "Destination"));
     int cat = vmfd_i(VF_NAV_LIST_CAT, 0), n = vmfd_i(VF_NAV_LIST_N, 0);
     for (int i = 0; i < 8; i++) btn_sel(W.pk_cats[i], i == cat);

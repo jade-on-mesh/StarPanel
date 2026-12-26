@@ -95,7 +95,10 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
 
 ## Coming next (on main, not in a release yet)
 
-- **"Any hostiles around?" gets an answer.** Ask Nova (or say "scan for hostiles") and StarScreen sends the ship's radar ping and tells you what it knows: whether you're being hit, from where, and who by. The game doesn't share its radar contacts, so she says so rather than guessing. She also no longer says she's scanning or checking something she can't.
+- **Your companion answers when you ask where you are.** She'd say "On it." and then nothing: "where are we" only opened the NAV page, and an answer waiting its turn could be cleared away with old listening requests. Now "where are we" is answered out loud, waiting answers are kept, she no longer says "Done." before one, and if her brain or voice can't be reached she still gives you the place's name.
+- **"Scan area"** sends the ship's radar ping: contacts show on your radar.
+- **The destination list scrolls.** Drag it on NAV's *Destination* screen, or flick it; the bar at its edge shows where you are in the list.
+- **"Any hostiles around?" gets an answer.** Ask your companion (or say "scan for hostiles") and StarScreen sends the ship's radar ping and tells you what it knows: whether you're being hit, from where, and who by. The game doesn't share its radar contacts, so she says so rather than guessing. She also no longer says she's scanning or checking something she can't.
 
 ## New in 2.0.2
 

@@ -69,9 +69,9 @@ v_jettison_volatile_cargo | (jettison|dump|eject|drop|vent) [the] (volatile|dang
 # ---- Targeting, scanning, comms -----------------------------------------------------------------
 v_target_under_reticle | (target|select|lock) [the] (one|ship|thing|target|contact) (ahead|in front|under the reticle|in my sights|i'm looking at) ; (target|lock) (that|this|him|her|them|it) ; (pick up|grab) [that] target
 v_target_unlock | (unlock|clear|drop|release|deselect|lose) [the|my] (target|lock|selection) ; (target|lock) (off|clear|released) ; (break|drop) (the|my) lock
-v_target_cycle_hostile_fwd | (next|cycle|find|nearest|another) (hostile|hostiles|enemy|enemies|bandit|bandits|threat|threats|attacker|tango) ; (target|select) [the] (next|nearest) (hostile|enemy|bandit|threat|attacker) ; who's (shooting|firing) at (us|me)
+v_target_cycle_hostile_fwd | (next|cycle|find|nearest|another) (hostile|hostiles|enemy|enemies|bandit|bandits|threat|threats|attacker|tango) ; (target|select) [the] (next|nearest) (hostile|enemy|bandit|threat|attacker)
 v_target_hail | (hail|call|contact|ping|open a channel to|open comms with|message) (the|that|my) (target|ship|contact) ; (open|hailing) (a channel|frequencies|hailing frequencies) ; (hail|call) (them|him|her|it)
-v_invoke_ping | (ping|radar ping|sonar ping|active ping|send a ping|send ping|pulse) ; (one|a single) ping [only] ; (ping|scan) the area ; (light|sweep) (them|the area) up
+v_invoke_ping | (ping|radar ping|sonar ping|active ping|send a ping|send ping|pulse) ; (one|a single) ping [only] ; ping the area ; light (them|the area) up
 v_scanning_trigger_scan | (scan|start scan|run a scan|deep scan|detailed scan|scan that|scan it|scan the target|analyze|analyse) ; (scan|analyze|analyse) (that|this|it|the target|the object|the rock|the wreck)
 v_inc_scan_focus_level | (narrow|tighten|focus) [the] (scanner|scan|scan beam|focus) ; (scanner|scan) (zoom in|focus in|narrower|tighter)
 v_dec_scan_focus_level | (widen|broaden|open|relax) [the] (scanner|scan|scan beam|focus) ; (scanner|scan) (zoom out|focus out|wider|broader)
@@ -117,7 +117,7 @@ hold:pl_exit:2500 | (emergency|quick) (eject|exit|bail out) ; (eject|bail out|pu
 
 # ---- StarScreen pages ----------------------------------------------------------------------------
 page:FLT | (show|open|switch to|go to|bring up|display) [the] (flight|flying|flight data|pilot) (page|screen|display|panel) ; flight (page|screen|display)
-page:NAV | (show|open|switch to|go to|bring up|display) [the] (navigation|nav|course|route|position) (page|screen|display|panel) ; (navigation|nav) (page|screen|display) ; where are we
+page:NAV | (show|open|switch to|go to|bring up|display) [the] (navigation|nav|course|route|position) (page|screen|display|panel) ; (navigation|nav) (page|screen|display)
 page:SHIP | (show|open|switch to|go to|bring up|display) [the] (ship|self status|status|hologram|damage|ship status) (page|screen|display|panel) ; (self status|ship status) [page|screen]
 page:CMBT | (show|open|switch to|go to|bring up|display) [the] (combat|fight|battle|weapons|target) (page|screen|display|panel) ; (combat|battle) (page|screen|display)
 page:SYS | (show|open|switch to|go to|bring up|display) [the] (systems|power|engineering|power management|resources) (page|screen|display|panel) ; (systems|power) (page|screen|display)

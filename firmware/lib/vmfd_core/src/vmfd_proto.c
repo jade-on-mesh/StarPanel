@@ -711,7 +711,7 @@ void vmfd_send_crew(uint8_t op, const char *text) {
 }
 
 // Navigation: op 1 locate, 2 pick picker row arg, 3 picker category arg, 4 picker page by arg,
-// 5 clear the destination, 6 favourite it, 7 the picker opened, 8 next globe layer, 9 places on/off.
+// 5 clear the destination, 6 favourite it, 7 the picker opened, 8 next globe layer, 9 places on/off, 10 scroll the picker by arg rows.
 void vmfd_send_nav(uint8_t op, int16_t arg) {
     uint8_t p[5] = {0x0B, 7, op, (uint8_t)arg, (uint8_t)((uint16_t)arg >> 8)};
     send_payload(p, 5);

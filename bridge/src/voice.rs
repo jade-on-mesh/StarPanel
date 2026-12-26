@@ -76,6 +76,13 @@ pub enum Cmd {
     RadioRequest(&'static str),
 }
 
+impl Cmd {
+    /// Whether it's a question, whose answer is said out loud.
+    pub fn answers(&self) -> bool {
+        matches!(self, Cmd::Status | Cmd::WhereAmI | Cmd::Ask(_) | Cmd::ListWatches)
+    }
+}
+
 /// A line to say once it's ready (an answer that came back on another thread), with the
 /// Windows voice when there's no companion.
 pub static SAY_LATER: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
@@ -112,6 +119,8 @@ pub static AWAKE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool:
 pub enum Question {
     /// "Any hostiles around?": with a radar ping, when you're in the ship.
     Hostiles,
+    /// "Scan area": the radar ping, and what it's for.
+    AreaScan,
     Fuel,
     Arrival,
     Threats,
@@ -225,6 +234,16 @@ fn build_phrases(grammar: bool) -> Vec<(&'static str, Cmd)> {
     let mut v: Vec<(&'static str, Cmd)> = vec![
         ("locate", Locate),
         ("where am i", WhereAmI),
+        ("where are we", WhereAmI),
+        ("where are we now", WhereAmI),
+        ("where are we right now", WhereAmI),
+        ("where is this", WhereAmI),
+        ("what's our location", WhereAmI),
+        ("what's our position", WhereAmI),
+        ("what is our location", WhereAmI),
+        ("what is our position", WhereAmI),
+        ("our location", WhereAmI),
+        ("current location", WhereAmI),
         ("what is this place", WhereAmI),
         ("tell me about this place", WhereAmI),
         ("let's talk", Talk),
@@ -267,8 +286,17 @@ fn build_phrases(grammar: bool) -> Vec<(&'static str, Cmd)> {
         ("how far", Ask(Question::Arrival)),
         ("time to arrival", Ask(Question::Arrival)),
         ("who is shooting", Ask(Question::Threats)),
+        ("who is shooting at us", Ask(Question::Threats)),
+        ("who's shooting at us", Ask(Question::Threats)),
+        ("who's shooting at me", Ask(Question::Threats)),
         ("threat report", Ask(Question::Threats)),
         ("scan for hostiles", Ask(Question::Hostiles)),
+        ("scan area", Ask(Question::AreaScan)),
+        ("scan the area", Ask(Question::AreaScan)),
+        ("area scan", Ask(Question::AreaScan)),
+        ("scan this area", Ask(Question::AreaScan)),
+        ("scan our surroundings", Ask(Question::AreaScan)),
+        ("sweep the area", Ask(Question::AreaScan)),
         ("scan for nearby hostiles", Ask(Question::Hostiles)),
         ("scan for enemies", Ask(Question::Hostiles)),
         ("scan for contacts", Ask(Question::Hostiles)),
@@ -359,7 +387,7 @@ fn build_phrases(grammar: bool) -> Vec<(&'static str, Cmd)> {
         (&["request landing", "request takeoff", "request docking", "call atc", "contact atc", "call air traffic control", "call the tower"], a("v_atc_request", 0, None)),
         (&["hail", "hail target", "hail them", "hail the target", "open a channel"], a("v_target_hail", 0, None)),
         (&["flight ready", "get us ready to fly", "prepare for flight", "prep the ship"], a("v_flightready", 0, None)),
-        (&["ping", "scan the area", "radar ping"], a("v_invoke_ping", 0, None)),
+        (&["ping", "radar ping"], a("v_invoke_ping", 0, None)),
         (&["fox two", "missile away"], LaunchMissile),
         (&["stay alive", "keep me alive", "stay alive on", "keep alive", "don't log me out", "anti idle on"], StayAlive(true)),
         (&["cancel stay alive", "stay alive off", "stop staying alive", "keep alive off", "anti idle off", "i'm back"], StayAlive(false)),
@@ -829,6 +857,14 @@ pub fn answer(q: Question, s: &Snapshot) -> String {
                 let to = st(id::VG_ROUTE_TO);
                 let d = st(id::VG_ROUTE_DIST);
                 if to.is_empty() { "No destination set.".into() } else { format!("{to}, {d}.") }
+            }
+        }
+        Question::AreaScan => {
+            if pings(s) {
+                let hit = answer(Question::Threats, s);
+                format!("Area scanned. Anything out there is on your radar now.{}", if hit == "No incoming fire." { String::new() } else { format!(" {hit}") })
+            } else {
+                "The scanner's in the ship: take a seat first.".into()
             }
         }
         Question::Hostiles => {
