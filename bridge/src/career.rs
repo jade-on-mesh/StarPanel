@@ -239,6 +239,62 @@ fn norm(s: &str) -> String {
     s.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase()
 }
 
+/// Each ship's service record, all time, the most flown first.
+pub fn ships(fl: &[Flight]) -> Vec<J> {
+    #[derive(Default)]
+    struct Rec {
+        flights: u32,
+        secs: f64,
+        dist_m: f64,
+        jumps: u64,
+        qt_m: f64,
+        landings: u64,
+        kills: i64,
+        deaths: i64,
+        combat_s: f64,
+        top: f64,
+        first: i64,
+        last: i64,
+        last_place: String,
+        places: HashMap<String, u32>,
+    }
+    let mut by: BTreeMap<&str, Rec> = BTreeMap::new();
+    for f in fl.iter().filter(|f| !f.ship.is_empty()) {
+        let r = by.entry(f.ship.as_str()).or_default();
+        r.flights += 1;
+        r.secs += f.dur_s;
+        r.dist_m += f.dist_m;
+        r.jumps += f.qt_jumps;
+        r.qt_m += f.qt_dist_m;
+        r.landings += f.landings;
+        r.kills += f.kills.max(0);
+        r.deaths += f.deaths.max(0);
+        r.combat_s += f.combat_s;
+        r.top = r.top.max(f.top_speed);
+        if r.first == 0 || f.start_ms < r.first {
+            r.first = f.start_ms;
+        }
+        if f.start_ms >= r.last {
+            r.last = f.start_ms;
+            r.last_place = f.end_place.clone();
+        }
+        for p in [&f.start_place, &f.end_place] {
+            if !p.is_empty() {
+                *r.places.entry(p.clone()).or_default() += 1;
+            }
+        }
+    }
+    let mut v: Vec<(&str, Rec)> = by.into_iter().collect();
+    v.sort_by(|a, b| b.1.secs.total_cmp(&a.1.secs));
+    v.into_iter()
+        .map(|(ship, r)| {
+            let home = r.places.iter().max_by(|a, b| a.1.cmp(b.1).then_with(|| b.0.cmp(a.0))).map(|(p, _)| p.clone()).unwrap_or_default();
+            json!({"ship": ship, "flights": r.flights, "hours": r.secs / 3600.0, "dist_m": r.dist_m, "jumps": r.jumps, "qt_m": r.qt_m, "landings": r.landings, "kills": r.kills, "deaths": r.deaths,
+                   "combat_min": r.combat_s / 60.0, "top_speed": r.top, "first": r.first, "last": r.last, "last_place": r.last_place, "home": home})
+        })
+        .collect()
+}
+
 /// The year's figures, the places on the map and the achievements, for the app.
 pub fn report(data_dir: &Path, year: i32) -> J {
     let book = load(data_dir);
@@ -367,6 +423,7 @@ pub fn report(data_dir: &Path, year: i32) -> J {
         "map": map,
         "unplaced": unplaced,
         "achievements": ach,
+        "ships": ships(&fl),
     })
 }
 
@@ -391,6 +448,15 @@ mod tests {
         let m = moons(&b);
         assert_eq!(m["Crusader"], vec!["Daymar".to_string(), "Yela".to_string()]);
         assert!(!m.contains_key("Pyro5"));
+    }
+
+    #[test]
+    fn each_ship_has_its_record() {
+        let f = |ship: &str, s: f64, at: i64, end: &str| Flight { ship: ship.into(), dur_s: s, start_ms: at, end_place: end.into(), landings: 1, top_speed: s, ..Default::default() };
+        let v = ships(&[f("Zeus", 100.0, 5, "Levski"), f("Nomad", 500.0, 9, "Grim HEX"), f("Zeus", 200.0, 7, "Levski"), f("", 1.0, 1, "")]);
+        assert_eq!(v.len(), 2);
+        assert_eq!(v[0]["ship"], "Nomad");
+        assert_eq!((v[1]["flights"].as_u64(), v[1]["last"].as_i64(), v[1]["home"].as_str(), v[1]["top_speed"].as_f64()), (Some(2), Some(7), Some("Levski"), Some(200.0)));
     }
 
     #[test]

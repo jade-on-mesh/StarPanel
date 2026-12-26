@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>StarScreen overlay</title>
+<style>
+  :root { --a: #7FD4FF; --t: #F4F8FF; --d: #B9C6DC; --p: rgba(8,13,24,.74); --ok: #6BE3A2; --w: #FFC24A; --r: #FF6B5E; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { background: transparent; overflow: hidden; }
+  body { font: 500 calc(16px * var(--s, 1))/1.3 "Segoe UI", system-ui, sans-serif; color: var(--t); padding: calc(10px * var(--s, 1)); }
+  #o { display: flex; flex-direction: column; align-items: flex-start; gap: calc(8px * var(--s, 1)); }
+  #o.right { align-items: flex-end; }
+  .c { background: var(--p); border-left: calc(3px * var(--s, 1)) solid var(--a); padding: calc(9px * var(--s, 1)) calc(15px * var(--s, 1)); min-width: calc(250px * var(--s, 1)); max-width: calc(480px * var(--s, 1)); }
+  .plain .c { background: none; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
+  .h { font-size: .72em; letter-spacing: .14em; text-transform: uppercase; color: var(--a); font-weight: 700; }
+  .big { font-size: 1.5em; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; }
+  .d { color: var(--d); font-size: .86em; }
+  .row { display: flex; gap: 1.3em; align-items: baseline; font-variant-numeric: tabular-nums; }
+  .row div span { display: block; font-size: .7em; color: var(--d); letter-spacing: .06em; }
+  .bar { height: calc(5px * var(--s, 1)); background: rgba(255,255,255,.17); margin-top: .35em; } .bar i { display: block; height: 100%; background: var(--a); transition: width .4s; }
+  .el { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hide { display: none; }
+</style></head><body><div id="o"></div>
+<script>
+const Q = new URLSearchParams(location.search), KIND = location.pathname.split("/").pop();
+const hex = (v) => /^[0-9a-fA-F]{6}$/.test(v || "") ? "#" + v : null, R = document.documentElement.style;
+if (hex(Q.get("color"))) R.setProperty("--a", hex(Q.get("color")));
+const S = Math.max(0.5, Math.min(4, Number(Q.get("scale")) || 1)); R.setProperty("--s", S);
+const O = document.getElementById("o");
+if (Q.get("side") === "right") O.classList.add("right");
+if (Q.get("bg") === "0") document.body.classList.add("plain");
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const num = (n) => Math.round(n || 0).toLocaleString("en-US");
+const clock = (s) => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = String(Math.floor(s / 60) % 60).padStart(h ? 2 : 1, "0"), x = String(s % 60).padStart(2, "0"); return h ? `${h}:${m}:${x}` : `${m}:${x}`; };
+const bar = (v, name) => v == null ? "" : `<div style="flex:1"><span>${name} ${Math.round(v * 100)}%</span><div class="bar"><i style="width:${Math.max(0, Math.min(100, v * 100))}%;${v < 0.25 ? "background:var(--r)" : v < 0.5 ? "background:var(--w)" : ""}"></i></div></div>`;
+const V = {
+  flight(d) {
+    if (!d.live || !d.ship) return "";
+    const where = [d.place, d.body, d.system].filter(Boolean).slice(0, 2).join(", ");
+    const now = d.qt === 4 ? `Quantum travel${d.qt_dest ? " to " + esc(d.qt_dest) : ""}${d.qt_eta ? " · " + clock(d.qt_eta) : ""}` : d.landed ? "Landed" : esc(where);
+    return `<div class="h">${esc(d.ship)}</div><div class="big">${num(d.speed)} <small style="font-size:.55em;font-weight:500">m/s</small></div>${now ? `<div class="d el">${now}</div>` : ""}<div class="row" style="margin-top:.3em">${bar(d.shield, "Shields")}${bar(d.hull, "Hull")}</div>`;
+  },
+  radio(d) {
+    if (!d.radio || !d.radio.on || !d.radio.title) return "";
+    const [a, b] = d.radio.title.includes(" - ") ? [d.radio.title.slice(d.radio.title.indexOf(" - ") + 3), d.radio.title.slice(0, d.radio.title.indexOf(" - "))] : [d.radio.title, ""];
+    return `<div class="h">${esc(d.radio.station || "Now playing")}</div><div class="el" style="font-weight:700;font-size:1.12em">${esc(a)}</div>${b ? `<div class="d el">${esc(b)}</div>` : ""}`;
+  },
+  session(d) {
+    const s = d.session; if (!s) return "";
+    return `<div class="h">This session</div><div class="row"><div><span>Time</span><b>${clock(s.secs)}</b></div><div><span>aUEC</span><b style="color:${s.earned < 0 ? "var(--r)" : "var(--ok)"}">${s.earned > 0 ? "+" : ""}${num(s.earned)}</b></div>${s.contracts ? `<div><span>Contracts</span><b>${s.contracts}</b></div>` : ""}${s.kills ? `<div><span>Kills</span><b>${s.kills}</b></div>` : ""}</div>`;
+  },
+  contract(d) { return d.live && d.contract && d.contract.title ? `<div class="h">Contract</div><div style="font-weight:600">${esc(d.contract.title)}</div>` : ""; },
+  timers(d) {
+    const l = (d.timers || []).filter(Boolean).map((x) => { const i = x.lastIndexOf(" "); return [x.slice(0, i), x.slice(i + 1)]; });
+    if (d.exec) l.push(["Exec Hangar", d.exec]);
+    return l.length ? `<div class="h">Timers</div>${l.map(([a, b]) => `<div class="row" style="justify-content:space-between"><b class="el" style="font-weight:600">${esc(a)}</b><b style="white-space:nowrap">${esc(b)}</b></div>`).join("")}` : "";
+  },
+};
+const want = KIND === "all" ? ["flight", "session", "contract", "timers", "radio"] : [KIND].filter((k) => V[k]);
+for (const k of want) { const e = document.createElement("div"); e.className = "c hide"; e.id = "k-" + k; O.appendChild(e); }
+let fails = 0;
+async function tick() {
+  let d = { live: false };
+  try { const r = await fetch(`/overlay/data?k=${encodeURIComponent(Q.get("k") || "")}&place=${Q.get("place") === "1" ? 1 : 0}`); if (r.ok) { d = await r.json(); fails = 0; } else fails++; } catch (e) { fails++; }
+  // A moment's hiccup keeps the last picture; StarScreen closed clears it.
+  if (!fails || fails > 6) for (const k of want) { const e = document.getElementById("k-" + k), h = V[k](d) || ""; if (e._h !== h) { e._h = h; e.innerHTML = h; } e.classList.toggle("hide", !h); }
+  setTimeout(tick, fails > 6 ? 3000 : 500);
+}
+tick();
+</script></body></html>

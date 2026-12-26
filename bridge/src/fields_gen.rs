@@ -1189,6 +1189,16 @@ pub mod id {
     pub const LAND_LAST1: u16 = 0x1B48;
     /// And the one before that
     pub const LAND_LAST2: u16 = 0x1B49;
+    /// The timer that ends first, counting down: "Name 4:32"
+    pub const TMR_1: u16 = 0x1B50;
+    /// The one after it
+    pub const TMR_2: u16 = 0x1B51;
+    /// And the one after that
+    pub const TMR_3: u16 = 0x1B52;
+    /// The Executive Hangar's lights, once you've set it by them: "open, 41:10 left"
+    pub const TMR_EXEC: u16 = 0x1B53;
+    /// 0 not set, 1 charging (closed), 2 open, 3 dark (about to start over)
+    pub const TMR_EXEC_STATE: u16 = 0x1B54;
     /// Your theme's name
     pub const UTHEME_NAME: u16 = 0x1B60;
     /// Colours as RRGGBB, comma-separated: bg,panel,panel2,line,text,dim,accent,on_accent
@@ -1800,6 +1810,11 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1B47, "land_last0", Ty::Str),
     (0x1B48, "land_last1", Ty::Str),
     (0x1B49, "land_last2", Ty::Str),
+    (0x1B50, "tmr_1", Ty::Str),
+    (0x1B51, "tmr_2", Ty::Str),
+    (0x1B52, "tmr_3", Ty::Str),
+    (0x1B53, "tmr_exec", Ty::Str),
+    (0x1B54, "tmr_exec_state", Ty::U8),
     (0x1B60, "utheme_name", Ty::Str),
     (0x1B61, "utheme_c1", Ty::Str),
     (0x1B62, "utheme_c2", Ty::Str),

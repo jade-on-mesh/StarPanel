@@ -94,8 +94,9 @@ button.pill:disabled { cursor: default; background: transparent; color: var(--di
 .cr-sum { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin: 8px 0 12px; }
 .cr-sum h3 { margin: 0 0 6px; }
 .cr-sum ul { margin: 0 0 10px; padding-left: 18px; }
-#rp-cv { display: block; width: 100%; height: 380px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); cursor: grab; touch-action: none; margin-top: 8px; }
-#rp-cv:active { cursor: grabbing; }
+.rp-two { display: flex; gap: 8px; } .rp-two canvas { flex: 1 1 0; min-width: 0; }
+#rp-cv, #rp-cv2 { display: block; width: 100%; height: 380px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); cursor: grab; touch-action: none; margin-top: 8px; }
+#rp-cv:active, #rp-cv2:active { cursor: grabbing; }
 #rp-view button:disabled { opacity: .4; cursor: default; }
 .rp-tl { position: relative; padding-top: 14px; margin-top: 6px; }
 .rp-tl input { width: 100%; }
@@ -216,6 +217,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
 .dl-bar.busy i{background:repeating-linear-gradient(90deg,var(--accent) 0 16px,transparent 16px 28px);animation:dlmove 1s linear infinite}
 @keyframes dlmove{from{background-position:0 0}to{background-position:28px 0}}
 @media (prefers-reduced-motion:reduce){.dl-bar.busy i{animation:none}}
+.tm-lights { display: inline-flex; gap: 6px; } .tm-lights i { width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--dim); } .tm-lights i.g { background: #1FA463; border-color: #1FA463; } .tm-lights i.r { background: #D2382C; border-color: #D2382C; }
 </style>
 </head>
 <body>
@@ -294,6 +296,17 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       </div>
       <div class="row" style="gap:8px;margin-top:12px"><button class="btn" id="pl-go">Send route to NAV</button><button class="btn ghost" id="pl-stop">Stop the route</button><button class="btn ghost" id="pl-clear">Clear the plan</button></div>
     </div>
+    <div class="card" id="tm-card"><h2 data-i18n="tm.title">Timers</h2>
+      <p class="dim" data-i18n-html="tm.note_html">They count down on your panels' PERF page, and ring as a card and out loud. By voice: <i>"set a timer for ten minutes for the refinery"</i>, <i>"how long is left on the timer"</i>, <i>"cancel the timer"</i>.</p>
+      <div id="tm-list"></div>
+      <div class="row" style="gap:8px;margin-top:8px"><input type="text" id="tm-name" placeholder="What for" data-i18n-placeholder="tm.name_ph" maxlength="40" style="max-width:220px"><input type="number" id="tm-min" min="1" max="1440" value="10" style="width:90px" aria-label="Minutes" data-i18n-aria-label="tm.minutes"><span class="dim" data-i18n="tm.minutes">Minutes</span><button class="btn" id="tm-add" data-i18n="tm.start">Start</button></div>
+      <h3 style="margin:18px 0 4px" data-i18n="tm.exec_title">Executive Hangar</h3>
+      <div class="row" style="gap:14px"><span id="tm-lights" class="tm-lights" role="img"></span><b id="tm-exec"></b></div>
+      <p class="dim" data-i18n="tm.exec_note">The hangar in Pyro (PYAM-EXHANG-0-1) keeps one clock for everyone: its five lights turn green one at a time over two hours, go out one at a time over the hour it's open, then stay dark five minutes. The game doesn't send where it is, so watch the lights once and press what you see happen, as it happens. A game patch can move the clock: set it again then.</p>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn ghost" data-ex="red" data-i18n="tm.ex_red">All five just turned red</button>
+        <span class="row" style="gap:6px"><button class="btn ghost" data-ex="green" data-i18n="tm.ex_green">A light just turned green</button><button class="btn ghost" data-ex="out" data-i18n="tm.ex_out">A light just went out</button><label class="dim" for="tm-n" data-i18n="tm.ex_n">How many now</label><select id="tm-n" style="width:auto"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></span>
+        <button class="btn ghost" data-ex="off" data-i18n="tm.ex_off">Forget it</button></div>
+      <label class="sw" style="margin-top:8px"><input type="checkbox" id="tm-tell"><span data-i18n="tm.tell">Tell me when it opens</span></label></div>
     <div class="card"><h2 data-i18n="nav.about_title">About the data</h2><p class="dim" data-i18n-html="nav.about_html">Places, bodies and screenshots come from <a href="https://starmap.space" target="_blank" rel="noopener">StarMap</a> (by Graupunkt and its contributors), downloaded at most once a day and kept on this PC. Screenshots are fetched only for your destination and credited to whoever uploaded them. Spotted a missing or wrong place? Add it on StarMap.</p></div>
   </section>
 
@@ -304,6 +317,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <label>Ship <select id="lo-ship" style="min-width:260px"></select></label>
       <input type="text" id="lo-find" placeholder="Find a ship" style="max-width:220px" autocomplete="off">
       <button class="btn ghost" id="lo-reset">Back to the default loadout</button>
+      <input type="text" id="lo-name" placeholder="Name this loadout" data-i18n-placeholder="lc.name_ph" maxlength="30" style="max-width:190px"><button class="btn" id="lo-keep" data-i18n="lc.keep">Save to compare</button>
       <span id="lo-msg" class="dim"></span></div></div>
     <div class="plan-wrap">
       <div class="card grow" style="min-width:0"><h2>Slots</h2>
@@ -318,6 +332,16 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
         <p class="dim" style="font-size:12px;margin:0">Power is in the ship's power segments, if every component were switched on at once (in flight you share them out with the power screen). Cooling is what the coolers supply. EM and IR are the game's nominal figures.</p>
       </div>
     </div>
+    <div class="card hide" id="lc-card"><h2 data-i18n="lc.title">Side by side</h2>
+      <p class="dim" data-i18n="lc.note">Tick up to four saved loadouts, of one ship or several. The best figure in each row is marked.</p>
+      <div id="lc-list" class="row" style="flex-wrap:wrap;gap:8px 16px"></div>
+      <div style="overflow-x:auto"><table class="nowrap-cells" id="lc-t"></table></div></div>
+    <div class="card" id="sh-card"><h2 data-i18n="sh.title">Shopping list</h2>
+      <p class="dim" data-i18n="sh.note">Components, weapons, armour, clothes: anything a shop sells. StarScreen finds the fewest stops that sell all of it, then the lowest price among those.</p>
+      <div class="row" style="gap:8px"><input type="text" id="sh-q" placeholder="Add an item" data-i18n-placeholder="sh.ph" maxlength="80" style="max-width:300px" autocomplete="off"><button class="btn ghost" id="sh-add" data-i18n="sh.add">Add</button><button class="btn ghost" id="sh-lo" data-i18n="sh.from_lo">Add this loadout's changes</button></div>
+      <div id="sh-list" class="row" style="flex-wrap:wrap;gap:6px;margin:10px 0"></div>
+      <div class="row" style="gap:8px"><button class="btn" id="sh-go" data-i18n="sh.go">Find the fewest stops</button><button class="btn ghost" id="sh-clear" data-i18n="sh.clear">Clear the list</button><span id="sh-msg" class="dim" aria-live="polite"></span></div>
+      <div id="sh-res"></div></div>
     <div class="card"><h2>Where to buy</h2><p class="dim" id="lo-buy-note">Press <b>Where to buy</b> beside a component. Shops and prices come from <a href="https://finder.cstone.space" target="_blank" rel="noopener">Cornerstone's Universal Item Finder</a> (by Meepowski, used with his permission); only the component's name is sent.</p><div id="lo-buy"></div></div>
   </section>
 
@@ -580,6 +604,9 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
           <p class="dim" data-i18n="cr.map_note">Circles are sized by visits, at each planet's, moon's or station's place in the system. Distances are squeezed so the inner worlds don't vanish, and moons sit on their planet: hover a circle for the places.</p></div>
         <div class="card"><h2 data-i18n="cr.ach">Achievements</h2><div id="cr-ach"></div></div>
       </div>
+      <h2 data-i18n="sr.title" style="margin-top:14px">Ship service records</h2>
+      <p class="dim" id="sr-none" data-i18n="sr.none">No recorded flights yet.</p>
+      <div style="overflow-x:auto"><table class="nowrap-cells hide" id="sr-t"><thead><tr><th data-i18n="sr.ship">Ship</th><th data-i18n="sr.hours">Hours</th><th data-i18n="sr.flights">Flights</th><th data-i18n="sr.flown">Flown</th><th data-i18n="sr.jumps">Jumps</th><th data-i18n="sr.landings">Landings</th><th data-i18n="sr.combat">In combat</th><th data-i18n="sr.kills">Kills</th><th data-i18n="sr.top">Top speed</th><th data-i18n="sr.last">Last flown</th></tr></thead><tbody id="sr-rows"></tbody></table></div>
     </div>
     <div class="card"><h2 data-i18n="card.instructor">Flight instructor</h2>
       <label class="sw"><input type="checkbox" id="ins-on"><span><b data-i18n="ins.on">Grade my flying</b><span class="dim" data-i18n="ins.on_note">Off: no drills are graded and no cards come up. Your scores so far are kept.</span></span></label>
@@ -587,24 +614,29 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <div id="ins-list"></div></div>
     <div class="card" id="rp-card"><h2 data-i18n="card.replay">Flight replay</h2>
       <p class="dim" data-i18n="rp.note">Watch a recorded flight again where it happened: over the ground, round the planet and across the system. The game doesn't send your position, so StarScreen works it out from the places you landed at, your /showlocation fixes, your jumps, speed and heading. Drag to turn it, scroll to zoom.</p>
-      <div class="row"><label for="rp-sel" class="dim" data-i18n="rp.flight">Flight</label><select id="rp-sel" class="grow"></select><span id="rp-msg" class="dim" aria-live="polite"></span></div>
+      <div class="row"><label for="rp-sel" class="dim" data-i18n="rp.flight">Flight</label><select id="rp-sel" class="grow"></select><label for="rp-sel2" class="dim" data-i18n="rp.with">Beside</label><select id="rp-sel2" class="grow"></select><span id="rp-msg" class="dim" aria-live="polite"></span></div>
       <p id="rp-none" class="dim hide" data-i18n="rp.none">No recorded flights yet: they're saved while you fly with StarScreen running.</p>
       <div id="rp-box" class="hide">
         <div class="row"><span class="seg" role="radiogroup" id="rp-view" aria-label="View" data-i18n-aria-label="rp.view"><button type="button" role="radio" data-v="ground" data-i18n="rp.v_ground">Terrain</button><button type="button" role="radio" data-v="globe" data-i18n="rp.v_globe">Planet</button><button type="button" role="radio" data-v="system" data-i18n="rp.v_system">System</button><button type="button" role="radio" data-v="shape" data-i18n="rp.v_shape">Shape</button></span>
           <label class="sw" id="rp-biow"><input type="checkbox" id="rp-bio"><span data-i18n="rp.biomes">Biomes</span></label><span id="rp-where" class="dim grow" aria-live="polite"></span></div>
-        <canvas id="rp-cv" role="img" aria-label="3D track of the flight" data-i18n-aria-label="rp.canvas"></canvas>
+        <div class="rp-two"><canvas id="rp-cv" role="img" aria-label="3D track of the flight" data-i18n-aria-label="rp.canvas"></canvas><canvas id="rp-cv2" class="hide" role="img" aria-label="3D track of the second flight" data-i18n-aria-label="rp.canvas2"></canvas></div>
         <div class="rp-tl"><div id="rp-marks"></div><input type="range" id="rp-t" min="0" max="1" step="0.1" value="0" aria-label="Time" data-i18n-aria-label="rp.time"></div>
         <div class="row"><button class="btn" id="rp-play" data-i18n="rp.play">Play</button>
           <label for="rp-spd" class="dim" data-i18n="rp.speed">Speed</label><select id="rp-spd" style="width:auto"><option value="1">1×</option><option value="4">4×</option><option value="16" selected>16×</option><option value="60">60×</option></select>
+          <span id="rp-linew" class="row hide" style="gap:8px"><label for="rp-line" class="dim" data-i18n="rp.line">Line up</label><select id="rp-line" style="width:auto"><option value="start" data-i18n="rp.line_start">their starts</option><option value="end" data-i18n="rp.line_end">their ends</option></select></span>
           <span class="grow"></span><button class="btn ghost" id="rp-rec" data-i18n="rp.export">Export clip</button></div>
         <div class="rp-read" id="rp-read"></div>
+        <div class="rp-read hide" id="rp-read2"></div>
       </div>
     </div>
     <div class="card"><h2 data-i18n="lb.earnings">Earnings per session</h2><div class="chart" id="lb-chart" role="img" aria-label="Earnings per session"></div></div>
     <div class="grid2">
       <div class="card"><h2 data-i18n="lb.bests">Personal bests</h2><table><tbody id="lb-bests"></tbody></table></div>
-      <div class="card" style="flex:2 1 560px"><h2 data-i18n="lb.recent">Recent sessions</h2><div style="overflow-x:auto"><table class="nowrap-cells"><thead><tr><th data-i18n="lb.when">When</th><th data-i18n="lb.what">Ship, what you did</th><th data-i18n="lb.earned">Earned</th><th data-i18n="lb.time">Time</th><th data-i18n="lb.server">Server</th></tr></thead><tbody id="lb-rows"></tbody></table></div></div>
+      <div class="card" style="flex:2 1 560px"><h2 data-i18n="lb.recent">Recent sessions</h2><div style="overflow-x:auto"><table class="nowrap-cells"><thead><tr><th data-i18n="lb.when">When</th><th data-i18n="lb.what">Ship, what you did</th><th data-i18n="lb.earned">Earned</th><th data-i18n="lb.time">Time</th><th data-i18n="lb.server">Server</th><th></th></tr></thead><tbody id="lb-rows"></tbody></table></div></div>
     </div>
+    <div class="card hide" id="sc-card"><h2 data-i18n="sc.title">Session card</h2>
+      <canvas id="sc-cv" width="1200" height="630" role="img" aria-label="Session card" data-i18n-aria-label="sc.title" style="width:100%;max-width:720px;height:auto;display:block;border-radius:8px"></canvas>
+      <div class="row" style="margin-top:10px"><button class="btn" id="sc-save" data-i18n="sc.save">Save picture</button><button class="btn ghost" id="sc-copy" data-i18n="sc.copy">Copy picture</button><button class="btn ghost" id="sc-close" data-i18n="sc.close">Close</button><span id="sc-msg" class="dim" aria-live="polite"></span></div></div>
     <p class="dim" id="lb-none" data-i18n="lb.none">No sessions yet: play with StarScreen running and they appear here.</p>
   </section>
 
@@ -881,6 +913,11 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <div class="fields" id="bs-fx"></div>
       <div class="row" style="gap:8px;margin-top:12px"><button class="btn" id="bs-save" type="button">Save</button><button class="btn ghost" id="bs-test" type="button">Feel a test hit</button><span id="bs-msg" class="dim" aria-live="polite"></span></div>
     </div>
+    <div data-otab="tools" class="card" id="ov-card"><h2 data-i18n="ov.title">Stream overlays</h2>
+      <p class="dim" data-i18n="ov.note">See-through pictures for OBS: add a Browser source, paste an address, and set its size to 520 × 400 or more. They only work on this PC, while StarScreen runs.</p>
+      <div class="row" style="gap:10px;flex-wrap:wrap"><label class="row" style="gap:6px"><span class="dim" data-i18n="ov.color">Colour</span><input type="color" id="ov-color" value="#7fd4ff" style="width:52px;padding:2px"></label><label class="row" style="gap:6px"><span class="dim" data-i18n="ov.size">Size</span><select id="ov-scale" style="width:auto"><option value="1">100%</option><option value="1.5">150%</option><option value="2">200%</option></select></label><label class="row" style="gap:6px"><input type="checkbox" id="ov-bg" checked> <span data-i18n="ov.bg">Dark backing</span></label><label class="row" style="gap:6px"><input type="checkbox" id="ov-right"> <span data-i18n="ov.right">Line up on the right</span></label><label class="row" style="gap:6px"><input type="checkbox" id="ov-place"> <span data-i18n="ov.place">Show where I am (viewers can follow you)</span></label></div>
+      <div id="ov-list" style="margin-top:10px"></div>
+      <p><button class="btn ghost" id="ov-new" data-i18n="ov.renew">Make new addresses</button> <span class="dim" data-i18n="ov.renew_note">The old ones stop working.</span></p></div>
     <div data-otab="tools" class="card"><h2 data-i18n="opt.other_tools_title">Other tools</h2>
       <p class="dim" data-i18n="opt.other_tools.note">Send every value the panels get to tools on this PC or your home network: SimHub dashboards, Home Assistant, Node-RED, LED strips. Only local addresses are allowed: game telemetry stays on your own devices.</p>
       <div class="fields">
@@ -1766,8 +1803,52 @@ async function loadLogbook() {
   const b1 = best("earned"), b2 = best("kills"), b3 = best("secs");
   $("lb-bests").innerHTML = [[t("lb.best_session"), b1 ? fmtK(b1.earned) + " aUEC" : "-"], [t("lb.most_kills"), b2 ? b2.kills : "-"], [t("lb.longest"), b3 ? fmtDur(b3.secs) : "-"], [t("lb.sessions"), ss.length]]
     .map(([k, v]) => `<tr><td class="dim">${k}</td><td>${esc(v)}</td></tr>`).join("");
-  $("lb-rows").innerHTML = ss.slice(-10).reverse().map((s) => `<tr><td>${esc(new Date(s.start * 1000).toLocaleString(locale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }))}</td><td>${esc(s.ships || "-")}${s.what ? " · " + esc(s.what) : ""}</td><td>${fmtK(s.earned || 0)}</td><td>${fmtDur(s.secs || 0)}</td><td>${esc(s.server || "-")}</td></tr>`).join("");
+  $("lb-rows").innerHTML = ss.slice(-10).reverse().map((s) => `<tr><td>${esc(new Date(s.start * 1000).toLocaleString(locale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }))}</td><td>${esc(s.ships || "-")}${s.what ? " · " + esc(s.what) : ""}</td><td>${fmtK(s.earned || 0)}</td><td>${fmtDur(s.secs || 0)}</td><td>${esc(s.server || "-")}</td><td><button class="btn ghost" data-sc="${s.start}">${esc(t("sc.make"))}</button></td></tr>`).join("");
+  SC.list = ss;
 }
+// A session as a picture to share: only what's in the logbook's row, and no name of yours.
+const SC = { list: [], cur: null };
+function scDraw(s) {
+  SC.cur = s;
+  const cv = $("sc-cv"), g = cv.getContext("2d"), W = 1200, H = 630, F = 'system-ui, "Segoe UI", sans-serif';
+  const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, "#0B1326"); bg.addColorStop(1, "#1B2A4C");
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  // Stars, the same ones for the same session.
+  let r = (s.start % 2147483647) || 7; const rnd = () => (r = r * 48271 % 2147483647) / 2147483647;
+  for (let i = 0; i < 170; i++) { g.fillStyle = `rgba(210,226,255,${0.12 + rnd() * 0.5})`; const z = 0.8 + rnd() * 1.6; g.fillRect(rnd() * W, rnd() * H, z, z); }
+  g.fillStyle = "#7FB6FF"; g.fillRect(0, 0, 10, H);
+  const txt = (x, y, str, size, color, weight = 400, max = W - x - 60, align = "left") => {
+    g.textAlign = align; g.textBaseline = "alphabetic"; g.fillStyle = color;
+    let z = size; do { g.font = `${weight} ${z}px ${F}`; } while (g.measureText(str).width > max && --z > 14);
+    while (g.measureText(str).width > max && str.length > 4) str = str.slice(0, -2) + "…";
+    g.fillText(str, x, y);
+  };
+  const when = new Date(s.start * 1000);
+  txt(60, 92, t("sc.head"), 26, "#9FC3FF", 700); 
+  txt(60, 150, when.toLocaleDateString(locale(), { weekday: "long", year: "numeric", month: "long", day: "numeric" }), 46, "#F4F8FF", 700);
+  txt(60, 198, s.ships || t("sc.on_foot"), 28, "#C6D4EC");
+  const tiles = [[t("sc.time"), fmtDur(s.secs || 0)], [t("sc.earned"), (s.earned > 0 ? "+" : "") + crNum(s.earned || 0), s.earned < 0 ? "#FF9B8F" : "#7BE8AE"], [t("sc.contracts"), crNum(s.contracts || 0)], [t("sc.kills"), crNum(s.kills || 0)], [t("sc.deaths"), crNum(s.deaths || 0)], [t("sc.crashes"), crNum(s.crashes || 0)]];
+  tiles.forEach(([k, v, c], i) => {
+    const w = 346, x = 60 + (i % 3) * (w + 21), y = 240 + Math.floor(i / 3) * 151;
+    g.fillStyle = "rgba(255,255,255,.075)"; g.fillRect(x, y, w, 130);
+    txt(x + 24, y + 42, k, 21, "#AFC1E0", 600, w - 48); txt(x + 24, y + 104, v, 50, c || "#FFFFFF", 700, w - 48);
+  });
+  txt(60, 588, "StarScreen", 26, "#F4F8FF", 700);
+  txt(W - 60, 588, t("sc.foot"), 18, "#8FA3C6", 400, 700, "right");
+}
+$("lb-rows").onclick = (e) => { const b = e.target.closest("[data-sc]"); if (!b) return; const s = SC.list.find((x) => String(x.start) === b.dataset.sc); if (!s) return; $("sc-card").classList.remove("hide"); $("sc-msg").textContent = ""; scDraw(s); $("sc-card").scrollIntoView({ behavior: "smooth", block: "nearest" }); };
+$("sc-close").onclick = () => $("sc-card").classList.add("hide");
+const scBlob = () => new Promise((ok) => $("sc-cv").toBlob(ok, "image/png"));
+$("sc-save").onclick = async () => {
+  const name = `StarScreen session ${new Date(SC.cur.start * 1000).toISOString().slice(0, 10)}.png`, a = document.createElement("a");
+  a.href = URL.createObjectURL(await scBlob()); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  $("sc-msg").textContent = t("sc.saved", { name });
+};
+$("sc-copy").onclick = async () => {
+  try { await navigator.clipboard.write([new ClipboardItem({ "image/png": await scBlob() })]); $("sc-msg").textContent = t("sc.copied"); }
+  catch (e) { $("sc-msg").textContent = t("sc.no_copy"); }
+};
 
 // ---- Accessibility -------------------------------------------------------------------------------
 async function axLoad() {
@@ -1786,6 +1867,20 @@ async function axSave() {
 $("ax-step").addEventListener("input", axStepText);
 $("ax-voice").onclick = () => otab("voice");
 
+// ---- Stream overlays
+const OV_NAMES = { flight: "ov.k.flight", radio: "ov.k.radio", session: "ov.k.session", contract: "ov.k.contract", timers: "ov.k.timers", all: "ov.k.all" };
+let OV = null;
+async function ovLoad(renew) { try { OV = await api("/api/overlays", renew ? {} : undefined); } catch (e) { return; } ovDraw(); }
+function ovDraw() {
+  if (!OV) return;
+  const q = [`k=${OV.key}`]; const c = $("ov-color").value.slice(1), z = $("ov-scale").value;
+  if (c.toLowerCase() !== "7fd4ff") q.push("color=" + c); if (z !== "1") q.push("scale=" + z); if (!$("ov-bg").checked) q.push("bg=0"); if ($("ov-right").checked) q.push("side=right"); if ($("ov-place").checked) q.push("place=1");
+  $("ov-list").innerHTML = OV.kinds.map((k) => `<div class="row" style="border-top:1px solid var(--line);padding:6px 0;gap:8px"><b style="min-width:110px">${esc(t(OV_NAMES[k]))}</b><input type="text" readonly class="grow" value="${esc(OV.base + k + "?" + q.join("&"))}" aria-label="${esc(t(OV_NAMES[k]))}"><button class="btn ghost" data-ov="${k}">${esc(t("ov.copy"))}</button></div>`).join("");
+}
+$("ov-list").onclick = async (e) => { const k = e.target.dataset.ov; if (!k) return; const i = e.target.previousElementSibling; i.select(); try { await navigator.clipboard.writeText(i.value); } catch (x) { document.execCommand("copy"); } e.target.textContent = t("ov.copied"); setTimeout(ovDraw, 1200); };
+["ov-color", "ov-scale", "ov-bg", "ov-right", "ov-place"].forEach((i) => $(i).onchange = ovDraw);
+$("ov-new").onclick = () => ovLoad(true);
+ovLoad();
 // ---- Career -------------------------------------------------------------------------------------
 const CR = { r: null, sys: "" };
 const CR_A = { first_a: ["cr.a.first_a.t", "cr.a.first_a.d"], perfect: ["cr.a.perfect.t", "cr.a.perfect.d"], jumps100: ["cr.a.jumps100.t", "cr.a.jumps100.d"], hours100: ["cr.a.hours100.t", "cr.a.hours100.d"], km10k: ["cr.a.km10k.t", "cr.a.km10k.d"], moons: ["cr.a.moons.t", "cr.a.moons.d"], systems3: ["cr.a.systems3.t", "cr.a.systems3.d"], survived: ["cr.a.survived.t", "cr.a.survived.d"], million: ["cr.a.million.t", "cr.a.million.d"] };
@@ -1815,6 +1910,9 @@ async function crLoad(year) {
     return `<div class="cr-a${a.done ? " on" : ""}"><i aria-hidden="true">${a.done ? "✓" : ""}</i><div>${esc(t((CR_A[a.key] || [a.key])[0]))}<small>${esc(CR_A[a.key] ? t(CR_A[a.key][1]) : "")}</small></div><span>${esc(prog)}</span></div>`;
   }).join("");
   if (!$("cr-summary").classList.contains("hide")) crSummary();
+  const ships = r.ships || [], km = (m) => m >= 1e9 ? (m / 1e9).toFixed(1) + " Gm" : crNum(m / 1000) + " km";
+  $("sr-none").classList.toggle("hide", ships.length > 0); $("sr-t").classList.toggle("hide", !ships.length);
+  $("sr-rows").innerHTML = ships.map((s) => `<tr><td><b>${esc(s.ship)}</b>${s.home ? `<div class="dim" style="font-size:12px">${esc(t("sr.home", { place: s.home }))}</div>` : ""}</td><td>${crNum(s.hours, 1)}</td><td>${crNum(s.flights)}</td><td>${km(s.dist_m)}</td><td>${crNum(s.jumps)}${s.qt_m > 1e8 ? `<div class="dim" style="font-size:12px">${km(s.qt_m)}</div>` : ""}</td><td>${crNum(s.landings)}</td><td>${s.combat_min >= 0.5 ? crNum(s.combat_min) + " min" : "–"}</td><td>${s.kills || "–"}</td><td>${crNum(s.top_speed)} m/s</td><td>${esc(new Date(s.last).toLocaleDateString(locale(), { year: "numeric", month: "short", day: "numeric" }))}${s.last_place ? `<div class="dim" style="font-size:12px">${esc(s.last_place)}</div>` : ""}</td></tr>`).join("");
 }
 function crMap() {
   const svg = $("cr-map"), m = (CR.r?.map || []).find((x) => x.system === CR.sys);
@@ -1874,7 +1972,19 @@ $("cr-copy").onclick = async () => {
 };
 
 // ---- Flight replay -----------------------------------------------------------------------------
-const RP = { r: null, yaw: -0.6, pitch: 0.8, zoom: 1, t: 0, playing: false, last: 0, rec: null, list: [], box: null, drag: null, view: "shape", cam: null, moved: false, img: {}, tex: null, pan: [0, 0] };
+const rpNew = () => ({ r: null, yaw: -0.6, pitch: 0.8, zoom: 1, t: 0, playing: false, last: 0, rec: null, list: [], box: null, drag: null, view: "shape", cam: null, moved: false, img: {}, tex: null, pan: [0, 0] });
+// RP is the flight being drawn: the one picked, or for a moment the one beside it (RPX.b).
+let RP = rpNew();
+const RPX = { b: null, line: "start", T: 0, comp: null };
+const rpCv = () => $(RP.second ? "rp-cv2" : "rp-cv");
+const rpAs = (st, f) => { const was = RP; RP = st; try { return f(); } finally { RP = was; } };
+// The timeline covers the longer of the two; each flight's own time on it.
+const rpLen = () => Math.max(RP.r ? RP.r.len_s : 0, RPX.b ? RPX.b.r.len_s : 0) || 1;
+const rpOff = (st) => RPX.line === "end" && RPX.b ? rpLen() - st.r.len_s : 0;
+function rpTo(T) {
+  RPX.T = Math.max(0, Math.min(rpLen(), T));
+  for (const st of [RP, RPX.b]) if (st && st.r) st.t = Math.max(0, Math.min(st.r.len_s, RPX.T - rpOff(st)));
+}
 const RP_EV = { takeoff: ["T", "#11795B"], landing: ["L", "#11795B"], quantum: ["Q", "#6B4FBF"], combat: ["C", "#C2410C"], death: ["✕", "#9B1C1C"] };
 const RP_RAMP = ["#2F6FD6", "#0E9F8A", "#D08A00", "#D2382C"];
 function rpRamp(f) {
@@ -1893,6 +2003,9 @@ async function rpList() {
   const cur = $("rp-sel").value;
   $("rp-sel").innerHTML = RP.list.map((f) => `<option value="${esc(f.file)}">${esc(f.when)} · ${esc(f.ship)}${f.len_s ? " · " + esc(rpClock(f.len_s)) : ""}</option>`).join("");
   if (cur && RP.list.some((f) => f.file === cur)) $("rp-sel").value = cur;
+  const two = $("rp-sel2").value;
+  $("rp-sel2").innerHTML = `<option value="">${esc(t("rp.nothing"))}</option>` + $("rp-sel").innerHTML;
+  $("rp-sel2").value = two && RP.list.some((f) => f.file === two) ? two : "";
   if (!RP.r && RP.list.length) rpLoad($("rp-sel").value);
 }
 async function rpLoad(file) {
@@ -1902,20 +2015,44 @@ async function rpLoad(file) {
   try { r = await api("/api/replay?f=" + encodeURIComponent(file)); } catch (e) { r = { ok: false, msg: String(e) }; }
   if (!r.ok) { $("rp-msg").textContent = r.msg || ""; $("rp-msg").className = "warn"; return; }
   $("rp-msg").textContent = ""; $("rp-msg").className = "dim";
-  const R = RP.r = r.replay, ss = R.samples;
+  rpTake(r.replay);
+  rpGeo(RP.box.top);
+  rpTimeline();
+  $("rp-box").classList.remove("hide");
+  rpTo(0); rpDraw();
+}
+// The flight beside the first ("": none).
+async function rpBeside(file) {
+  rpPause();
+  let r = null;
+  if (file) {
+    $("rp-msg").textContent = t("rp.loading");
+    try { r = await api("/api/replay?f=" + encodeURIComponent(file)); } catch (e) { r = { ok: false, msg: String(e) }; }
+    $("rp-msg").textContent = r.ok ? "" : r.msg || ""; $("rp-msg").className = r.ok ? "dim" : "warn";
+    if (!r.ok) { r = null; $("rp-sel2").value = ""; }
+  }
+  RPX.b = r ? Object.assign(rpNew(), { second: true }) : null;
+  if (r) rpAs(RPX.b, () => { rpTake(r.replay); rpGeo(RP.box.top); });
+  for (const i of ["rp-cv2", "rp-linew", "rp-read2"]) $(i).classList.toggle("hide", !r);
+  if (!RP.r) return;
+  if (r) rpAs(RPX.b, () => rpView(RP.can[$("rp-view").querySelector("[aria-checked=true]")?.dataset.v] ? $("rp-view").querySelector("[aria-checked=true]").dataset.v : "shape"));
+  rpTimeline(); rpTo(0); rpDraw();
+}
+function rpTimeline() {
+  const R = RP.r, len = rpLen(), off = rpOff(RP);
+  $("rp-t").max = String(len);
+  $("rp-marks").innerHTML = (R.events || []).map((e, i) => { const [l, c] = RP_EV[e.kind] || ["•", "#4A5C7A"]; return `<button type="button" data-i="${i}" title="${esc(rpClock(e.t))} ${esc(e.text)}" aria-label="${esc(rpClock(e.t))} ${esc(e.text)}" style="left:${(100 * (e.t + off) / len).toFixed(2)}%;background:${c}">${l}</button>`; }).join("");
+}
+function rpTake(R) {
+  RP.r = R; const ss = R.samples;
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity, top = 1;
   for (const s of ss) { x0 = Math.min(x0, s.x); x1 = Math.max(x1, s.x); y0 = Math.min(y0, s.y); y1 = Math.max(y1, s.y); z0 = Math.min(z0, s.z); z1 = Math.max(z1, s.z); top = Math.max(top, s.speed); }
-  const span = Math.max(x1 - x0, y1 - y0, 50), zr = z1 - z0;
+  const zr = z1 - z0, span = Math.max(x1 - x0, y1 - y0, zr * 0.7, 50);
   // Height is usually tiny next to tens of km of track, so it's stretched until it shows.
   const zs = zr > 0.5 ? Math.max(1, Math.min(50, Math.round(0.3 * span / zr))) : 1;
   RP.box = { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, span, z0, zr, zs, top };
   RP.shape = RP.box; RP.geo = []; RP.view = "shape";
   RP.t = 0; RP.zoom = 1; RP.cam = null; RP.moved = false; RP.pan = [0, 0]; RP.img = {}; RP.tex = null; RP.leg = -1;
-  rpGeo(top);
-  $("rp-t").max = String(R.len_s || 1); $("rp-t").value = "0";
-  $("rp-marks").innerHTML = (R.events || []).map((e, i) => { const [l, c] = RP_EV[e.kind] || ["•", "#4A5C7A"]; return `<button type="button" data-i="${i}" title="${esc(rpClock(e.t))} ${esc(e.text)}" aria-label="${esc(rpClock(e.t))} ${esc(e.text)}" style="left:${(100 * e.t / (R.len_s || 1)).toFixed(2)}%;background:${c}">${l}</button>`; }).join("");
-  $("rp-box").classList.remove("hide");
-  rpDraw();
 }
 // Where sample i is in the picture: the rebuilt shape, or metres east and north of the leg's middle.
 function rpXY(i) {
@@ -1946,12 +2083,15 @@ function rpGeo(top) {
   }
   const can = { ground: G.legs.some((L) => L.ok), globe: G.legs.some((L) => L.ok), system: G.legs.some((L) => L.at), shape: true };
   RP.can = can;
+  if (RP.second) return;
   for (const b of document.querySelectorAll("#rp-view button")) { b.disabled = !can[b.dataset.v]; b.title = b.disabled ? t("rp.cant") : ""; }
   let first = RP.want && can[RP.want] ? RP.want : ["ground", "system", "shape"].find((v) => can[v]);
   rpView(first);
 }
 function rpView(v) {
   RP.view = v; RP.zoom = 1; RP.pan = [0, 0]; RP.moved = false; RP.cam = null; RP.leg = -1;
+  if (RP.second) return;
+  if (RPX.b) rpAs(RPX.b, () => rpView(RP.can[v] ? v : "shape"));
   for (const b of document.querySelectorAll("#rp-view button")) b.setAttribute("aria-checked", String(b.dataset.v === v));
   $("rp-biow").classList.toggle("hide", v !== "ground" && v !== "globe");
 }
@@ -1968,6 +2108,7 @@ function rpLeg(tm, need) {
 }
 const rpShort = (n) => n && n.length > 34 ? n.slice(0, 32) + "…" : n;
 function rpWhere(L) {
+  if (RP.second) return;
   let s = "";
   if (L) {
     const at = [L.body ? prettyBody(L.body) : L.near || "", L.system].filter(Boolean).join(", ");
@@ -1984,7 +2125,10 @@ function rpImg(key, url) {
     im = RP.img[key] = new Image();
     im.onload = () => { im.ok = true; rpDraw(); };
     im.onerror = () => { im.bad = true; rpDraw(); };
-    im.src = url;
+    // Through fetch, for the app's key: an <img> can't send it.
+    const store = RP.img;
+    fetch(url, { headers: { "x-key": KEY } }).then((r) => { if (!r.ok) throw r.status; return r.blob(); })
+      .then((b) => { im.src = URL.createObjectURL(b); }).catch(() => { if (store[key] === im) { im.bad = true; rpDraw(); } });
   }
   return im;
 }
@@ -2032,7 +2176,7 @@ function rpMsg(g, W, H, dpr, txt) {
 }
 // ---- the planet
 function rpGlobe() {
-  const cv = $("rp-cv"), dpr = window.devicePixelRatio || 1; rpSize(cv, dpr);
+  const cv = rpCv(), dpr = window.devicePixelRatio || 1; rpSize(cv, dpr);
   const W = cv.width, H = cv.height, g = cv.getContext("2d"), css = getComputedStyle(document.documentElement);
   let k = rpLeg(RP.t); const now = rpAt(RP.t); rpWhere(RP.geo[k]);
   // A leg off this planet: show the nearest one that is on one.
@@ -2106,7 +2250,7 @@ function rpGlobe() {
 }
 // ---- the system
 function rpSystem() {
-  const cv = $("rp-cv"), dpr = window.devicePixelRatio || 1; rpSize(cv, dpr);
+  const cv = rpCv(), dpr = window.devicePixelRatio || 1; rpSize(cv, dpr);
   const W = cv.width, H = cv.height, g = cv.getContext("2d"), ss = RP.r.samples, now = rpAt(RP.t), k = rpLeg(RP.t), L = RP.geo[k];
   rpWhere(L);
   const S = RP.r.geo.systems.find((s) => s.name.toLowerCase() === L.system.toLowerCase()) || RP.r.geo.systems[0];
@@ -2155,8 +2299,19 @@ function rpAt(tm) {
   return { i: lo, s: a, x: pa[0] + (pb[0] - pa[0]) * k, y: pa[1] + (pb[1] - pa[1]) * k, z: pa[2] + (pb[2] - pa[2]) * k, speed: a.speed + (b.speed - a.speed) * k };
 }
 function rpDraw() {
-  const cv = $("rp-cv"), R = RP.r;
-  if (!R || !RP.shape || $("rp-box").classList.contains("hide")) return;
+  if (!RP.r || !RP.shape || $("rp-box").classList.contains("hide")) return;
+  rpDrawOne();
+  if (!RPX.b) return;
+  // Turned, zoomed and moved together.
+  const b = RPX.b, a = RP;
+  for (const k of ["yaw", "pitch", "zoom", "rec"]) b[k] = a[k];
+  b.pan = a.pan;
+  if (a.view === "globe" && b.view === "globe" && a.moved && a.leg >= 0 && b.leg >= 0 && a.geo[a.leg].body === b.geo[b.leg].body) { b.cam = [...a.cam]; b.moved = true; }
+  rpAs(b, rpDrawOne);
+  if (RPX.comp) { const g = RPX.comp.getContext("2d"), x = $("rp-cv"), y = $("rp-cv2"); g.fillStyle = "#000"; g.fillRect(0, 0, RPX.comp.width, RPX.comp.height); g.drawImage(x, 0, 0); g.drawImage(y, x.width + 4, 0); }
+}
+function rpDrawOne() {
+  const cv = rpCv(), R = RP.r;
   if (RP.view === "globe") return rpGlobe();
   if (RP.view === "system") return rpSystem();
   const dpr = window.devicePixelRatio || 1;
@@ -2270,30 +2425,32 @@ function rpRead(now) {
   if (s.quantum) flags += ` <span class="ok">${esc(t("rp.quantum"))}</span>`;
   if (s.landed) flags += ` <span class="dim">${esc(t("rp.landed"))}</span>`;
   if (s.missile) flags += ` <span class="warn">${esc(t("rp.missile"))}</span>`;
-  $("rp-read").innerHTML = items.map(([a, b]) => `<span class="dim">${esc(a)}<b>${esc(b)}</b></span>`).join("") + flags;
-  $("rp-t").value = String(RP.t);
+  $(RP.second ? "rp-read2" : "rp-read").innerHTML = (RPX.b ? `<span style="min-width:150px"><b style="margin:0">${esc(RP.r.ship || "")}</b></span>` : "") + items.map(([a, b]) => `<span class="dim">${esc(a)}<b>${esc(b)}</b></span>`).join("") + flags;
+  $("rp-t").value = String(RPX.T);
 }
 function rpTick(ts) {
   if (!RP.playing || !RP.r) return;
   const dt = RP.last ? (ts - RP.last) / 1000 : 0; RP.last = ts;
-  RP.t = Math.min(RP.r.len_s, RP.t + dt * Number($("rp-spd").value || 16));
+  rpTo(RPX.T + dt * Number($("rp-spd").value || 16));
   rpDraw();
-  if (RP.t >= RP.r.len_s) { rpPause(); if (RP.rec) RP.rec.stop(); return; }
+  if (RPX.T >= rpLen()) { rpPause(); if (RP.rec) RP.rec.stop(); return; }
   requestAnimationFrame(rpTick);
 }
 function rpPlay() {
   if (!RP.r) return;
-  if (RP.t >= RP.r.len_s) RP.t = 0;
+  if (RPX.T >= rpLen()) rpTo(0);
   RP.playing = true; RP.last = 0; $("rp-play").textContent = t("rp.pause");
   requestAnimationFrame(rpTick);
 }
 function rpPause() { RP.playing = false; $("rp-play").textContent = t("rp.play"); }
 $("rp-sel").onchange = () => rpLoad($("rp-sel").value);
 $("rp-play").onclick = () => RP.playing ? rpPause() : rpPlay();
-$("rp-t").oninput = () => { RP.t = Number($("rp-t").value); rpDraw(); };
-$("rp-marks").onclick = (ev) => { const b = ev.target.closest("button"); if (!b || !RP.r) return; RP.t = Math.max(0, RP.r.events[Number(b.dataset.i)].t - 5); rpDraw(); };
-{
-  const cv = $("rp-cv");
+$("rp-t").oninput = () => { rpTo(Number($("rp-t").value)); rpDraw(); };
+$("rp-sel2").onchange = () => rpBeside($("rp-sel2").value);
+$("rp-line").onchange = () => { RPX.line = $("rp-line").value; if (!RP.r) return; const T = RPX.T; rpTimeline(); rpTo(T); rpDraw(); };
+$("rp-marks").onclick = (ev) => { const b = ev.target.closest("button"); if (!b || !RP.r) return; rpTo(Math.max(0, RP.r.events[Number(b.dataset.i)].t - 5) + rpOff(RP)); rpDraw(); };
+window.addEventListener("resize", () => { if (!RP.playing) rpDraw(); });
+for (const cv of [$("rp-cv"), $("rp-cv2")]) {
   cv.addEventListener("pointerdown", (e) => { RP.drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); });
   cv.addEventListener("pointermove", (e) => {
     if (!RP.drag) return;
@@ -2306,20 +2463,20 @@ $("rp-marks").onclick = (ev) => { const b = ev.target.closest("button"); if (!b 
   cv.addEventListener("pointerup", () => { RP.drag = null; });
   cv.addEventListener("pointercancel", () => { RP.drag = null; });
   cv.addEventListener("wheel", (e) => { e.preventDefault(); RP.zoom = Math.max(0.3, Math.min(40, RP.zoom * Math.exp(-e.deltaY * 0.0015))); if (!RP.playing) rpDraw(); }, { passive: false });
-  window.addEventListener("resize", () => { if (!RP.playing) rpDraw(); });
 }
 $("rp-view").onclick = (ev) => { const b = ev.target.closest("button"); if (!b || b.disabled || !RP.r) return; RP.want = b.dataset.v; rpView(b.dataset.v); rpDraw(); };
-$("rp-bio").onchange = () => { RP.tex = null; rpDraw(); };
+$("rp-bio").onchange = () => { RP.tex = null; if (RPX.b) RPX.b.tex = null; rpDraw(); };
 $("rp-rec").onclick = () => {
   if (RP.rec) { RP.rec.stop(); return; }
-  const cv = $("rp-cv");
+  let cv = $("rp-cv");
+  if (RPX.b) { cv = RPX.comp = document.createElement("canvas"); cv.width = $("rp-cv").width + 4 + $("rp-cv2").width; cv.height = $("rp-cv").height; }
   if (!cv.captureStream || !window.MediaRecorder) { $("rp-msg").textContent = t("rp.no_rec"); $("rp-msg").className = "warn"; return; }
   const type = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"].find((x) => MediaRecorder.isTypeSupported(x)) || "";
   const rec = new MediaRecorder(cv.captureStream(30), type ? { mimeType: type, videoBitsPerSecond: 6000000 } : {});
   const parts = [];
   rec.ondataavailable = (e) => { if (e.data && e.data.size) parts.push(e.data); };
   rec.onstop = () => {
-    RP.rec = null; $("rp-rec").textContent = t("rp.export"); rpPause();
+    RP.rec = null; RPX.comp = null; $("rp-rec").textContent = t("rp.export"); rpPause();
     const name = ((RP.r && RP.r.ship) || "flight").replace(/[^A-Za-z0-9 _.-]/g, "").trim() + " replay.webm";
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob(parts, { type: "video/webm" })); a.download = name;
@@ -2897,10 +3054,102 @@ async function loBuy(p) {
 $("lo-ship").onchange = () => loLoad($("lo-ship").value);
 $("lo-find").oninput = () => loFill();
 $("lo-reset").onclick = () => { LO.pick = {}; loSave(); loDraw(); };
+// ---- Saved loadouts, side by side (each keeps its own figures, so ships can be compared too)
+const LC = { sets: [], on: [] };
+try { LC.sets = JSON.parse(localStorage.getItem("lc:sets") || "[]") || []; LC.on = JSON.parse(localStorage.getItem("lc:on") || "[]") || []; } catch (e) { /* none kept */ }
+const lcSave = () => { try { localStorage.setItem("lc:sets", JSON.stringify(LC.sets)); localStorage.setItem("lc:on", JSON.stringify(LC.on)); } catch (e) { /* not kept */ } };
+function lcFigures(groups) {
+  const x = loTotals(groups, true), guns = {};
+  for (const g of groups) { const p = LO.data.parts[LO.pick[g.key] || g.part]; if (p && (g.kind === "WeaponGun" || g.kind === "MissileLauncher")) guns[p.name] = (guns[p.name] || 0) + g.n; }
+  return { gen: x.gen, draw: x.draw, cool: x.cool, em: x.em, ir: x.ir, sh: x.sh, regen: x.regen, qspeed: x.qd ? x.qd.qd_speed / 1000 : 0, spool: x.qd ? x.qd.qd_spool : 0, qd: x.qd ? x.qd.name : "", guns: Object.entries(guns).map(([n, c]) => (c > 1 ? c + "× " : "") + n) };
+}
+const LC_ROWS = [["lc.spare", (f) => f.gen - f.draw, 1, 1], ["lc.cool", (f) => f.cool, 1, 0], ["lc.em", (f) => f.em, -1, 0], ["lc.ir", (f) => f.ir, -1, 0], ["lc.sh", (f) => f.sh, 1, 0], ["lc.regen", (f) => f.regen, 1, 0], ["lc.qspeed", (f) => f.qspeed, 1, 0, " km/s"], ["lc.spool", (f) => f.spool, -1, 1, " s"]];
+function lcDraw() {
+  $("lc-card").classList.toggle("hide", !LC.sets.length);
+  LC.on = LC.on.filter((i) => LC.sets.some((s) => s.id === i)).slice(0, 4);
+  $("lc-list").innerHTML = LC.sets.map((s) => `<span class="row" style="gap:6px"><label class="row" style="gap:6px"><input type="checkbox" data-lc-on="${s.id}"${LC.on.includes(s.id) ? " checked" : LC.on.length >= 4 ? " disabled" : ""}> <b>${esc(s.name)}</b> <span class="dim">${esc(s.ship)}</span></label><button class="btn ghost" style="padding:2px 8px" data-lc-open="${s.id}">${esc(t("lc.open"))}</button><button class="btn ghost" style="padding:2px 8px" data-lc-del="${s.id}" aria-label="${esc(t("lc.del", { name: s.name }))}">✕</button></span>`).join("");
+  const on = LC.on.map((i) => LC.sets.find((s) => s.id === i));
+  if (!on.length) { $("lc-t").innerHTML = ""; return; }
+  const rows = LC_ROWS.map(([k, f, dir, dp, unit]) => {
+    const v = on.map((s) => f(s.fig)), used = v.filter((x) => x !== 0 || k === "lc.spare"), best = used.length ? (dir > 0 ? Math.max(...used) : Math.min(...used)) : null, tell = new Set(v.map((x) => x.toFixed(dp))).size > 1;
+    return `<tr><td class="dim">${esc(t(k))}</td>${v.map((x) => tell && x === best ? `<td><b class="ok">${x.toLocaleString(locale(), { maximumFractionDigits: dp })}${unit || ""} ★</b></td>` : `<td>${x === 0 && k !== "lc.spare" ? "–" : x.toLocaleString(locale(), { maximumFractionDigits: dp }) + (unit || "")}</td>`).join("")}</tr>`;
+  });
+  const list = (f) => on.map((s) => `<td style="white-space:normal;min-width:150px">${f(s).map(esc).join("<br>") || "–"}</td>`).join("");
+  $("lc-t").innerHTML = `<thead><tr><th></th>${on.map((s) => `<th>${esc(s.name)}<div class="dim" style="font-weight:400">${esc(s.ship)}</div></th>`).join("")}</tr></thead><tbody>${rows.join("")}<tr><td class="dim">${esc(t("lc.guns"))}</td>${list((s) => s.fig.guns)}</tr><tr><td class="dim">${esc(t("lc.changed"))}</td>${list((s) => s.changed)}</tr></tbody>`;
+}
+$("lo-keep").onclick = () => {
+  const D = LO.data; if (!D || !D.slots || !D.slots.length) return;
+  const groups = loGroups(), changed = groups.filter((g) => LO.pick[g.key]).map((g) => (D.parts[LO.pick[g.key]] || {}).name).filter(Boolean);
+  const s = { id: Date.now(), name: $("lo-name").value.trim() || (changed.length ? t("lc.mine", { n: LC.sets.filter((x) => x.class === D.class).length + 1 }) : t("lc.stock")), ship: D.name, class: D.class, pick: { ...LO.pick }, changed, fig: lcFigures(groups) };
+  LC.sets.push(s); if (LC.sets.length > 40) LC.sets.shift();
+  if (LC.on.length < 4) LC.on.push(s.id);
+  $("lo-name").value = ""; lcSave(); lcDraw();
+};
+$("lc-list").onclick = async (e) => {
+  const d = e.target.dataset || {};
+  if (d.lcDel) { LC.sets = LC.sets.filter((s) => String(s.id) !== d.lcDel); lcSave(); lcDraw(); }
+  if (d.lcOpen) { const s = LC.sets.find((x) => String(x.id) === d.lcOpen); try { localStorage.setItem("lo:" + s.class, JSON.stringify(s.pick)); } catch (x) { /* not kept */ } $("lo-find").value = ""; loFill(s.class); $("loadout").scrollIntoView(); }
+};
+$("lc-list").onchange = (e) => { const i = Number(e.target.dataset.lcOn); if (!i) return; if (e.target.checked) LC.on.push(i); else LC.on = LC.on.filter((x) => x !== i); lcSave(); lcDraw(); };
+// ---- Shopping list
+const SH = { items: [], trip: null };
+try { SH.items = JSON.parse(localStorage.getItem("sh:items") || "[]") || []; } catch (e) { /* none kept */ }
+function shDraw() {
+  try { localStorage.setItem("sh:items", JSON.stringify(SH.items)); } catch (e) { /* not kept */ }
+  $("sh-list").innerHTML = SH.items.length ? SH.items.map((n, i) => `<button class="btn ghost" data-sh="${i}" title="${esc(t("sh.take_off"))}">${esc(n)} ✕</button>`).join("") : `<span class="dim">${esc(t("sh.empty"))}</span>`;
+}
+const shPut = (n) => { n = String(n || "").trim(); if (n && SH.items.length < 24 && !SH.items.some((x) => x.toLowerCase() === n.toLowerCase())) SH.items.push(n); };
+$("sh-add").onclick = () => { $("sh-q").value.split(",").forEach(shPut); $("sh-q").value = ""; shDraw(); $("sh-q").focus(); };
+$("sh-q").onkeydown = (e) => { if (e.key === "Enter") $("sh-add").click(); };
+$("sh-lo").onclick = () => { if (!LO.data || !LO.data.slots) return; const g = loGroups().filter((x) => LO.pick[x.key]); if (!g.length) { $("sh-msg").textContent = t("sh.no_changes"); return; } g.forEach((x) => shPut((LO.data.parts[LO.pick[x.key]] || {}).name)); $("sh-msg").textContent = ""; shDraw(); };
+$("sh-list").onclick = (e) => { const i = e.target.dataset.sh; if (i === undefined) return; SH.items.splice(+i, 1); shDraw(); };
+$("sh-clear").onclick = () => { SH.items = []; SH.trip = null; $("sh-res").innerHTML = ""; $("sh-msg").textContent = ""; shDraw(); };
+$("sh-go").onclick = async () => {
+  if (!SH.items.length) return;
+  $("sh-go").disabled = true; $("sh-msg").textContent = t("sh.looking");
+  let r; try { r = await api("/api/shopping", { items: SH.items }); } catch (e) { r = null; }
+  $("sh-go").disabled = false;
+  if (!r) { $("sh-msg").textContent = t("sh.failed"); return; }
+  SH.trip = r; shShow();
+};
+function shShow() {
+  const r = SH.trip; if (!r) return;
+  $("sh-msg").textContent = r.stops.length ? tn("sh.stops", r.stops.length, { n: r.stops.length, total: crNum(r.total) }) : "";
+  $("sh-res").innerHTML = r.stops.map((s, i) => `<div style="border-top:1px solid var(--line);padding:10px 0"><div class="row"><b class="grow">${i + 1}. ${esc(s.place)} <span class="dim" style="font-weight:400">${esc(s.system)}</span></b><b>${crNum(s.total)} aUEC</b></div>${s.buys.map((b) => `<div class="row dim" style="font-size:14px"><span class="grow">${esc(b.item)}${b.shop ? " · " + esc(b.shop) : ""}</span><span>${crNum(b.price)}</span></div>`).join("")}</div>`).join("")
+    + (r.missing.length ? `<p class="warn">${esc(t("sh.missing", { list: r.missing.join(", ") }))}</p>` : "") + (r.stops.length ? `<button class="btn ghost" id="sh-plan">${esc(t("sh.to_plan"))}</button>` : "");
+  if ($("sh-plan")) $("sh-plan").onclick = async () => {
+    const st = planStops();
+    for (const s of r.stops) { const p = await placeKey(s.place); st.push({ key: p ? p.key : "", name: p ? p.name : s.place, what: t("sh.buy", { list: s.buys.map((b) => b.item).join(", ") }).slice(0, 60), stay_min: 10, profit: 0 }); }
+    await planSave(st); $("sh-plan").disabled = true; $("sh-plan").textContent = t("sh.in_plan");
+  };
+}
+lcDraw(); shDraw();
 document.querySelector('nav button[data-tab="loadout"]').addEventListener("click", () => { if (!LO.ships.length) loShips(); });
 
 // ---- Tonight's plan ------------------------------------------------------------------------------
 let PLAN = { rows: [] };
+// ---- Timers
+let tmData = null;
+async function tmLoad(body) {
+  let r; try { r = await api("/api/timers", body); } catch (e) { return; }
+  if (!r.ok) return;
+  tmData = { r, at: Date.now() }; tmDraw();
+}
+function tmDraw() {
+  if (!tmData) return;
+  const r = tmData.r, gone = Math.floor((Date.now() - tmData.at) / 1000);
+  $("tm-list").innerHTML = r.timers.map((x) => `<div class="row" style="border-top:1px solid var(--line);padding:6px 0"><span class="grow">${esc(x.name)}</span><b style="font-variant-numeric:tabular-nums">${rpClock(x.left - gone)}</b><button class="btn ghost" data-tm="${x.id}" aria-label="${esc(t("tm.cancel", { name: x.name }))}">✕</button></div>`).join("");
+  const e = r.exec;
+  $("tm-lights").innerHTML = [1, 2, 3, 4, 5].map((i) => `<i class="${!e ? "" : e.green >= i ? "g" : e.state === 1 ? "r" : ""}"></i>`).join("");
+  $("tm-lights").setAttribute("aria-label", e ? t("tm.lights", { n: e.green }) : t("tm.unset"));
+  $("tm-exec").textContent = !e ? t("tm.unset") : e.state === 2 ? t("tm.open", { left: rpClock(e.left - gone) }) : t(e.state === 1 ? "tm.closed" : "tm.dark", { left: rpClock(e.opens - gone) });
+  $("tm-tell").checked = !!r.tell;
+}
+$("tm-add").onclick = () => { const m = Number($("tm-min").value); if (!(m > 0)) return; tmLoad({ do: "add", name: $("tm-name").value, secs: Math.round(m * 60) }); $("tm-name").value = ""; };
+$("tm-list").onclick = (e) => { const i = e.target.dataset.tm; if (i) tmLoad({ do: "cancel", id: +i }); };
+document.querySelectorAll("[data-ex]").forEach((b) => b.onclick = () => tmLoad({ do: "exec", what: b.dataset.ex, n: Number($("tm-n").value) }));
+$("tm-tell").onchange = () => tmLoad({ do: "tell", on: $("tm-tell").checked });
+setInterval(() => { if ($("navigate").classList.contains("hide")) return; if (!tmData || Date.now() - tmData.at > 10000) tmLoad(); else tmDraw(); }, 1000);
 const planStops = () => PLAN.rows.map((r) => r.stop);
 const fmtMin = (s) => { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} m` : `${m} m`; };
 async function planSave(stops, extra) {

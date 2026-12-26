@@ -84,7 +84,8 @@ pub struct Poi {
 }
 
 /// Picker categories (the panel's tabs).
-pub const CATEGORIES: [&str; 8] = ["Near you", "Mission", "Outposts", "Caves", "Wrecks", "Other", "Favourites", "Bodies"];
+/// The last four are services (services.rs).
+pub const CATEGORIES: [&str; 12] = ["Near you", "Mission", "Outposts", "Caves", "Wrecks", "Other", "Favourites", "Bodies", "Buy and sell", "Refineries", "Medical", "Refuel"];
 
 impl Poi {
     /// 2 outposts and settlements, 3 caves, 4 wrecks, 5 anything else.

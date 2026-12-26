@@ -99,6 +99,11 @@ impl Sessions {
         }
     }
 
+    /// The session being played, up to now (for the stream overlays).
+    pub fn current(&self, now: Instant) -> Option<Session> {
+        self.cur.as_ref().map(|(s, t0, _)| Session { secs: now.duration_since(*t0).as_secs(), ..s.clone() })
+    }
+
     /// The game closed (no telemetry for a while): the session ends, as leaving the server does.
     pub fn game_closed(&mut self, now: Instant) {
         self.end(now);

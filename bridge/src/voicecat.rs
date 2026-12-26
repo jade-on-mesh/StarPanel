@@ -610,6 +610,16 @@ mod tests {
 mod count {
     #[test]
     #[ignore]
+    fn print_actions() {
+        // Development: the game's actions with a word in their name. P4K=path WORD=emote
+        let w = std::env::var("WORD").unwrap();
+        for a in super::read_actions(std::path::Path::new(&std::env::var("P4K").unwrap())).unwrap().iter().filter(|a| a.name.contains(&w) || a.map.contains(&w)) {
+            println!("{}|{}|{}|{:?}", a.map, a.name, a.label, crate::keybinds::default_key(&a.name));
+        }
+    }
+
+    #[test]
+    #[ignore]
     fn print_counts() {
         let c = super::catalog();
         let cmds: std::collections::HashSet<String> = c.phrases.iter().map(|(_, c)| format!("{c:?}")).collect();

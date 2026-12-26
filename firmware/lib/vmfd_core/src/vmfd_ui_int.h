@@ -138,6 +138,10 @@ void land_build(lv_obj_t *content);   // the approach and landing card (2.0)
 void land_tick(int page);
 int32_t ui_lamp_state(uint16_t field);
 void ui_show_page_later(int page);
+// The hologram's flight into the quantum tunnel: true while a hologram on screen is still going.
+bool ui_holo_leaving(void);
+void ui_nav_services(void);      // NAV with the destination list open on places with services
+void ui_emergency_cb(lv_event_t *e);   // eject and self-destruct, under their covers
 void ui_save_settings(void);
 
 // Common state functions.

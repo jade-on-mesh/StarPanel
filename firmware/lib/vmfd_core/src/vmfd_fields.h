@@ -598,6 +598,11 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_LAND_LAST0             0x1B47  /* str: Recent landings, newest first: "where|sink|grade" */
 #define VF_LAND_LAST1             0x1B48  /* str: The one before */
 #define VF_LAND_LAST2             0x1B49  /* str: And the one before that */
+#define VF_TMR_1                  0x1B50  /* str: The timer that ends first, counting down: "Name 4:32" */
+#define VF_TMR_2                  0x1B51  /* str: The one after it */
+#define VF_TMR_3                  0x1B52  /* str: And the one after that */
+#define VF_TMR_EXEC               0x1B53  /* str: The Executive Hangar's lights, once you've set it by them: "open, 41:10 left" */
+#define VF_TMR_EXEC_STATE         0x1B54  /* u8: 0 not set, 1 charging (closed), 2 open, 3 dark (about to start over) */
 #define VF_UTHEME_NAME            0x1B60  /* str: Your theme's name */
 #define VF_UTHEME_C1              0x1B61  /* str: Colours as RRGGBB, comma-separated: bg,panel,panel2,line,text,dim,accent,on_accent */
 #define VF_UTHEME_C2              0x1B62  /* str: More colours: accent2,ok,caution,on_caution,warning,on_warning,lamp_off,lamp_off_text,bg2 (bg2 000000: flat) */
@@ -607,5 +612,5 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_UTHEME_BOOT            0x1B66  /* i32: The logo (or the words below) fades in at power-up: bit 0 on your theme, bit 1 on every theme */
 #define VF_UTHEME_BOOT_TEXT       0x1B67  /* str: Shown under the logo, or alone on panels that take no pictures (your org's name) */
 
-#define VMFD_FIELD_COUNT 600
+#define VMFD_FIELD_COUNT 605
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

@@ -99,6 +99,32 @@ fn which(cmd: &str) -> bool {
     std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(cmd).is_file()))
 }
 
+/// The chat command for an emote's action ("emote_dance": "/dance"). Combat signals have none.
+pub fn emote_command(action: &str) -> Option<&'static str> {
+    const ALL: [&str; 34] = [
+        "/agree", "/angry", "/atease", "/attention", "/blah", "/bored", "/bow", "/burp", "/cheer", "/chicken", "/clap", "/come", "/cry", "/dance", "/disagree", "/failure", "/flex", "/flirt", "/gasp",
+        "/gloat", "/greet", "/laugh", "/launch", "/point", "/rude", "/salute", "/sit", "/sleep", "/smell", "/taunt", "/threaten", "/wait", "/wave", "/whistle",
+    ];
+    let e = action.strip_prefix("emote_")?;
+    ALL.into_iter().find(|c| &c[1..] == e)
+}
+
+/// Types a chat command into the game, one at a time. False when that can't be done here, or one
+/// is being typed already.
+pub fn type_command(cmd: &'static str) -> bool {
+    if LOCATE.compare_exchange(1, 2, Ordering::Relaxed, Ordering::Relaxed).is_err() {
+        return false;
+    }
+    std::thread::spawn(move || {
+        if let Err(e) = keys::type_chat(cmd) {
+            tracing::warn!("couldn't type {cmd}: {e:#}");
+        }
+        std::thread::sleep(Duration::from_millis(400));
+        LOCATE.store(1, Ordering::Relaxed);
+    });
+    true
+}
+
 /// Types /showlocation into the game (Enter, the command, Enter, Esc), then gives the focus back.
 pub fn locate() {
     if LOCATE.load(Ordering::Relaxed) != 1 {
@@ -106,7 +132,7 @@ pub fn locate() {
     }
     LOCATE.store(2, Ordering::Relaxed);
     std::thread::spawn(|| {
-        if let Err(e) = keys::type_showlocation() {
+        if let Err(e) = keys::type_chat("/showlocation") {
             tracing::warn!("couldn't type /showlocation: {e:#}");
         }
         std::thread::sleep(Duration::from_millis(400));
@@ -222,7 +248,7 @@ mod keys {
         }
     }
 
-    pub fn type_showlocation() -> Result<()> {
+    pub fn type_chat(cmd: &str) -> Result<()> {
         unsafe {
             let title = wide("Star Citizen");
             let game = FindWindowW(std::ptr::null(), title.as_ptr());
@@ -238,7 +264,7 @@ mod keys {
             const ESC: u16 = 0x01;
             press(ENTER);
             std::thread::sleep(Duration::from_millis(400));
-            for c in "/showlocation".chars() {
+            for c in cmd.chars() {
                 char_key(c);
             }
             std::thread::sleep(Duration::from_millis(100));
@@ -259,9 +285,9 @@ mod keys {
     use anyhow::{bail, Result};
     use std::process::Command;
 
-    pub fn type_showlocation() -> Result<()> {
+    pub fn type_chat(cmd: &str) -> Result<()> {
         let ok = Command::new("xdotool")
-            .args(["search", "--name", "^Star Citizen$", "windowactivate", "--sync", "key", "Return", "sleep", "0.4", "type", "--delay", "25", "/showlocation"])
+            .args(["search", "--name", "^Star Citizen$", "windowactivate", "--sync", "key", "Return", "sleep", "0.4", "type", "--delay", "25", cmd])
             .status()?
             .success()
             && Command::new("xdotool").args(["key", "Return", "sleep", "0.3", "key", "Escape"]).status()?.success();
@@ -275,6 +301,19 @@ mod keys {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn emotes_have_their_command() {
+        assert_eq!(emote_command("emote_atease"), Some("/atease"));
+        assert_eq!(emote_command("emote_cs_left"), None);
+        assert_eq!(emote_command("v_eject"), None);
+        // Every one on the panels' sheet.
+        let ui = include_str!("../../firmware/lib/vmfd_core/src/vmfd_ui_pages.c");
+        let list = ui.split("EMOTES[] = {").nth(1).unwrap().split('}').next().unwrap();
+        for e in list.split(',').map(|x| x.trim().trim_matches('"')).filter(|x| !x.is_empty()) {
+            assert!(emote_command(&format!("emote_{e}")).is_some(), "{e}");
+        }
+    }
 
     #[test]
     fn reads_showlocation() {

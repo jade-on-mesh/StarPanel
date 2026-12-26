@@ -730,6 +730,17 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             None => respond(&stream, "404 Not Found", "text/plain", b""),
         };
     }
+    // Stream overlays: their own key, which only opens these.
+    if let Some(kind) = req.path.strip_prefix("/overlay/").filter(|_| req.method == "GET") {
+        if req.param("k").as_deref() != Some(crate::overlay::key(&data_dir()).as_str()) {
+            return respond(&stream, "403 Forbidden", "text/plain", b"This overlay's address is out of date: copy it again from StarScreen, Options, Stream overlays.");
+        }
+        return match kind {
+            "data" => json_ok(&stream, &crate::overlay::data(req.param("place").as_deref() == Some("1"))),
+            k if crate::overlay::KINDS.contains(&k) => respond(&stream, "200 OK", "text/html; charset=utf-8", crate::overlay::PAGE.as_bytes()),
+            _ => respond(&stream, "404 Not Found", "text/plain", b""),
+        };
+    }
     if !req.path.starts_with("/api/") {
         return respond(&stream, "404 Not Found", "text/plain", b"");
     }
@@ -1241,6 +1252,40 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 Ok(it) => json_ok(&stream, &json!({"ok": true, "name": it.name, "url": it.url, "shops": it.shops.iter().take(8).map(|s| json!({"place": crate::itemfinder::short_place(&s.place), "price": s.price})).collect::<Vec<_>>()})),
                 Err(e) => json_ok(&stream, &json!({"ok": false, "msg": e.to_string()})),
             }
+        }
+        ("POST", "/api/shopping") => {
+            // Several things to buy, and the fewest stops that sell them all.
+            let names: Vec<String> = body["items"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect()).unwrap_or_default();
+            let here = crate::navigator::VIEW.lock().expect("nav view").system.clone();
+            json_ok(&stream, &json!(crate::shoplist::look_up(&data_dir(), &names, &here)))
+        }
+        ("GET", "/api/timers") => json_ok(&stream, &crate::timers::status(&data_dir())),
+        ("POST", "/api/timers") => {
+            let dir = data_dir();
+            match body["do"].as_str() {
+                Some("add") => {
+                    if crate::timers::add(&dir, body["name"].as_str().unwrap_or(""), body["secs"].as_i64().unwrap_or(0)).is_none() {
+                        return json_ok(&stream, &json!({"ok": false}));
+                    }
+                }
+                Some("cancel") => {
+                    if let Some(i) = body["id"].as_u64().filter(|i| *i > 0) {
+                        crate::timers::cancel(&dir, i as u32);
+                    }
+                }
+                Some("exec") => {
+                    let start = crate::timers::exec_start(body["what"].as_str().unwrap_or(""), body["n"].as_i64().unwrap_or(1), crate::timers::now_ms());
+                    crate::timers::set_exec(&dir, start);
+                }
+                Some("tell") => crate::timers::set_tell(&dir, body["on"].as_bool().unwrap_or(false)),
+                _ => {}
+            }
+            json_ok(&stream, &crate::timers::status(&dir))
+        }
+        ("GET", "/api/overlays") => json_ok(&stream, &json!({"base": format!("http://127.0.0.1:{PORT}/overlay/"), "key": crate::overlay::key(&data_dir()), "kinds": crate::overlay::KINDS})),
+        ("POST", "/api/overlays") => {
+            crate::overlay::renew(&data_dir());
+            json_ok(&stream, &json!({"base": format!("http://127.0.0.1:{PORT}/overlay/"), "key": crate::overlay::key(&data_dir()), "kinds": crate::overlay::KINDS}))
         }
         ("GET", "/api/plan") => {
             let pos = |k: &str| crate::navigator::place_pos(k).map(|(_, sys, p)| (sys, p));

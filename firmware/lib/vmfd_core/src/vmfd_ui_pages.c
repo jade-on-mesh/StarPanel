@@ -38,8 +38,8 @@ static struct {
     lv_obj_t *n_sys, *n_body, *n_place, *n_juris, *n_arm, *n_cs, *n_uec, *c_title, *c_giver, *c_obj, *c_prog, *c_time, *c_none;
     lv_obj_t *g_tape, *g_arrow, *g_instr, *g_to, *g_dist, *g_eta, *g_hdg, *g_msg, *g_steer, *g_st_title, *g_planet, *g_surf, *g_lat, *g_lon, *g_alt, *g_ltime, *g_sun,
         *g_route, *g_src, *g_cs, *g_compass, *g_pic, *g_credit, *g_card, *g_zone, *g_here, *g_layer, *g_pois, *g_rd;
-    lv_obj_t *pk, *g_stat, *g_stat_p, *pk_list, *pk_title, *pk_cats[8], *pk_rows[8], *pk_name[8], *pk_dist[8], *pk_fav, *pk_layer, *pk_pois;
-    lv_obj_t *p_fps, *p_frame, *p_gpu, *p_main, *p_render, *p_ping, *p_loss, *p_srv, *p_vram, *p_shard, *p_off, *p_region, *p_up, *p_cig;
+    lv_obj_t *pk, *g_stat, *g_stat_p, *pk_list, *pk_title, *pk_cats[12], *pk_rows[8], *pk_name[8], *pk_dist[8], *pk_fav, *pk_layer, *pk_pois;
+    lv_obj_t *p_fps, *p_frame, *p_gpu, *p_main, *p_render, *p_ping, *p_loss, *p_srv, *p_vram, *p_shard, *p_off, *p_tmr, *p_region, *p_up, *p_cig;
     lv_obj_t *v_body, *v_inj, *qt_spare;
     lv_obj_t *h_mode1, *h_mode2, *h_spd_bar, *h_spd, *h_g, *h_ab, *h_h, *h_ab_bar, *h_decoy, *h_noise, *h_dsq, *h_nsq;
     lv_obj_t *f_h2_arc, *f_qt_arc, *f_h2_val, *f_qt_val, *t_scale, *t_val, *t_unit;
@@ -2074,6 +2074,191 @@ static void body_draw_cb(lv_event_t *e) {
     lv_draw_label(layer, &t, &ta);
 }
 
+// ---- Sheets: a pop-up over the page, closed by its button, a tap outside or a page change --------
+static lv_obj_t *s_sheet;
+static void sheet_close(void) {
+    if (s_sheet) { lv_obj_delete_async(s_sheet); s_sheet = NULL; }
+}
+static void sheet_close_cb(lv_event_t *e) { (void)e; sheet_close(); }
+static lv_obj_t *sheet_open(const char *title, uint32_t edge) {
+    sheet_close();
+    lv_area_t a;
+    lv_obj_update_layout(s_content);
+    lv_obj_get_coords(s_content, &a);
+    s_sheet = ui_box(lv_layer_top());
+    lv_obj_add_flag(s_sheet, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_pos(s_sheet, a.x1, a.y1);
+    lv_obj_set_size(s_sheet, lv_area_get_width(&a), lv_area_get_height(&a));
+    lv_obj_set_style_bg_color(s_sheet, C(T->bg), 0);
+    lv_obj_set_style_bg_opa(s_sheet, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(s_sheet, 2, 0);
+    lv_obj_set_style_border_color(s_sheet, C(edge), 0);
+    lv_obj_set_style_radius(s_sheet, T->radius, 0);
+    lv_obj_set_style_pad_all(s_sheet, g_compact ? 6 : 12, 0);
+    lv_obj_set_style_pad_row(s_sheet, g_compact ? 6 : 10, 0);
+    lv_obj_set_flex_flow(s_sheet, LV_FLEX_FLOW_COLUMN);
+    lv_obj_t *head = ui_row(s_sheet, UI_PAD);
+    lv_obj_set_width(head, LV_PCT(100));
+    lv_obj_set_flex_align(head, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    ui_label(head, F.body, T->text, ui_up(title));
+    lv_obj_t *x = ui_nav_btn(head, "Close", sheet_close_cb, NULL, false);
+    lv_obj_set_size(x, g_compact ? 74 : 110, g_compact ? 26 : 36);
+    lv_obj_t *body = ui_box(s_sheet);
+    lv_obj_set_width(body, LV_PCT(100));
+    lv_obj_set_flex_grow(body, 1);
+    return body;
+}
+
+// The game's emotes. The bridge plays them the way the game takes them: your own key for one if
+// you've set it, else the emote's chat command.
+static const char *const EMOTES[] = {"wave", "salute", "greet", "agree", "disagree", "dance", "cheer", "clap", "laugh", "bow", "point", "come",
+                                     "wait", "attention", "atease", "sit", "sleep", "whistle", "flex", "flirt", "chicken", "bored", "blah", "burp",
+                                     "gasp", "cry", "angry", "failure", "gloat", "taunt", "threaten", "smell", "rude", "launch"};
+static void emote_cb(lv_event_t *e) {
+    char a[32];
+    snprintf(a, sizeof a, "emote_%s", EMOTES[(int)(intptr_t)lv_event_get_user_data(e)]);
+    vmfd_send_action(a, 0);
+}
+static void emotes_cb(lv_event_t *e) {
+    (void)e;
+    lv_obj_t *b = sheet_open("Emotes", T->accent);
+    int gap = g_compact ? 4 : 8;
+    lv_obj_set_style_pad_row(b, gap, 0);
+    lv_obj_set_style_pad_column(b, gap, 0);
+    lv_obj_set_flex_flow(b, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_add_flag(b, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scroll_dir(b, LV_DIR_VER);
+    lv_obj_update_layout(s_sheet);
+    int w = lv_obj_get_content_width(b), cols = w > 900 ? 7 : w > 520 ? 5 : w > 330 ? 4 : 3, bw = (w - gap * (cols - 1)) / cols;
+    for (int i = 0; i < (int)(sizeof EMOTES / sizeof EMOTES[0]); i++) {
+        char t[16];
+        snprintf(t, sizeof t, "%s", !strcmp(EMOTES[i], "atease") ? "at ease" : EMOTES[i]);
+        t[0] = (char)(t[0] - 32);
+        lv_obj_t *k = ui_nav_btn(b, t, emote_cb, (void *)(intptr_t)i, false);
+        lv_obj_set_size(k, bw, g_compact ? 30 : 42);
+    }
+}
+
+// ---- Under a hinged cover: eject and self-destruct. Lift the cover, then press; it falls shut by
+// itself after a few seconds, or with a tap on it.
+typedef struct { const char *action, *text; lv_obj_t *cover, *btn; int open; uint32_t at; } guard_t;
+static guard_t s_guard[2];
+static lv_timer_t *s_guard_t;
+static void guard_size(void *g, int32_t v) {
+    guard_t *q = g;
+    if (!q->cover) return;
+    q->open = v;
+    lv_obj_invalidate(lv_obj_get_parent(q->cover));
+}
+static void guard_move(guard_t *g, bool open) {
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, g);
+    lv_anim_set_exec_cb(&a, guard_size);
+    lv_anim_set_values(&a, g->open, open ? 1000 : 0);
+    lv_anim_set_duration(&a, open ? 260 : 180);
+    lv_anim_set_path_cb(&a, open ? lv_anim_path_ease_out : lv_anim_path_bounce);
+    lv_anim_start(&a);
+    g->at = open ? (vmfd_millis() | 1) : 0;
+}
+static void guard_tick(lv_timer_t *t) {
+    (void)t;
+    for (int i = 0; i < 2; i++) if (s_guard[i].cover && s_guard[i].at && vmfd_millis() - s_guard[i].at > 6000) guard_move(&s_guard[i], false);
+}
+static void guard_tap_cb(lv_event_t *e) {
+    guard_t *g = lv_event_get_user_data(e);
+    if (!g->at) { guard_move(g, true); return; }
+    // The cover's up: a tap on its lifted edge shuts it, one on the button does it.
+    lv_point_t p;
+    lv_indev_get_point(lv_indev_active(), &p);
+    lv_area_t a;
+    lv_obj_get_coords(g->cover, &a);
+    if (p.y < a.y1 + lv_area_get_height(&a) / 4 || g->open < 900) { guard_move(g, false); return; }
+    vmfd_send_action(g->action, 0);
+    guard_move(g, false);
+    ui_toast(g->text, SEV_WARNING);
+}
+static void guard_draw_cb(lv_event_t *e) {
+    guard_t *g = lv_event_get_user_data(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_coords(lv_event_get_target(e), &a);
+    int w = lv_area_get_width(&a), h = lv_area_get_height(&a);
+    lv_draw_rect_dsc_t r;
+    lv_draw_rect_dsc_init(&r);
+    // The well and the red button in it.
+    r.bg_color = lv_color_hex(0x16181C); r.radius = 8; r.border_width = 2; r.border_color = lv_color_hex(0x5A6068);
+    lv_draw_rect(layer, &r, &a);
+    int bh = h * 58 / 100, bw = w * 80 / 100;
+    lv_area_t b = {a.x1 + (w - bw) / 2, a.y1 + h * 34 / 100, a.x1 + (w + bw) / 2, a.y1 + h * 34 / 100 + bh};
+    r.bg_color = lv_color_hex(0xC4201A); r.border_color = lv_color_hex(0xFF8A80); r.radius = 12;
+    lv_draw_rect(layer, &r, &b);
+    lv_draw_label_dsc_t l;
+    lv_draw_label_dsc_init(&l);
+    l.font = g_compact ? F.body : F.value; l.color = lv_color_hex(0xFFFFFF); l.align = LV_TEXT_ALIGN_CENTER; l.text = ui_up(g->text); l.text_local = 1;
+    lv_point_t ts;
+    lv_text_get_size(&ts, l.text, l.font, 0, 0, bw - 8, LV_TEXT_FLAG_NONE);
+    lv_area_t la = {b.x1 + 4, b.y1 + (bh - ts.y) / 2, b.x2 - 4, b.y1 + (bh + ts.y) / 2};
+    lv_draw_label(layer, &l, &la);
+    // The cover, hinged at the top: shorter as it swings up toward you.
+    int ch = h - (h * 78 / 100) * g->open / 1000;
+    lv_area_t c = {a.x1 - 2 * g->open / 1000, a.y1, a.x2 + 2 * g->open / 1000, a.y1 + ch - 1}, was = layer->_clip_area, clip;
+    if (!lv_area_intersect(&clip, &was, &c)) return;
+    r.bg_color = lv_color_hex(0xF2B705); r.border_color = lv_color_hex(0x2A2408); r.radius = 8; r.border_width = 0;
+    lv_draw_rect(layer, &r, &c);
+    layer->_clip_area = clip;
+    lv_draw_line_dsc_t s;
+    lv_draw_line_dsc_init(&s);
+    int step = g_compact ? 26 : 40;
+    s.color = lv_color_hex(0x1C1A10); s.width = step / 2;
+    for (int x = a.x1 - h; x < a.x2 + step; x += step) {
+        s.p1.x = x; s.p1.y = c.y2 + 4; s.p2.x = x + ch + 8; s.p2.y = c.y1 - 4;
+        lv_draw_line(layer, &s);
+    }
+    layer->_clip_area = was;
+    r.bg_opa = LV_OPA_TRANSP; r.border_width = 3; r.border_opa = LV_OPA_COVER;
+    lv_draw_rect(layer, &r, &c);
+    if (g->open < 500) {
+        // Its name on a plate, so it's read with the cover down.
+        int ph = ts.y + (g_compact ? 26 : 36), pw = w * 76 / 100;
+        lv_area_t p = {a.x1 + (w - pw) / 2, c.y1 + (ch - ph) / 2, a.x1 + (w + pw) / 2, c.y1 + (ch + ph) / 2};
+        r.bg_opa = LV_OPA_COVER; r.bg_color = lv_color_hex(0x14120A); r.border_width = 0; r.radius = 4;
+        lv_draw_rect(layer, &r, &p);
+        lv_area_t q = {p.x1 + 4, p.y1 + (g_compact ? 4 : 6), p.x2 - 4, p.y1 + (g_compact ? 4 : 6) + ts.y};
+        lv_draw_label(layer, &l, &q);
+        l.font = &lv_font_montserrat_12; l.color = lv_color_hex(0xF2B705); l.text = "LIFT THE COVER"; l.text_local = 0;
+        lv_area_t q2 = {p.x1 + 2, p.y2 - (g_compact ? 17 : 22), p.x2 - 2, p.y2};
+        lv_draw_label(layer, &l, &q2);
+    }
+}
+static void guard_gone_cb(lv_event_t *e) {
+    (void)e;
+    for (int i = 0; i < 2; i++) { lv_anim_delete(&s_guard[i], guard_size); s_guard[i].cover = NULL; s_guard[i].at = 0; s_guard[i].open = 0; }
+    if (s_guard_t) { lv_timer_delete(s_guard_t); s_guard_t = NULL; }
+}
+void ui_emergency_cb(lv_event_t *e) {
+    (void)e;
+    lv_obj_t *b = sheet_open("Emergency", T->warning);
+    lv_obj_set_flex_flow(b, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(b, g_compact ? 10 : 24, 0);
+    static const char *const act[2] = {"v_eject", "v_self_destruct"}, *const name[2] = {"Eject", "Self destruct"};
+    lv_obj_add_event_cb(b, guard_gone_cb, LV_EVENT_DELETE, NULL);
+    for (int i = 0; i < 2; i++) {
+        guard_t *g = &s_guard[i];
+        memset(g, 0, sizeof *g);
+        g->action = act[i];
+        g->text = name[i];
+        lv_obj_t *o = ui_box(b);
+        lv_obj_set_height(o, LV_PCT(100));
+        lv_obj_set_flex_grow(o, 1);
+        lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(o, guard_draw_cb, LV_EVENT_DRAW_MAIN, g);
+        lv_obj_add_event_cb(o, guard_tap_cb, LV_EVENT_CLICKED, g);
+        g->cover = o;
+    }
+    if (!s_guard_t) s_guard_t = lv_timer_create(guard_tick, 250, NULL);
+}
+
 static void build_self(void) {
     int gap = UI_PAD;
     lv_obj_t *cols = columns(s_content, gap);
@@ -2125,6 +2310,7 @@ static void build_self(void) {
     ui_action_btn(s_rail, "Visor wipe", "visor_wipe", NULL, BTN_TAP);
     ui_action_btn(s_rail, "mobiGlas", "mobiglas", NULL, BTN_TAP);
     ui_action_btn(s_rail, "Star map", "v_starmap", NULL, BTN_TAP);
+    ui_nav_btn(s_rail, "Emotes", emotes_cb, NULL, false);
 }
 
 static void update_self(void) {
@@ -2328,7 +2514,7 @@ static lv_obj_t *nav_pair(lv_obj_t *parent, const char *title, const lv_font_t *
 // The bridge sends eight rows of the current category and page; tapping one sets it as the
 // destination. Everything is worked out on the bridge, from StarMap's places.
 
-static const char *PK_CATS[8] = {"Near", "Mission", "Outposts", "Caves", "Wrecks", "Other", "Favs", "Bodies"};
+static const char *PK_CATS[12] = {"Near", "Mission", "Outposts", "Caves", "Wrecks", "Other", "Favs", "Bodies", "Trade", "Refine", "Heal", "Refuel"};
 
 static void pick_show(bool on);
 static void pick_update(void);
@@ -2338,6 +2524,13 @@ static void locate_cb(lv_event_t *e) {
     if (vmfd_i(VF_NAV_LOCATE, 0) == 0) { ui_toast("Type /showlocation in the game's chat", SEV_NONE); return; }
     vmfd_send_nav(1, 0);
     ui_toast("Locating", SEV_NONE);
+}
+// The star map's Services key: NAV, with the list open on places that trade.
+static bool s_pick_services;
+void ui_nav_services(void) {
+    s_pick_services = true;
+    vmfd_send_nav(3, 8);
+    ui_show_page_later(PG_NAV);
 }
 static void pick_open_cb(lv_event_t *e) { (void)e; pick_show(true); vmfd_send_nav(7, 0); }
 static void pick_close_cb(lv_event_t *e) { (void)e; pick_show(false); }
@@ -2441,7 +2634,7 @@ static void build_picker(void) {
     lv_obj_set_width(cats, LV_PCT(100));
     lv_obj_set_flex_flow(cats, LV_FLEX_FLOW_ROW_WRAP);
     lv_obj_set_style_pad_row(cats, gap, 0);
-    for (int i = 0; i < 8; i++) W.pk_cats[i] = small_btn(cats, PK_CATS[i], pick_cat_cb, (void *)(intptr_t)i, 23);
+    for (int i = 0; i < 12; i++) W.pk_cats[i] = small_btn(cats, PK_CATS[i], pick_cat_cb, (void *)(intptr_t)i, 23);
     lv_obj_t *list = ui_col(pk, gap);
     lv_obj_set_width(list, LV_PCT(100));
     lv_obj_set_flex_grow(list, 1);
@@ -2521,7 +2714,7 @@ static void pick_update(void) {
     if (strcmp(lv_label_get_text(W.pk_title), ui_up(t && *t ? t : "Destination"))) lv_obj_invalidate(W.pk_list);
     ui_set_text(W.pk_title, ui_up(t && *t ? t : "Destination"));
     int cat = vmfd_i(VF_NAV_LIST_CAT, 0), n = vmfd_i(VF_NAV_LIST_N, 0);
-    for (int i = 0; i < 8; i++) btn_sel(W.pk_cats[i], i == cat);
+    for (int i = 0; i < 12; i++) btn_sel(W.pk_cats[i], i == cat);
     for (int i = 0; i < 8; i++) {
         const char *row = i < n ? vmfd_get_s((uint16_t)(VF_NAV_LIST0 + i)) : NULL;
         char f[4][48] = {{0}};
@@ -2874,6 +3067,7 @@ static void build_nav(void) {
         }
     }
     build_picker();
+    if (s_pick_services) { s_pick_services = false; pick_show(true); }
 }
 
 static void show(lv_obj_t *o, bool on) { if (on) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN); }
@@ -3064,6 +3258,14 @@ static void update_nav(void) {
 
 // ---- PERF -----------------------------------------------------------------------------------------
 
+// Your timers and the Executive Hangar's lights, a line each (hidden with none running).
+static void timers_label(lv_obj_t *parent) {
+    W.p_tmr = ui_label(parent, g_compact ? &lv_font_montserrat_12 : &lv_font_montserrat_14, T->text, "");
+    lv_label_set_long_mode(W.p_tmr, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(W.p_tmr, LV_PCT(100));
+    lv_obj_add_flag(W.p_tmr, LV_OBJ_FLAG_HIDDEN);
+}
+
 // Origin glass list helpers: a ▼ group band and a ticked row with the value on the right.
 static void glass_band(lv_obj_t *parent, const char *title) {
     lv_obj_t *b = ui_row(parent, 6);
@@ -3137,6 +3339,7 @@ static void build_perf_origin(void) {
     W.p_off = ui_label(list, F.small, T->caution, "Turn on Game Telemetry Debug Info in the game options.");
     lv_label_set_long_mode(W.p_off, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(W.p_off, LV_PCT(100));
+    timers_label(list);
 }
 
 static void build_perf(void) {
@@ -3171,6 +3374,7 @@ static void build_perf(void) {
     W.p_off = ui_label(nw, F.body, T->caution, "Turn on Game Telemetry Debug Info in the game options to see these.");
     lv_label_set_long_mode(W.p_off, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(W.p_off, LV_PCT(100));
+    timers_label(nw);
 }
 
 static void ms_readout(lv_obj_t *r, uint16_t f) {
@@ -3184,6 +3388,20 @@ static void update_perf(void) {
     char b[32];
     float v;
     bool on = vmfd_get_f(VF_DBG_FPS, &v);
+    if (W.p_tmr) {
+        char t[300] = "";
+        size_t n = 0;
+        for (int i = 0; i < 3; i++) {
+            const char *s = vmfd_get_s((uint16_t)(VF_TMR_1 + i));
+            if (s && *s) n += (size_t)snprintf(t + n, sizeof t - n, "%s" LV_SYMBOL_BELL " %s", n ? "\n" : "", s);
+        }
+        const char *ex = vmfd_get_s(VF_TMR_EXEC);
+        int st = vmfd_i(VF_TMR_EXEC_STATE, 0);
+        if (st && ex) snprintf(t + n, sizeof t - n, "%sExec Hangar: %s", n ? "\n" : "", ex);
+        show(W.p_tmr, t[0] != 0);
+        ui_set_text(W.p_tmr, t);
+        ui_set_color(W.p_tmr, st == 2 ? T->ok : T->text);
+    }
     show(W.p_off, !on);
     if (on) { snprintf(b, sizeof b, "%.0f", v); ui_readout_set(W.p_fps, b, v < 20 ? SEV_WARNING : v < 30 ? SEV_CAUTION : SEV_OK); }
     else ui_readout_set(W.p_fps, "--", SEV_NONE);
@@ -4397,6 +4615,7 @@ void pages_build(int page, lv_obj_t *content, lv_obj_t *rail) {
     s_rail = rail;
     lv_obj_clean(content);
     lv_obj_clean(rail);
+    sheet_close();
     memset(&W, 0, sizeof W);
     shipmap_reset();
     shipmap_reset_ship();

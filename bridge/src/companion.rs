@@ -731,6 +731,13 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, mem: &mut crate
         speak(cfg, line, stop)?;
         return Ok(Some(line.to_owned()));
     }
+    // Timers and the Executive Hangar's lights: kept on this PC, no cloud brain needed.
+    if let Some(line) = crate::timers::heard(data_dir, &text) {
+        log_line("ai", &line);
+        mem.push(text, line.clone());
+        speak(cfg, &line, stop)?;
+        return Ok(Some(line));
+    }
     // "Any hostiles around?": a radar ping and what the ship knows, never made up.
     if crate::voice::hostiles_ask(&text) {
         let _ = out.send(Out::Command("scan for hostiles".into()));
@@ -756,6 +763,26 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, mem: &mut crate
     if let Some(with_date) = crew::time_ask(&text) {
         // "Local time": by the sun where you stand (worked out on this PC; nothing goes out but the words).
         let line = crew::time_answer(&text, with_date, &crate::navigator::local_time());
+        log_line("ai", &line);
+        speak(cfg, &line, stop)?;
+        mem.push(text, line.clone());
+        return Ok(Some(line));
+    }
+    // "Where can I refine this?": the nearest, from UEX's terminals and StarMap's places.
+    if let Some(want) = crate::services::ask(&text) {
+        let job = std::thread::spawn(move || crate::services::answer(want));
+        let t0 = Instant::now();
+        while !job.is_finished() && t0.elapsed() < Duration::from_millis(1300) {
+            std::thread::sleep(Duration::from_millis(40));
+        }
+        if !job.is_finished() {
+            let _ = cached(cfg, data_dir, crew::pick(data_dir, "filler", crew::FILLERS), stop);
+            set_state(3);
+        }
+        let (line, rows) = job.join().map_err(|_| anyhow!("the lookup was lost"))?;
+        if !rows.is_empty() {
+            crate::itemfinder::show_card("Nearest".into(), crate::services::words(want), rows, "UEX and StarMap".into());
+        }
         log_line("ai", &line);
         speak(cfg, &line, stop)?;
         mem.push(text, line.clone());

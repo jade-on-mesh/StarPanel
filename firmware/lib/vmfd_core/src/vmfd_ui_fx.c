@@ -1564,7 +1564,7 @@ void fx_tick(void) {
     {
         bool qt = live && veh && vmfd_i(VF_QT_STATE, 0) == 4;
         if (!qt) { s_tunnel_skip = false; s_qt_total = 0; }
-        if (qt && !s_tunnel_skip && cinematics_on() && fx_on() && s_mode == M_IDLE) set_mode(M_TUNNEL, 0);
+        if (qt && !s_tunnel_skip && cinematics_on() && fx_on() && s_mode == M_IDLE && !ui_holo_leaving()) set_mode(M_TUNNEL, 0);
         if (s_mode == M_TUNNEL && !qt) {
             set_mode(M_FLASH, 260);
             vmfd_audio_play(VMFD_SND_PAGE);

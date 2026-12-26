@@ -64,6 +64,8 @@ pub enum Cmd {
     Unwatch(Option<crate::watches::Watch>),
     /// Say what's being watched.
     ListWatches,
+    /// Set, ask about or cancel a timer, or ask about the Executive Hangar: the words said.
+    Timers(&'static str),
     /// Press several actions: (action, ms after the one before, hold ms).
     Seq(&'static [(&'static str, u16, u16)]),
     /// Flight ready, up thirty metres, gear up (takeoff.rs).
@@ -79,7 +81,7 @@ pub enum Cmd {
 impl Cmd {
     /// Whether it's a question, whose answer is said out loud.
     pub fn answers(&self) -> bool {
-        matches!(self, Cmd::Status | Cmd::WhereAmI | Cmd::Ask(_) | Cmd::ListWatches)
+        matches!(self, Cmd::Status | Cmd::WhereAmI | Cmd::Ask(_) | Cmd::ListWatches | Cmd::Timers(_))
     }
 }
 
@@ -300,6 +302,19 @@ fn build_phrases(grammar: bool) -> Vec<(&'static str, Cmd)> {
         ("scan for nearby hostiles", Ask(Question::Hostiles)),
         ("scan for enemies", Ask(Question::Hostiles)),
         ("scan for contacts", Ask(Question::Hostiles)),
+        ("set a timer for five minutes", Timers("set a timer for five minutes")),
+        ("set a timer for ten minutes", Timers("set a timer for ten minutes")),
+        ("set a timer for fifteen minutes", Timers("set a timer for fifteen minutes")),
+        ("set a timer for twenty minutes", Timers("set a timer for twenty minutes")),
+        ("set a timer for thirty minutes", Timers("set a timer for thirty minutes")),
+        ("set a timer for forty five minutes", Timers("set a timer for forty five minutes")),
+        ("set a timer for one hour", Timers("set a timer for one hour")),
+        ("set a timer for two hours", Timers("set a timer for two hours")),
+        ("how long is left on the timer", Timers("how long is left on the timer")),
+        ("cancel the timer", Timers("cancel the timer")),
+        ("cancel all timers", Timers("cancel all timers")),
+        ("when does the executive hangar open", Timers("when does the executive hangar open")),
+        ("is the executive hangar open", Timers("is the executive hangar open")),
         ("any hostiles", Ask(Question::Hostiles)),
         ("any hostiles nearby", Ask(Question::Hostiles)),
         ("any enemies nearby", Ask(Question::Hostiles)),
@@ -494,6 +509,9 @@ pub fn command_by_text(text: &str, wake: &str) -> Option<(&'static str, Cmd)> {
     // A song request: "tell the people's radio to play daft punk", "play neural link on the radio".
     if let Some(song) = radio_request_text(&t) {
         return Some(("a request to The People's Radio", Cmd::RadioRequest(Box::leak(song.into_boxed_str()))));
+    }
+    if crate::timers::about(&t) {
+        return Some(("a timer", Cmd::Timers(Box::leak(t.into_boxed_str()))));
     }
     // A numbered watch said with any number ("gear up above 250 meters").
     if let Some(c) = crate::voicecat::numbered(&t) {

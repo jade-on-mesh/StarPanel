@@ -341,6 +341,15 @@ pub fn shops_for(data_dir: &Path, what: &str) -> Result<Item> {
         return Err(anyhow!("the item finder can't be reached"));
     }
     let e = find(&items, what).cloned().ok_or_else(|| anyhow!("not in the shop listings"))?;
+    // Asked for again within the hour: the same answer, without bothering the site.
+    static KEPT: Mutex<Vec<(u64, Item)>> = Mutex::new(Vec::new());
+    {
+        let mut k = KEPT.lock().expect("kept items");
+        k.retain(|(t, _)| now_s().saturating_sub(*t) < 3600);
+        if let Some((_, it)) = k.iter().find(|(_, it)| it.id == e.id) {
+            return Ok(it.clone());
+        }
+    }
     let url = format!("{SITE}/Search/{}", e.id);
     let page = agent().get(&url).set("User-Agent", UA).call()?.into_string()?;
     let mut it = parse(&e.id, &page);
@@ -348,6 +357,7 @@ pub fn shops_for(data_dir: &Path, what: &str) -> Result<Item> {
         it.name = e.name.clone();
     }
     it.url = url;
+    KEPT.lock().expect("kept items").push((now_s(), it.clone()));
     Ok(it)
 }
 

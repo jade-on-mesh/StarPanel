@@ -42,6 +42,7 @@ mod sessions;
 mod contracts;
 mod patchcheck;
 mod outputs;
+mod overlay;
 mod cigstatus;
 mod panels;
 mod planet;
@@ -95,11 +96,14 @@ mod mining;
 mod mining_table;
 mod weapons;
 mod flasher;
+mod services;
+mod shoplist;
 mod starglance;
 // VerseGuide's card on the MSN page. Its data reaches StarScreen through VerseMFD's reviewed
 // "StarScreen touchscreens" module (VerseGuide's terms); reading VerseGuide Desktop directly is
 // development-only.
 #[cfg_attr(not(feature = "verseguide-dev"), allow(dead_code))]
+mod timers;
 mod verseguide;
 mod versemfd_link;
 mod wikelo;
@@ -678,6 +682,14 @@ async fn main() -> Result<()> {
                     (req.reply)(1);
                     continue;
                 }
+                // An emote: your own key for it if it has one, else its chat command, typed as
+                // Locate types /showlocation.
+                if let Some(cmd) = showloc::emote_command(&req.action).filter(|_| !keybinds::has_key(&req.action)) {
+                    let ok = action_keys && showloc::type_command(cmd);
+                    tracing::info!(panel = req.panel, "emote: {cmd}{}", if ok { "" } else { " (can't type into the game here)" });
+                    (req.reply)(if ok { 1 } else { status::NOT_ALLOWED });
+                    continue;
+                }
                 let (channel, allow) = game_links.read().expect("links").clone();
                 let link = channel.borrow().clone();
                 let Some(link) = link else {
@@ -1043,6 +1055,7 @@ async fn main() -> Result<()> {
     let mut stay_alive: Option<std::time::Instant> = None;
     // "Jump": waiting for the quantum drive to spool before holding engage, until this time.
     let mut jump_until: Option<std::time::Instant> = None;
+    let mut overlay_at: Option<std::time::Instant> = None;
     let mut later: std::collections::VecDeque<(std::time::Instant, &'static str, u16)> = std::collections::VecDeque::new();
     // Automatic voice commands ("gear up above fifty meters", "shields up if we're hit").
     let mut watches = watches::Watches::new();
@@ -1721,6 +1734,16 @@ async fn main() -> Result<()> {
                                 }
                             }
                         });
+                    }
+                    voice::Cmd::Timers(text) => {
+                        if let Some(line) = timers::heard(&data_dir, text) {
+                            match &companion {
+                                Some(c) => {
+                                    let _ = c.tx.send(companion::Req::Say(line));
+                                }
+                                None => v.say(&line),
+                            }
+                        }
                     }
                     voice::Cmd::Say(text) => match &companion {
                         Some(c) => {
@@ -2436,6 +2459,22 @@ async fn main() -> Result<()> {
             }
         }
         sessions.publish(&mut snap);
+        // Timers: counted for the panels; one that runs out shows as a card and is said.
+        for r in timers::tick(&data_dir, &mut snap) {
+            tracing::info!("timer: {} ({})", r.title, r.sub);
+            itemfinder::show_card(r.title, r.sub, Vec::new(), "Timers".into());
+            match (&companion, &mut voice) {
+                (Some(c), _) => {
+                    let _ = c.tx.send(companion::Req::Say(r.say));
+                }
+                (None, Some(v)) => v.say(&r.say),
+                _ => {}
+            }
+        }
+        if overlay_at.is_none_or(|t| now.duration_since(t) >= Duration::from_millis(250)) {
+            overlay_at = Some(now);
+            overlay::feed(&snap, published.link == LinkState::Live, sessions.current(now));
+        }
         snap.put(fields_gen::id::DIST_AU, wire::Value::U8(navcore::au() as u8));
         // The ship's power layout from the game files (its default loadout).
         {

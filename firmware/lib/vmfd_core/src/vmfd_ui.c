@@ -2201,6 +2201,42 @@ void ui_station_update(lv_obj_t *o) {
 }
 
 static void holo_draw_cb_(lv_event_t *e);
+
+// Into the quantum tunnel and out of it: as the jump starts your ship shoots away to a point ahead,
+// and as it ends she comes back from there. The tunnel (vmfd_ui_fx.c) waits for her to be gone.
+#define JUMP_OUT_MS 850
+#define JUMP_IN_MS 900
+static uint32_t s_jump_out, s_jump_in, s_holo_seen;
+static bool jump_step(void) {
+    static bool was, known;
+    uint32_t now = vmfd_millis();
+    bool qt = vmfd_i(VF_QT_STATE, 0) == 4 && vmfd_b(VF_VEH_PRESENT);
+    if (known && qt != was && g_settings.reserved[2]) {
+        if (qt) { s_jump_out = now | 1; s_jump_in = 0; }
+        else { s_jump_in = now | 1; s_jump_out = 0; }
+    }
+    was = qt;
+    known = true;
+    // No tunnel to follow her into (tapped away, or effects off): she comes back.
+    if (s_jump_out && now - s_jump_out > JUMP_OUT_MS + 150) { s_jump_out = 0; s_jump_in = now | 1; }
+    bool going = s_jump_out || (s_jump_in && now - s_jump_in < JUMP_IN_MS + 80);
+    if (s_jump_in && now - s_jump_in >= JUMP_IN_MS + 80) s_jump_in = 0;
+    return going;
+}
+bool ui_holo_leaving(void) {
+    uint32_t now = vmfd_millis();
+    if (now - s_holo_seen > 400) return false;   // no ship on this page
+    jump_step();
+    return s_jump_out && now - s_jump_out < JUMP_OUT_MS;
+}
+// How far away she is now: 0 here, 1 gone.
+static float jump_far(void) {
+    uint32_t now = vmfd_millis();
+    if (s_jump_out) { float t = (now - s_jump_out) / (float)JUMP_OUT_MS; return t < 1 ? t * t * t : 1; }
+    if (s_jump_in && now - s_jump_in < JUMP_IN_MS) { float t = 1 - (now - s_jump_in) / (float)JUMP_IN_MS; return t * t * t; }
+    return 0;
+}
+
 static void holo_draw_cb(lv_event_t *e) {
     g_vmfd_step = "hologram";
     holo_draw_cb_(e);
@@ -2310,6 +2346,30 @@ static void holo_draw_cb_(lv_event_t *e) {
     // Turn (yaw), tilt (pitch), then a mild perspective so the far side reads as further away.
     float yaw = h->target ? 180.0f - h->aspect : s_holo_yaw, pitch = h->target ? 28.0f : s_holo_pitch;
     float zoom = h->target ? 1.0f : s_holo_zoom;
+    if (!h->target) {
+        s_holo_seen = now_ms;
+        float far = jump_far();
+        if (far > 0) {
+            // Down the middle and up a little, with the light she leaves behind.
+            int ty = cy - r * 2 / 5;
+            lv_draw_line_dsc_t sl;
+            lv_draw_line_dsc_init(&sl);
+            sl.round_start = sl.round_end = 1;
+            for (int i = 0; i < 14; i++) {
+                float a = i * 0.4488f + 0.2f, d0 = r * (0.10f + 0.9f * (1 - far)), d1 = d0 + r * far * (0.35f + 0.05f * (i % 5));
+                int x0 = cx + (int)(cosf(a) * d0), y0 = ty + (int)(sinf(a) * d0 * 0.8f), x1 = cx + (int)(cosf(a) * d1), y1 = ty + (int)(sinf(a) * d1 * 0.8f);
+                if (x0 == x1 && y0 == y1) continue;   // LVGL can't draw a line with no length
+                sl.p1.x = x0; sl.p1.y = y0; sl.p2.x = x1; sl.p2.y = y1;
+                sl.color = C(i % 3 ? T->accent : T->text);
+                sl.width = i % 3 ? 1 : 2;
+                sl.opa = (lv_opa_t)(200 * far * (1.2f - far) / 0.36f > 255 ? 255 : 200 * far * (1.2f - far) / 0.36f);
+                lv_draw_line(layer, &sl);
+            }
+            cy += (int)((ty - cy) * far);
+            zoom *= 1 - 0.985f * far;
+            if (far > 0.985f) return;
+        }
+    }
     float ya = yaw * 0.0174533f, pa = pitch * 0.0174533f;
     float cy_ = cosf(ya), sy_ = sinf(ya), cp = cosf(pa), sp = sinf(pa);
     float k = (float)r / 127.0f * zoom * 0.95f;
@@ -2613,6 +2673,7 @@ void ui_holo_update(lv_obj_t *o) {
         uint8_t ph = (uint8_t)((vmfd_millis() / 300) & 1);
         if (warn && ph != st->pulse) { st->pulse = ph; dirty = true; }
         if (holo_fly(st)) dirty = true;
+        if (jump_step()) dirty = true;
         if (qfx_step()) dirty = true;
     } else {
         int a = (int)vmfd_f(VF_TGT_ASPECT, 0);
@@ -6709,6 +6770,7 @@ static void build_mfd_std(lv_obj_t *scr) {
 
 static void origin_after_page(void) {
     page_title_set();
+    lv_obj_update_layout(s_actions);   // on a screen just built its height isn't worked out yet
     int bh = lv_obj_get_height(s_actions);
     int bw = g_compact ? 70 : 104;
     for (uint32_t i = 0; i < lv_obj_get_child_count(s_actions); i++) {

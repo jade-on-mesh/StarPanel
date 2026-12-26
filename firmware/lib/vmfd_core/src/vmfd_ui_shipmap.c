@@ -813,6 +813,8 @@ static void vg_close_cb(lv_event_t *e) {
     s_vg_layer = NULL;
 }
 
+static void services_cb(lv_event_t *e) { (void)e; ui_nav_services(); }
+
 static void vg_open_cb(lv_event_t *e) {
     (void)e;
     if (s_vg_layer) return;
@@ -896,6 +898,9 @@ void shipmap_build_map(lv_obj_t *content, lv_obj_t *rail) {
     lv_obj_align(keys, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
     s_keys[0] = map_key_row(keys, "My location", '2', 1);
     s_keys[1] = map_key_row(keys, "System map", '1', 0);
+    lv_obj_t *svk = map_key_row(keys, "Services", 'S', 0);
+    lv_obj_remove_event_cb(svk, key_cb);
+    lv_obj_add_event_cb(svk, services_cb, LV_EVENT_CLICKED, NULL);
     lv_obj_t *vgk = map_key_row(keys, "VerseGuide", 'Q', 0);
     lv_obj_remove_event_cb(vgk, key_cb);
     lv_obj_add_event_cb(vgk, vg_open_cb, LV_EVENT_CLICKED, NULL);
@@ -1069,6 +1074,7 @@ void shipmap_build_ship(lv_obj_t *content, lv_obj_t *rail) {
     ui_action_btn_only_if_fitted(ui_action_btn(rail, "VTOL", "v_vtol_toggle", st_vtol, BTN_TAP));
     ui_action_btn_only_if_fitted(ui_action_btn(rail, "Transform", "v_transform_cycle", st_xform, BTN_TAP));
     ui_action_btn(rail, "Ping", "v_invoke_ping", NULL, BTN_HOLD);
+    ui_nav_btn(rail, "Emergency", ui_emergency_cb, NULL, false);
 }
 
 void ui_weapon_short(char *out, size_t n, const char *name) {

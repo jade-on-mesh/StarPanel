@@ -95,6 +95,19 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
 
 ## Coming next (on main, not in a release yet)
 
+- **Fixed: replay maps didn't load.** In 2.0.2 the *Terrain* and *Planet* views of a flight replay showed "no PlanetFab map" even when you had one.
+- **Two flights side by side.** Pick a second flight *Beside* the first in Flight replay: they play together, lined up by their starts or their ends, turn and zoom together, and export as one clip.
+- **Your ship flies into the tunnel.** When a jump starts, the hologram shoots away into the quantum tunnel, and comes back out of it at the other end.
+- **Emotes.** *Emotes* on the Vitals page opens all 34. The game has no telemetry for them, so StarScreen presses the key you've bound to one, or types its chat command for you, as Locate does.
+- **Eject and self-destruct, under hinged covers.** *Emergency* on the Ship page: lift the cover, then press. It falls shut by itself after six seconds.
+- **Where to trade, refine, heal or refuel.** Four new lists on NAV's *Destination* screen (and a *Services* key on the star map), nearest first; or ask your companion "where can I refine this?" From UEX's terminals and StarMap's places.
+- **Timers.** "Set a timer for ten minutes for the refinery", or in the app under Navigation; they count down on the PERF page and ring out loud. The Executive Hangar has its own: tell it once what its lights are doing, and it knows when the hangar opens.
+- **Shopping list.** In the Loadout lab: list what you want and get the fewest stops that sell all of it, at the lowest price among those, then send them to tonight's plan.
+- **Loadouts side by side.** Save loadouts and compare up to four, of one ship or several, with the best figure in each row marked.
+- **Ship service records** in the Logbook: hours, flights, jumps, landings, time in combat and more, for each ship you've flown.
+- **Session cards.** *Card* beside a session makes a picture of it to share.
+- **Stream overlays.** Options › Tools has addresses for OBS browser sources: flight, radio, session, contract, timers, or all of them. Your place is left out unless you turn it on, so viewers can't follow you.
+- **Buttons came out flat** on some pages of the game-style themes when a panel started on them: fixed.
 - **3D space stations.** At a station, NAV and the star map show the station itself, drawn in lines like the ships: turn it with a finger, zoom with + and −. Its landing pads are marked with their size, and with the number painted on them where the game's data gives one (Pyro and Nyx; Stanton's pads have none). 105 stations and bases are in, from Port Tressler and the rest stops to Grim HEX and Levski, each worked out on your PC from your own game files the first time you're there (up to a minute), then kept.
 - **Fly down to the ground.** + on the star map's globe now takes you closer and closer, down to 8 km across, with the names of the places round you coming up as you go and a scale bar. With a PlanetFab map of the body, the ground gets sharper on the way; without one it's StarScreen's own drawing. Drag to look round, and the reset button brings you back.
 - **Your companion answers when you ask where you are.** She'd say "On it." and then nothing: "where are we" only opened the NAV page, and an answer waiting its turn could be cleared away with old listening requests. Now "where are we" is answered out loud, waiting answers are kept, she no longer says "Done." before one, and if her brain or voice can't be reached she still gives you the place's name.

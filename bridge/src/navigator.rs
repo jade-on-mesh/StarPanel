@@ -70,7 +70,7 @@ impl Cmd {
         Some(match op {
             1 => Cmd::Locate,
             2 => Cmd::Pick(arg.max(0) as usize),
-            3 => Cmd::Category(arg.clamp(0, 7) as u8),
+            3 => Cmd::Category(arg.clamp(0, 11) as u8),
             4 => Cmd::Page(arg as i32),
             10 => Cmd::Scroll(arg as i32),
             5 => Cmd::Clear,
@@ -256,7 +256,7 @@ impl Navigator {
                 }
             }
             Cmd::Category(k) => {
-                self.cat = k.min(7);
+                self.cat = k.min(11);
                 self.top = 0;
                 self.list_dirty = true;
             }
@@ -843,6 +843,7 @@ impl Navigator {
         let group = |planet: &str| planet.trim_end_matches(|c: char| c.is_ascii_digit() || c == '_').to_lowercase();
         let fav: std::collections::HashSet<i64> = self.mine.favourites.iter().copied().collect();
         let mut cands: Vec<Target> = Vec::new();
+        let mut offers: HashMap<i64, u8> = HashMap::new();
         let on_body = |p: &&Poi| match (&body, &system) {
             (Some(b), _) if data.container(b).is_some_and(|c| c.body.is_surface()) => p.planet.eq_ignore_ascii_case(b),
             (_, Some(s)) => p.system.eq_ignore_ascii_case(s),
@@ -878,6 +879,22 @@ impl Navigator {
                 }
             }
             2..=5 => cands.extend(data.pois.iter().filter(on_body).filter(|p| p.category() == self.cat).map(|p| Target::Poi(p.id))),
+            // Services: anywhere in the system, nearest first.
+            8..=11 => {
+                let want = crate::services::of_category(self.cat).unwrap_or(0);
+                match crate::services::sites() {
+                    Some(sites) => {
+                        for p in data.pois.iter().filter(|p| system.as_ref().is_none_or(|s| p.system.eq_ignore_ascii_case(s))) {
+                            let has = crate::services::at(p, &sites);
+                            if has & want != 0 {
+                                offers.insert(p.id, has);
+                                cands.push(Target::Poi(p.id));
+                            }
+                        }
+                    }
+                    None => self.list_hint = "Getting UEX's list of services".into(),
+                }
+            }
             6 => cands.extend(self.mine.favourites.iter().map(|&n| Target::Poi(n))),
             _ => cands.extend(
                 data.containers
@@ -911,6 +928,7 @@ impl Navigator {
         for (t, d) in &shown {
             let (name, kind, is_fav) = match t {
                 Target::Poi(n) => match data.poi(*n) {
+                    Some(p) if offers.contains_key(n) => (p.name.clone(), crate::services::words(offers[n]), fav.contains(n)),
                     Some(p) => (p.name.clone(), if self.cat == 0 || self.cat >= 6 { short_kind(p) } else { p.planet.clone() }, fav.contains(n)),
                     None => (format!("Place {n}"), String::new(), true),
                 },
@@ -922,10 +940,10 @@ impl Navigator {
             let mut name = name.replace('|', "/");
             name = truncate_utf8(&name, 34).to_owned();
             let dist = d.map(nc::fmt_dist).unwrap_or_else(|| "--".into());
-            rows.push(truncate_utf8(&format!("{name}|{dist}|{}|{}", truncate_utf8(&kind.replace('|', "/"), 14), if is_fav { 1 } else { 0 }), 62).to_owned());
+            rows.push(truncate_utf8(&format!("{name}|{dist}|{}|{}", truncate_utf8(&kind.replace('|', "/"), if self.cat >= 8 { 22 } else { 14 }), if is_fav { 1 } else { 0 }), 62).to_owned());
         }
         let title = if self.total == 0 {
-            if data.pois.is_empty() { "Getting StarMap's places…".to_owned() } else { format!("{}: nothing here", CATEGORIES[self.cat as usize]) }
+            if data.pois.is_empty() { "Getting StarMap's places".to_owned() } else { format!("{}: nothing here", CATEGORIES[self.cat as usize]) }
         } else {
             let a = self.top + 1;
             let head = match (&h, &anchor, &system) {
@@ -935,7 +953,7 @@ impl Navigator {
             };
             format!("{} {}-{} of {}", head, a, a + rows.len() - 1, self.total)
         };
-        self.list_title = if self.cat == 1 && !self.list_hint.is_empty() { std::mem::take(&mut self.list_hint) } else { self.list_hint.clear(); title };
+        self.list_title = if (self.cat == 1 || (self.cat >= 8 && self.total == 0)) && !self.list_hint.is_empty() { std::mem::take(&mut self.list_hint) } else { self.list_hint.clear(); title };
         self.list_rows = rows.join("\n");
     }
 
@@ -1363,6 +1381,21 @@ pub fn nearest_of(kinds: &[String], limit: usize) -> Vec<(String, String, Option
         _ => std::cmp::Ordering::Equal,
     });
     out.into_iter().take(limit).map(|x| x.1).collect()
+}
+
+/// The nearest places in your system that offer a service (services.rs): name, distance.
+pub fn nearest_service(want: u8, sites: &[crate::services::Site], limit: usize) -> Vec<(String, Option<String>)> {
+    let data = DATA.lock().expect("starmap");
+    let view = VIEW.lock().expect("nav view").clone();
+    let mut out: Vec<(Option<f64>, String)> = data
+        .pois
+        .iter()
+        .filter(|p| view.system.is_empty() || p.system.eq_ignore_ascii_case(&view.system))
+        .filter(|p| crate::services::at(p, sites) & want != 0)
+        .map(|p| (data.container(&p.planet).and_then(|c| view.pos.map(|pos| nc::dist(pos, nc::to_system_m(&c.body, p.local_km, view.at)))), p.name.clone()))
+        .collect();
+    out.sort_by(|a, b| a.0.unwrap_or(f64::MAX).total_cmp(&b.0.unwrap_or(f64::MAX)));
+    out.into_iter().take(limit).map(|(d, n)| (n, d.map(nc::fmt_dist))).collect()
 }
 
 /// The StarMap kind and name of the place you're at (or nearest to, within 2 km), if known.
