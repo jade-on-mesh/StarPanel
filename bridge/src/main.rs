@@ -34,6 +34,7 @@ mod sounds;
 mod replay3d;
 mod career;
 mod a11y;
+mod actions;
 mod combat;
 mod debrief;
 mod sessions;
@@ -654,7 +655,8 @@ async fn main() -> Result<()> {
         let game_links = Arc::clone(&game_links);
         let action_keys = !args.no_action_keys;
         tokio::spawn(async move {
-            while let Some(req) = act_rx.recv().await {
+            while let Some(mut req) = act_rx.recv().await {
+                req.action = actions::current(&req.action).to_owned();
                 // The radio page's buttons: StarScreen's own, not the game's.
                 if let Some(op) = req.action.strip_prefix("starscreen_radio_") {
                     let dd = paths::data_dir();
@@ -682,8 +684,9 @@ async fn main() -> Result<()> {
                     continue;
                 };
                 let allowed = allow.borrow().clone();
-                match allowed {
+                match &allowed {
                     Some(list) if list.is_empty() => {
+                        tell(&req.panel, status::ACTIONS_OFF);
                         (req.reply)(status::ACTIONS_OFF);
                         continue;
                     }
@@ -706,6 +709,7 @@ async fn main() -> Result<()> {
                             }
                             Ok(Err(e)) => {
                                 tracing::warn!(panel = req.panel, action = req.action, "action is not in the game's allowlist, and no key: {e}");
+                                tell(&req.panel, status::NOT_ALLOWED);
                                 (req.reply)(status::NOT_ALLOWED);
                             }
                             Err(_) => (req.reply)(status::NOT_ALLOWED),
@@ -714,7 +718,9 @@ async fn main() -> Result<()> {
                     }
                     _ => {}
                 }
-                let hold = (req.hold_ms > 0).then_some(u32::from(req.hold_ms.min(10_000)));
+                // Only some actions may be held; the rest are refused outright if asked to.
+                let holdable = allowed.as_ref().is_some_and(|l| l.iter().any(|a| a.action_name == req.action && a.holdable));
+                let hold = (req.hold_ms > 0 && holdable).then_some(u32::from(req.hold_ms.min(10_000)));
                 let code = match trigger_game_action(&link, &req.action, hold).await {
                     Ok(s) => {
                         if s as u8 == 1 {
@@ -728,6 +734,10 @@ async fn main() -> Result<()> {
                         5
                     }
                 };
+                if code != 1 {
+                    tracing::warn!(panel = req.panel, action = req.action, code, "the game didn't carry out the action (2 unknown, 3 not from this seat or mode, 4 too soon, 5 failed, 6 can't be held, 7 blocked now)");
+                }
+                tell(&req.panel, code);
                 (req.reply)(code);
             }
         });
@@ -1105,10 +1115,28 @@ async fn main() -> Result<()> {
                 if names.len() != actions_logged {
                     actions_logged = names.len();
                     let _ = std::fs::write(data_dir.join("game_actions.txt"), names.join("\n"));
-                    let missing: Vec<&str> = voice::phrases().iter().filter_map(|(_, c)| match c { voice::Cmd::Action { action, .. } => Some(*action), _ => None }).filter(|a| !names.iter().any(|n| n == a)).collect();
-                    if !missing.is_empty() {
-                        tracing::info!(?missing, "voice command actions the game doesn't take over telemetry (their keys are pressed instead)");
-                    }
+                    // Every command, checked against this game: taken over telemetry, else by key.
+                    let used: std::collections::BTreeSet<&str> = voice::phrases()
+                        .iter()
+                        .filter_map(|(_, c)| match c {
+                            voice::Cmd::Action { action, want, .. } => Some(want.and_then(|w| actions::set_to(action, w)).unwrap_or(action)),
+                            voice::Cmd::Hold { action, .. } => Some(*action),
+                            _ => None,
+                        })
+                        .chain(["v_set_missile_mode", "v_weapon_launch_missile", "v_strafe_up", "v_toggle_qdrive_engagement"])
+                        .map(actions::current)
+                        .filter(|a| !names.iter().any(|n| n == a))
+                        .collect();
+                    std::thread::spawn({
+                        let used: Vec<String> = used.into_iter().map(str::to_owned).collect();
+                        move || {
+                            let (by_key, none): (Vec<_>, Vec<_>) = used.into_iter().partition(|a| keybinds::has_key(a));
+                            tracing::info!(?by_key, "commands the game doesn't take over telemetry: their keys are pressed");
+                            if !none.is_empty() {
+                                tracing::warn!(?none, "commands with no key in your game settings: they can't work until you bind them");
+                            }
+                        }
+                    });
                 }
             }
         }
@@ -1700,7 +1728,7 @@ async fn main() -> Result<()> {
                     },
                     voice::Cmd::Jump => {
                         // Quantum mode first if the drive isn't spooling or spooled yet, then engage
-                        // is held (B) once it's spooled (or after 15 s, when it's tried anyway).
+                        // is pressed once it's spooled (or after 15 s, when it's tried anyway).
                         let spool = match live.get(fields_gen::id::QT_SPOOL) {
                             wire::Value::F32(v) => *v,
                             _ => 0.0,
@@ -1736,7 +1764,7 @@ async fn main() -> Result<()> {
                         // Decoy, noise, decoy, noise…: a quarter second apart, so each is its own press.
                         later.clear();
                         for k in 0..6u64 {
-                            let action = if k % 2 == 0 { "v_weapon_launch_decoy" } else { "v_weapon_launch_noise" };
+                            let action = if k % 2 == 0 { "v_weapon_countermeasure_decoy_launch" } else { "v_weapon_countermeasure_noise_launch" };
                             later.push_back((now + Duration::from_millis(250 * k), action, 0));
                         }
                     }
@@ -1786,10 +1814,13 @@ async fn main() -> Result<()> {
                     },
                     voice::Cmd::Ask(q) => v.say(&voice::answer(q, &live)),
                     voice::Cmd::Action { action, field, want } => {
-                        if want.is_some_and(|w| field != 0 && voice::already(&live, field, w)) {
+                        // Said one way ("gear down"): the action that sets it, whatever it is now.
+                        // Only where the game can't, it's flipped, if it isn't that way already.
+                        let set = want.and_then(|w| actions::set_to(action, w));
+                        if set.is_none() && want.is_some_and(|w| field != 0 && voice::already(&live, field, w)) {
                             continue;
                         }
-                        let req = ActionRequest { panel: "voice".into(), action: action.to_owned(), hold_ms: 0, reply: Box::new(|_| {}) };
+                        let req = ActionRequest { panel: "voice".into(), action: set.unwrap_or(action).to_owned(), hold_ms: 0, reply: Box::new(|_| {}) };
                         let _ = act_tx.try_send(req);
                     }
                 }
@@ -1808,7 +1839,7 @@ async fn main() -> Result<()> {
             } else if alt.is_some_and(|a| a < h as f32) {
                 gear_armed = None;
                 tracing::info!("voice: below {h} m, gear down");
-                let req = ActionRequest { panel: "voice".into(), action: "v_toggle_landing_system".into(), hold_ms: 0, reply: Box::new(|_| {}) };
+                let req = ActionRequest { panel: "voice".into(), action: "v_deploy_landing_system".into(), hold_ms: 0, reply: Box::new(|_| {}) };
                 let _ = act_tx.try_send(req);
                 match &companion {
                     Some(c) => {
@@ -1885,13 +1916,13 @@ async fn main() -> Result<()> {
             if spool >= 0.99 || now >= until {
                 jump_until = None;
                 tracing::info!("voice: engaging the quantum drive (spool {spool:.2})");
-                let req = ActionRequest { panel: "voice".into(), action: "v_toggle_qdrive_engagement".into(), hold_ms: 1500, reply: Box::new(|_| {}) };
+                let req = ActionRequest { panel: "voice".into(), action: "v_toggle_qdrive_engagement".into(), hold_ms: 0, reply: Box::new(|_| {}) };
                 let _ = act_tx.try_send(req);
             }
         }
         if missile_at.is_some_and(|t| now >= t) {
             missile_at = None;
-            let req = ActionRequest { panel: "voice".into(), action: "v_weapon_launch_missile".into(), hold_ms: 250, reply: Box::new(|_| {}) };
+            let req = ActionRequest { panel: "voice".into(), action: "v_weapon_launch_missile".into(), hold_ms: 400, reply: Box::new(|_| {}) };
             let _ = act_tx.try_send(req);
         }
 
@@ -2427,6 +2458,15 @@ async fn main() -> Result<()> {
     tokio::time::sleep(Duration::from_millis(200)).await;
     drop(source);
     Ok(())
+}
+
+/// Says why a spoken command didn't happen (a panel's button shows it on the panel).
+fn tell(panel: &str, code: u8) {
+    if panel == "voice" {
+        if let Some(line) = actions::why_not(code) {
+            *voice::SAY_LATER.lock().expect("say later") = Some(line.to_owned());
+        }
+    }
 }
 
 /// Carries out what the take-off asks for. What it says goes out as an answer that came back.

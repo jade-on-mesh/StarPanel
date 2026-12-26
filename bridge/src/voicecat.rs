@@ -157,6 +157,9 @@ fn target(t: &str) -> Option<Cmd> {
     if t == "watches" {
         return Some(Cmd::ListWatches);
     }
+    if t == "jump" {
+        return Some(Cmd::Jump);
+    }
     if t == "takeoff" {
         return Some(Cmd::Takeoff);
     }
@@ -229,6 +232,11 @@ pub fn parse_catalog(text: &str) -> Catalog {
                 }
                 if seen.insert(p.clone()) {
                     let p = leak(p);
+                    // "Gear out" is down, not whatever it isn't now.
+                    let cmd = match &cmd {
+                        Cmd::Action { action, want: None, .. } => Cmd::Action { action, field: 0, want: crate::actions::direction(action, p) },
+                        c => c.clone(),
+                    };
                     if g < GRAMMAR_PER_PATTERN {
                         grammar.push((p, cmd.clone()));
                         g += 1;

@@ -272,7 +272,7 @@ impl Watches {
             match a.watch {
                 GearUpAbove => {
                     if in_veh && gear_down && landed == Some(false) && vsi > 0.5 && alt.is_some_and(|h| h > a.value as f32) {
-                        out.push(Fx::Press("v_toggle_landing_system", 0));
+                        out.push(Fx::Press("v_retract_landing_system", 0));
                         out.push(Fx::Say("Gear up.".into()));
                         done.push(i);
                     }
@@ -285,7 +285,7 @@ impl Watches {
                     }
                     if low && !gear_down && !a.flag {
                         a.flag = true;
-                        out.push(Fx::Press("v_toggle_landing_system", 0));
+                        out.push(Fx::Press("v_deploy_landing_system", 0));
                         out.push(Fx::Say("Gear down.".into()));
                     }
                 }
@@ -294,9 +294,9 @@ impl Watches {
                     if let (true, Some(v), Some(h)) = (in_veh, u8v(s, id::VTOL), alt) {
                         let on = matches!(v, 2 | 3);
                         if !on && h < a.value as f32 && landed == Some(false) {
-                            out.push(Fx::Press("v_ifcs_vtol_on", 0));
+                            out.push(Fx::Press("v_vtol_on", 0));
                         } else if on && h > a.value as f32 + 50.0 {
-                            out.push(Fx::Press("v_ifcs_vtol_off", 0));
+                            out.push(Fx::Press("v_vtol_off", 0));
                         }
                     }
                 }
@@ -322,8 +322,8 @@ impl Watches {
                     let ready = a.since.is_none_or(|t| now.duration_since(t) > Duration::from_secs(4));
                     if in_veh && incoming && ready {
                         a.since = Some(now);
-                        out.push(Fx::Press("v_weapon_launch_decoy", 0));
-                        out.push(Fx::Press("v_weapon_launch_noise", 0));
+                        out.push(Fx::Press("v_weapon_countermeasure_decoy_launch", 0));
+                        out.push(Fx::Press("v_weapon_countermeasure_noise_launch", 0));
                     }
                 }
                 WeaponsHotOutside => {
@@ -372,7 +372,7 @@ impl Watches {
                 }
                 JumpWhenSpooled => {
                     if f32v(s, id::QT_SPOOL).is_some_and(|v| v >= 0.99) {
-                        out.push(Fx::Press("v_toggle_qdrive_engagement", 1500));
+                        out.push(Fx::Press("v_toggle_qdrive_engagement", 0));
                         done.push(i);
                     }
                 }
@@ -491,7 +491,7 @@ mod tests {
         let low = snap(&[(id::VEH_PRESENT, Value::Bool(true)), (id::GEAR, Value::U8(3)), (id::LANDED, Value::Bool(false)), (id::VSI, Value::F32(3.0)), (id::RADAR_ALT, Value::F32(30.0))]);
         assert!(w.tick(&low, t, 0).is_empty());
         let high = snap(&[(id::VEH_PRESENT, Value::Bool(true)), (id::GEAR, Value::U8(3)), (id::LANDED, Value::Bool(false)), (id::VSI, Value::F32(3.0)), (id::RADAR_ALT, Value::F32(60.0))]);
-        assert!(w.tick(&high, t, 0).contains(&Fx::Press("v_toggle_landing_system", 0)));
+        assert!(w.tick(&high, t, 0).contains(&Fx::Press("v_retract_landing_system", 0)));
         assert!(w.active().is_empty(), "one-off");
     }
 

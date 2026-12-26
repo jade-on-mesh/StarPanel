@@ -4,14 +4,14 @@
 
 # ---- Landing gear, VTOL, landing --------------------------------------------------------------
 v_toggle_landing_system | [toggle] [the] (landing gear|gear|landing system|landing struts|undercarriage) ; (deploy|lower|drop|extend) [the] (landing gear|gear|landing struts|undercarriage|legs) ; (raise|retract|stow|pull up) [the] (landing gear|gear|landing struts|undercarriage|legs) ; (gear|landing gear|legs) (up|down|out|in) ; wheels (up|down)
-v_ifcs_vtol_on | (vtol|v tol|vertical thrusters|hover mode) (on|online) ; (engage|enable|activate|switch to) [the] (vtol|v tol|vertical thrusters|hover mode) ; prepare (vtol|hover mode) for (landing|takeoff|take off)
-v_ifcs_vtol_off | (vtol|v tol|vertical thrusters|hover mode) (off|offline) ; (disengage|disable|deactivate) [the] (vtol|v tol|vertical thrusters|hover mode) ; (back to|switch to) (normal|forward) flight
+v_vtol_on | (vtol|v tol|vertical thrusters|hover mode) (on|online) ; (engage|enable|activate|switch to) [the] (vtol|v tol|vertical thrusters|hover mode) ; prepare (vtol|hover mode) for (landing|takeoff|take off)
+v_vtol_off | (vtol|v tol|vertical thrusters|hover mode) (off|offline) ; (disengage|disable|deactivate) [the] (vtol|v tol|vertical thrusters|hover mode) ; (back to|switch to) (normal|forward) flight
 v_vtol_toggle | toggle [the] (vtol|v tol|vertical thrusters|hover mode)
 v_atc_request | (request|ask for|call for) (landing|docking|departure|takeoff|take off|launch) [clearance|permission] ; (call|contact|hail) (atc|air traffic control|the tower|traffic control|landing control|docking control) ; (request|ask) (a|for a) (pad|hangar|landing pad) ; (open|give me) (atc|air traffic control)
 v_toggle_docking_request | (request|start|begin) docking ; dock (with|at) (the|that) (station|port|ship) ; (docking|dock) (mode|request)
 takeoff | (take off|takeoff|lift off|liftoff|launch|depart) ; (take|lift) (us|her) (up|off) ; let's (take off|lift off)
 seq:v_flightready,v_atc_request@4000 | (get|make) [the] ship ready for (launch|takeoff|take off|departure) ; prepare [the ship] for (launch|takeoff|take off|departure) ; (ready|prep) (the ship|for launch|for takeoff) ; let's (get going|head out|get out of here)
-seq:v_power_toggle,pl_exit@1500/900 | (i'm|i am) (leaving|getting off) the ship ; (power down|shut down|shut everything down) and (get out|get up|leave|disembark) ; (i'm|i am) (heading|going) out ; emergency (exit|egress)
+seq:v_power_set_off,pl_exit@1500/900 | (i'm|i am) (leaving|getting off) the ship ; (power down|shut down|shut everything down) and (get out|get up|leave|disembark) ; (i'm|i am) (heading|going) out ; emergency (exit|egress)
 
 # ---- Flight systems (IFCS) ----------------------------------------------------------------------
 v_ifcs_vector_decoupling_toggle | (decouple|decoupled|uncouple|recouple|couple|re couple) ; (decoupled|coupled|decoupling|coupling) [mode] (on|off) ; (toggle|switch) (decoupled|coupled|decoupling|coupling) [mode] ; flight assist (on|off|toggle) ; (go|switch to) (decoupled|coupled) [mode]
@@ -57,8 +57,8 @@ v_engineering_assignment_reset | (balance|equalize|even out|reset|normalize|leve
 v_set_guns_mode | (guns|gun|weapons|combat|fighting) mode ; (switch|go|change) to (guns|gun|weapons|combat) [mode] ; (ready|arm) [the] guns ; guns (up|out|ready)
 v_set_missile_mode | (missile|missiles|torpedo|torpedoes) mode ; (switch|go|change) to (missiles|missile mode|torpedoes) ; (ready|arm|prepare) [the] (missiles|torpedoes) ; missiles (ready|up|armed)
 v_weapon_launch_missile | (fire|launch|loose|send) [a|the] (missile|missiles|torpedo|torpedoes) ; (missile|missiles|torpedo) (away|out|launch) ; fox (two|three) ; (send it|let it fly)
-v_weapon_launch_decoy | (fire|launch|drop|deploy|pop|release) [a|some|the] (decoy|decoys|flare|flares) ; (decoy|decoys|flare|flares) (out|away|now) ; (flare|flares) (them|it)
-v_weapon_launch_noise | (fire|launch|drop|deploy|pop|release) [a|some|the] (noise|chaff|noise field|jammer|jamming) ; (noise|chaff) (out|away|now) ; (jam them|jam it|throw noise)
+v_weapon_countermeasure_decoy_launch | (fire|launch|drop|deploy|pop|release) [a|some|the] (decoy|decoys|flare|flares) ; (decoy|decoys|flare|flares) (out|away|now) ; (flare|flares) (them|it)
+v_weapon_countermeasure_noise_launch | (fire|launch|drop|deploy|pop|release) [a|some|the] (noise|chaff|noise field|jammer|jamming) ; (noise|chaff) (out|away|now) ; (jam them|jam it|throw noise)
 v_weapon_gimbals_state_toggle | [toggle] [the] (gimbals|gimbal|gimbal lock|gun gimbals) ; (lock|unlock|free|fix|release) [the] (gimbals|gimbal|guns) ; (gimbals|gimbal) (locked|unlocked|free|fixed|on|off) ; (fixed|gimbaled|gimballed) (guns|weapons|mode)
 v_weapon_staggered_fire_toggle | [toggle] (staggered|combined|alternating|linked) fire ; (switch to|use) (staggered|combined|alternating|linked) fire ; (stagger|link) (the|my) guns ; fire (sequence|mode) toggle
 v_weapon_pip_toggle_lead_lag | (lead|lag) pips ; (pips|pip) to (lead|lag) ; (toggle|switch) (lead|lag) [pips|pip]
@@ -86,7 +86,7 @@ v_set_scan_mode | (scan|scanning|scanner|radar) mode ; (switch|go|change) to (sc
 v_set_mining_mode | (mining|miner|extraction) mode ; (switch|go|change) to (mining|extraction) [mode] ; (ready|deploy|open) [the] mining (laser|head|arm) ; (let's|time to) mine
 v_set_salvage_mode | (salvage|salvaging|scraping) mode ; (switch|go|change) to (salvage|salvaging|scraping) [mode] ; (ready|deploy|open) [the] (salvage|scraper) (heads|arm|beam) ; (let's|time to) (salvage|scrape)
 v_set_quantum_mode | (prepare|get ready|stand by) (to|for) (jump|quantum|quantum travel|warp|the jump) ; (spool|charge|warm up|prime) [the] (quantum|quantum drive|jump drive|drive) ; quantum (mode|ready|standby) ; (switch|go) to quantum [mode]
-hold:v_toggle_qdrive_engagement:1500 | (engage|initiate|start) [the] (quantum drive|quantum|qt|quantum travel) ; (go|hit it|punch it) quantum ; (make the|commence the) (jump|quantum jump) now
+jump | (engage|initiate|start) [the] (quantum drive|quantum|qt|quantum travel) ; (go|hit it|punch it) quantum ; (make the|commence the) (jump|quantum jump) now
 
 # ---- Mining and salvage --------------------------------------------------------------------------
 v_toggle_mining_laser_type | (switch|swap|change|toggle) [the] (mining laser|laser|beam) [type|mode] ; (fracture|extraction|extract) (mode|beam|laser) ; (switch|go) to (fracture|extraction|extract)

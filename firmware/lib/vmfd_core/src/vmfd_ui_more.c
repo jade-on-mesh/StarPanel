@@ -640,8 +640,8 @@ static void build_cmbt(void) {
     hide_overflow(nums);
 
     ui_action_btn(s_rail, "Cycle target", "v_target_cycle_hostile_fwd", NULL, BTN_TAP);
-    ui_action_btn(s_rail, "Decoy", "v_weapon_launch_decoy", NULL, BTN_TAP);
-    ui_action_btn(s_rail, "Noise", "v_weapon_launch_noise", NULL, BTN_TAP);
+    ui_action_btn(s_rail, "Decoy", "v_weapon_countermeasure_decoy_launch", NULL, BTN_TAP);
+    ui_action_btn(s_rail, "Noise", "v_weapon_countermeasure_noise_launch", NULL, BTN_TAP);
 }
 
 static float subsys(const char *s, const char *name) {

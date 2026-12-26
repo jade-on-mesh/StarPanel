@@ -111,6 +111,9 @@ mod tests {
         assert_eq!(vk_codes("f5"), Some(vec![0x74]));
         assert_eq!(vk_codes(""), None);
         assert_eq!(vk_codes("mouse1"), None);
+        assert_eq!(press_codes("f6+lalt"), Some(vec![0xA4, 0x75]));
+        assert_eq!(press_codes("mouse1"), Some(vec![0x01]));
+        assert_eq!(press_codes(" "), None);
     }
 }
 
@@ -161,13 +164,40 @@ pub fn default_key(action: &str) -> Option<String> {
     d.as_ref().and_then(|(_, m)| m.get(action).cloned())
 }
 
+/// Codes to press for a game input, mouse buttons too, the modifiers first: "f6+lalt" pressed in
+/// that order would be F6 on its own.
+fn press_codes(input: &str) -> Option<Vec<i32>> {
+    let parts: Vec<String> = input.trim().split('+').map(|t| t.trim().to_ascii_lowercase()).collect();
+    let mut out = Vec::new();
+    for t in &parts {
+        out.push(match t.as_str() {
+            "mouse1" => 0x01,
+            "mouse2" => 0x02,
+            "mouse3" => 0x04,
+            k => *vk_codes(k)?.first()?,
+        });
+    }
+    out.sort_by_key(|v| !(0xA0..=0xA5).contains(v));
+    Some(out)
+}
+
+/// The keys for an action, or for one that does the same job: (that action, its input, codes).
+fn keys_for(action: &str) -> Option<(String, String, Vec<i32>)> {
+    std::iter::once(action).chain(crate::actions::or_else(action).iter().copied()).find_map(|a| {
+        let input = keyboard(a, &default_key(a).unwrap_or_default());
+        press_codes(&input).map(|v| (a.to_owned(), input, v))
+    })
+}
+
+pub fn has_key(action: &str) -> bool {
+    keys_for(action).is_some()
+}
+
 /// Presses an action's key in the game, for actions the game won't take over telemetry: your
 /// binding, else the game's default. Brings the game's window to the front for it and puts the
 /// one you had back, as Locate does. Err when it has no keyboard key or the game isn't open.
 pub fn press_action(action: &str, hold_ms: u32) -> anyhow::Result<String> {
-    let def = default_key(action).unwrap_or_default();
-    let input = keyboard(action, &def);
-    let vks = vk_codes(&input).ok_or_else(|| anyhow::anyhow!("{action} has no keyboard key"))?;
+    let (action, input, vks) = keys_for(action).ok_or_else(|| anyhow::anyhow!("{action} has no keyboard key"))?;
     // The power split's max and min share the increase and decrease keys, held (F5 held: weapons
     // to max).
     let hold = if hold_ms > 0 {
@@ -187,8 +217,7 @@ static HELD: Mutex<Option<std::time::Instant>> = Mutex::new(None);
 /// Holds an action's key until `let_go`, or until nobody has called `keep_holding` for 0.7 s, the
 /// game is no longer the window in front, or 16 s have passed.
 pub fn hold(action: &str) -> anyhow::Result<()> {
-    let input = keyboard(action, &default_key(action).unwrap_or_default());
-    let vks = vk_codes(&input).ok_or_else(|| anyhow::anyhow!("{action} has no keyboard key"))?;
+    let (_, input, vks) = keys_for(action).ok_or_else(|| anyhow::anyhow!("{action} has no keyboard key"))?;
     let mut h = HELD.lock().expect("held");
     if h.is_some() {
         return Ok(());
@@ -231,6 +260,21 @@ mod send {
     use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, GetForegroundWindow, SetForegroundWindow};
 
     fn key(vk: i32, up: bool) {
+        if let Some((down, release)) = match vk {
+            0x01 => Some((0x0002, 0x0004)),
+            0x02 => Some((0x0008, 0x0010)),
+            0x04 => Some((0x0020, 0x0040)),
+            _ => None,
+        } {
+            use windows_sys::Win32::UI::Input::KeyboardAndMouse::{INPUT_MOUSE, MOUSEINPUT};
+            let mi = MOUSEINPUT { dx: 0, dy: 0, mouseData: 0, dwFlags: if up { release } else { down }, time: 0, dwExtraInfo: 0 };
+            let input = INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi } };
+            unsafe {
+                SendInput(1, &input, std::mem::size_of::<INPUT>() as i32);
+            }
+            std::thread::sleep(Duration::from_millis(30));
+            return;
+        }
         // Games read scan codes; these keys need the extended flag.
         let ext = matches!(vk, 0xA3 | 0xA5 | 0x21..=0x28 | 0x2D | 0x2E);
         let sc = unsafe { MapVirtualKeyW(vk as u32, MAPVK_VK_TO_VSC) } as u16;
