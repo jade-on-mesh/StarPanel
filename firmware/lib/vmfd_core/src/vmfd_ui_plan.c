@@ -6,6 +6,7 @@
 //   T map deck title | Z height (a line a deck, from the top) | D revision of the deck picture
 //   S spot mark level x y deck name | K door card(-1) door's name, where the card is
 //   R a b from to how | P x y deck (the way, point by point) | L map here group title | W a message
+//   G spot (a place your planned route goes to)
 //   Y x y deck age (where you are, and how many seconds ago that was)
 //
 // Tap a mark, then another: the way between them on foot. Find lists everything, and which card
@@ -43,9 +44,12 @@ typedef struct {
     bool you;
     way_t me;
     int32_t me_age;                // when the lines came
+    int ng;
+    int16_t g[12];                 // where the planned route goes
     uint32_t me_at;
 } info_t;
 #define YOU (-2)                   // in place of a spot: where you are
+#define ROUTE (-3)                 // in place of both: the route planned (the list the Route key opens)
 
 static info_t *P;                  // what's on the map
 static uint32_t s_gen;             // the lines' picture it's from
@@ -135,7 +139,8 @@ static void parse(const vmfd_planet_t *pt) {
             P->me.deck = (int8_t)atoi(field(&c));
             P->me_age = atoi(field(&c));
             P->me_at = vmfd_millis();
-        } else if (k == 'W') P->msg = field(&c);
+        } else if (k == 'G' && P->ng < 12) P->g[P->ng++] = (int16_t)atoi(field(&c));
+        else if (k == 'W') P->msg = field(&c);
     }
 }
 
@@ -353,6 +358,7 @@ static void draw_cb(lv_event_t *e) {
     for (int i = 0; i < P->ns; i++) {
         const spot_t *s = &P->s[i];
         bool on = s->id == s_a || s->id == s_b;
+        for (int g = 0; s_a == ROUTE && g < P->ng; g++) on = on || P->g[g] == s->id;
         if (s->mark == '-' || (s->deck != P->deck && !on)) continue;
         int x = SX(s->x), y = SY(s->y);
         if (x < a.x1 + r || x > a.x2 - r || y < a.y1 + r || y > a.y2 - r) continue;
@@ -433,7 +439,8 @@ static void draw_cb(lv_event_t *e) {
     // What's chosen, on top.
     char t[220] = "";
     const spot_t *sa = spot(s_a), *sb = spot(s_b);
-    if (s_a == YOU && !sb && P->you) snprintf(t, sizeof t, "You are here.\nNow tap where you want to go.");
+    if (s_a == ROUTE) snprintf(t, sizeof t, P->a == ROUTE ? "%s  >  %s\n%s" : "No route planned yet: press Route.", P->from, P->to, P->how);
+    else if (s_a == YOU && !sb && P->you) snprintf(t, sizeof t, "You are here.\nNow tap where you want to go.");
     else if ((sa || s_a == YOU) && sb && P->a == s_a && P->b == s_b) snprintf(t, sizeof t, "%s  >  %s\n%s", P->from, P->to, P->how);
     else if (sa && sb) snprintf(t, sizeof t, "%s  >  %s", sa->name, sb->name);
     else if (sa) snprintf(t, sizeof t, "%s\nNow tap where you want to go.", sa->name);
@@ -465,7 +472,7 @@ static void draw_cb(lv_event_t *e) {
 }
 
 static void pick(int id) {
-    if (s_a == -1 || s_b >= 0 || s_a == id) { s_a = id; s_b = -1; }
+    if (s_a == -1 || s_a == ROUTE || s_b >= 0 || s_a == id) { s_a = id; s_b = -1; }
     else { s_b = id; s_to_way = true; }
     if (s_b >= 0) ask();
 }
@@ -505,7 +512,7 @@ static void touch_cb(lv_event_t *e) {
         if (q < best) { best = q; id = P->s[i].id; }
     }
     if (id >= 0) pick(id);
-    else { bool had = s_b >= 0; s_a = s_b = -1; if (had) ask(); }
+    else { bool had = s_b >= 0 || s_a == ROUTE; s_a = s_b = -1; if (had) ask(); }
     lv_obj_invalidate(o);
 }
 
@@ -672,6 +679,7 @@ static void find_cb(lv_event_t *e) {
     s_cy = s->y;
     if (s_ppm < 2.5f) s_ppm = 2.5f;
     int dk = s->deck, id = s->id;
+    if (s_a == ROUTE) s_a = s_b = -1;
     if (P->you && s_a == -1) s_a = YOU;   // from where you are, unless you've picked a start
     pick(id);
     if (dk != P->deck && s_b < 0) { s_want_deck = dk; ask(); }
@@ -691,7 +699,7 @@ static void door_cb(lv_event_t *e) {
 void ui_plan_find_cb(lv_event_t *e) {
     (void)e;
     if (!P || P->map < 0) { ui_plan_places_cb(NULL); return; }
-    lv_obj_t *b = sheet_list(s_a != -1 && s_b < 0 ? "Where to?" : "Find on this map");
+    lv_obj_t *b = sheet_list(s_a != -1 && s_a != ROUTE && s_b < 0 ? "Where to?" : "Find on this map");
     if (P->nk) ui_label(b, F.small, T->text, ui_up("Which card opens which door"));
     for (int i = 0; i < P->nk; i++) sheet_row(b, P->k[i].name, P->k[i].where, door_cb, i, false);
     ui_label(b, F.small, T->text, ui_up("Everything on the map"));
@@ -701,8 +709,20 @@ void ui_plan_find_cb(lv_event_t *e) {
             if (P->s[i].mark == *o) sheet_row(b, P->s[i].name, NULL, find_cb, P->s[i].id, P->s[i].id == s_a || P->s[i].id == s_b);
 }
 
+// Plan a route: cards you hold, where from, where to (the bridge's roomplan.rs).
+void ui_plan_route_cb(lv_event_t *e) {
+    (void)e;
+    if (!P || P->map < 0) { ui_plan_places_cb(NULL); return; }
+    ui_list_open_at(LIST_ROUTE, P->map);
+}
+void ui_plan_show_route(void) {
+    s_a = s_b = ROUTE;
+    s_to_way = true;
+    ask();
+}
+
 // For the simulator's screenshots.
-void ui_plan_show(int a, int b) { s_a = a; s_b = b; s_to_way = b >= 0; }
+void ui_plan_show(int a, int b) { s_a = a; s_b = b; s_to_way = b >= 0 || a == ROUTE; }
 
 #else   // the CYDs take no pictures
 
@@ -717,5 +737,7 @@ void ui_plan_places_cb(lv_event_t *e) { (void)e; }
 void ui_plan_find_cb(lv_event_t *e) { (void)e; }
 void ui_plan_me_cb(lv_event_t *e) { (void)e; }
 void ui_plan_show(int a, int b) { (void)a; (void)b; }
+void ui_plan_route_cb(lv_event_t *e) { (void)e; }
+void ui_plan_show_route(void) {}
 
 #endif

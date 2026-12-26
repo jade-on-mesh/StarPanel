@@ -14,6 +14,7 @@
 static lv_obj_t *s_body;
 static lv_timer_t *s_t;
 static int s_list, s_sel;    // which list, and the row that's open beside it
+static int s_arg;            // what it was opened with
 static uint32_t s_gen, s_asked_at;
 static bool s_waiting;
 
@@ -34,7 +35,9 @@ static char *field(char **c) {
 static void things_pick(int id);
 static void open_cb(lv_event_t *e) {
     int id = (int)(intptr_t)lv_event_get_user_data(e);
-    if (s_list == LIST_LOOT) things_pick(id); else ask(0, id);
+    if (s_list == LIST_LOOT) things_pick(id);
+    else if (s_list == LIST_ROUTE) { ui_sheet_close(); ui_plan_show_route(); }
+    else ask(0, id);
 }
 static void tick_cb(lv_event_t *e) { ask(1, (int)(intptr_t)lv_event_get_user_data(e)); }
 
@@ -101,7 +104,7 @@ static void rows(lv_obj_t *body, char *next, char *title, size_t nt) {
             lv_obj_t *r = line(w, F.small, ink, a, b);
             lv_obj_set_flex_grow(r, 1);
             lv_obj_set_width(r, 1);
-            if (st == 1) lv_obj_set_style_text_decor(lv_obj_get_child(r, 0), LV_TEXT_DECOR_STRIKETHROUGH, 0);
+            if (st == 1 && s_list == LIST_SHOPPING) lv_obj_set_style_text_decor(lv_obj_get_child(r, 0), LV_TEXT_DECOR_STRIKETHROUGH, 0);
             if (st == 3) ui_label(w, &lv_font_montserrat_14, ink, LV_SYMBOL_RIGHT);
             lv_obj_add_event_cb(w, st == 3 ? open_cb : tick_cb, LV_EVENT_CLICKED, (void *)(intptr_t)id);
         }
@@ -139,7 +142,7 @@ static void step(lv_timer_t *t) {
     (void)t;
     vmfd_planet_t pt;
     if (vmfd_planet(14, &pt) && pt.gen != s_gen) { s_gen = pt.gen; fill(&pt); }
-    if (s_waiting && vmfd_millis() - s_asked_at > 5000 && lv_obj_get_child_count(s_body) <= 1) ask(0, -1);
+    if (s_waiting && vmfd_millis() - s_asked_at > 5000 && lv_obj_get_child_count(s_body) <= 1) ask(0, s_arg);
 }
 
 static void gone_cb(lv_event_t *e) {
@@ -149,8 +152,10 @@ static void gone_cb(lv_event_t *e) {
     s_body = NULL;
 }
 
-void ui_list_open(int list) {
-    static const char *const TITLES[] = {"", "Shopping list", "Your things", "Service record"};
+void ui_list_open(int list) { ui_list_open_at(list, -1); }
+void ui_list_open_at(int list, int arg) {
+    static const char *const TITLES[] = {"", "Shopping list", "Your things", "Service record", "Mining laser", "Plan a route"};
+    s_arg = arg;
     s_body = ui_sheet_open(TITLES[list]);
     s_list = list;
     vmfd_planet_t pt;
@@ -165,7 +170,7 @@ void ui_list_open(int list) {
     lv_obj_set_width(l, LV_PCT(98));
     if (s_t) lv_timer_delete(s_t);
     s_t = lv_timer_create(step, 60, NULL);
-    ask(0, -1);
+    ask(0, arg);
 }
 
 // ---- Your things: their page ----------------------------------------------------------------------

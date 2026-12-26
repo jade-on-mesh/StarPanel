@@ -93,6 +93,15 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
+## Coming next (on main, not in a release yet)
+
+- **Rock calculator.** On OPS in mining mode, the keypad now takes a rock's mass and resistance as well as its signature, and says whether your laser breaks it, breaks it with a gadget (and which), or how many lasers like yours it takes. It works from the laser you set up, or your ship's own; *Laser* picks another. A community estimate: CIG never published the sums.
+- **Plan a route through a location map.** *Route* on the location map: tick the cards and fuses you have, where you come in and up to five places to go, and get the shortest run that opens every door on it, step by step, with a stop at a card printer or for fuses where you'll need them. It says so when something's in the way that nothing there gets you past. *Show it on the map* draws it. (Not on the small CYD panels.) Ruin Station's three vault doors and their own cards are on the map now too.
+- **Timers, a page of its own.** *TIMERS* has everything you're waiting on, soonest first: your contract's clock, refinery orders and your timers (they were on Mission, OPS and PERF). *New timer* starts one from the panel; tap one twice to end it. Say "show timers".
+- **The Executive Hangar on a screen.** On the same page: its five lights as they are now, how long until it opens or closes, and its next openings by your clock. The game doesn't say where the hangar is in its cycle, so set it once by its lights, there on the panel.
+- **Update the Android app from inside it.** *Update app* in Settings, right above *Update bridge*, downloads the newest version and hands it to Android to install. Releases up to 2.0.4 were each signed with a throwaway key, which Android won't update, so the next one has to be installed fresh once (uninstall, then install); after that the button does it.
+- **She hears you on the microphone you picked.** After her name, your companion listened on Windows' default microphone whatever you'd chosen, so "Nova… play the radio" could go unheard. Now it's the one you picked, from your first word. Say it in one breath ("Nova, play the radio") and she doesn't talk over you, and if she catches sound but no words, she says so. "Play radio" and "put on the radio" work as commands too.
+
 ## New in 2.0.4
 
 - **You, on the location map.** *Locate* on the location map types `/showlocation` in the game, opens the map you're on and marks where you stand; pick a room or a door in *Find* and the way starts from you. It works out where each station is from the game's own files. The mark says how old your position is: the game only gives it when asked.
@@ -539,7 +548,7 @@ The 2.8" and 4.0" CYDs have no PSRAM for the glow, so they keep the solid, outli
 | WPN | Preset, each weapon's power/ready/group, countermeasures, settings | Gimbal, stagger, lead/lag, fade, precision, charged ping (hold) |
 | CMBT | Target (name, maker, range, closing speed, aspect, hull, shield faces, subsystems, its outline turned to its aspect), a hit ring showing where hits land, a one-minute shield/hull timeline with hit and missile marks, kills/deaths, combat log | Cycle target, decoy, noise |
 | IFCS | 12 flight-control settings, tap to toggle. On Aegis and Anvil: the game's Configuration screen, FLIGHT / GUNNERY / HUD lists of switches | G reset, limiter ±, night vision, advanced HUD |
-| OPS | Context buttons for mining, salvage or scanning | Seat mode switches |
+| OPS | Context buttons for mining, salvage or scanning; in mining, a keypad for a rock's signature, or its mass and resistance (does your laser break it?) | Seat mode switches |
 | VIT | Vitals with a heart monitor trace, and environment | Helmet, torch, visor, mobiGlas, star map |
 | NAV | Navigation (StarScreen's own from /showlocation and StarMap, or VerseGuide's): a destination picker, a heading tape with your heading and the destination's, a turn arrow and instruction, distance, ETA, the planet or moon you're on with you, the destination and the route, latitude, longitude, altitude and sunrise/sunset, and where you are | Locate, Destination, QT mode, NAV/SCM, star map |
 | MAP | Star map in the mobiGlas's style: the system's star, planet orbits in order, belts and gateways, you on your planet or moon, the quantum destination, and your mission's waypoint. Tap MY LOCATION for your planet and its moons; with VerseGuide, the planet view shows the globe of the body you're on with you and the destination. Charted: Stanton, Pyro, Nyx | QT, lights, gear |
@@ -547,8 +556,10 @@ The 2.8" and 4.0" CYDs have no PSRAM for the glow, so they keep the solid, outli
 | TRADE | What the terminal where you are buys and sells (price, stock), and the best runs from it for your ship's hold | Refresh |
 | WING | Your Starglance wing (ship, place, hull and shield bars, status, warning lights), or who is online through the relay, with pings | |
 | LOG | Flight recorder: every flight recorded; play one back on the panels with pause, seek (drag the bar) and marks for quantum jumps, combat, landings and deaths; and its debrief | Play, pause, live, record |
+| LOOT | What you've looted, what can turn up where you are, what's on you and where you've left your things | |
+| TIMERS | What you're waiting on, soonest first (contract, refinery, timers), and the Executive Hangar's lights, countdown and next openings | New timer, set the hangar by its lights |
 | PERF | FPS, frame/GPU/thread times, VRAM, ping, loss, server FPS, shard | |
-| SET | Theme picker, on-foot and unknown-ship theme, night auto, follow the situation, screen effects, brightness, volume, what the spare pin drives, updates (check, update bridge, update this panel) | |
+| SET | Theme picker, on-foot and unknown-ship theme, night auto, follow the situation, screen effects, brightness, volume, what the spare pin drives, updates (check, update bridge, update this panel; on Android, update app) | |
 
 With **Follow the situation** on, the bridge puts the pages that help on your panels (see
 **Several panels**): on foot VIT, MSN, TRADE, MAP and NAV; QT while the drive aligns or travels;
@@ -556,7 +567,7 @@ CMBT in combat (for 20 s after the last hit, missile or major shield warning); O
 mining, salvage or scanning seat; FLT and NAV flying.
 
 **On foot** (out of a vehicle, walking or on EVA) the panels switch to the on-foot theme and only
-offer the pages that make sense there: VIT, MSN, TRADE, MAP, NAV, WING, PERF and SET. Flight,
+offer the pages that make sense there: VIT, MSN, RES, TRADE, MAP, NAV, LOOT, TIMERS, WING, PERF and SET. Flight,
 quantum, ship systems, weapons and the other ship pages come back when you sit in a ship.
 
 The star map is a chart, not a radar: the game sends where you are as names (system, planet,

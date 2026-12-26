@@ -284,6 +284,14 @@ public static class SpRec {
             callOnly = new System.Speech.Recognition.Grammar(callBuilder);
             callOnly.Name = "call";
             rec.LoadGrammar(callOnly);
+            // Her name and a command in one breath: "nova, play the radio".
+            var withBuilder = new System.Speech.Recognition.GrammarBuilder();
+            withBuilder.Culture = culture;
+            withBuilder.Append(callChoices);
+            withBuilder.Append(choices);
+            var callWith = new System.Speech.Recognition.Grammar(withBuilder);
+            callWith.Name = "callwith";
+            rec.LoadGrammar(callWith);
         }
         int id = mic.Length > 0 ? SpMic.Find(mic) : -1;
         string micName = id >= 0 ? SpMic.Names()[id] : (mic.Length > 0 ? mic : "the default microphone");
@@ -329,6 +337,7 @@ public static class SpRec {
                 Say("HEARD " + calledText + "|" + conf);
                 return;
             }
+            if (g == "callwith" && PausedFor.Length > 0) return;
             if (g == "cmd") { CloseWindow(); ChimeUnlessQuiet(e.Result.Text); Say("HEARD " + wakeText + " " + e.Result.Text + "|" + conf); return; }
             CloseWindow();
             ChimeUnlessQuiet(e.Result.Text);

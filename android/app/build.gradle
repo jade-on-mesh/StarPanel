@@ -3,9 +3,18 @@ plugins {
 }
 
 // Release signing: CI passes a keystore through these environment variables (repository secrets).
-// Without them the release APK is signed with the debug key, which works but can't update an
-// install signed with the real key.
+// Without them the release APK is signed with a throwaway debug key, which installs but can never
+// update another copy: Android only puts an app over one signed with the same key.
+// The keystore is what tools/make_android_key.ps1 makes (a .pfx with one key in it), so the key's
+// name in it needs no secret of its own.
 def ks = System.getenv('SP_KEYSTORE')
+def ksPass = System.getenv('SP_KEYSTORE_PASSWORD')
+def keyName = System.getenv('SP_KEY_ALIAS')
+if (ks && !keyName) {
+    def store = java.security.KeyStore.getInstance('PKCS12')
+    new File(ks).withInputStream { store.load(it, ksPass.toCharArray()) }
+    keyName = store.aliases().toList().find { store.isKeyEntry(it) }
+}
 
 android {
     namespace 'io.github.jade_on_mesh.starscreen'
@@ -29,9 +38,9 @@ android {
         release {
             if (ks) {
                 storeFile file(ks)
-                storePassword System.getenv('SP_KEYSTORE_PASSWORD')
-                keyAlias System.getenv('SP_KEY_ALIAS')
-                keyPassword System.getenv('SP_KEY_PASSWORD')
+                storePassword ksPass
+                keyAlias keyName
+                keyPassword System.getenv('SP_KEY_PASSWORD') ?: ksPass
             }
         }
     }

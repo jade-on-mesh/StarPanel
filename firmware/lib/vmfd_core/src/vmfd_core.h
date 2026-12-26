@@ -56,9 +56,12 @@ bool vmfd_board_has_speaker(void);          // a speaker or buzzer the volume se
 const char *vmfd_board_aux_pin_name(void);  // the spare pin for a buzzer or vibration motor, NULL = none
 const char *vmfd_board_id(void);            // the board's id in release file names: waveshare7, crow35, cyd40
 // Optional (weak defaults: false / nothing): a board that installs its own updates, such as the
-// Android app, which opens its download page instead of being flashed by the bridge.
+// Android app, which downloads it and asks Android to install it.
 bool vmfd_board_updates_itself(void);
 void vmfd_board_update_self(void);
+// How that's going: 0 nothing, 1 looking, 3 already the newest, 4 downloading (*pct), 5 installing,
+// 6 failed or waiting for you (msg says what). Weak default: 0.
+int vmfd_board_update_self_status(char *msg, size_t n, int *pct);
 const char *vmfd_board_link_hint(void);     // what to do while there's no bridge (weak default: USB)
 // Optional Wi-Fi updates straight from GitHub (weak defaults: not supported). The board joins the
 // network only while it scans or updates.
@@ -162,6 +165,8 @@ void vmfd_send_plan(int16_t map, int8_t deck, int16_t a, int16_t b, int32_t have
 void vmfd_send_list(uint8_t list, uint8_t op, int16_t arg);   // the shopping list, your things, service records (picture kind 14)
 void vmfd_send_refinery(uint8_t op);   // 1: take away the ready orders
 void vmfd_send_mine(int32_t rs);       // what could a rock with this scan signature be
+void vmfd_send_rock(float mass, float res);      // a rock's mass and resistance (%): does the laser break it (mine_calc)
+void vmfd_send_timer(uint8_t op, int16_t arg);   // timers and the Executive Hangar's lights: see vmfd_proto.c
 // Asks the bridge to send the ship, target and planet models again if one came in incomplete.
 void vmfd_models_check(void);
 // Updates: 1 check now, 2 update the bridge, 3 update this panel (the bridge flashes it over USB),

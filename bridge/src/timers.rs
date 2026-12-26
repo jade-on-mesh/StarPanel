@@ -100,6 +100,48 @@ pub fn exec_at(start: i64, now: i64) -> Exec {
     }
 }
 
+/// The next three times it opens and closes, by the clock of `tz`: "19:15-20:15|Sun 01:25-02:25".
+fn next_openings<Z: chrono::TimeZone>(start: i64, now: i64, tz: &Z) -> String
+where
+    Z::Offset: std::fmt::Display,
+{
+    let at = |ms: i64| tz.timestamp_millis_opt(ms).single();
+    let today = at(now).map(|t| t.date_naive());
+    let first = start + (now - start).div_euclid(CYCLE) * CYCLE + CHARGE;
+    (0..4)
+        .map(|k| first + k * CYCLE)
+        .filter(|o| *o > now)
+        .take(3)
+        .filter_map(|o| {
+            let (a, b) = (at(o)?, at(o + OPEN)?);
+            let day = if Some(a.date_naive()) == today { String::new() } else { a.format("%a ").to_string() };
+            Some(format!("{day}{}-{}", a.format("%H:%M"), b.format("%H:%M")))
+        })
+        .collect::<Vec<_>>()
+        .join("|")
+}
+
+/// What a panel asked for (PANEL command 18).
+pub fn from_panel(dir: &Path, op: u8, arg: i16) {
+    let n = i64::from(arg);
+    match op {
+        1 => set_exec(dir, exec_start("red", 0, now_ms())),
+        2 => set_exec(dir, exec_start("green", n, now_ms())),
+        3 => set_exec(dir, exec_start("out", n, now_ms())),
+        4 => set_exec(dir, None),
+        5 => {
+            add(dir, "", n * 60);
+        }
+        6 => {
+            let id = with(dir, |st| usize::try_from(n).ok().and_then(|k| st.book.timers.get(k)).map(|t| t.id));
+            if let Some(id) = id {
+                cancel(dir, id);
+            }
+        }
+        _ => {}
+    }
+}
+
 /// When the cycle began, from what just happened at the lights: "red" (all five turned red),
 /// "green" (the nth has just turned green), "out" (n have gone out, the nth just now).
 pub fn exec_start(what: &str, n: i64, now: i64) -> Option<i64> {
@@ -236,7 +278,12 @@ fn tick_at(dir: &Path, snap: &mut Snapshot, now: i64) -> Vec<Ring> {
                 Value::Str(format!("{}{c}", crate::wire::truncate_utf8(&t.name, 62 - c.len())))
             }));
         }
+        snap.put(id::TMR_MORE, Value::U8(st.book.timers.len().saturating_sub(3) as u8));
         snap.put(id::TMR_EXEC_STATE, Value::U8(state));
+        snap.put(id::TMR_EXEC_GREEN, e.map_or(Value::Absent, |e| Value::U8(e.green)));
+        snap.put(id::TMR_EXEC_LEFT, e.map_or(Value::Absent, |e| Value::I32(if e.state == 2 { e.left_s } else { e.opens_s } as i32)));
+        snap.put(id::TMR_EXEC_LIGHT, e.map_or(Value::Absent, |e| Value::I32(e.light_s as i32)));
+        snap.put(id::TMR_EXEC_NEXT, st.book.exec.map_or(Value::Absent, |s| Value::Str(next_openings(s, now, &chrono::Local))));
         snap.put(id::TMR_EXEC, e.map_or(Value::Absent, |e| Value::Str(match e.state {
             1 => format!("{} of 5 green, opens in {}", e.green, clock(e.opens_s)),
             2 => format!("open, {} left", clock(e.left_s)),
@@ -467,6 +514,16 @@ mod tests {
         assert!(heard(&d, "when does the executive hangar open").unwrap().starts_with("I don't know yet"));
         set_exec(&d, Some(now_ms() - 60 * MIN));
         assert!(heard(&d, "is the exec hangar open").unwrap().starts_with("The Executive Hangar opens in 1 hour"), "{}", spoken_exec(&d));
+    }
+
+    #[test]
+    fn the_next_openings_by_the_clock() {
+        // 2026-12-26 20:00 UTC, a Saturday; the lights turned red an hour before.
+        let now = 1_798_315_200_000;
+        let t = next_openings(now - 60 * MIN, now, &chrono::Utc);
+        assert_eq!(t, "21:00-22:00|Sun 00:05-01:05|Sun 03:10-04:10");
+        // While it's open, the next one is a cycle on.
+        assert!(next_openings(now - 130 * MIN, now, &chrono::Utc).starts_with("22:55-23:55|"));
     }
 
     #[test]

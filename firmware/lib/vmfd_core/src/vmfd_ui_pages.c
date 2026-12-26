@@ -14,10 +14,10 @@
 #include "vmfd_line.h"
 
 const char *const PAGE_NAMES[PG_COUNT] = {"FLT", "SHIP", "CMBT", "SYS", "QT", "WPN", "IFCS", "OPS", "VIT", "NAV", "MAP",
-                                          "MSN", "RES", "TRADE", "WING", "LOG", "PERF", "RADIO", "COMMS", "CUSTOM", "SET", "LOOT"};
+                                          "MSN", "RES", "TRADE", "WING", "LOG", "PERF", "RADIO", "COMMS", "CUSTOM", "SET", "LOOT", "TIMERS"};
 const char *const PAGE_TITLES[PG_COUNT] = {"Flight", "Self status", "Combat", "Power management", "Quantum", "Weapon config",
                                            "Configuration", "Operator mode", "Vitals", "Navigation", "Star map", "Mission",
-                                           "Resources", "Trade", "Wing", "Flight recorder", "Diagnostics", "Radio", "Comms", "Custom page", "Settings", "Loot"};
+                                           "Resources", "Trade", "Wing", "Flight recorder", "Diagnostics", "Radio", "Comms", "Custom page", "Settings", "Loot", "Timers"};
 
 // Widget handles for the page on screen. Reset on every build.
 static struct {
@@ -32,14 +32,13 @@ static struct {
     lv_obj_t *tiles[12], *i_chips[3];
     lv_obj_t *o_mode, *o_adv;
     int o_built_op, o_built_ref;
-    lv_obj_t *rk_disp, *rk_ans[4], *rf_rows[4], *rf_left[4];
-    char rk_buf[8];
+    lv_obj_t *rk_tab[3], *rk_ans[4], *rf_rows[4], *rf_left[4];
     lv_obj_t *v_bars[4], *v_hr, *v_temp, *v_intox, *v_ext, *v_rad, *v_press, *v_grav, *v_breath, *v_arm, *v_cs;
     lv_obj_t *n_sys, *n_body, *n_place, *n_juris, *n_arm, *n_cs, *n_uec, *c_title, *c_giver, *c_obj, *c_prog, *c_time, *c_none;
     lv_obj_t *g_tape, *g_arrow, *g_instr, *g_to, *g_dist, *g_eta, *g_hdg, *g_msg, *g_steer, *g_st_title, *g_planet, *g_surf, *g_lat, *g_lon, *g_alt, *g_ltime, *g_sun,
         *g_route, *g_src, *g_cs, *g_compass, *g_pic, *g_credit, *g_card, *g_zone, *g_here, *g_layer, *g_pois, *g_rd;
     lv_obj_t *pk, *g_stat, *g_stat_p, *pk_list, *pk_title, *pk_cats[12], *pk_rows[8], *pk_name[8], *pk_dist[8], *pk_fav, *pk_layer, *pk_pois;
-    lv_obj_t *p_fps, *p_frame, *p_gpu, *p_main, *p_render, *p_ping, *p_loss, *p_srv, *p_vram, *p_shard, *p_off, *p_tmr, *p_region, *p_up, *p_cig;
+    lv_obj_t *p_fps, *p_frame, *p_gpu, *p_main, *p_render, *p_ping, *p_loss, *p_srv, *p_vram, *p_shard, *p_off, *p_region, *p_up, *p_cig;
     lv_obj_t *v_body, *v_inj, *qt_spare;
     lv_obj_t *h_mode1, *h_mode2, *h_spd_bar, *h_spd, *h_g, *h_ab, *h_h, *h_ab_bar, *h_decoy, *h_noise, *h_dsq, *h_nsq;
     lv_obj_t *f_h2_arc, *f_qt_arc, *f_h2_val, *f_qt_val, *t_scale, *t_val, *t_unit;
@@ -1465,18 +1464,45 @@ static const char *op_name(int op) {
 
 // ---- OPS: the operator mode's actions; in mining mode the rock signature keypad; refinery orders --
 
+// What's typed on the keypad: the scan signature, or the rock's mass and resistance. Kept while the
+// panel runs, so flipping through the pages loses nothing.
+static char s_rk[3][8];
+static int s_rk_at;
 static void rk_show(void) {
-    ui_set_text(W.rk_disp, W.rk_buf[0] ? W.rk_buf : "RS ----");
+    static const char *const N[3] = {"Signature", "Mass", "Resistance"}, *const S[3] = {"RS", "Mass", "Res"};
+    for (int i = 0; i < 3; i++) {
+        if (!W.rk_tab[i]) return;
+        char t[40];
+        bool on = i == s_rk_at;
+        snprintf(t, sizeof t, "%s\n%s%s%s", ui_up(g_compact || lv_obj_get_width(W.rk_tab[i]) < 100 ? S[i] : N[i]), s_rk[i][0] ? s_rk[i] : on ? "" : "-", i == 2 && s_rk[i][0] ? "%" : "", on ? "_" : "");
+        lv_obj_t *l = lv_obj_get_child(W.rk_tab[i], 0);
+        ui_set_text(l, t);
+        ui_set_color(l, on ? T->on_accent : T->text);
+        lv_obj_set_style_bg_color(W.rk_tab[i], C(on ? T->accent : T->panel2), 0);
+    }
+}
+static void rk_send(void) {
+    if (s_rk_at == 0) vmfd_send_mine(s_rk[0][0] ? atoi(s_rk[0]) : 0);
+    else vmfd_send_rock((float)atoi(s_rk[1]), (float)atoi(s_rk[2]));
+}
+static void rk_tab_cb(lv_event_t *e) {
+    s_rk_at = (int)(intptr_t)lv_event_get_user_data(e);
+    rk_show();
+    rk_send();
 }
 static void rk_key_cb(lv_event_t *e) {
     int k = (int)(intptr_t)lv_event_get_user_data(e);
-    size_t n = strlen(W.rk_buf);
-    if (k == 10) { if (n) W.rk_buf[n - 1] = 0; }            // back
-    else if (k == 11) { W.rk_buf[0] = 0; }                  // clear
-    else if (n < 6 && !(n == 0 && k == 0)) { W.rk_buf[n] = (char)('0' + k); W.rk_buf[n + 1] = 0; }
+    char *b = s_rk[s_rk_at];
+    size_t n = strlen(b), most = s_rk_at == 2 ? 3 : 6;
+    if (k == 10) { if (n) b[n - 1] = 0; }            // back
+    else if (k == 11) b[0] = 0;                      // clear
+    else if (n < most && !(n == 0 && k == 0 && s_rk_at != 2)) { b[n] = (char)('0' + k); b[n + 1] = 0; }
+    if (s_rk_at == 2 && atoi(b) > 100) snprintf(b, sizeof s_rk[2], "100");
     rk_show();
-    vmfd_send_mine(W.rk_buf[0] ? atoi(W.rk_buf) : 0);
+    rk_send();
 }
+// For the simulator's screenshots.
+void ui_rock_show(int mass, int res) { snprintf(s_rk[1], sizeof s_rk[1], "%d", mass % 1000000); snprintf(s_rk[2], sizeof s_rk[2], "%d", res % 101); s_rk_at = 2; }
 static void rf_clear_cb(lv_event_t *e) { (void)e; vmfd_send_refinery(1); ui_toast("Ready orders taken away", SEV_NONE); }
 
 static void build_ops(void) {
@@ -1513,14 +1539,31 @@ static void build_ops(void) {
     }
     // The rock signature keypad, beside the mining actions.
     if (mining) {
-        lv_obj_t *rk = grow_panel(top, "rock signature", 2);
+        lv_obj_t *rk = grow_panel(top, "rock", 2);
         lv_obj_set_height(lv_obj_get_parent(rk), LV_PCT(100));
         lv_obj_set_flex_flow(rk, LV_FLEX_FLOW_COLUMN);
         lv_obj_set_style_pad_row(rk, g_compact ? 1 : 3, 0);
-        W.rk_disp = ui_label(rk, g_compact ? F.value : F.big, T->text, "");
-        snprintf(W.rk_buf, sizeof W.rk_buf, "%d", (int)vmfd_i(VF_MINE_RS, 0));
-        if (!strcmp(W.rk_buf, "0")) W.rk_buf[0] = 0;
+        // What the keypad types into: tap one.
+        lv_obj_t *tabs = ui_row(rk, 3);
+        lv_obj_set_width(tabs, LV_PCT(100));
+        for (int i = 0; i < 3; i++) {
+            lv_obj_t *b = lv_button_create(tabs);
+            lv_obj_remove_style_all(b);
+            lv_obj_set_flex_grow(b, 1);
+            lv_obj_set_width(b, 1);
+            lv_obj_set_height(b, g_compact ? 30 : 44);
+            lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+            lv_obj_set_style_radius(b, T->radius > 6 ? 6 : T->radius, 0);
+            lv_obj_t *l = ui_label(b, g_compact ? &lv_font_montserrat_12 : F.small, T->text, "");
+            lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+            lv_obj_center(l);
+            lv_obj_add_event_cb(b, rk_tab_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+            W.rk_tab[i] = b;
+        }
+        lv_obj_update_layout(tabs);
+        if (!s_rk[0][0] && vmfd_i(VF_MINE_RS, 0) > 0) snprintf(s_rk[0], sizeof s_rk[0], "%d", (int)vmfd_i(VF_MINE_RS, 0) % 1000000);
         rk_show();
+        if (s_rk_at) rk_send();
         lv_obj_t *keys = ui_row(rk, 3);
         lv_obj_set_width(keys, LV_PCT(100));
         lv_obj_set_flex_flow(keys, LV_FLEX_FLOW_ROW_WRAP);
@@ -1577,6 +1620,9 @@ static void build_ops(void) {
         lv_obj_set_width(l, LV_PCT(100));
     }
 
+#ifndef VMFD_LV_BUILTIN_MEM
+    if (mining) ui_nav_btn(s_rail, "Laser", ui_list_cb, (void *)(intptr_t)LIST_LASERS, false);
+#endif
     ui_action_btn(s_rail, "Flight", "v_set_flight_mode", st_mode_flight, BTN_TAP);
     ui_action_btn(s_rail, "Guns", "v_set_guns_mode", st_mode_guns, BTN_TAP);
     ui_action_btn(s_rail, "Mining", "v_set_mining_mode", st_mode_mining, BTN_TAP);
@@ -1605,16 +1651,39 @@ static void update_ops(void) {
         }
         if (v > 0 && g_compact) snprintf(b, sizeof b, "%s%s", ref[0] ? "Refine at " : (why ? why : ""), ref);
         else if (v > 0) snprintf(b, sizeof b, "%s%s%s%s", why && *why ? why : "", why && *why && ref[0] ? "\n" : "", ref[0] ? "Refine at " : "", ref);
-        else snprintf(b, sizeof b, "Check a rock in StarScreen's Mining page for a verdict here.");
+        else snprintf(b, sizeof b, "Type a rock's mass and resistance here, or check one in the app for its worth.");
         ui_set_text(W.o_adv, b);
     }
     for (uint32_t i = 0; i < lv_obj_get_child_count(p); i++) {
         lv_obj_t *b = lv_obj_get_child(p, (int32_t)i);
         if (lv_obj_check_type(b, &lv_button_class)) ui_action_btn_update(b);
     }
-    if (W.rk_disp) {
+    if (W.rk_tab[0] && s_rk_at) {
+        // Does the laser break it: "% of what it needs|lasers|gadget|% with it".
+        char f[4][40] = {{0}}, l[3][120] = {{0}};
+        const char *a = vmfd_get_s(VF_MINE_CALC), *gear = vmfd_get_s(VF_MINE_GEAR);
+        for (int k = 0; a && *a && k < 4; k++) {
+            const char *e = strchr(a, '|');
+            snprintf(f[k], sizeof f[k], "%.*s", e ? (int)(e - a) : (int)strlen(a), a);
+            a = e ? e + 1 : "";
+        }
+        int pct = atoi(f[0]), need = atoi(f[1]), with = atoi(f[3]);
+        uint32_t ink = T->text;
+        if (!s_rk[1][0]) snprintf(l[0], sizeof l[0], "Type the rock's mass and resistance from the scan.");
+        else if (!gear || !*gear) snprintf(l[0], sizeof l[0], "Which laser? Pick it with Laser, or in the app.");
+        else if (!f[0][0]) snprintf(l[0], sizeof l[0], "Working it out...");
+        else if (pct >= 100) { snprintf(l[0], sizeof l[0], "Your laser breaks it: %d%%", pct); ink = T->ok; }
+        else if (with >= 100) { snprintf(l[0], sizeof l[0], "Breaks with a gadget: %s", f[2]); ink = T->caution; }
+        else { snprintf(l[0], sizeof l[0], need >= 99 ? "Too much for lasers like this" : "Needs %d lasers like yours", need); ink = T->warning; }
+        if (f[0][0] && s_rk[1][0] && pct < 100) snprintf(l[1], sizeof l[1], with >= 100 ? "%d%% of the power it needs, %d%% with it" : f[2][0] ? "%d%% of the power it needs, %d%% with %s" : "%d%% of the power it needs", pct, with, f[2]);
+        else if (f[0][0] && s_rk[1][0]) snprintf(l[1], sizeof l[1], "of the power it needs (a community estimate)");
+        if (gear && *gear) snprintf(l[2], sizeof l[2], "%s", gear);
+        for (int i = 0; i < 3 && W.rk_ans[i]; i++) ui_set_text(W.rk_ans[i], l[i]);
+        if (W.rk_ans[0]) ui_set_color(W.rk_ans[0], ink);
+    } else if (W.rk_tab[0]) {
+        if (W.rk_ans[0]) ui_set_color(W.rk_ans[0], T->ok);
         for (int i = 0; i < 4 && W.rk_ans[i]; i++) {
-            const char *a = W.rk_buf[0] ? vmfd_get_s((uint16_t)(VF_MINE_ANS0 + i)) : NULL;
+            const char *a = s_rk[0][0] ? vmfd_get_s((uint16_t)(VF_MINE_ANS0 + i)) : NULL;
             char line[160] = "";
             if (a) {
                 char f[3][64] = {{0}};
@@ -3263,14 +3332,6 @@ static void update_nav(void) {
 
 // ---- PERF -----------------------------------------------------------------------------------------
 
-// Your timers and the Executive Hangar's lights, a line each (hidden with none running).
-static void timers_label(lv_obj_t *parent) {
-    W.p_tmr = ui_label(parent, g_compact ? &lv_font_montserrat_12 : &lv_font_montserrat_14, T->text, "");
-    lv_label_set_long_mode(W.p_tmr, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(W.p_tmr, LV_PCT(100));
-    lv_obj_add_flag(W.p_tmr, LV_OBJ_FLAG_HIDDEN);
-}
-
 // Origin glass list helpers: a ▼ group band and a ticked row with the value on the right.
 static void glass_band(lv_obj_t *parent, const char *title) {
     lv_obj_t *b = ui_row(parent, 6);
@@ -3344,7 +3405,6 @@ static void build_perf_origin(void) {
     W.p_off = ui_label(list, F.small, T->caution, "Turn on Game Telemetry Debug Info in the game options.");
     lv_label_set_long_mode(W.p_off, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(W.p_off, LV_PCT(100));
-    timers_label(list);
 }
 
 static void build_perf(void) {
@@ -3379,7 +3439,6 @@ static void build_perf(void) {
     W.p_off = ui_label(nw, F.body, T->caution, "Turn on Game Telemetry Debug Info in the game options to see these.");
     lv_label_set_long_mode(W.p_off, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(W.p_off, LV_PCT(100));
-    timers_label(nw);
 }
 
 static void ms_readout(lv_obj_t *r, uint16_t f) {
@@ -3393,20 +3452,6 @@ static void update_perf(void) {
     char b[32];
     float v;
     bool on = vmfd_get_f(VF_DBG_FPS, &v);
-    if (W.p_tmr) {
-        char t[300] = "";
-        size_t n = 0;
-        for (int i = 0; i < 3; i++) {
-            const char *s = vmfd_get_s((uint16_t)(VF_TMR_1 + i));
-            if (s && *s) n += (size_t)snprintf(t + n, sizeof t - n, "%s" LV_SYMBOL_BELL " %s", n ? "\n" : "", s);
-        }
-        const char *ex = vmfd_get_s(VF_TMR_EXEC);
-        int st = vmfd_i(VF_TMR_EXEC_STATE, 0);
-        if (st && ex) snprintf(t + n, sizeof t - n, "%sExec Hangar: %s", n ? "\n" : "", ex);
-        show(W.p_tmr, t[0] != 0);
-        ui_set_text(W.p_tmr, t);
-        ui_set_color(W.p_tmr, st == 2 ? T->ok : T->text);
-    }
     show(W.p_off, !on);
     if (on) { snprintf(b, sizeof b, "%.0f", v); ui_readout_set(W.p_fps, b, v < 20 ? SEV_WARNING : v < 30 ? SEV_CAUTION : SEV_OK); }
     else ui_readout_set(W.p_fps, "--", SEV_NONE);
@@ -3631,6 +3676,7 @@ static bool ver_newer(const char *a, const char *b) {
 }
 
 __attribute__((weak)) bool vmfd_board_updates_itself(void) { return false; }
+__attribute__((weak)) int vmfd_board_update_self_status(char *msg, size_t n, int *pct) { if (n) msg[0] = 0; *pct = 0; return 0; }
 __attribute__((weak)) bool vmfd_board_wifi_supported(void) { return false; }
 __attribute__((weak)) const char *vmfd_board_wifi_ssid(void) { return ""; }
 __attribute__((weak)) void vmfd_board_wifi_save(const char *ssid, const char *pass) { (void)ssid; (void)pass; }
@@ -3690,6 +3736,8 @@ static void upd_cb(lv_event_t *e) {
         ui_toast(wifi_on() ? "Checking over Wi-Fi" : "Checking for updates", SEV_NONE);
         return;
     }
+    // The app asks Android, which asks you: no need to tap twice.
+    if (op == 3 && vmfd_board_updates_itself()) { vmfd_board_update_self(); return; }
     if (U.armed != op || now - U.armed_ms > 5000) {
         U.armed = op;
         U.armed_ms = now;
@@ -3700,8 +3748,6 @@ static void upd_cb(lv_event_t *e) {
     if (op == 2) {
         vmfd_send_update(2);
         ui_toast("Updating the bridge", SEV_NONE);
-    } else if (vmfd_board_updates_itself()) {
-        vmfd_board_update_self();
     } else if (wifi_on()) {
         vmfd_board_wifi_update(2);
         ui_toast("Downloading over Wi-Fi", SEV_NONE);
@@ -3903,13 +3949,21 @@ static void updates_build(lv_obj_t *parent) {
     lv_obj_set_style_bg_color(U.bar, C(T->panel2), 0);
     lv_obj_set_style_bg_color(U.bar, C(T->accent), LV_PART_INDICATOR);
     lv_obj_t *row = ui_row(parent, 6);
-    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_flex_flow(row, vmfd_board_updates_itself() ? LV_FLEX_FLOW_COLUMN : LV_FLEX_FLOW_ROW_WRAP);
+    if (vmfd_board_updates_itself()) lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
     lv_obj_set_style_pad_row(row, 6, 0);
     ui_nav_btn(row, "Check for updates", upd_cb, (void *)(intptr_t)1, false);
+    // An app that updates itself (Android): always here, so there's always a way to.
+    if (vmfd_board_updates_itself()) {
+        U.b_panel = ui_nav_btn(row, "Update app", upd_cb, (void *)(intptr_t)3, false);
+        U.l_panel = lv_obj_get_child(U.b_panel, 0);
+    }
     U.b_bridge = ui_nav_btn(row, "Update bridge", upd_cb, (void *)(intptr_t)2, false);
     U.l_bridge = lv_obj_get_child(U.b_bridge, 0);
-    U.b_panel = ui_nav_btn(row, "Update this panel", upd_cb, (void *)(intptr_t)3, false);
-    U.l_panel = lv_obj_get_child(U.b_panel, 0);
+    if (!U.b_panel) {
+        U.b_panel = ui_nav_btn(row, "Update this panel", upd_cb, (void *)(intptr_t)3, false);
+        U.l_panel = lv_obj_get_child(U.b_panel, 0);
+    }
     if (vmfd_board_wifi_supported()) {
         lv_obj_t *wr = ui_row(parent, 6);
         lv_obj_set_width(wr, LV_PCT(100));
@@ -3962,6 +4016,17 @@ static void settings_update(void) {
         snprintf(w, sizeof w, "Wi-Fi: %s", wifi_on() ? vmfd_board_wifi_ssid() : "not set up (updates come through the PC)");
         ui_set_text(U.wifi, w);
     }
+    if (vmfd_board_updates_itself()) {
+        char am[240] = "";
+        int pct = 0, as = vmfd_board_update_self_status(am, sizeof am, &pct);
+        if (as) {
+            ui_set_text(U.msg, am);
+            ui_set_color(U.msg, as == 6 ? T->caution : as == 3 ? T->ok : T->text);
+        }
+        show_obj(U.bar, busy || as == 4);
+        if (as == 4) lv_bar_set_value(U.bar, pct, LV_ANIM_OFF);
+        panel_new = true;
+    }
     bool bridge_new = linked && !busy && ver_newer(latest, bridge);
     show_obj(U.b_bridge, bridge_new);
     show_obj(U.b_panel, panel_new);
@@ -3969,6 +4034,7 @@ static void settings_update(void) {
     snprintf(b, sizeof b, U.armed == 2 ? "Tap again: bridge %s" : "Update bridge to %s", latest ? latest : "");
     if (U.l_bridge) ui_set_text(U.l_bridge, b);
     snprintf(b, sizeof b, U.armed == 3 ? "Tap again: panel %s" : "Update this panel to %s", latest ? latest : "");
+    if (vmfd_board_updates_itself()) snprintf(b, sizeof b, ver_newer(latest, VMFD_FW_VERSION) ? "Update app to %s" : "Update app", latest ? latest : "");
     if (U.l_panel) ui_set_text(U.l_panel, b);
 }
 
@@ -4641,6 +4707,7 @@ void pages_build(int page, lv_obj_t *content, lv_obj_t *rail) {
         case PG_MINE: ui_mine_build(content, rail); break;
         case PG_SET: settings_build(content); break;
         case PG_LOOT: loot_build(content); break;
+        case PG_TIMERS: timers_build(content, rail); break;
         case PG_CMBT: case PG_MSN: case PG_RES: case PG_TRADE: case PG_WING: case PG_LOG: case PG_RADIO: case PG_COMMS: more_build(page, content, rail); break;
         default: break;
     }
@@ -4664,5 +4731,6 @@ void pages_update(int page) {
         case PG_MINE: ui_mine_update(); break;
         case PG_SET: settings_update(); break;
         case PG_LOOT: loot_update(); break;
+        case PG_TIMERS: timers_update(); break;
     }
 }

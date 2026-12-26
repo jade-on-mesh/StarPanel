@@ -338,7 +338,8 @@ mod imp {
     pub fn record(rate: u32, stop_when: StopWhen) -> Result<Vec<i16>> {
         let t0 = Instant::now();
         let mut out: Vec<i16> = Vec::new();
-        stream(rate, None, &mut |s| {
+        let mic = super::MIC.lock().map(|m| m.clone()).unwrap_or_default();
+        stream(rate, Some(mic.as_str()).filter(|m| !m.trim().is_empty()), &mut |s| {
             out.extend_from_slice(s);
             !stop_when(&out, t0.elapsed())
         })?;
@@ -479,7 +480,8 @@ mod imp {
     pub fn record(rate: u32, stop_when: StopWhen) -> Result<Vec<i16>> {
         let t0 = std::time::Instant::now();
         let mut out: Vec<i16> = Vec::new();
-        stream(rate, None, &mut |s| {
+        let mic = super::MIC.lock().map(|m| m.clone()).unwrap_or_default();
+        stream(rate, Some(mic.as_str()).filter(|m| !m.trim().is_empty()), &mut |s| {
             out.extend_from_slice(s);
             !stop_when(&out, t0.elapsed())
         })?;
@@ -538,6 +540,76 @@ pub fn stream(rate: u32, mic: Option<&str>, f: &mut dyn FnMut(&[i16]) -> bool) -
         note_level(&g);
         f(&g)
     })
+}
+
+/// The microphone the player picked, as whatever listens for commands hears it: the last seconds,
+/// so what's said to the companion is heard by the same microphone, from the first word.
+struct Tap {
+    ring: std::collections::VecDeque<i16>,
+    /// Samples ever put in.
+    total: u64,
+    at: Option<std::time::Instant>,
+}
+const TAP_RATE: u32 = 16000;
+const TAP_KEEP: usize = TAP_RATE as usize * 12;
+static TAP: std::sync::Mutex<Tap> = std::sync::Mutex::new(Tap { ring: std::collections::VecDeque::new(), total: 0, at: None });
+/// The microphone picked in the app (empty: Windows' default).
+pub static MIC: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+fn tap_push(s: &[i16]) {
+    let mut t = TAP.lock().expect("tap");
+    t.ring.extend(s);
+    let over = t.ring.len().saturating_sub(TAP_KEEP);
+    t.ring.drain(..over);
+    t.total += s.len() as u64;
+    t.at = Some(std::time::Instant::now());
+}
+
+/// `stream` for whatever listens all the time: others can listen in (`listen`, `talking`).
+pub fn stream_shared(mic: Option<&str>, f: &mut dyn FnMut(&[i16]) -> bool) -> Result<()> {
+    stream(TAP_RATE, mic, &mut |s| {
+        tap_push(s);
+        f(s)
+    })
+}
+
+/// Whether someone has been talking in the last `ms` milliseconds.
+pub fn talking(ms: u32) -> bool {
+    let t = TAP.lock().expect("tap");
+    if t.at.is_none_or(|a| a.elapsed() > Duration::from_millis(600)) {
+        return false;
+    }
+    let n = (TAP_RATE * ms / 1000) as usize;
+    let v: Vec<i16> = t.ring.iter().skip(t.ring.len().saturating_sub(n)).copied().collect();
+    v.chunks(TAP_RATE as usize / 20).any(|c| level(c, c.len()) > SPEECH)
+}
+/// Speech is louder than this (as `level` has it).
+pub const SPEECH: f32 = 0.015;
+
+/// Records what's said, starting `back` ago, until `stop_when` says so: from what's listening for
+/// commands when something is, else from the microphone picked. The time given is the sound's own.
+pub fn listen(back: Duration, stop_when: StopWhen) -> Result<Vec<i16>> {
+    let live = || TAP.lock().expect("tap").at.is_some_and(|a| a.elapsed() < Duration::from_millis(600));
+    if !live() {
+        return record(TAP_RATE, stop_when);
+    }
+    let mut out: Vec<i16> = Vec::new();
+    let mut from = TAP.lock().expect("tap").total.saturating_sub((back.as_millis() as u64) * u64::from(TAP_RATE) / 1000);
+    while live() {
+        let n = out.len();
+        {
+            let t = TAP.lock().expect("tap");
+            let first = t.total - t.ring.len() as u64;
+            from = from.max(first);
+            out.extend(t.ring.iter().skip((from - first) as usize));
+            from = t.total;
+        }
+        if out.len() > n && stop_when(&out, Duration::from_millis(out.len() as u64 * 1000 / u64::from(TAP_RATE))) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(30));
+    }
+    Ok(out)
 }
 
 /// Records until `stop_when` says so (at the sensitivity setting).
@@ -620,6 +692,23 @@ pub fn level(samples: &[i16], n: usize) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_is_said_is_heard_from_the_first_word() {
+        // Half a second of quiet, then talking, all before anyone asks to hear it.
+        tap_push(&[0; 8000]);
+        assert!(!talking(300));
+        tap_push(&[3000; 4800]);
+        assert!(talking(300));
+        let got = listen(Duration::from_millis(400), &mut |_, _| true).unwrap();
+        assert_eq!((got.len(), got[0], got[6399]), (6400, 0, 3000));
+        // From now on: only what comes after.
+        let t = std::thread::spawn(|| listen(Duration::ZERO, &mut |s, t| s.len() >= 1600 && t == Duration::from_millis(100)).unwrap());
+        std::thread::sleep(Duration::from_millis(80));
+        tap_push(&[7; 1600]);
+        assert_eq!(t.join().unwrap(), vec![7; 1600]);
+    }
+
     #[test]
     fn keys_and_wav() {
         assert_eq!(vk_of("f8"), Some(0x77));

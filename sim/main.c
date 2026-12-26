@@ -343,6 +343,7 @@ static void ptr_read(lv_indev_t *in, lv_indev_data_t *d) {
 // A PLANET message (0x0D) as the bridge sends it: kind, rev 1, 480-byte chunks of a 20-byte
 // header and w×h 16-bit values.
 void ui_plan_show(int a, int b);
+void ui_rock_show(int mass, int res);
 void ui_list_open(int list);
 static void send_planet_n(uint8_t kind, uint16_t w16, uint16_t h16, const uint16_t *px, size_t nwords);
 static void send_planet(uint8_t kind, uint16_t w16, uint16_t h16, const uint16_t *px) { send_planet_n(kind, w16, h16, px, (size_t)w16 * h16); }
@@ -579,6 +580,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--vgqr")) vgqr = 1;
         else if (!strcmp(argv[i], "--list") && i + 2 < argc && nlists < 3) { list_n = atoi(argv[++i]); list_file[nlists++] = argv[++i]; }   // a list open over the page (1 shopping, 3 records), with these lines; 2: an answer for the LOOT page (more than one: in turn)
         else if (!strcmp(argv[i], "--plan") && i + 2 < argc) { int a = atoi(argv[++i]); ui_plan_show(a, atoi(argv[++i])); }   // two things chosen on the location map (with --map-view 2 and --pic 12 and 13)
+        else if (!strcmp(argv[i], "--rock") && i + 2 < argc) { int a = atoi(argv[++i]); ui_rock_show(a, atoi(argv[++i])); }   // a rock typed on the OPS keypad: mass, resistance
         else if (!strcmp(argv[i], "--perf") && i + 1 < argc) perf = atof(argv[++i]);
         else if (!strcmp(argv[i], "--gauge") && i + 1 < argc) gauge_sel = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--tab") && i + 1 < argc) panel_tab = atoi(argv[++i]);
@@ -976,4 +978,14 @@ int main(int argc, char **argv) {
     printf("wrote screenshots to %s\n", out);
     free(wire.data);
     return 0;
+}
+
+// SIM_APP=1: as the Android app, which updates itself (its button on the Settings page).
+bool vmfd_board_updates_itself(void) { return getenv("SIM_APP") != NULL; }
+void vmfd_board_update_self(void) {}
+int vmfd_board_update_self_status(char *msg, size_t n, int *pct) {
+    const char *e = getenv("SIM_APP");
+    *pct = 42;
+    snprintf(msg, n, "%s", e && strlen(e) > 1 ? e : "");
+    return e && strlen(e) > 1 ? 4 : 0;
 }

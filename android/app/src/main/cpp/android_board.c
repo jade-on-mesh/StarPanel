@@ -85,6 +85,18 @@ const char *vmfd_board_aux_pin_name(void) { return NULL; }
 const char *vmfd_board_id(void) { return "android"; }
 bool vmfd_board_updates_itself(void) { return true; }
 void vmfd_board_update_self(void) { s_update_asked = 1; }
+// How the update is going, told by Java (AppUpdate) from its own thread.
+static pthread_mutex_t s_upd_lock = PTHREAD_MUTEX_INITIALIZER;
+static int s_upd_state, s_upd_pct;
+static char s_upd_msg[240];
+int vmfd_board_update_self_status(char *msg, size_t n, int *pct) {
+    pthread_mutex_lock(&s_upd_lock);
+    int st = s_upd_state;
+    snprintf(msg, n, "%s", s_upd_msg);
+    *pct = s_upd_pct;
+    pthread_mutex_unlock(&s_upd_lock);
+    return st;
+}
 const char *vmfd_board_link_hint(void) { return "Turn on Wi-Fi panels in StarScreen's Options on your PC. This device reconnects by itself."; }
 
 // ---- Display -----------------------------------------------------------------------------
@@ -298,6 +310,17 @@ JNIEXPORT void JNICALL JFN(audio)(JNIEnv *env, jclass cls, jboolean on) {
     (void)cls;
     if (on) audio_start();
     else audio_stop();
+}
+
+JNIEXPORT void JNICALL JFN(updateStatus)(JNIEnv *env, jclass cls, jint state, jint pct, jstring msg) {
+    (void)cls;
+    const char *m = msg ? (*env)->GetStringUTFChars(env, msg, NULL) : NULL;
+    pthread_mutex_lock(&s_upd_lock);
+    s_upd_state = state;
+    s_upd_pct = pct;
+    snprintf(s_upd_msg, sizeof s_upd_msg, "%s", m ? m : "");
+    pthread_mutex_unlock(&s_upd_lock);
+    if (m) (*env)->ReleaseStringUTFChars(env, msg, m);
 }
 
 JNIEXPORT jstring JNICALL JFN(version)(JNIEnv *env, jclass cls) {

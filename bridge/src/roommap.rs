@@ -20,7 +20,7 @@ use serde_json::json;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 /// The list's own: it also holds where each map is.
 const INDEX: u32 = 2;
 /// How far above a deck its walls are cut.
@@ -33,7 +33,7 @@ const MAX_PX: f32 = 1400.0;
 pub struct Spot {
     /// "room", "lift", or what it is (see `kind_of`).
     pub kind: String,
-    /// For cards and the doors that want them.
+    /// For cards and the doors that want them: 1 to 9 the level, VAULT and up a vault's own.
     #[serde(default)]
     pub level: u8,
     /// The game's own name, where it has one.
@@ -101,12 +101,17 @@ struct Index {
     maps: Vec<Entry>,
 }
 
+/// Ruin Station's vaults have a card and a door of their own: VAULT + 1, 2, 3.
+pub(crate) const VAULT: u8 = 10;
+
 /// What an entity of this class is on a map: its kind and level.
 fn kind_of(class: &str) -> Option<(&'static str, u8)> {
     let c = class.to_lowercase();
     let level = || c.rsplit(|x: char| !x.is_ascii_digit()).find(|s| !s.is_empty()).and_then(|s| s.parse().ok()).unwrap_or(0);
     Some(match () {
         () if c.starts_with("door_chipreader_level") => ("carddoor", level()),
+        () if c.starts_with("door_chipreader_vault") => ("carddoor", VAULT + level()),
+        () if c.starts_with("gpi_itemspawner_printcooldown_keycard_vault") => ("card", VAULT + level()),
         () if c.starts_with("gpi_itemspawner_printcooldown_keycard") => ("card", level()),
         () if c.starts_with("gpi_itemspawner_printcooldown") => ("printer", 0),
         () if c.starts_with("gpi_itemspawner_fuse") => ("fuse", 0),
@@ -467,7 +472,7 @@ impl Walk {
 }
 
 /// Fewer points for the same way (nothing moves by more than `off` m).
-fn thin(p: &[[f32; 3]], off: f32) -> Vec<[f32; 3]> {
+pub(crate) fn thin(p: &[[f32; 3]], off: f32) -> Vec<[f32; 3]> {
     if p.len() < 3 {
         return p.to_vec();
     }
@@ -685,7 +690,7 @@ fn poses(f: &Files, wanted: &HashSet<&str>) -> HashMap<String, Vec<(String, M34)
     out
 }
 
-static WORK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+pub(crate) static WORK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn read<T: serde::de::DeserializeOwned>(p: &Path) -> Option<T> {
     serde_json::from_slice(&std::fs::read(p).ok()?).ok()
@@ -721,7 +726,7 @@ fn index(dir: &Path, p4k: &Path, names: &HashMap<String, (String, String)>) -> R
 }
 
 /// The maps there are.
-fn listed(data_dir: &Path) -> Result<(std::path::PathBuf, Vec<Entry>)> {
+pub(crate) fn listed(data_dir: &Path) -> Result<(std::path::PathBuf, Vec<Entry>)> {
     let p4k = crate::gamedata::p4k_path().ok_or_else(|| anyhow!("the game folder isn't known"))?;
     let gd = crate::gamedata::current().filter(|g| !g.places.is_empty()).ok_or_else(|| anyhow!("the game's files are still being read"))?;
     let maps = index(&data_dir.join("roommaps"), &p4k, &gd.places)?;
@@ -729,7 +734,7 @@ fn listed(data_dir: &Path) -> Result<(std::path::PathBuf, Vec<Entry>)> {
 }
 
 /// One of them: kept from before, or worked out now (seconds).
-fn one(data_dir: &Path, p4k: &Path, e: &Entry) -> Result<Map> {
+pub(crate) fn one(data_dir: &Path, p4k: &Path, e: &Entry) -> Result<Map> {
     let key = format!("{}:{VERSION}", crate::rig::p4k_key(p4k));
     let file = data_dir.join("roommaps").join(format!("{}.json", e.id));
     if let Some(m) = read::<Map>(&file).filter(|m| m.version == VERSION && m.key == key) {
@@ -786,7 +791,7 @@ fn floor_under(m: &Map, p: [f32; 3]) -> Option<f32> {
     })
 }
 
-fn you(data_dir: &Path, p4k: &Path, maps: &[Entry]) -> Option<You> {
+pub(crate) fn you(data_dir: &Path, p4k: &Path, maps: &[Entry]) -> Option<You> {
     let fix = crate::showloc::start().lock().ok()?.clone()?;
     let age_s = (chrono::Utc::now().timestamp() as f64 - fix.at).max(0.0) as i64;
     let (map, pos) = place_you(maps, fix.pos, |i, p| floor_under(&one(data_dir, p4k, &maps[i]).ok()?, p))?;
@@ -794,13 +799,13 @@ fn you(data_dir: &Path, p4k: &Path, maps: &[Entry]) -> Option<You> {
 }
 
 /// The deck a height belongs to.
-fn deck_at(m: &Map, z: f32) -> usize {
+pub(crate) fn deck_at(m: &Map, z: f32) -> usize {
     m.decks.iter().enumerate().min_by(|x, y| (x.1.z - z).abs().total_cmp(&(y.1.z - z).abs())).map_or(0, |x| x.0)
 }
 
 /// The way from where you are to a spot: straight to the nearest of the ways that lead there, then
 /// along it. None when no way comes within a room's width of you.
-fn way_from(m: &Map, p: [f32; 3], b: usize) -> Option<Route> {
+pub(crate) fn way_from(m: &Map, p: [f32; 3], b: usize) -> Option<Route> {
     let gap = |a: [f32; 3], c: [f32; 3]| (0..3).map(|k| (a[k] - c[k]).powi(2)).sum::<f32>().sqrt();
     // The nearest point of a stretch, and how far off it is.
     let near = |a: [f32; 3], c: [f32; 3], q: [f32; 3]| {
@@ -866,7 +871,7 @@ pub struct Ask {
     /// Its place in the list.
     pub map: i16,
     pub deck: i8,
-    /// The way from one spot to another (a = -2: from where you are).
+    /// The way from one spot to another (a = -2: from where you are; a = -3: the run planned, roomplan.rs).
     pub a: i16,
     pub b: i16,
     /// The revision of the deck the panel has: it isn't sent twice.
@@ -950,11 +955,14 @@ fn deck_bytes(d: &Deck) -> Option<Vec<u8>> {
     None
 }
 
-fn kind_name(s: &Spot) -> String {
+pub(crate) fn kind_name(s: &Spot) -> String {
     match s.kind.as_str() {
         "room" => s.name.clone(),
         "lift" => if s.name.is_empty() { "Lift".into() } else { format!("Lift: {}", s.name) },
+        "carddoor" if s.level > VAULT => format!("Vault {} door", s.level - VAULT),
         "carddoor" => format!("Card door, level {}", s.level),
+        "card" if s.level > VAULT => format!("Vault {} card printer", s.level - VAULT),
+        "card" if s.level == 0 => "Card printer".into(),
         "card" => format!("Card printer, level {}", s.level),
         "printer" => "Blade printer".into(),
         "fuse" => "Fuse".into(),
@@ -985,19 +993,19 @@ fn mark(kind: &str) -> char {
     }
 }
 /// The named room a thing is in or by.
-fn room_by(spots: &[Spot], s: &Spot) -> String {
+pub(crate) fn room_by(spots: &[Spot], s: &Spot) -> String {
     let far = |r: &Spot| (r.pos[0] - s.pos[0]).hypot(r.pos[1] - s.pos[1]).hypot(2.0 * (r.pos[2] - s.pos[2]));
     spots.iter().filter(|r| r.kind == "room").min_by(|a, b| far(a).total_cmp(&far(b))).filter(|r| far(r) < 70.0).map(|r| r.name.clone()).unwrap_or_default()
 }
-fn full_name(spots: &[Spot], s: &Spot) -> String {
+pub(crate) fn full_name(spots: &[Spot], s: &Spot) -> String {
     let by = if s.kind == "room" { String::new() } else { room_by(spots, s) };
     if by.is_empty() { kind_name(s) } else { format!("{} - {by}", kind_name(s)) }
 }
 /// Only what the panels' fonts can draw, and no more than fits.
-fn plain(s: &str) -> String {
+pub(crate) fn plain(s: &str) -> String {
     s.chars().map(|c| match c { '\t' | '\n' => ' ', '\u{2019}' => '\'', c if c.is_ascii() => c, _ => '?' }).take(60).collect()
 }
-fn title(e: &Entry) -> String {
+pub(crate) fn title(e: &Entry) -> String {
     [e.place.as_str(), e.part.as_str()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" - ")
 }
 
@@ -1038,7 +1046,7 @@ fn map_lines(i: usize, e: &Entry, m: &Map, deck: usize, a: i16, b: i16, me: Opti
         let best = cards.iter().filter_map(|&c| way(c, k).map(|r| (c, r))).min_by(|x, y| x.1.m.total_cmp(&y.1.m));
         let (c, t) = match best {
             Some((c, r)) => (c as i32, format!("Nearest card: {}, {:.0} m", room_by(s, &s[c]), r.m)),
-            None if cards.is_empty() => (-1, format!("No level {} card printer here", d.level)),
+            None if cards.is_empty() => (-1, if d.level > VAULT { "No printer for its card here".into() } else { format!("No level {} card printer here", d.level) }),
             None => (-1, "No way on foot found from a card".to_owned()),
         };
         o += &format!("K\t{k}\t{c}\t{}\t{}\n", plain(&full_name(s, d)), plain(&t));
@@ -1060,6 +1068,9 @@ fn map_lines(i: usize, e: &Entry, m: &Map, deck: usize, a: i16, b: i16, me: Opti
                 None => o += &format!("R\t-2\t{b}\tYou\t{to}\tNo way on foot found: a lift or a vent may join them\n"),
             }
         }
+    }
+    if a == -3 {
+        o += &crate::roomplan::on_map(m, i, me.filter(|y| y.age_s < 1800).map(|y| y.pos));
     }
     if let (Ok(a), Ok(b)) = (usize::try_from(a), usize::try_from(b)) {
         if a < s.len() && b < s.len() && a != b {
@@ -1143,6 +1154,9 @@ mod tests {
     fn things_are_known_by_their_class() {
         assert_eq!(kind_of("Door_ChipReader_Level_2"), Some(("carddoor", 2)));
         assert_eq!(kind_of("GPI_ItemSpawner_PrintCooldown_Keycard_Level01"), Some(("card", 1)));
+        assert_eq!(kind_of("Door_ChipReader_Vault_002"), Some(("carddoor", 12)));
+        assert_eq!(kind_of("GPI_ItemSpawner_PrintCooldown_Keycard_Vault02"), Some(("card", 12)));
+        assert_eq!(kind_of("GPI_ItemSpawner_PrintCooldown_Keycard_TEMPLATE"), Some(("card", 0)));
         assert_eq!(kind_of("GPI_ItemSpawner_PrintCooldown_Blade_01"), Some(("printer", 0)));
         assert_eq!(kind_of("Door_Relay_ContestedZone"), Some(("relaydoor", 0)));
         assert_eq!(kind_of("Light"), None);

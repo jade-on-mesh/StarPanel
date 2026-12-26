@@ -23,6 +23,7 @@ mod p4k;
 mod scfiles;
 mod rig;
 mod roommap;
+mod roomplan;
 mod station;
 mod gamedata;
 mod flightcalc;
@@ -943,6 +944,7 @@ async fn main() -> Result<()> {
     };
     let cig = cigstatus::start();
     let (history_tx, history_rx) = std::sync::mpsc::channel::<usize>();
+    let (mut mic_told, mut silence_told) = (None::<std::time::Instant>, false);
     let mut stash: Option<std::sync::Arc<std::sync::Mutex<inventory::Book>>> = None;
     if args.game_log && matches!(source, Source::Game) {
         // Contracts taken before StarScreen started are in the log already.
@@ -1017,6 +1019,7 @@ async fn main() -> Result<()> {
         (Some(_), Some(_)) if args.wing_handle.is_empty() && !is_demo => bail!("--wing needs --wing-handle (the name your wing sees)"),
         _ => None,
     };
+    *voiceaudio::MIC.lock().expect("mic") = args.mic.clone().unwrap_or_default();
     voiceaudio::MIC_GAIN.store(args.mic_gain.clamp(25, 400), std::sync::atomic::Ordering::Relaxed);
     // The companion's name works as a call ("Nova?" → "Yes?") when the companion is set up.
     *voice::CALL_NAME.lock().expect("call name") = companion::load_settings(&paths::data_dir()).config().map(|c| c.name).unwrap_or_default();
@@ -1209,6 +1212,7 @@ async fn main() -> Result<()> {
                 wire::PanelCmd::Refinery(op) if (10..=14).contains(&op) => refinery.answer(op),
                 wire::PanelCmd::Refinery(_) => {}
                 wire::PanelCmd::Mine(rs) => refinery.ask_rs(rs),
+                wire::PanelCmd::Timer { op, arg } => timers::from_panel(&paths::data_dir(), op, arg),
                 wire::PanelCmd::Nav { op, arg } => {
                     if let Some(c) = navigator::Cmd::from_panel(op, arg) {
                         nav.command(c);
@@ -1219,7 +1223,7 @@ async fn main() -> Result<()> {
                         a11y_say = Some(a11y::spoken(&t));
                     }
                 }
-                wire::PanelCmd::PageShown(_) | wire::PanelCmd::ResendModels | wire::PanelCmd::Place(_) | wire::PanelCmd::Theme(_) | wire::PanelCmd::Sound { .. } | wire::PanelCmd::View { .. } | wire::PanelCmd::Plan(_) | wire::PanelCmd::List { .. } => {}
+                wire::PanelCmd::PageShown(_) | wire::PanelCmd::ResendModels | wire::PanelCmd::Place(_) | wire::PanelCmd::Theme(_) | wire::PanelCmd::Sound { .. } | wire::PanelCmd::View { .. } | wire::PanelCmd::Plan(_) | wire::PanelCmd::List { .. } | wire::PanelCmd::Rock { .. } => {}
             }
         }
 
@@ -1543,7 +1547,9 @@ async fn main() -> Result<()> {
                         voice::DIAG.lock().expect("voice diag").ready = true;
                     }
                     voice::Heard::Info(text) => {
-                        tracing::info!("voice: {text}");
+                        if !text.contains("sends silence") || !std::mem::replace(&mut silence_told, true) {
+                            tracing::info!("voice: {text}");
+                        }
                         let mut d = voice::DIAG.lock().expect("voice diag");
                         if let Some(r) = text.strip_prefix("using ") {
                             d.recogniser = r.to_owned();
@@ -1560,7 +1566,10 @@ async fn main() -> Result<()> {
                         tracing::info!("voice: heard something like \"{text}\" ({conf:.2}), not sure enough to act");
                         voice::DIAG.lock().expect("voice diag").last = format!("not sure: \"{text}\" ({:.0}%)", conf * 100.0);
                     }
+                    // (Every second with a headset that sends nothing between words: once in a while will do.)
+                    voice::Heard::Problem(_) if mic_told.is_some_and(|t: std::time::Instant| now.duration_since(t) < Duration::from_secs(600)) => {}
                     voice::Heard::Problem(p) => {
+                        mic_told = Some(now);
                         tracing::info!("voice: microphone {}", if p == "NoSignal" { "gives no sound" } else { "is very quiet" });
                     }
                     voice::Heard::Level(l) => voice::DIAG.lock().expect("voice diag").level = l,

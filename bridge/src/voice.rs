@@ -268,6 +268,9 @@ fn build_phrases(grammar: bool) -> Vec<(&'static str, Cmd)> {
         ("show floor plan", Page("PLAN")),
         ("show station map", Page("PLAN")),
         ("show contested zone map", Page("PLAN")),
+        ("show timers", Page("TIMERS")),
+        ("timers page", Page("TIMERS")),
+        ("show my timers", Page("TIMERS")),
         ("show loot", Page("LOOT")),
         ("loot page", Page("LOOT")),
         ("show my loot", Page("LOOT")),
@@ -416,7 +419,7 @@ fn build_phrases(grammar: bool) -> Vec<(&'static str, Cmd)> {
         (&["stay alive", "keep me alive", "stay alive on", "keep alive", "don't log me out", "anti idle on"], StayAlive(true)),
         (&["cancel stay alive", "stay alive off", "stop staying alive", "keep alive off", "anti idle off", "i'm back"], StayAlive(false)),
         (&["panic mode", "panic", "dump countermeasures", "dump everything", "break lock"], Panic),
-        (&["play some music", "put some music on", "music on"], Radio(0)),
+        (&["play some music", "put some music on", "music on", "play radio", "play the people's radio", "put the radio on", "put on the radio", "start the radio", "radio please"], Radio(0)),
         (&["stop the music", "music off"], Radio(1)),
         (&["radio louder", "music louder"], Radio(2)),
         (&["radio quieter", "radio softer", "music quieter"], Radio(3)),
@@ -1192,6 +1195,8 @@ impl Voice {
         if let Some(p) = call_phrases().into_iter().find(|p| *p == rest) {
             return Some((p, Cmd::Talk));
         }
+        // Her name and the command in one breath: "nova, play the radio".
+        let rest = call_phrases().iter().filter_map(|p| rest.strip_prefix(p)?.strip_prefix(' ')).min_by_key(|r| r.len()).unwrap_or(&rest).to_owned();
         self.list.iter().find(|(p, _)| *p == rest).cloned()
     }
 }
@@ -1206,7 +1211,7 @@ fn feed_recogniser(l: std::net::TcpListener, mic: Option<String>, stop: std::syn
         let mut bytes: Vec<u8> = Vec::new();
         while !stop.load(Ordering::Relaxed) {
             let mut gone = false;
-            let r = crate::voiceaudio::stream(16000, mic.as_deref(), &mut |samples| {
+            let r = crate::voiceaudio::stream_shared(mic.as_deref(), &mut |samples| {
                 if stop.load(Ordering::Relaxed) {
                     return false;
                 }
@@ -1288,7 +1293,9 @@ mod tests {
         assert!(matches!(command_by_text("gimbal lock", "computer").map(|c| c.1), Some(Cmd::Action { action: "v_weapon_gimbals_state_toggle", want: Some(true), .. })));
         assert!(matches!(command_by_text("gimbal", "computer").map(|c| c.1), Some(Cmd::Action { action: "v_weapon_gimbals_state_toggle", want: Some(true), .. })));
         assert!(matches!(command_by_text("Could you raise the shields for me, please?", "computer").map(|c| c.1), Some(Cmd::Action { action: "v_power_toggle_shields", want: Some(true), .. })));
-        assert_eq!(command_by_text("please play some music", "computer").map(|c| c.1), Some(Cmd::Radio(0)));
+        for t in ["please play some music", "Play radio.", "Put on the radio", "play the People's Radio"] {
+            assert_eq!(command_by_text(t, "computer").map(|c| c.1), Some(Cmd::Radio(0)), "{t}");
+        }
         assert_eq!(command_by_text("Stay alive.", "computer").map(|c| c.1), Some(Cmd::StayAlive(true)));
         assert_eq!(command_by_text("cancel stay alive", "computer").map(|c| c.1), Some(Cmd::StayAlive(false)));
         assert_eq!(command_by_text("I'm back", "computer").map(|c| c.1), Some(Cmd::StayAlive(false)));

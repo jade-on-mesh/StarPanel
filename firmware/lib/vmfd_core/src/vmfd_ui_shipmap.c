@@ -966,11 +966,11 @@ void shipmap_build_map(lv_obj_t *content, lv_obj_t *rail) {
     int bgap = g_compact ? 4 : 8;
     s_plan_bar = ui_col(col, bgap);
     lv_obj_set_width(s_plan_bar, cw);
-    lv_obj_t *r1 = ui_row(s_plan_bar, bgap), *r2 = cw < 360 ? ui_row(s_plan_bar, bgap) : r1;   // narrow: the decks in a row of their own
+    lv_obj_t *r1 = ui_row(s_plan_bar, bgap), *r2 = cw < 440 ? ui_row(s_plan_bar, bgap) : r1;   // narrow: the decks in a row of their own
     static const struct { const char *t; int grow, row; lv_event_cb_t cb; int v; } PB[] = {
-        {"Places", 3, 1, ui_plan_places_cb, 0}, {"Find", 3, 1, ui_plan_find_cb, 0}, {LV_SYMBOL_DOWN, 2, 2, plan_deck_cb, 1}, {"", 0, 2, NULL, 0}, {LV_SYMBOL_UP, 2, 2, plan_deck_cb, -1}, {"Locate", 3, 1, ui_plan_me_cb, 0}, {"Star map", 3, 1, key_cb, 1}};
-    for (int i = 0; i < 7; i++) {
-        lv_obj_t *row = PB[i].row == 1 ? r1 : r2;
+        {"Places", 3, 1, ui_plan_places_cb, 0}, {"Find", 3, 1, ui_plan_find_cb, 0}, {"Route", 3, 3, ui_plan_route_cb, 0}, {LV_SYMBOL_DOWN, 2, 2, plan_deck_cb, 1}, {"", 0, 2, NULL, 0}, {LV_SYMBOL_UP, 2, 2, plan_deck_cb, -1}, {"Locate", 3, 1, ui_plan_me_cb, 0}, {"Star map", 3, 1, key_cb, 1}};
+    for (int i = 0; i < 8; i++) {
+        lv_obj_t *row = PB[i].row == 1 || (PB[i].row == 3 && cw >= 360) ? r1 : r2;
         if (!PB[i].cb) {
             s_plan_z = ui_label(row, F.body, T->text, "");
             lv_obj_set_width(s_plan_z, g_compact ? 56 : 80);

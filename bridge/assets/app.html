@@ -315,7 +315,7 @@ main:has(#loadout:not(.hide)){overflow:visible}
       <div class="plan-wrap hide" id="rm-body" style="margin-top:10px"><div class="grow" style="min-width:0"><canvas id="rm-cv" role="img" aria-label="Floor plan" data-i18n-aria-label="rm.aria"></canvas><div id="rm-way" style="font-size:14px;margin-top:8px"></div></div>
         <div class="rm-side"><div id="rm-keys"></div><div id="rm-list"></div></div></div></div>
     <div class="card" id="tm-card"><h2 data-i18n="tm.title">Timers</h2>
-      <p class="dim" data-i18n-html="tm.note_html">They count down on your panels' PERF page, and ring as a card and out loud. By voice: <i>"set a timer for ten minutes for the refinery"</i>, <i>"how long is left on the timer"</i>, <i>"cancel the timer"</i>.</p>
+      <p class="dim" data-i18n-html="tm.note_html">They count down on your panels' <b>TIMERS</b> page, and ring as a card and out loud. By voice: <i>"set a timer for ten minutes for the refinery"</i>, <i>"how long is left on the timer"</i>, <i>"cancel the timer"</i>.</p>
       <div id="tm-list"></div>
       <div class="row" style="gap:8px;margin-top:8px"><input type="text" id="tm-name" placeholder="What for" data-i18n-placeholder="tm.name_ph" maxlength="40" style="max-width:220px"><input type="number" id="tm-min" min="1" max="1440" value="10" style="width:90px" aria-label="Minutes" data-i18n-aria-label="tm.minutes"><span class="dim" data-i18n="tm.minutes">Minutes</span><button class="btn" id="tm-add" data-i18n="tm.start">Start</button></div>
       <h3 style="margin:18px 0 4px" data-i18n="tm.exec_title">Executive Hangar</h3>
@@ -1783,7 +1783,7 @@ $("b-wall").onclick = async () => {
 };
 $("b-wall-close").onclick = async () => { await api("/api/monitor_wall", { preset: "close" }); $("wall-msg").textContent = "Closed"; $("wall-msg").className = "dim"; };
 {
-  const VR_PAGES = [["", "Off"], ["NAV", "Navigation"], ["FLT", "Flight"], ["VIT", "Vitals"], ["SYS", "Power"], ["CMBT", "Combat"], ["SHIP", "Ship status"], ["QT", "Quantum"], ["WPN", "Weapons"], ["MSN", "Mission"], ["MAP", "Star map"], ["RADIO", "Radio"], ["COMMS", "Comms"], ["TRADE", "Trade"], ["LOOT", "Loot"]];
+  const VR_PAGES = [["", "Off"], ["NAV", "Navigation"], ["FLT", "Flight"], ["VIT", "Vitals"], ["SYS", "Power"], ["CMBT", "Combat"], ["SHIP", "Ship status"], ["QT", "Quantum"], ["WPN", "Weapons"], ["MSN", "Mission"], ["MAP", "Star map"], ["RADIO", "Radio"], ["COMMS", "Comms"], ["TRADE", "Trade"], ["LOOT", "Loot"], ["TIMERS", "Timers"]];
   const VR_DEFAULT = { left: "NAV", right: "VIT", low: "", "wrist-left": "", "wrist-right": "" };
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem("vrSlots") || "{}") || {}; } catch (e) { saved = {}; }
@@ -3061,7 +3061,8 @@ async function rmMe() {
 const RM_YOU = 9999;
 const rmSpot = (i) => i === RM_YOU ? { i, kind: "you", name: "", pos: RM.m.you.pos, deck: RM.m.you.deck } : i === null ? undefined : RM.m.spots[i];
 const rmNear = (s) => { let b = null, d = 1e9; for (const r of RM.m.spots) if (r.kind === "room") { const q = Math.hypot(r.pos[0] - s.pos[0], r.pos[1] - s.pos[1], 2 * (r.pos[2] - s.pos[2])); if (q < d) { d = q; b = r; } } return b && d < 70 ? b.name : ""; };
-const rmName = (s) => s.name && s.kind === "room" ? s.name : t(RM_KIND[s.kind], { n: s.level || 1 }) + (s.name ? " · " + s.name : "");
+const RM_VAULT = { carddoor: "rm.k.vaultdoor", card: "rm.k.vaultcard" };
+const rmName = (s) => s.name && s.kind === "room" ? s.name : s.kind === "card" && !s.level ? t("rm.k.cardany") : t(s.level > 10 ? RM_VAULT[s.kind] : RM_KIND[s.kind], { n: s.level > 10 ? s.level - 10 : s.level || 1 }) + (s.name ? " · " + s.name : "");
 const rmFull = (s) => { if (s.kind === "you") return t("rm.you"); const n = s.kind === "room" ? "" : rmNear(s); return rmName(s) + (n ? " · " + n : ""); };
 const rmRoute = (a, b) => a === RM_YOU ? RM.m.you && RM.m.you.routes.find((r) => r.b === b) : RM.m.routes.find((r) => r.a === a && r.b === b || r.a === b && r.b === a);
 async function rmOpen(id) {
@@ -3100,7 +3101,7 @@ function rmSide() {
   const S = RM.m.spots, svg = (s) => `<svg width="18" height="18" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="${rmLocked(s.kind) ? "var(--warn)" : "var(--accent)"}"/><text x="9" y="13" text-anchor="middle" font-size="11" font-weight="700" fill="var(--card)">${RM_MARK[s.kind] || ""}</text></svg>`;
   // Each locked door with the nearest card of its level, by the way there on foot.
   const keys = S.filter((s) => s.kind === "carddoor").map((d) => ({ d, c: S.filter((c) => c.kind === "card" && c.level === d.level).map((c) => ({ c, r: rmRoute(c.i, d.i) })).filter((x) => x.r).sort((p, q) => p.r.m - q.r.m)[0], any: S.some((c) => c.kind === "card" && c.level === d.level) }));
-  $("rm-keys").innerHTML = keys.length ? `<h3 style="margin:0 0 4px;font-size:14px">${esc(t("rm.keys"))}</h3>` + keys.map((k) => `<button class="rm-it" ${k.c ? `data-rm-way="${k.c.c.i},${k.d.i}"` : `data-rm-at="${k.d.i}"`}>${svg(k.d)}<span><b>${esc(rmFull(k.d))}</b><br><span class="dim">${esc(k.c ? t("rm.key_from", { place: rmNear(k.c.c) || "?", m: k.c.r.m }) : t(k.any ? "rm.key_noway" : "rm.key_none", { n: k.d.level }))}</span></span></button>`).join("") : "";
+  $("rm-keys").innerHTML = keys.length ? `<h3 style="margin:0 0 4px;font-size:14px">${esc(t("rm.keys"))}</h3>` + keys.map((k) => `<button class="rm-it" ${k.c ? `data-rm-way="${k.c.c.i},${k.d.i}"` : `data-rm-at="${k.d.i}"`}>${svg(k.d)}<span><b>${esc(rmFull(k.d))}</b><br><span class="dim">${esc(k.c ? t("rm.key_from", { place: rmNear(k.c.c) || "?", m: k.c.r.m }) : k.d.level > 10 ? t("rm.key_vnoway") : t(k.any ? "rm.key_noway" : "rm.key_none", { n: k.d.level }))}</span></span></button>`).join("") : "";
   const list = S.filter((s) => RM_KIND[s.kind]).sort((a, b) => RM_ORDER.indexOf(a.kind) - RM_ORDER.indexOf(b.kind) || a.level - b.level || rmFull(a).localeCompare(rmFull(b)));
   $("rm-list").innerHTML = `<h3 style="margin:12px 0 4px;font-size:14px">${esc(t("rm.all"))}</h3>` + list.map((s) => `<button class="rm-it${s.i === RM.a || s.i === RM.b ? " on" : ""}" data-rm-at="${s.i}">${RM_MARK[s.kind] ? svg(s) : '<span style="width:18px"></span>'}<span>${esc(rmFull(s))}</span></button>`).join("");
   rmWay();

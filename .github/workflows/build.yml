@@ -174,7 +174,7 @@ jobs:
             echo "$KS" | base64 -d > "$RUNNER_TEMP/starscreen.jks"
             echo "SP_KEYSTORE=$RUNNER_TEMP/starscreen.jks" >> "$GITHUB_ENV"
           else
-            echo "No signing key: the APK is signed with a debug key."
+            echo "::warning::No signing key: this APK can't update an installed one. Run tools/make_android_key.ps1 once."
           fi
       - name: Test and build the APK
         working-directory: android

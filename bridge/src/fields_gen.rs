@@ -1031,6 +1031,10 @@ pub mod id {
     pub const MINE_REF2: u16 = 0x1935;
     /// The rock holds quantanium: it decays once mined
     pub const MINE_DECAY: u16 = 0x1936;
+    /// The rock typed on a panel: "power % of what it needs|lasers it takes|gadget that helps most|power % with it"; absent: none typed
+    pub const MINE_CALC: u16 = 0x1937;
+    /// The laser that's worked out for: "Arbor MH1 Mining Laser, 2 modules"; absent: not known, pick one
+    pub const MINE_GEAR: u16 = 0x1938;
     /// Trade copilot best run: "Buy at → Sell at|commodity|profit|minutes|per hour|SCU"
     pub const TRD_BEST: u16 = 0x1940;
     /// Next best run, same coding
@@ -1199,6 +1203,16 @@ pub mod id {
     pub const TMR_EXEC: u16 = 0x1B53;
     /// 0 not set, 1 charging (closed), 2 open, 3 dark (about to start over)
     pub const TMR_EXEC_STATE: u16 = 0x1B54;
+    /// How many of its five lights are green
+    pub const TMR_EXEC_GREEN: u16 = 0x1B55;
+    /// Seconds until it opens (or, while it's open, closes)
+    pub const TMR_EXEC_LEFT: u16 = 0x1B56;
+    /// Seconds until the next light changes
+    pub const TMR_EXEC_LIGHT: u16 = 0x1B57;
+    /// Its next openings, by this PC's clock: "19:15-20:15|22:20-23:20|Sun 01:25-02:25"
+    pub const TMR_EXEC_NEXT: u16 = 0x1B58;
+    /// Timers running besides the three listed
+    pub const TMR_MORE: u16 = 0x1B59;
     /// Your theme's name
     pub const UTHEME_NAME: u16 = 0x1B60;
     /// Colours as RRGGBB, comma-separated: bg,panel,panel2,line,text,dim,accent,on_accent
@@ -1731,6 +1745,8 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1934, "mine_ref1", Ty::Str),
     (0x1935, "mine_ref2", Ty::Str),
     (0x1936, "mine_decay", Ty::Bool),
+    (0x1937, "mine_calc", Ty::Str),
+    (0x1938, "mine_gear", Ty::Str),
     (0x1940, "trd_best", Ty::Str),
     (0x1941, "trd_run1", Ty::Str),
     (0x1942, "trd_run2", Ty::Str),
@@ -1815,6 +1831,11 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1B52, "tmr_3", Ty::Str),
     (0x1B53, "tmr_exec", Ty::Str),
     (0x1B54, "tmr_exec_state", Ty::U8),
+    (0x1B55, "tmr_exec_green", Ty::U8),
+    (0x1B56, "tmr_exec_left", Ty::I32),
+    (0x1B57, "tmr_exec_light", Ty::I32),
+    (0x1B58, "tmr_exec_next", Ty::Str),
+    (0x1B59, "tmr_more", Ty::U8),
     (0x1B60, "utheme_name", Ty::Str),
     (0x1B61, "utheme_c1", Ty::Str),
     (0x1B62, "utheme_c2", Ty::Str),

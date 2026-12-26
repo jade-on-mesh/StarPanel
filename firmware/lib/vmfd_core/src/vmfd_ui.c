@@ -775,10 +775,10 @@ static bool foot_now(void) {
 }
 
 // The pages that make sense on foot, in the order the rail lists them there.
-static const int FOOT_PAGES[] = {PG_SELF, PG_MSN, PG_RES, PG_TRADE, PG_MAP, PG_NAV, PG_LOOT, PG_PERF, PG_RADIO, PG_COMMS, PG_MINE, PG_SET, PG_WING};
+static const int FOOT_PAGES[] = {PG_SELF, PG_MSN, PG_RES, PG_TRADE, PG_MAP, PG_NAV, PG_LOOT, PG_TIMERS, PG_PERF, PG_RADIO, PG_COMMS, PG_MINE, PG_SET, PG_WING};
 // The order the rail lists every page in a vehicle (Wing comes last, below Settings).
 static const int RAIL_PAGES[PG_COUNT] = {PG_FLT, PG_SHIP, PG_CMBT, PG_SYS, PG_QT, PG_WPN, PG_IFCS, PG_OPS, PG_SELF, PG_NAV, PG_MAP, PG_MSN,
-                                         PG_RES, PG_TRADE, PG_LOOT, PG_LOG, PG_PERF, PG_RADIO, PG_COMMS, PG_MINE, PG_SET, PG_WING};
+                                         PG_RES, PG_TRADE, PG_LOOT, PG_TIMERS, PG_LOG, PG_PERF, PG_RADIO, PG_COMMS, PG_MINE, PG_SET, PG_WING};
 #define FOOT_N ((int)(sizeof FOOT_PAGES / sizeof FOOT_PAGES[0]))
 
 static bool s_on_foot;

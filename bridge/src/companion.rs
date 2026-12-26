@@ -390,7 +390,7 @@ fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Se
                 log_line("ai", line);
                 let r = speak(&cfg, line, &stop).and_then(|_| {
                     std::thread::sleep(Duration::from_millis(250));
-                    converse(&cfg, &data_dir, false, &mut mem, &out, &stop).map(|_| ())
+                    converse(&cfg, &data_dir, false, Duration::ZERO, &mut mem, &out, &stop).map(|_| ())
                 });
                 SONG_ASKED.store(false, Ordering::Relaxed);
                 last_activity = Instant::now();
@@ -398,14 +398,22 @@ fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Se
             }
             Some(Req::Listen { ptt }) => {
                 // Called by the wake word: answer in words (never the same twice running), not a chime.
+                // Unless you're already going on ("Nova, play the radio"): then she only listens.
+                let mut back = Duration::ZERO;
                 if !ptt {
+                    std::thread::sleep(Duration::from_millis(250));
+                    if voiceaudio::talking(220) {
+                        back = Duration::from_millis(700);
+                    }
+                }
+                if !ptt && back.is_zero() {
                     let hi = next_ack(&data_dir);
                     if cached(&cfg, &data_dir, &hi, &stop).is_err() {
                         let _ = out.send(Out::WindowsSay(hi));
                         std::thread::sleep(Duration::from_millis(900));
                     }
                 }
-                let r = converse(&cfg, &data_dir, ptt, &mut mem, &out, &stop)
+                let r = converse(&cfg, &data_dir, ptt, back, &mut mem, &out, &stop)
                     .and_then(|said| said.map_or(Ok(()), |t| follow_up(&cfg, &data_dir, &t, &mut mem, &out, &stop)));
                 last_activity = Instant::now();
                 remarks = 0;
@@ -591,7 +599,7 @@ fn follow_up(cfg: &Config, data_dir: &std::path::Path, said: &str, mem: &mut cra
             break;
         }
         std::thread::sleep(Duration::from_millis(250));
-        match converse(cfg, data_dir, false, mem, out, stop)? {
+        match converse(cfg, data_dir, false, Duration::ZERO, mem, out, stop)? {
             Some(t) => last = t,
             None => break,
         }
@@ -676,20 +684,20 @@ fn shuffled(n: usize) -> Vec<usize> {
 }
 
 /// One turn: listens, answers. The answer, when it spoke one (to see whether it asked something).
-fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, mem: &mut crate::crew::Memory, out: &mpsc::Sender<Out>, stop: &Arc<AtomicBool>) -> Result<Option<String>> {
+fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, back: Duration, mem: &mut crate::crew::Memory, out: &mpsc::Sender<Out>, stop: &Arc<AtomicBool>) -> Result<Option<String>> {
     use crate::crew;
     set_state(2);
     let vk = cfg.ptt;
     let mut heard = false;
     let mut quiet_since: Option<Duration> = None;
-    let audio = voiceaudio::record(RATE, &mut |s, t| {
+    let audio = voiceaudio::listen(back, &mut |s, t| {
         if ptt {
             // Until the key is let go (at least half a second, at most 30 s).
             return t > Duration::from_secs(30) || (t > Duration::from_millis(500) && !vk.is_some_and(voiceaudio::key_down));
         }
         // Wake word: until you've stopped speaking for 1.2 s, or 4 s of nothing, or 15 s.
         let lvl = voiceaudio::level(s, (RATE / 10) as usize);
-        if lvl > 0.02 {
+        if lvl > voiceaudio::SPEECH {
             heard = true;
             quiet_since = None;
         } else if heard && quiet_since.is_none() {
@@ -697,14 +705,17 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, mem: &mut crate
         }
         t > Duration::from_secs(15) || (!heard && t > Duration::from_secs(4)) || quiet_since.is_some_and(|q| t - q > Duration::from_millis(1200))
     })?;
-    if audio.len() < (RATE / 3) as usize || voiceaudio::level(&audio, audio.len()) < 0.004 {
-        return Ok(None); // nothing said
+    if audio.len() < (RATE / 3) as usize || voiceaudio::level(&audio, audio.len()) < 0.003 {
+        tracing::info!("companion: nothing said to her in {:.1} s", audio.len() as f32 / RATE as f32);
+        return Ok(None);
     }
     set_state(3);
     let text = transcribe(cfg, &audio)?;
     let text = text.trim().to_owned();
     if text.is_empty() {
-        return Ok(None);
+        // Something was said, but no words came of it: she says so rather than nothing.
+        tracing::info!("companion: no words in the {:.1} s she heard", audio.len() as f32 / RATE as f32);
+        return cached(cfg, data_dir, "Sorry, I didn't catch that.", stop).map(|_| None);
     }
     log_line("you", &text);
     // "Request a song": it asks what you'd like, and your next words are the request.

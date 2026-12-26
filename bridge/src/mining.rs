@@ -720,9 +720,98 @@ pub fn advise(a: &Assessment) -> Advice {
     Advice { verdict, value, why: why.join(", "), refineries: a.refineries.clone(), decay }
 }
 
+/// The rock typed on a panel: its mass and resistance (%), what came of it, and for which laser.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Calc {
+    mass: f64,
+    res: f64,
+    line: String,
+    gear: String,
+}
+static CALC: std::sync::Mutex<Option<Calc>> = std::sync::Mutex::new(None);
+
+/// A mining ship's laser size, and the head it's sold with.
+fn stock_head(ship: &str) -> Option<(u32, &'static str)> {
+    let s = ship.to_lowercase();
+    [("prospector", 1, "arbor mh1"), ("golem", 1, "pitman"), ("mole", 2, "arbor mh2"), ("roc", 0, "arbor mhv")].iter().find(|x| s.contains(x.0)).map(|x| (x.1, x.2))
+}
+/// The gear a panel's rock is worked out with: what you set up in the app or on a panel when it
+/// fits this ship, else the ship's own laser.
+fn gear_for(d: &Data, ship: &str, saved: Option<&SavedGear>) -> Option<GearIn> {
+    let stock = stock_head(ship);
+    let size = |n: &str| d.wiki.lasers.iter().find(|l| l.name == n).map(|l| l.size);
+    if let Some(g) = saved.filter(|g| size(&g.laser).is_some_and(|s| stock.is_none_or(|x| x.0 == s))) {
+        return Some(GearIn { laser: g.laser.clone(), modules: g.modules.clone(), gadget: g.gadget.clone(), lasers: g.lasers, system: String::new() });
+    }
+    let l = d.wiki.lasers.iter().find(|l| stock.is_some_and(|s| l.name.to_lowercase().contains(s.1)))?;
+    Some(GearIn { laser: l.name.clone(), lasers: 1, ..Default::default() })
+}
+fn calc(d: &Data, mass: f64, res: f64, gear: Option<&GearIn>) -> Calc {
+    let Some(g) = gear else { return Calc { mass, res, ..Default::default() } };
+    let mods = g.modules.iter().filter(|m| !m.is_empty()).count();
+    let mut name = g.laser.clone();
+    if g.lasers > 1 {
+        name = format!("{} x {name}", g.lasers);
+    }
+    if mods > 0 {
+        name += &format!(", {mods} module{}", if mods == 1 { "" } else { "s" });
+    }
+    if !g.gadget.is_empty() {
+        name += &format!(", {}", g.gadget);
+    }
+    let mut c = Calc { mass, res, gear: name, line: String::new() };
+    if mass > 0.0 {
+        let rock = RockIn { mass, resistance: res.clamp(0.0, 100.0) / 100.0, ..Default::default() };
+        let a = assess(d, &rock, g, None);
+        // (Its name is before the bracket.)
+        let gadget = a.best_gadget.split(" (").next().unwrap_or("").to_owned();
+        let with = if gadget.is_empty() { a.ratio } else { assess(d, &rock, &GearIn { gadget: gadget.clone(), ..g.clone() }, None).ratio };
+        // Never rounded up to enough.
+        let pct = |r: f64| (r * 100.0).floor().min(999.0);
+        c.line = format!("{:.0}|{}|{}|{:.0}", pct(a.ratio), a.lasers_needed.min(99), gadget.replace('|', "/"), pct(with));
+    }
+    c
+}
+
+/// A panel's rock. Mass 0: cleared.
+pub fn rock_typed(mass: f64, res: f64, ship: &str) {
+    let d = DATA.read().expect("mining");
+    let g = gear_for(&d, ship, saved().gear.as_ref());
+    *CALC.lock().expect("calc") = Some(calc(&d, if mass.is_finite() { mass.max(0.0) } else { 0.0 }, if res.is_finite() { res } else { 0.0 }, g.as_ref()));
+}
+
+/// The lasers to choose from on a panel: (its place in the data, name, chosen), those that fit the
+/// ship when it's one we know.
+pub fn heads(ship: &str) -> Vec<(usize, String, bool)> {
+    let d = DATA.read().expect("mining");
+    let now = gear_for(&d, ship, saved().gear.as_ref()).map(|g| g.laser).unwrap_or_default();
+    let size = stock_head(ship).map(|s| s.0);
+    let mut v: Vec<(usize, String, bool)> = d.wiki.lasers.iter().enumerate().filter(|(_, l)| l.power_max > 0.0 && size.is_none_or(|s| s == l.size)).map(|(i, l)| (i, l.name.clone(), l.name == now)).collect();
+    v.sort_by(|a, b| a.1.cmp(&b.1));
+    v
+}
+/// One of them picked: another laser's modules may not fit it, so it starts without any.
+pub fn pick_head(i: usize, ship: &str) {
+    let name = DATA.read().expect("mining").wiki.lasers.get(i).map(|l| l.name.clone());
+    if let Some(laser) = name {
+        let mut s = saved();
+        if s.gear.as_ref().is_none_or(|g| g.laser != laser) {
+            let lasers = s.gear.as_ref().map_or(1, |g| g.lasers.max(1));
+            s.gear = Some(SavedGear { laser, lasers, ..Default::default() });
+            save(&s);
+        }
+        let (m, r) = CALC.lock().expect("calc").as_ref().map_or((0.0, 0.0), |c| (c.mass, c.res));
+        rock_typed(m, r, ship);
+    }
+}
+
 pub fn publish_advice(snap: &mut crate::snapshot::Snapshot) {
     use crate::fields_gen::id;
     use crate::wire::Value;
+    let text = |s: &str| if s.is_empty() { Value::Absent } else { Value::Str(crate::wire::truncate_utf8(s, 63).to_owned()) };
+    let c = CALC.lock().expect("calc").clone().unwrap_or_default();
+    snap.put(id::MINE_CALC, text(&c.line));
+    snap.put(id::MINE_GEAR, text(&c.gear));
     let adv = ADVICE.lock().expect("advice").clone();
     let Some(a) = adv else {
         snap.put(id::MINE_VERDICT, Value::U8(0));
@@ -1046,6 +1135,27 @@ mod tests {
         assert_eq!(b.lasers_needed, 4);
         let pyro = GearIn { system: "Pyro".into(), ..gear.clone() };
         assert_eq!(assess(&d, &rock, &pyro, None).refinery, "Refinement Center - Orbituary");
+    }
+
+    #[test]
+    fn a_rock_typed_on_a_panel() {
+        let l = |name: &str, size, power_max| Laser { name: name.into(), size, power_max, ..Default::default() };
+        let gadget = Modifier { name: "Sabir".into(), gadget: true, mods: Mods { resistance: -50.0, ..Default::default() }, ..Default::default() };
+        let mut d = Data::default();
+        d.wiki.lasers = vec![l("Arbor MH1 Mining Laser", 1, 1890.0), l("Helix I", 1, 3150.0), l("Arbor MH2 Mining Laser", 2, 2400.0)];
+        d.wiki.modifiers = vec![gadget];
+        // Nothing set up: the ship's own.
+        let g = gear_for(&d, "MISC Prospector", None).unwrap();
+        assert_eq!(g.laser, "Arbor MH1 Mining Laser");
+        assert_eq!(calc(&d, 6400.0, 20.0, Some(&g)).line, "118|1|Sabir|132");
+        assert_eq!(calc(&d, 8000.0, 40.0, Some(&g)).line, "70|2|Sabir|94");
+        assert_eq!(calc(&d, 0.0, 40.0, Some(&g)), Calc { res: 40.0, gear: "Arbor MH1 Mining Laser".into(), ..Default::default() });
+        // What you set up, on a ship it fits; on another, that one's own.
+        let mine = SavedGear { laser: "Helix I".into(), modules: vec!["Focus II".into()], lasers: 1, ..Default::default() };
+        let g = gear_for(&d, "Prospector", Some(&mine)).unwrap();
+        assert_eq!(calc(&d, 0.0, 0.0, Some(&g)).gear, "Helix I, 1 module");
+        assert_eq!(gear_for(&d, "ARGO MOLE", Some(&mine)).unwrap().laser, "Arbor MH2 Mining Laser");
+        assert!(gear_for(&d, "Gladius", None).is_none());
     }
 
     #[test]

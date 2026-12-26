@@ -476,6 +476,11 @@ pub enum PanelCmd {
     Plan(crate::roommap::Ask),
     /// A list (sheets.rs): op 0 show it, 1 tick a row.
     List { list: u8, op: u8, arg: i16 },
+    /// Timers: 1 the Executive Hangar's lights all turned red just now, 2 the `arg`th turned green,
+    /// 3 the `arg`th went out, 4 forget them; 5 a new timer of `arg` minutes, 6 end the `arg`th.
+    Timer { op: u8, arg: i16 },
+    /// A rock's mass and resistance (%), typed on the panel: does the laser break it?
+    Rock { mass: f32, res: f32 },
 }
 
 pub mod cmd {
@@ -496,6 +501,8 @@ pub mod cmd {
     pub const VIEW: u8 = 15;
     pub const PLAN: u8 = 16;
     pub const LIST: u8 = 17;
+    pub const TIMER: u8 = 18;
+    pub const ROCK: u8 = 19;
 }
 
 /// A setting the app changed for one panel: key 1 = its place in a panel wall (value as PLACE),
@@ -568,6 +575,8 @@ pub fn parse_from_panel(payload: &[u8]) -> Option<FromPanel> {
                     PanelCmd::Plan(crate::roommap::Ask { map, deck, a, b, have: r.u32()? as i32 })
                 }
                 cmd::LIST => PanelCmd::List { list: r.u8()?, op: r.u8()?, arg: r.u16()? as i16 },
+                cmd::TIMER => PanelCmd::Timer { op: r.u8()?, arg: r.u16()? as i16 },
+                cmd::ROCK => PanelCmd::Rock { mass: f32::from_bits(r.u32()?), res: f32::from_bits(r.u32()?) },
                 cmd::UPDATE => PanelCmd::Update(r.u8()?),
                 cmd::RESEND_MODELS => PanelCmd::ResendModels,
                 cmd::REFINERY => PanelCmd::Refinery(r.u8()?),

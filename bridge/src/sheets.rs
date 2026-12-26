@@ -12,6 +12,10 @@ use std::path::{Path, PathBuf};
 pub const SHOPPING: u8 = 1;
 pub const THINGS: u8 = 2;
 pub const RECORD: u8 = 3;
+/// The mining laser a panel's rock is worked out for.
+pub const LASERS: u8 = 4;
+/// A run through a location map (roomplan.rs).
+pub const ROUTE: u8 = 5;
 
 /// The shopping list as last planned in the app, and what you've ticked off.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -356,6 +360,18 @@ pub fn for_panel(dir: &Path, list: u8, op: u8, arg: i16, ship: &str) -> crate::p
             }
         },
         RECORD => record_lines(&crate::career::ships(&crate::career::flights(&dir.join("flights"))), ship, now),
+        LASERS => {
+            if op == 1 {
+                crate::mining::pick_head(arg.max(0) as usize, ship);
+            }
+            let v = crate::mining::heads(ship);
+            let mut o = "T\tMining laser\n".to_owned();
+            for (i, n, on) in &v {
+                o += &format!("I\t{i}\t{}\t{}\t\n", if *on { 1 } else { 2 }, plain(n));
+            }
+            o + if v.is_empty() { "N\tStarScreen hasn't fetched the lasers yet. Open Resources in the app once.\n" } else { "N\tModules and gadgets are set in the app, under Resources.\n" }
+        }
+        ROUTE => crate::roomplan::for_panel(dir, op, arg),
         _ => "T\tNot here\nN\tUpdate the StarScreen app: it doesn't know this list.\n".into(),
     };
     crate::roommap::words_for_panel(14, format!("S\t{list}\t{arg}\n{body}"))

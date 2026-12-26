@@ -818,7 +818,7 @@
   "rp.line_start": "their starts",
   "rp.line_end": "their ends",
   "tm.title": "Timers",
-  "tm.note_html": "They count down on your panels' PERF page, and ring as a card and out loud. By voice: <i>\"set a timer for ten minutes for the refinery\"</i>, <i>\"how long is left on the timer\"</i>, <i>\"cancel the timer\"</i>.",
+  "tm.note_html": "They count down on your panels' <b>TIMERS</b> page, and ring as a card and out loud. By voice: <i>\"set a timer for ten minutes for the refinery\"</i>, <i>\"how long is left on the timer\"</i>, <i>\"cancel the timer\"</i>.",
   "tm.name_ph": "What for",
   "tm.minutes": "Minutes",
   "tm.start": "Start",
@@ -957,5 +957,9 @@
   "iv.f.food": "food crate",
   "iv.f.tool": "tool crate",
   "iv.f.body": "body",
-  "iv.f.ammo": "ammo crate"
+  "iv.f.ammo": "ammo crate",
+  "rm.k.vaultdoor": "Vault {n} door",
+  "rm.k.vaultcard": "Vault {n} card printer",
+  "rm.k.cardany": "Card printer",
+  "rm.key_vnoway": "No way on foot found from its card printer"
 }

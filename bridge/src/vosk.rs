@@ -429,7 +429,7 @@ fn listen(data_dir: &Path, wake: &str, phrases: &[&'static str], mic: Option<&st
     let mut peak = 0i32;
     let mut level_at = Instant::now();
     let result_of = |f: RecResult, r: *mut c_void| -> String { unsafe { CStr::from_ptr(f(r)).to_string_lossy().into_owned() } };
-    crate::voiceaudio::stream(RATE, mic, &mut |samples| {
+    crate::voiceaudio::stream_shared(mic, &mut |samples| {
         if stop.load(Ordering::Relaxed) {
             return false;
         }
@@ -495,7 +495,9 @@ fn listen(data_dir: &Path, wake: &str, phrases: &[&'static str], mic: Option<&st
             awake_until = Some(Instant::now() + WAKE_WINDOW);
             return true;
         }
-        let rest = match text.strip_prefix(&format!("{wl} ")) {
+        // Her name and a command in one breath: "nova, play the radio".
+        let named = crate::voice::call_phrases().iter().filter_map(|p| called.strip_prefix(p)?.strip_prefix(' ')).min_by_key(|r| r.len());
+        let rest = match named.or_else(|| text.strip_prefix(&format!("{wl} "))) {
             Some(r) => {
                 let _ = tx.send(Heard::Wake);
                 r

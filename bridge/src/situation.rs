@@ -198,7 +198,7 @@ pub fn pages(s: Situ, f: &Facts) -> (Vec<&'static str>, &'static str) {
 }
 
 /// The pages that make sense on foot: the only ones any panel gets there.
-pub const FOOT_PAGES: &[&str] = &["VIT", "MSN", "RES", "TRADE", "MAP", "NAV", "WING", "PERF", "LOOT"];
+pub const FOOT_PAGES: &[&str] = &["VIT", "MSN", "RES", "TRADE", "MAP", "NAV", "WING", "PERF", "LOOT", "TIMERS"];
 
 /// What the player is doing, broadly: a page picked in one context stays until the next.
 pub fn context(s: Situ, f: &Facts) -> String {

@@ -818,7 +818,7 @@
   "rp.line_start": "по началу",
   "rp.line_end": "по концу",
   "tm.title": "Таймеры",
-  "tm.note_html": "Они отсчитывают время на странице PERF панелей, а по окончании появляется карточка и звучит голос. Голосом (по-английски): <i>\"set a timer for ten minutes for the refinery\"</i>, <i>\"how long is left on the timer\"</i>, <i>\"cancel the timer\"</i>.",
+  "tm.note_html": "Они отсчитывают время на странице <b>TIMERS</b> панелей, а по окончании появляется карточка и звучит голос. Голосом (по-английски): <i>\"set a timer for ten minutes for the refinery\"</i>, <i>\"how long is left on the timer\"</i>, <i>\"cancel the timer\"</i>.",
   "tm.name_ph": "Для чего",
   "tm.minutes": "Минуты",
   "tm.start": "Запустить",
@@ -957,5 +957,9 @@
   "iv.f.food": "ящик с едой",
   "iv.f.tool": "ящик с инструментами",
   "iv.f.body": "тело",
-  "iv.f.ammo": "ящик с патронами"
+  "iv.f.ammo": "ящик с патронами",
+  "rm.k.vaultdoor": "Дверь хранилища {n}",
+  "rm.k.vaultcard": "Принтер карты хранилища {n}",
+  "rm.k.cardany": "Принтер карт",
+  "rm.key_vnoway": "Пеший путь от принтера её карты не найден"
 }

@@ -17,4 +17,6 @@ public final class Native {
     public static native int brightness();
     public static native void audio(boolean on);
     public static native String version();
+    /** How this app's own update is going (AppUpdate), for the Settings page. From any thread. */
+    public static native void updateStatus(int state, int pct, String msg);
 }

@@ -8,7 +8,6 @@ import android.content.pm.ActivityInfo;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.net.Uri;
 import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -42,7 +41,6 @@ public final class MainActivity extends Activity {
     // Colors: light text on dark backgrounds only, so everything stays readable.
     private static final int BG = 0xFF0A0F1C, CARD = 0xFF141D31, FIELD = 0xFF1C2842, TEXT = 0xFFE8EFFC, DIM = 0xFF9FB4D6,
             ACCENT = 0xFF9FB4D6, ACCENT_TEXT = 0xFF0A1630, WARN = 0xFFFFB4A0;
-    private static final String RELEASES = "https://github.com/jade-on-mesh/StarScreen/releases/latest";
 
     private static int initedLayout;  // the panel core's layout in this process (fixed once started)
 
@@ -200,7 +198,7 @@ public final class MainActivity extends Activity {
 
         TextView notice = text("StarScreen is an unofficial Star Citizen fan project, not affiliated with the Cloud Imperium group "
                 + "of companies, and neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games. "
-                + "This app talks only to StarScreen on your own computer, on your local network. Version " + appVersion()
+                + "This app talks only to StarScreen on your own computer, on your local network, and to GitHub when you press Update app. Version " + appVersion()
                 + " · github.com/jade-on-mesh/StarScreen", 12, DIM, false);
         col.addView(notice, gap(24));
 
@@ -338,7 +336,7 @@ public final class MainActivity extends Activity {
             getWindow().setAttributes(lp);
         }
         if ((f & Native.FLAG_UPDATE) != 0) {
-            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(RELEASES)));
+            AppUpdate.start(this);
         }
     }
 
@@ -378,6 +376,11 @@ public final class MainActivity extends Activity {
         } else {
             super.onBackPressed();
         }
+    }
+
+    @Override protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        if (AppUpdate.INSTALLED.equals(i.getAction())) AppUpdate.answered(this, i);
     }
 
     @Override protected void onResume() {

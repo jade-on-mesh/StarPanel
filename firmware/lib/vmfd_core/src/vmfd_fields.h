@@ -519,6 +519,8 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_MINE_REF1              0x1934  /* str: See mine_ref0 */
 #define VF_MINE_REF2              0x1935  /* str: See mine_ref0 */
 #define VF_MINE_DECAY             0x1936  /* bool: The rock holds quantanium: it decays once mined */
+#define VF_MINE_CALC              0x1937  /* str: The rock typed on a panel: "power % of what it needs|lasers it takes|gadget that helps most|power % with it"; absent: none typed */
+#define VF_MINE_GEAR              0x1938  /* str: The laser that's worked out for: "Arbor MH1 Mining Laser, 2 modules"; absent: not known, pick one */
 #define VF_TRD_BEST               0x1940  /* str: Trade copilot best run: "Buy at → Sell at|commodity|profit|minutes|per hour|SCU" */
 #define VF_TRD_RUN1               0x1941  /* str: Next best run, same coding */
 #define VF_TRD_RUN2               0x1942  /* str: See trd_run1 */
@@ -603,6 +605,11 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_TMR_3                  0x1B52  /* str: And the one after that */
 #define VF_TMR_EXEC               0x1B53  /* str: The Executive Hangar's lights, once you've set it by them: "open, 41:10 left" */
 #define VF_TMR_EXEC_STATE         0x1B54  /* u8: 0 not set, 1 charging (closed), 2 open, 3 dark (about to start over) */
+#define VF_TMR_EXEC_GREEN         0x1B55  /* u8: How many of its five lights are green */
+#define VF_TMR_EXEC_LEFT          0x1B56  /* i32: Seconds until it opens (or, while it's open, closes) */
+#define VF_TMR_EXEC_LIGHT         0x1B57  /* i32: Seconds until the next light changes */
+#define VF_TMR_EXEC_NEXT          0x1B58  /* str: Its next openings, by this PC's clock: "19:15-20:15|22:20-23:20|Sun 01:25-02:25" */
+#define VF_TMR_MORE               0x1B59  /* u8: Timers running besides the three listed */
 #define VF_UTHEME_NAME            0x1B60  /* str: Your theme's name */
 #define VF_UTHEME_C1              0x1B61  /* str: Colours as RRGGBB, comma-separated: bg,panel,panel2,line,text,dim,accent,on_accent */
 #define VF_UTHEME_C2              0x1B62  /* str: More colours: accent2,ok,caution,on_caution,warning,on_warning,lamp_off,lamp_off_text,bg2 (bg2 000000: flat) */
@@ -612,5 +619,5 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_UTHEME_BOOT            0x1B66  /* i32: The logo (or the words below) fades in at power-up: bit 0 on your theme, bit 1 on every theme */
 #define VF_UTHEME_BOOT_TEXT       0x1B67  /* str: Shown under the logo, or alone on panels that take no pictures (your org's name) */
 
-#define VMFD_FIELD_COUNT 605
+#define VMFD_FIELD_COUNT 612
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

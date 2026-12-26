@@ -433,6 +433,10 @@ fn run_session_inner(
                         let _ = tx.send((seq, t));
                     }));
                 }
+                Some(FromPanel::Cmd(wire::PanelCmd::Rock { mass, res })) => {
+                    let ship = match published.borrow().snap.get(crate::fields_gen::id::VEH_NAME) { Value::Str(s) => s.clone(), _ => String::new() };
+                    crate::mining::rock_typed(f64::from(mass), f64::from(res), &ship);
+                }
                 Some(FromPanel::Cmd(wire::PanelCmd::List { list, op, arg })) => {
                     let ship = match published.borrow().snap.get(crate::fields_gen::id::VEH_NAME) { Value::Str(s) => s.clone(), _ => String::new() };
                     let t = crate::sheets::for_panel(&crate::paths::data_dir(), list, op, arg, &ship);

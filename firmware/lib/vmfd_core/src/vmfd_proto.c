@@ -744,6 +744,20 @@ void vmfd_send_list(uint8_t list, uint8_t op, int16_t arg) {
     send_payload(p, 6);
 }
 
+// Timers: 1 the hangar's lights all turned red just now, 2 the arg'th turned green, 3 the arg'th went
+// out, 4 forget them; 5 a new timer of arg minutes, 6 end the arg'th one (from 0).
+void vmfd_send_timer(uint8_t op, int16_t arg) {
+    uint8_t p[5] = {0x0B, 18, op, (uint8_t)arg, (uint8_t)((uint16_t)arg >> 8)};
+    send_payload(p, 5);
+}
+
+void vmfd_send_rock(float mass, float res) {
+    uint8_t p[10] = {0x0B, 19};
+    float f[2] = {mass, res};
+    memcpy(p + 2, f, 8);
+    send_payload(p, 10);
+}
+
 void vmfd_send_refinery(uint8_t op) {
     uint8_t p[3] = {0x0B, 8, op};
     send_payload(p, 3);

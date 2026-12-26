@@ -572,6 +572,8 @@
 0x1934  mine_ref1            str     See mine_ref0
 0x1935  mine_ref2            str     See mine_ref0
 0x1936  mine_decay           bool    The rock holds quantanium: it decays once mined
+0x1937  mine_calc            str     The rock typed on a panel: "power % of what it needs|lasers it takes|gadget that helps most|power % with it"; absent: none typed
+0x1938  mine_gear            str     The laser that's worked out for: "Arbor MH1 Mining Laser, 2 modules"; absent: not known, pick one
 0x1940  trd_best             str     Trade copilot best run: "Buy at → Sell at|commodity|profit|minutes|per hour|SCU"
 0x1941  trd_run1             str     Next best run, same coding
 0x1942  trd_run2             str     See trd_run1
@@ -665,6 +667,11 @@
 0x1B52  tmr_3                str     And the one after that
 0x1B53  tmr_exec             str     The Executive Hangar's lights, once you've set it by them: "open, 41:10 left"
 0x1B54  tmr_exec_state       u8      0 not set, 1 charging (closed), 2 open, 3 dark (about to start over)
+0x1B55  tmr_exec_green       u8      How many of its five lights are green
+0x1B56  tmr_exec_left        i32     Seconds until it opens (or, while it's open, closes)
+0x1B57  tmr_exec_light       i32     Seconds until the next light changes
+0x1B58  tmr_exec_next        str     Its next openings, by this PC's clock: "19:15-20:15|22:20-23:20|Sun 01:25-02:25"
+0x1B59  tmr_more             u8      Timers running besides the three listed
 # Your own theme, from the app's Theme designer (2.0). Absent: none made yet.
 0x1B60  utheme_name          str     Your theme's name
 0x1B61  utheme_c1            str     Colours as RRGGBB, comma-separated: bg,panel,panel2,line,text,dim,accent,on_accent
