@@ -157,6 +157,9 @@ fn target(t: &str) -> Option<Cmd> {
     if t == "watches" {
         return Some(Cmd::ListWatches);
     }
+    if t == "takeoff" {
+        return Some(Cmd::Takeoff);
+    }
     if t == "songask" {
         return Some(Cmd::SongAsk);
     }
@@ -569,7 +572,7 @@ mod tests {
     fn compound_sentences() {
         let c = crate::voice::commands_by_text("take off and raise the gear at 100 meters", "computer");
         assert_eq!(c.len(), 2, "{c:?}");
-        assert!(matches!(c[0].1, Cmd::Seq(_)));
+        assert_eq!(c[0].1, Cmd::Takeoff);
         assert_eq!(c[1].1, Cmd::Watch(Watch::GearUpAbove, 100));
         // A sentence that only mentions a command isn't one.
         assert!(crate::voice::commands_by_text("i love the gear down sound and the lights", "computer").is_empty());

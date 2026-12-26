@@ -297,9 +297,9 @@ static struct {
     // mission
     lv_obj_t *m_none, *m_body, *m_title, *m_giver, *m_prog, *m_due, *m_age, *m_obj, *m_place, *m_place_row, *m_prev[4];
     lv_obj_t *pl_head, *pl_t[4], *pl_s[4];
-    lv_obj_t *l_sys, *l_place, *l_juris, *l_arm, *l_cs, *l_uec, *l_mon, *l_priv, *l_restr, *m_haul, *m_bp, *w_crew;
-    lv_obj_t *l_res_h, *l_res[4], *m_needs, *m_brief_h, *m_brief, *m_en_h, *m_en[3], *m_opens;
-    lv_obj_t *op, *wp, *cpw, *r_box, *r_where, *r_head[4], *r_list[4], *r_none, *r_lhead, *r_loot;   // the resources, big
+    lv_obj_t *m_it[8], *m_done_h, *m_diff, *m_mins, *m_rep, *m_buy, *m_paid, *m_law, *m_haul, *m_bp, *w_crew;
+    lv_obj_t *m_needs, *m_brief_h, *m_brief, *m_en_h, *m_en[3], *m_opens;
+    lv_obj_t *op, *cpw, *r_box, *r_where, *r_head[4], *r_list[4], *r_none, *r_lhead, *r_loot;   // the resources, big
     // trade
     lv_obj_t *tr_msg, *tr_where, *tr_age, *tr_cargo, *tr_rows[14][5], *tr_routes[6][3], *tr_body, *tr_rh, *tr_hh, *tr_chain;
     // wing
@@ -819,10 +819,41 @@ static void build_res(void) {
 
 static void update_res(void) { res_block_update(); }
 
+// The mission page: what the contract asks for, line by line, and where it goes, with the terms
+// beside it and the brief below. Small type, so all of it is on one screen. (Where you are is on NAV.)
+static void msn_scrolls(lv_obj_t *o) {
+    lv_obj_add_flag(o, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_scroll_dir(o, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(o, LV_SCROLLBAR_MODE_ACTIVE);
+}
+
+// A small heading with its value beside it on the right.
+static lv_obj_t *msn_pair(lv_obj_t *parent, const char *name) {
+    lv_obj_t *r = ui_box(parent);
+    lv_obj_set_size(r, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(r, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(r, 6, 0);
+    ui_label(r, F.small, T->dim, ui_up(name));
+    lv_obj_t *v = ui_label(r, F.small, T->text, "");
+    lv_obj_set_flex_grow(v, 1);
+    lv_obj_set_width(v, 1);
+    lv_label_set_long_mode(v, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_align(v, LV_TEXT_ALIGN_RIGHT, 0);
+    return v;
+}
+static void msn_pair_set(lv_obj_t *v, const char *text, int sev) {
+    if (!v) return;
+    show(lv_obj_get_parent(v), text && *text);
+    if (!text || !*text) return;
+    ui_set_text(v, text);
+    ui_set_color(v, sev == SEV_CAUTION ? T->caution : sev == SEV_WARNING ? T->warning : sev == SEV_GOOD ? T->ok : T->text);
+}
+
 static void build_msn(void) {
     int gap = UI_PAD;
     lv_obj_t *cols = columns(s_content, gap);
-    lv_obj_t *cp = panel(cols, "contract", 1, false);
+    lv_obj_t *cp = panel(cols, "contract", 2, false);
     M.m_none = wrap_label(cp, F.body, T->dim, "No tracked contract. Track one in your mobiGlas contract manager.");
     // The contract planner, while none is tracked: your contracts, best pay for your time first.
     M.pl_head = line_label(cp, F.label, T->accent, ui_up("Your contracts, best first"));
@@ -831,32 +862,57 @@ static void build_msn(void) {
         M.pl_s[i] = line_label(cp, F.small, T->dim, "");
     }
     // It can hold more than a small screen fits (terms, blueprints, what it opens): let it scroll.
-    lv_obj_add_flag(cp, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_scroll_dir(cp, LV_DIR_VER);
-    lv_obj_set_scrollbar_mode(cp, LV_SCROLLBAR_MODE_ACTIVE);
+    msn_scrolls(cp);
     M.m_body = ui_box(cp);
     lv_obj_set_size(M.m_body, LV_PCT(100), LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(M.m_body, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(M.m_body, g_compact ? 2 : 6, 0);
-    M.m_title = wrap_label(M.m_body, F.value, T->text, "");
-    M.m_giver = line_label(M.m_body, F.body, T->dim, "");
-    lv_label_set_long_mode(M.m_giver, LV_LABEL_LONG_WRAP);   // the giver and the contract's terms
-    lv_obj_set_height(M.m_giver, LV_SIZE_CONTENT);
-    M.m_opens = wrap_label(M.m_body, F.small, T->accent, "");   // the next contract in its chain
+    lv_obj_set_style_pad_row(M.m_body, g_compact ? 1 : 3, 0);
+    M.m_title = wrap_label(M.m_body, F.body, T->text, "");
+    M.m_giver = wrap_label(M.m_body, F.small, T->accent, "");
     M.m_prog = ui_barrow(M.m_body, "objectives");
-    M.m_due = ui_readout(M.m_body, "time left", g_compact ? F.body : F.value);
-    M.m_age = ui_readout(M.m_body, "tracked for", F.body);
+    M.m_due = msn_pair(M.m_body, "Time left");
+    M.m_age = msn_pair(M.m_body, "Tracked for");
+    M.m_diff = msn_pair(M.m_body, "Difficulty");
+    M.m_mins = msn_pair(M.m_body, "Usually takes");
+    M.m_rep = msn_pair(M.m_body, "Reputation");
+    M.m_buy = msn_pair(M.m_body, "Buy-in");
+    M.m_paid = msn_pair(M.m_body, "Paid before");
+    M.m_law = msn_pair(M.m_body, "Terms");
     // From Game.log: hauling steps done, and the blueprints this contract can give you.
-    M.m_haul = ui_readout(M.m_body, "cargo", F.body);
+    M.m_haul = msn_pair(M.m_body, "Cargo");
+    M.m_opens = wrap_label(M.m_body, F.small, T->dim, "");   // the next contract in its chain
     M.m_bp = wrap_label(M.m_body, F.small, T->dim, "");
-    M.m_needs = wrap_label(M.m_body, F.body, T->accent, "");   // a Wikelo trade: what's still to bring
+    M.m_needs = wrap_label(M.m_body, F.small, T->accent, "");   // a Wikelo trade: what's still to bring
 
     // No contract tracked: the resources here, in full, in the room the contract would use.
     res_block(cp);
-    lv_obj_t *op = panel(cols, "objective", 1, false);
+    lv_obj_t *op = panel(cols, "objectives", 3, false);
     M.op = lv_obj_get_parent(op);   // the whole column, heading included
     M.cpw = lv_obj_get_parent(cp);
-    M.m_obj = wrap_label(op, g_compact ? F.body : F.value, T->accent, "");
+    lv_obj_set_style_pad_row(op, g_compact ? 2 : 4, 0);
+    M.m_obj = wrap_label(op, F.body, T->accent, "");
+    // Each thing it asks for: a box (ticked when done), how many, what, and where it's found.
+    for (int i = 0; i < 8; i++) {
+        lv_obj_t *r = M.m_it[i] = ui_box(op);
+        lv_obj_set_size(r, LV_PCT(100), LV_SIZE_CONTENT);
+        lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(r, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_column(r, g_compact ? 5 : 8, 0);
+        lv_obj_t *box = ui_box(r);
+        int bs = g_compact ? 9 : 12;
+        lv_obj_set_size(box, bs, bs);
+        lv_obj_set_style_border_width(box, 2, 0);
+        lv_obj_set_style_border_color(box, C(T->accent), 0);
+        lv_obj_set_style_radius(box, 2, 0);
+        lv_obj_t *n = ui_label(r, F.body, T->accent, "");
+        lv_obj_set_style_text_align(n, LV_TEXT_ALIGN_RIGHT, 0);
+        lv_obj_t *l = ui_label(r, F.body, T->text, "");
+        lv_obj_set_flex_grow(l, 1);
+        lv_obj_set_width(l, 1);
+        lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
+        ui_label(r, F.small, T->dim, "");
+        lv_obj_add_flag(r, LV_OBJ_FLAG_HIDDEN);
+    }
     M.m_place_row = ui_box(op);
     lv_obj_set_size(M.m_place_row, LV_PCT(100), LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(M.m_place_row, LV_FLEX_FLOW_ROW);
@@ -865,9 +921,9 @@ static void build_msn(void) {
     M.m_place = ui_label(M.m_place_row, F.body, T->text, "");
     lv_obj_set_flex_grow(M.m_place, 1);
     lv_obj_set_width(M.m_place, 1);
-    one_line(M.m_place);
+    lv_label_set_long_mode(M.m_place, LV_LABEL_LONG_WRAP);
     cmd_btn(M.m_place_row, "Map", map_cb, NULL, g_compact ? 56 : 80, g_compact ? 26 : 34);
-    ui_label(op, F.small, T->dim, ui_up("Done"));
+    M.m_done_h = line_label(op, F.small, T->dim, ui_up("Done"));
     for (int i = 0; i < 4; i++) {
         M.m_prev[i] = line_label(op, F.small, T->dim, "");
         lv_obj_set_style_text_decor(M.m_prev[i], LV_TEXT_DECOR_STRIKETHROUGH, 0);
@@ -888,85 +944,9 @@ static void build_msn(void) {
     M.m_brief_h = line_label(op, F.small, T->accent, ui_up("Brief"));
     M.m_brief = wrap_label(op, F.small, T->dim, "");
     lv_obj_set_flex_align(op, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    lv_obj_add_flag(op, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_scroll_dir(op, LV_DIR_VER);
-    lv_obj_set_scrollbar_mode(op, LV_SCROLLBAR_MODE_ACTIVE);
-    // Where you are: the place, its jurisdiction, armistice, CrimeStat and your UEC (VerseGuide's
-    // directions are on NAV).
-    lv_obj_t *wp = panel(cols, "where you are", 1, false);
-    M.wp = wp;
-    // It can hold more than fits on a small screen (the resources): let it scroll.
-    lv_obj_add_flag(wp, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_scroll_dir(wp, LV_DIR_VER);
-    lv_obj_set_scrollbar_mode(wp, LV_SCROLLBAR_MODE_ACTIVE);
-    M.l_sys = line_label(wp, F.small, T->dim, "");
-    M.l_place = wrap_label(wp, g_compact ? F.body : F.value, T->text, "");
-    M.l_juris = wrap_label(wp, F.small, T->dim, "");
-    lv_obj_t *chips = ui_box(wp);
-    lv_obj_set_size(chips, LV_PCT(100), LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(chips, LV_FLEX_FLOW_ROW_WRAP);
-    lv_obj_set_style_pad_column(chips, 4, 0);
-    lv_obj_set_style_pad_row(chips, 3, 0);
-    M.l_arm = ui_chip(chips, "ARMISTICE");
-    M.l_cs = ui_chip(chips, "CRIMESTAT 0");
-    M.l_mon = ui_chip(chips, "MONITORED");
-    M.l_priv = ui_chip(chips, "PRIVATE");
-    M.l_restr = ui_chip(chips, "IMPOUND ZONE");
-    M.l_uec = ui_readout(wp, "uec", g_compact ? F.body : F.value);
-    // What can be harvested here, from the game's data: ship, ROC, by hand, plants (or salvage).
-    M.l_res_h = line_label(wp, F.small, T->accent, ui_up("Resources here"));
-    for (int i = 0; i < 4; i++) M.l_res[i] = wrap_label(wp, F.small, T->dim, "");
+    msn_scrolls(op);
     ui_action_btn(s_rail, "mobiGlas", "mobiglas", NULL, BTN_TAP);
     ui_action_btn(s_rail, "Star map", "v_starmap", NULL, BTN_TAP);
-}
-
-static void update_where(void) {
-    char b[96];
-    const char *sys = vmfd_get_s(VF_LOC_SYSTEM), *body = vmfd_get_s(VF_LOC_BODY), *place = vmfd_get_s(VF_LOC_PLACE);
-    snprintf(b, sizeof b, "%s%s%s", sys ? sys : "", sys && body ? "  >  " : "", body ? body : "");
-    ui_set_text(M.l_sys, ui_up(b));
-    ui_set_text(M.l_place, place ? place : body ? body : "Location unknown");
-    const char *j = vmfd_get_s(VF_JURISDICTION);
-    ui_set_text(M.l_juris, ui_up(j ? j : "No jurisdiction"));
-    ui_chip_set(M.l_arm, "ARMISTICE", vmfd_b(VF_ARMISTICE) ? SEV_GOOD : SEV_NONE);
-    int32_t cs = vmfd_i(VF_CRIMESTAT, 0);
-    snprintf(b, sizeof b, "CRIMESTAT %ld", (long)cs);
-    ui_chip_set(M.l_cs, b, cs >= 3 ? SEV_WARNING : cs > 0 ? SEV_CAUTION : SEV_NONE);
-    int64_t uec;
-    int64_t ses;
-    if (vmfd_get_l(VF_UEC, &uec)) {
-        ui_fmt_thousands(b, sizeof b, (long long)uec);
-        if (vmfd_get_l(VF_UEC_SESSION, &ses) && ses != 0) {
-            char d[40];
-            ui_fmt_thousands(d, sizeof d, (long long)(ses < 0 ? -ses : ses));
-            size_t n = strlen(b);
-            snprintf(b + n, sizeof b - n, "  (%s%s)", ses < 0 ? "-" : "+", d);
-        }
-        ui_readout_set(M.l_uec, b, SEV_OK);
-    } else ui_readout_set(M.l_uec, "--", SEV_NONE);
-    // Monitored space, private property and impound zones, from the game's own notices.
-    int fl = vmfd_i(VF_PLACE_FLAGS, 0);
-    ui_chip_set(M.l_mon, (fl & 8) ? "COMMS DOWN" : (fl & 1) ? "MONITORED" : "UNMONITORED", (fl & 8) ? SEV_CAUTION : (fl & 1) ? SEV_GOOD : SEV_NONE);
-    show(M.l_priv, (fl & 2) != 0);
-    ui_chip_set(M.l_priv, "PRIVATE PROPERTY", SEV_CAUTION);
-    show(M.l_restr, (fl & 4) != 0);
-    ui_chip_set(M.l_restr, "IMPOUND ZONE", SEV_WARNING);
-    static const char *const RES_HEAD[4] = {"SHIP", "ROC", "HAND", "PLANTS"};
-    // Shown big on the left instead while no contract is tracked.
-    bool big = M.r_box && !lv_obj_has_flag(M.r_box, LV_OBJ_FLAG_HIDDEN);
-    bool any = false;
-    for (int i = 0; i < 4; i++) {
-        char r[140];
-        bool salvage = false;
-        bool has = !big && res_text(i, r, sizeof r, &salvage);
-        show(M.l_res[i], has);
-        if (!has) continue;
-        any = true;
-        char line[160];
-        snprintf(line, sizeof line, "%s  %s", salvage ? "SALVAGE" : RES_HEAD[i], r);
-        ui_set_text(M.l_res[i], line);
-    }
-    show(M.l_res_h, any);
 }
 
 static bool s_pl_any;
@@ -1015,10 +995,10 @@ static void update_msn(void) {
             ui_set_text(lv_obj_get_child(M.m_en[i], 1), cnt);
         }
         show(M.m_en_h, anyen);
-        char brief[264] = "";
+        char brief[800] = "";
         size_t bn = 0;
-        for (int i = 0; i < 4 && has; i++) {
-            const char *p = vmfd_get_s((uint16_t)(VF_CONTRACT_BRIEF0 + i));
+        for (int i = 0; i < 12 && has; i++) {
+            const char *p = vmfd_get_s((uint16_t)(i < 4 ? VF_CONTRACT_BRIEF0 + i : VF_CONTRACT_BRIEF4 + i - 4));
             if (p && *p && bn < sizeof brief) bn += snprintf(brief + bn, sizeof brief - bn, "%s%s", bn ? " " : "", p);
         }
         if (M.m_brief) {
@@ -1031,9 +1011,8 @@ static void update_msn(void) {
     bool idle = !has && !s_pl_any;
     show(M.r_box, idle);
     show(M.op, !idle);
-    if (M.cpw) lv_obj_set_flex_grow(M.cpw, idle ? 2 : 1);   // the resources get two thirds
+    if (M.cpw) lv_obj_set_flex_grow(M.cpw, idle ? 1 : 2);
     if (idle) res_block_update();
-    update_where();
     show(M.m_none, idle);
     show(M.m_body, has);
     char b[64];
@@ -1041,38 +1020,25 @@ static void update_msn(void) {
     ui_set_text(M.m_title, has && t ? t : "");
     const char *g = vmfd_get_s(VF_CONTRACT_GIVER);
     {
-        // The giver, then what the game's data says: difficulty, the time it takes, reputation,
-        // buy-in ("stars|buy-in|minutes|rep").
-        char gl[176], d[FMAX][FLEN];
-        snprintf(gl, sizeof gl, "%s", has && g ? g : "");
-        if (has && split(vmfd_get_s(VF_CONTRACT_INFO), d) >= 4) {
-            size_t l = strlen(gl);
-            int st = atoi(d[0]), mins = atoi(d[2]), rep = atoi(d[3]);
-            long buy = atol(d[1]);
-            const char *sep = l ? "  \xC2\xB7  " : "";
-            if (st > 0) { snprintf(gl + l, sizeof gl - l, "%sDifficulty %d/5", sep, st); l = strlen(gl); sep = "  \xC2\xB7  "; }
-            if (mins > 0) { snprintf(gl + l, sizeof gl - l, "%s~%d min", sep, mins); l = strlen(gl); sep = "  \xC2\xB7  "; }
-            if (rep) { snprintf(gl + l, sizeof gl - l, "%s%+d rep", sep, rep); l = strlen(gl); sep = "  \xC2\xB7  "; }
-            if (buy > 0) {
-                char bb[24];
-                ui_fmt_thousands(bb, sizeof bb, buy);
-                snprintf(gl + l, sizeof gl - l, "%sbuy-in %s", sep, bb);
-                l = strlen(gl);
-                sep = "  \xC2\xB7  ";
-            }
-            int nf = split(vmfd_get_s(VF_CONTRACT_INFO), d);
-            // Newer bridges add: illegal, shareable, and what it paid you before.
-            if (nf >= 6) {
-                if (atoi(d[4])) { snprintf(gl + l, sizeof gl - l, "%sILLEGAL", sep); l = strlen(gl); sep = "  \xC2\xB7  "; }
-                if (atoi(d[5])) { snprintf(gl + l, sizeof gl - l, "%sshareable", sep); l = strlen(gl); }
-            }
-            if (nf >= 7 && atol(d[6]) > 0) {
-                char pp[24];
-                ui_fmt_thousands(pp, sizeof pp, atol(d[6]));
-                snprintf(gl + strlen(gl), sizeof gl - strlen(gl), "%spaid ~%s before", strlen(gl) ? "  \xC2\xB7  " : "", pp);
-            }
-        }
-        ui_set_text(M.m_giver, gl);
+        // The giver, then what the game's data says of it: "stars|buy-in|minutes|rep|illegal|
+        // shareable|paid before". A line each, only the ones it has.
+        ui_set_text(M.m_giver, has && g ? g : "");
+        show(M.m_giver, has && g && *g);
+        char d[FMAX][FLEN], v[40];
+        int nf = has ? split(vmfd_get_s(VF_CONTRACT_INFO), d) : 0;
+        for (int i = nf; i < 7; i++) d[i][0] = 0;
+        v[0] = 0; if (atoi(d[0]) > 0) snprintf(v, sizeof v, "%d of 5", atoi(d[0]));
+        msn_pair_set(M.m_diff, v, atoi(d[0]) >= 4 ? SEV_CAUTION : SEV_NONE);
+        v[0] = 0; if (atoi(d[2]) > 0) snprintf(v, sizeof v, g_compact ? "~%d min" : "about %d min", atoi(d[2]));
+        msn_pair_set(M.m_mins, v, SEV_NONE);
+        v[0] = 0; if (atoi(d[3])) snprintf(v, sizeof v, "%+d", atoi(d[3]));
+        msn_pair_set(M.m_rep, v, SEV_NONE);
+        v[0] = 0; if (atol(d[1]) > 0) { ui_fmt_thousands(v, sizeof v - 6, atol(d[1])); strcat(v, " aUEC"); }
+        msn_pair_set(M.m_buy, v, SEV_NONE);
+        v[0] = 0; if (atol(d[6]) > 0) { ui_fmt_thousands(v, sizeof v - 6, atol(d[6])); strcat(v, " aUEC"); }
+        msn_pair_set(M.m_paid, v, SEV_NONE);
+        snprintf(v, sizeof v, "%s%s%s", atoi(d[4]) ? "ILLEGAL" : "", atoi(d[4]) && atoi(d[5]) ? ", " : "", atoi(d[5]) ? "shareable" : "");
+        msn_pair_set(M.m_law, v, atoi(d[4]) ? SEV_WARNING : SEV_NONE);
         if (M.m_opens) {
             const char *op = has ? vmfd_get_s(VF_CONTRACT_OPENS) : NULL;
             char ob[96];
@@ -1089,23 +1055,55 @@ static void update_msn(void) {
     if (vmfd_get_l(VF_CONTRACT_ENDS_MS, &ends) && now) {
         float left = (float)(ends - now) / 1000.0f;
         ui_fmt_duration(b, sizeof b, left > 0 ? left : 0);
-        ui_readout_set(M.m_due, b, left < 300 ? SEV_WARNING : left < 900 ? SEV_CAUTION : SEV_NONE);
+        msn_pair_set(M.m_due, b, left < 300 ? SEV_WARNING : left < 900 ? SEV_CAUTION : SEV_NONE);
     } else {
-        ui_readout_set(M.m_due, "no limit", SEV_NONE);
+        msn_pair_set(M.m_due, "no limit", SEV_NONE);
     }
     if (vmfd_get_l(VF_CONTRACT_SINCE_MS, &since) && now) {
         ui_fmt_duration(b, sizeof b, (float)(now - since) / 1000.0f);
-        ui_readout_set(M.m_age, b, SEV_NONE);
+        msn_pair_set(M.m_age, b, SEV_NONE);
     }
     const char *o = vmfd_get_s(VF_CONTRACT_OBJECTIVE);
     ui_set_text(M.m_obj, has ? (o && *o ? o : "No objective shown") : "");
+    // What it asks for: "o|3x|Pouchweed|microTech".
+    bool items = false;
+    int nw = 0;
+    char f[FMAX][FLEN];
+    for (int i = 0; i < 8; i++) {
+        const char *it = has ? vmfd_get_s((uint16_t)(VF_OBJ_ITEM0 + i)) : NULL;
+        int k = it && *it ? split(it, f) : 0;
+        show(M.m_it[i], k >= 3);
+        if (k < 3) continue;
+        items = true;
+        bool ok = f[0][0] == 'x';
+        lv_obj_t *r = M.m_it[i], *box = lv_obj_get_child(r, 0), *n = lv_obj_get_child(r, 1), *l = lv_obj_get_child(r, 2), *w = lv_obj_get_child(r, 3);
+        lv_obj_set_style_bg_opa(box, ok ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+        lv_obj_set_style_bg_color(box, C(T->ok), 0);
+        lv_obj_set_style_border_color(box, C(ok ? T->ok : T->accent), 0);
+        ui_set_text(n, f[1]);
+        show(n, f[1][0] != 0);
+        ui_set_color(n, ok ? T->dim : T->accent);
+        ui_set_text(l, f[2]);
+        ui_set_color(l, ok ? T->dim : T->text);
+        lv_obj_set_style_text_decor(l, ok ? LV_TEXT_DECOR_STRIKETHROUGH : LV_TEXT_DECOR_NONE, 0);
+        char on[FLEN + 8];
+        snprintf(on, sizeof on, "on %s", k > 3 ? f[3] : "");
+        ui_set_text(w, k > 3 && f[3][0] ? on : "");
+        lv_point_t sz;
+        lv_text_get_size(&sz, f[1], F.body, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        if (sz.x > nw) nw = sz.x;
+    }
+    // The counts line up.
+    for (int i = 0; i < 8; i++) if (nw > 0) lv_obj_set_width(lv_obj_get_child(M.m_it[i], 1), nw + 2);
     const char *pl = vmfd_get_s(VF_MSN_PLACE);
     bool place = has && pl && *pl;
     show(M.m_place_row, place);
     if (place) {
-        snprintf(b, sizeof b, "%s %s", LV_SYMBOL_GPS, pl);
-        ui_set_text(M.m_place, b);
+        char pb[96];
+        snprintf(pb, sizeof pb, "%s %s%s", LV_SYMBOL_GPS, items ? "Deliver to " : "", pl);
+        ui_set_text(M.m_place, pb);
     }
+    show(M.m_done_h, has && vmfd_get_s(VF_OBJ_PREV0) && *vmfd_get_s(VF_OBJ_PREV0));
     for (int i = 0; i < 4; i++) {
         const char *p = vmfd_get_s((uint16_t)(VF_OBJ_PREV0 + i));
         ui_set_text(M.m_prev[i], has && p ? p : "");
@@ -1115,10 +1113,10 @@ static void update_msn(void) {
     const char *h = vmfd_get_s(VF_HAUL);
     int pd, pt, dd, dt;
     bool haul = has && h && sscanf(h, "%d|%d|%d|%d", &pd, &pt, &dd, &dt) == 4;
-    show(M.m_haul, haul);
+    if (!haul) msn_pair_set(M.m_haul, NULL, SEV_NONE);
     if (haul) {
         snprintf(b, sizeof b, "picked up %d/%d  delivered %d/%d", pd, pt, dd, dt);
-        ui_readout_set(M.m_haul, b, pd + dd == pt + dt ? SEV_GOOD : SEV_OK);
+        msn_pair_set(M.m_haul, b, pd + dd == pt + dt ? SEV_GOOD : SEV_NONE);
     }
     // Blueprints: "missing|total|chance %|names".
     const char *bp = vmfd_get_s(VF_BP_CONTRACT);

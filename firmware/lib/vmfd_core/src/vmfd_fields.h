@@ -201,6 +201,22 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_RES_LOOT_AT            0x0B20  /* str: The place whose loot res_loot gives (the StarMap place you're at) */
 #define VF_RES_LOOT               0x0B21  /* str: What its crates, lockers and racks can hold, from the game's data: "Weapons (epic), Armour, Medical" */
 #define VF_RES_LOOT2              0x0B22  /* str: The rest of res_loot (cut at a space) */
+#define VF_OBJ_ITEM0              0x0B23  /* str: What the tracked contract asks for, from Game.log: "o open or x done|how many (3x, 1/3)|what|where it is found" */
+#define VF_OBJ_ITEM1              0x0B24  /* str: Another line of it */
+#define VF_OBJ_ITEM2              0x0B25  /* str: Another line of it */
+#define VF_OBJ_ITEM3              0x0B26  /* str: Another line of it */
+#define VF_OBJ_ITEM4              0x0B27  /* str: Another line of it */
+#define VF_OBJ_ITEM5              0x0B28  /* str: Another line of it */
+#define VF_OBJ_ITEM6              0x0B29  /* str: Another line of it */
+#define VF_OBJ_ITEM7              0x0B2A  /* str: Another line of it */
+#define VF_CONTRACT_BRIEF4        0x0B2B  /* str: Brief, continued */
+#define VF_CONTRACT_BRIEF5        0x0B2C  /* str: Brief, continued */
+#define VF_CONTRACT_BRIEF6        0x0B2D  /* str: Brief, continued */
+#define VF_CONTRACT_BRIEF7        0x0B2E  /* str: Brief, continued */
+#define VF_CONTRACT_BRIEF8        0x0B2F  /* str: Brief, continued */
+#define VF_CONTRACT_BRIEF9        0x0B30  /* str: Brief, continued */
+#define VF_CONTRACT_BRIEF10       0x0B31  /* str: Brief, continued */
+#define VF_CONTRACT_BRIEF11       0x0B32  /* str: Brief, continued */
 #define VF_STICK_SHAKER           0x0C00  /* f32: Stall warning 0..1 */
 #define VF_GUNFIRE                0x0C01  /* f32: Recoil 0..1 */
 #define VF_TURRET_PRESENT         0x0D00  /* bool: Operating a manned turret */
@@ -387,6 +403,7 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_NAV_SUN_LAT            0x1627  /* f32: Where the star is overhead on the body you're on now (subsolar point), latitude, deg: the globe's day and night sides */
 #define VF_NAV_SUN_LON            0x1628  /* f32: Subsolar point, longitude, deg (the same longitudes as vg_lon) */
 #define VF_NAV_TRACK              0x1629  /* str: Your track on this body this flight, oldest first: "lat,lon;lat,lon;..." (deg, 2 decimals, at most 40 points) */
+#define VF_NAV_SUN_NEXT           0x162A  /* str: The next sunrise or sunset where you stand: "Sunset in 3 h 05 min"; absent off a planet or moon */
 #define VF_COMMS_1                0x1630  /* str: Newest message: kind letter, age, '|', text: "A3m|Hangar ready". Kinds: A hangar/ATC, P party, F friend, C contract giver, L law, M medical */
 #define VF_COMMS_2                0x1631  /* str: The message before it (same form) */
 #define VF_COMMS_3                0x1632  /* str: Older message */
@@ -588,5 +605,5 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_UTHEME_BOOT            0x1B66  /* i32: The logo (or the words below) fades in at power-up: bit 0 on your theme, bit 1 on every theme */
 #define VF_UTHEME_BOOT_TEXT       0x1B67  /* str: Shown under the logo, or alone on panels that take no pictures (your org's name) */
 
-#define VMFD_FIELD_COUNT 581
+#define VMFD_FIELD_COUNT 598
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

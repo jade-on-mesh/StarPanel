@@ -30,7 +30,7 @@ pub enum LogEvent {
     FatalCollision { utc_ms: i64, vehicle: String, part: String, zone: String, speed: f32, pilot: bool },
     /// A HUD notification, once per queue entry: "Received Blueprint: Corbel Core: " -> title
     /// "Received Blueprint", text "Corbel Core". `mission` is its mission id, empty if none.
-    Notice { utc_ms: i64, id: u32, title: String, text: String, mission: String },
+    Notice { utc_ms: i64, id: u32, title: String, text: String, mission: String, objective: String },
     /// Placed on a server: its shard id, e.g. "pub_use1b_13468618_040".
     JoinPu { utc_ms: i64, shard: String },
     /// Left a server; the line names you (handle, player id) and how long you were there.
@@ -42,7 +42,9 @@ pub enum LogEvent {
     /// An objective changed: mission id, objective id ("pickup_<id>_1"...), state (COMPLETED...).
     Objective { utc_ms: i64, mission: String, objective: String, state: String },
     /// The archetype behind a mission id, e.g. "Covalex_Stanton_VeryHard_RecoverCargo".
-    ContractKind { mission: String, contract: String },
+    /// With its definition's id, the objective the marker is for and where it is (metres, in the
+    /// turning frame of the body it's on).
+    ContractKind { mission: String, contract: String, def: String, objective: String, at: Option<[f64; 3]> },
     /// You asked a shop to sell you something: shop, item class, price and quantity.
     ShopBuy { utc_ms: i64, shop: String, item: String, price: f64, quantity: u32 },
     /// A shop's answer: success or not, and buying or selling.
@@ -216,7 +218,8 @@ pub fn parse_line(line: &str) -> Option<LogEvent> {
         let (title, text) = split_multi(&line[i..z]);
         let mission = bracket(line, "MissionId: ").unwrap_or("").to_owned();
         let mission = if mission.starts_with("00000000-0000-0000-0000") { String::new() } else { mission };
-        return Some(LogEvent::Notice { utc_ms: utc_ms(), id, title, text, mission });
+        let objective = bracket(line, "ObjectiveId: ").unwrap_or("").to_owned();
+        return Some(LogEvent::Notice { utc_ms: utc_ms(), id, title, text, mission, objective });
     }
     if line.contains("<AttachmentReceived>") {
         let actor = line.split("Player[").nth(1)?.split(']').next()?.to_owned();
@@ -283,7 +286,17 @@ pub fn parse_line(line: &str) -> Option<LogEvent> {
         });
     }
     if line.contains("Creating objective marker: missionId") {
-        return Some(LogEvent::ContractKind { mission: bracket(line, "missionId ")?.to_owned(), contract: bracket(line, "contract ")?.to_owned() });
+        let at = bracket(line, "position ").and_then(|p| {
+            let v: Vec<f64> = p.split(',').filter_map(|x| x.split_once(':')?.1.trim().parse().ok()).collect();
+            v.try_into().ok()
+        });
+        return Some(LogEvent::ContractKind {
+            mission: bracket(line, "missionId ")?.to_owned(),
+            contract: bracket(line, "contract ")?.to_owned(),
+            def: bracket(line, "contractDefinitionId").unwrap_or("").to_owned(),
+            objective: bracket(line, "objectiveId ").unwrap_or("").to_owned(),
+            at,
+        });
     }
     if line.contains("SShopBuyRequest") {
         return Some(LogEvent::ShopBuy {
@@ -463,6 +476,13 @@ fn newest_log(dirs: &[PathBuf]) -> Option<PathBuf> {
 
 /// Follows Game.log on a thread and sends what it finds. Starts at the end of the current file;
 /// when the game starts a new log (the file shrinks or is replaced), reads the new one from the top.
+/// What's in the log the game is writing now: contracts taken before StarScreen started.
+pub fn so_far(game_dir: Option<&Path>) -> Vec<LogEvent> {
+    let Some(bytes) = newest_log(&crate::passphrase::channel_dirs(game_dir)).and_then(|p| std::fs::read(p).ok()) else { return Vec::new() };
+    let mut j = Joiner::default();
+    String::from_utf8_lossy(&bytes).lines().flat_map(|l| j.feed(l.trim_end())).filter_map(|l| parse_line(&l)).collect()
+}
+
 pub fn follow(game_dir: Option<PathBuf>, tx: mpsc::Sender<LogEvent>) {
     std::thread::spawn(move || {
         let dirs = crate::passphrase::channel_dirs(game_dir.as_deref());
@@ -614,7 +634,7 @@ mod tests {
         assert_eq!(describe(&parse_line(V5_KILL).unwrap(), "Bob", 5), None);
         assert_eq!(
             parse_line(V5_NOTE),
-            Some(LogEvent::Notice { utc_ms: 1797490026478, id: 47, title: "Received Blueprint".into(), text: "LifeGuard Refill".into(), mission: String::new() })
+            Some(LogEvent::Notice { utc_ms: 1797490026478, id: 47, title: "Received Blueprint".into(), text: "LifeGuard Refill".into(), mission: String::new(), objective: String::new() })
         );
         assert!(matches!(parse_line(V5_INJ), Some(LogEvent::Notice { ref title, .. }) if title == "Minor Injury Detected - Left arm - Tier 3 Treatment Required"));
         assert!(matches!(parse_line(V5_JOIN), Some(LogEvent::JoinPu { ref shard, .. }) if shard == "pub_use1b_13189690_040"));

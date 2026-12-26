@@ -181,6 +181,41 @@ pub fn press_action(action: &str, hold_ms: u32) -> anyhow::Result<String> {
     Ok(input)
 }
 
+/// When the held key was last wanted; None: let go.
+static HELD: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+
+/// Holds an action's key until `let_go`, or until nobody has called `keep_holding` for 0.7 s, the
+/// game is no longer the window in front, or 16 s have passed.
+pub fn hold(action: &str) -> anyhow::Result<()> {
+    let input = keyboard(action, &default_key(action).unwrap_or_default());
+    let vks = vk_codes(&input).ok_or_else(|| anyhow::anyhow!("{action} has no keyboard key"))?;
+    let mut h = HELD.lock().expect("held");
+    if h.is_some() {
+        return Ok(());
+    }
+    *h = Some(std::time::Instant::now());
+    std::thread::spawn(move || {
+        let started = std::time::Instant::now();
+        let r = send::hold_while(&vks, &mut || {
+            started.elapsed().as_secs() < 16 && HELD.lock().expect("held").is_some_and(|t| t.elapsed().as_millis() < 700)
+        });
+        *HELD.lock().expect("held") = None;
+        match r {
+            Ok(()) => tracing::info!("held {input} for {:.1} s", started.elapsed().as_secs_f32()),
+            Err(e) => tracing::warn!("holding {input}: {e:#}"),
+        }
+    });
+    Ok(())
+}
+pub fn keep_holding() {
+    if let Some(t) = HELD.lock().expect("held").as_mut() {
+        *t = std::time::Instant::now();
+    }
+}
+pub fn let_go() {
+    *HELD.lock().expect("held") = None;
+}
+
 /// A one-pixel mouse move and back, for the game (only while it's the window in front, so
 /// nothing else is touched). Ok(false) when the game isn't in front.
 pub fn nudge_mouse() -> anyhow::Result<bool> {
@@ -229,6 +264,33 @@ mod send {
         Ok(true)
     }
 
+    pub fn hold_while(vks: &[i32], more: &mut dyn FnMut() -> bool) -> anyhow::Result<()> {
+        let title: Vec<u16> = "Star Citizen".encode_utf16().chain(std::iter::once(0)).collect();
+        unsafe {
+            let game = FindWindowW(std::ptr::null(), title.as_ptr());
+            if game.is_null() {
+                anyhow::bail!("the game's window isn't open");
+            }
+            if GetForegroundWindow() != game {
+                SetForegroundWindow(game);
+                std::thread::sleep(Duration::from_millis(250));
+            }
+            if GetForegroundWindow() != game {
+                anyhow::bail!("the game isn't the window in front");
+            }
+            for &v in vks {
+                key(v, false);
+            }
+            while more() && GetForegroundWindow() == game {
+                std::thread::sleep(Duration::from_millis(15));
+            }
+            for &v in vks.iter().rev() {
+                key(v, true);
+            }
+        }
+        Ok(())
+    }
+
     pub fn combo(vks: &[i32], hold_ms: u32) -> anyhow::Result<()> {
         let title: Vec<u16> = "Star Citizen".encode_utf16().chain(std::iter::once(0)).collect();
         unsafe {
@@ -261,6 +323,9 @@ mod send {
 mod send {
     pub fn nudge() -> anyhow::Result<bool> {
         anyhow::bail!("moving the mouse for the game works on Windows only")
+    }
+    pub fn hold_while(_vks: &[i32], _more: &mut dyn FnMut() -> bool) -> anyhow::Result<()> {
+        anyhow::bail!("pressing the game's keys works on Windows only")
     }
     pub fn combo(_vks: &[i32], _hold_ms: u32) -> anyhow::Result<()> {
         anyhow::bail!("pressing the game's keys works on Windows only")

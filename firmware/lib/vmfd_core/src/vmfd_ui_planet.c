@@ -348,35 +348,40 @@ static void planet_draw_cb_(lv_event_t *e) {
         r.radius = LV_RADIUS_CIRCLE;
         lv_draw_rect(layer, &r, &ia);
     }
-    // Where you've been on this body this flight: a thin line, under everything else.
+    // Where you've been on this body this flight, under everything else.
     if (st->track_n >= 2 && !st->closeup) {
-        lv_draw_line_dsc_t l;
-        lv_draw_line_dsc_init(&l);
-        l.width = S > 200 ? 2 : 1;
-        l.round_start = l.round_end = 1;
-        l.color = C(T->accent);
-        l.opa = LV_OPA_70;
-        float px = 0, py = 0;
-        bool pv = false;
-        for (int k = 0; k < st->track_n; k++) {
-            float qx, qy;
-            bool qv = project(st, st->track[k][0], st->track[k][1], &qx, &qy);
-            if (qv && pv) {
-                l.p1.x = a.x1 + (int32_t)px; l.p1.y = a.y1 + (int32_t)py;
-                l.p2.x = a.x1 + (int32_t)qx; l.p2.y = a.y1 + (int32_t)qy;
-                if (!(l.p1.x == l.p2.x && l.p1.y == l.p2.y)) {
-                    // A dark edge first, so it reads on any ground, day or night.
-                    l.color = lv_color_hex(0x000000);
-                    l.opa = LV_OPA_50;
-                    l.width = (S > 200 ? 3 : 2) + 2;
-                    lv_draw_line(layer, &l);
-                    l.color = C(T->accent);
-                    l.opa = LV_OPA_COVER;
-                    l.width = S > 200 ? 3 : 2;
-                    lv_draw_line(layer, &l);
-                }
+        // Along the ground from each fix to the next, dotted: your trail, not a pointer.
+        lv_draw_rect_dsc_t dot;
+        lv_draw_rect_dsc_init(&dot);
+        dot.radius = LV_RADIUS_CIRCLE;
+        int dr = S > 200 ? 2 : 1;
+        float px = -99, py = -99, gap = dr * 2 + 4;
+        for (int k = 0; k + 1 < st->track_n; k++) {
+            float p[2][3];
+            for (int e = 0; e < 2; e++) {
+                float la = st->track[k + e][0] * 0.0174533f, lo = st->track[k + e][1] * 0.0174533f;
+                p[e][0] = cosf(la) * cosf(lo); p[e][1] = cosf(la) * sinf(lo); p[e][2] = sinf(la);
             }
-            px = qx; py = qy; pv = qv;
+            float c = p[0][0] * p[1][0] + p[0][1] * p[1][1] + p[0][2] * p[1][2];
+            float w = acosf(c > 1 ? 1 : c < -1 ? -1 : c), sw = sinf(w);
+            int n = (int)(w * S / 2) + 1;
+            for (int i = 0; i <= n; i++) {
+                float t = (float)i / n, u = 1 - t;
+                if (sw > 1e-4f) { u = sinf((1 - t) * w) / sw; t = sinf(t * w) / sw; }
+                float x = p[0][0] * u + p[1][0] * t, y = p[0][1] * u + p[1][1] * t, z = p[0][2] * u + p[1][2] * t;
+                float sx, sy;
+                if (!project(st, atan2f(z, sqrtf(x * x + y * y)) * 57.29578f, atan2f(y, x) * 57.29578f, &sx, &sy)) continue;
+                if ((sx - px) * (sx - px) + (sy - py) * (sy - py) < gap * gap) continue;
+                px = sx; py = sy;
+                int cx = a.x1 + (int)sx, cy = a.y1 + (int)sy;
+                // A dark edge, so it reads on any ground, day or night.
+                lv_area_t da = {cx - dr - 1, cy - dr - 1, cx + dr, cy + dr};
+                dot.bg_color = lv_color_hex(0x000000); dot.bg_opa = LV_OPA_50;
+                lv_draw_rect(layer, &dot, &da);
+                lv_area_t db = {cx - dr, cy - dr, cx + dr - 1, cy + dr - 1};
+                dot.bg_color = C(T->accent); dot.bg_opa = LV_OPA_COVER;
+                lv_draw_rect(layer, &dot, &db);
+            }
         }
     }
     // The way from you to the destination, then the two markers.

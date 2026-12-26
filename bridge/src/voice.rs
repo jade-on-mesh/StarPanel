@@ -66,6 +66,8 @@ pub enum Cmd {
     ListWatches,
     /// Press several actions: (action, ms after the one before, hold ms).
     Seq(&'static [(&'static str, u16, u16)]),
+    /// Flight ready, up thirty metres, gear up (takeoff.rs).
+    Takeoff,
     /// Say something back.
     Say(&'static str),
     /// "Request a song": the companion asks which song or artist.
@@ -542,7 +544,7 @@ pub fn companion_commands() -> Vec<&'static str> {
     let mut seen: Vec<Cmd> = Vec::new();
     let mut out = Vec::new();
     for (p, c) in phrases() {
-        let ok = matches!(c, Cmd::Radio(_) | Cmd::RadioRequest(_) | Cmd::Action { .. } | Cmd::Page(_) | Cmd::BattleStations | Cmd::Locate | Cmd::LaunchMissile | Cmd::StayAlive(_) | Cmd::Panic | Cmd::Hold { .. } | Cmd::AbortJump | Cmd::Jump);
+        let ok = matches!(c, Cmd::Radio(_) | Cmd::RadioRequest(_) | Cmd::Action { .. } | Cmd::Page(_) | Cmd::BattleStations | Cmd::Locate | Cmd::LaunchMissile | Cmd::StayAlive(_) | Cmd::Panic | Cmd::Hold { .. } | Cmd::AbortJump | Cmd::Jump | Cmd::Takeoff);
         if ok && !seen.contains(&c) {
             seen.push(c);
             out.push(p);

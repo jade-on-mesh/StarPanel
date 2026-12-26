@@ -109,6 +109,8 @@ pub struct View {
     /// The local time where you stand on a planet or moon, spoken: "14:20 local time on Daymar, sunset in 40 minutes".
     #[serde(skip)]
     pub local_time: String,
+    /// "Sunset in 3 h 05 min", for the panels.
+    pub sun_next: String,
 }
 
 pub static VIEW: LazyLock<Mutex<View>> = LazyLock::new(|| Mutex::new(View::default()));
@@ -968,6 +970,7 @@ impl Navigator {
             Some(h) => format!("{} (in space)", h.body.clone().unwrap_or_else(|| h.system.clone())),
             None => String::new(),
         };
+        v.sun_next.clear();
         v.local_time = self
             .here
             .as_ref()
@@ -980,6 +983,11 @@ impl Navigator {
                 let next = match sun {
                     Some(nc::Sun { day: true, set_in_s: Some(t), .. }) => format!(", and the sun sets in {}", spoken_span(t)),
                     Some(nc::Sun { day: false, rise_in_s: Some(t), .. }) => format!(", and the sun rises in {}", spoken_span(t)),
+                    _ => String::new(),
+                };
+                v.sun_next = match nc::sun(&c.body, star.body.pos, h.lat, h.lon, now) {
+                    Some(nc::Sun { day: true, set_in_s: Some(t), .. }) => format!("Sunset in {}", nc::fmt_time(t)),
+                    Some(nc::Sun { day: false, rise_in_s: Some(t), .. }) => format!("Sunrise in {}", nc::fmt_time(t)),
                     _ => String::new(),
                 };
                 Some(format!("{hh:02}:{mm:02} local time on {}{next}", c.body.name))
@@ -1096,6 +1104,8 @@ impl Navigator {
         }
         // The local time where you stand: only on a planet or moon (the spoken line starts "HH:MM").
         let lt = VIEW.lock().expect("nav view").local_time.clone();
+        let sn = VIEW.lock().expect("nav view").sun_next.clone();
+        snap.put(id::NAV_SUN_NEXT, if sn.is_empty() || lt.len() < 5 { Value::Absent } else { Value::Str(sn) });
         snap.put(id::NAV_LOCAL_TIME, if lt.len() >= 5 { Value::Str(lt[..5].to_owned()) } else { Value::Absent });
         for (fid, k) in [(id::NAV_SUN_LAT, "sun_lat"), (id::NAV_SUN_LON, "sun_lon")] {
             snap.put(fid, match self.values.get(k) { Some(Value::F32(v)) => Value::F32(*v), _ => Value::Absent });

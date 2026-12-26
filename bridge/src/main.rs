@@ -87,6 +87,8 @@ mod usercfg;
 mod refinery;
 mod holo;
 mod hololines;
+mod objectives;
+mod takeoff;
 mod mining;
 mod mining_table;
 mod weapons;
@@ -874,6 +876,8 @@ async fn main() -> Result<()> {
     let mut extras = extras::Extras::default();
     let (log_tx, log_rx) = std::sync::mpsc::channel::<gamelog::LogEvent>();
     let mut logbook = logbook::Logbook::new(&paths::data_dir());
+    let mut objectives = objectives::Tracker::default();
+    let mut takeoff = takeoff::Takeoff::new(std::time::Instant::now());
     let mut flightcalc = flightcalc::FlightCalc::new(&paths::data_dir());
     let mut threat = threat::Threat::default();
     let mut comms = comms::Comms::default();
@@ -913,6 +917,10 @@ async fn main() -> Result<()> {
     let cig = cigstatus::start();
     let (history_tx, history_rx) = std::sync::mpsc::channel::<usize>();
     if args.game_log && matches!(source, Source::Game) {
+        // Contracts taken before StarScreen started are in the log already.
+        for e in gamelog::so_far(args.game_dir.as_deref()) {
+            objectives.note_log(&e);
+        }
         gamelog::follow(args.game_dir.clone(), log_tx);
         // What the game's own files say (Data.p4k: contracts and their blueprints, rocks, names).
         gamedata::start(passphrase::channel_dirs(args.game_dir.as_deref()), paths::data_dir());
@@ -1223,6 +1231,7 @@ async fn main() -> Result<()> {
                         }
                     }
                     body.worn.note_log(&e, &logbook.handle);
+                    objectives.note_log(&e);
                     if logbook.handle(&e, &mut extras, &where_, game_ms, now) {
                         if let Some(d) = director.as_mut() {
                             d.note_kill(std::time::Instant::now());
@@ -1307,6 +1316,8 @@ async fn main() -> Result<()> {
                 if !is_demo {
                     career.note(&snap, now);
                 }
+                // Everything the tracked contract asks for, line by line, and where it goes.
+                let contract_at = objectives.publish(&mut snap, &place_at, &grows_where);
                 // The tracked contract: its difficulty and terms from the game's data, and a spoken
                 // warning at ten and two minutes left (in a seat or on foot).
                 let mut warn: Option<String> = None;
@@ -1331,10 +1342,11 @@ async fn main() -> Result<()> {
                     );
                     let opens = info.as_ref().map(|i| i.opens.join(", ")).unwrap_or_default();
                     snap.put(fields_gen::id::CONTRACT_OPENS, if opens.is_empty() { wire::Value::Absent } else { wire::Value::Str(wire::truncate_utf8(&opens, 62).to_owned()) });
-                    // Its brief in four parts cut at spaces, and up to three kinds of enemy.
-                    let brief = info.as_ref().map(|i| i.brief.clone()).unwrap_or_default();
+                    // Its brief in parts cut at spaces (panels before 2.0.2 show the first four), and up to three kinds of enemy.
+                    let brief = info.as_ref().map(|i| contract_at.fill(&i.brief)).unwrap_or_default();
                     let mut rest = brief.as_str();
-                    let bf = [fields_gen::id::CONTRACT_BRIEF0, fields_gen::id::CONTRACT_BRIEF1, fields_gen::id::CONTRACT_BRIEF2, fields_gen::id::CONTRACT_BRIEF3];
+                    let bf = [fields_gen::id::CONTRACT_BRIEF0, fields_gen::id::CONTRACT_BRIEF1, fields_gen::id::CONTRACT_BRIEF2, fields_gen::id::CONTRACT_BRIEF3, fields_gen::id::CONTRACT_BRIEF4, fields_gen::id::CONTRACT_BRIEF5,
+                        fields_gen::id::CONTRACT_BRIEF6, fields_gen::id::CONTRACT_BRIEF7, fields_gen::id::CONTRACT_BRIEF8, fields_gen::id::CONTRACT_BRIEF9, fields_gen::id::CONTRACT_BRIEF10, fields_gen::id::CONTRACT_BRIEF11];
                     for (n, f) in bf.iter().enumerate() {
                         if rest.is_empty() {
                             snap.put(*f, wire::Value::Absent);
@@ -1553,7 +1565,12 @@ async fn main() -> Result<()> {
                 voice_text = phrase.to_owned();
                 voice_seq = voice_seq.wrapping_add(1);
                 {
+                // Anything else said while she climbs stops the climb.
+                if cmd != voice::Cmd::Takeoff {
+                    do_takeoff(takeoff.stop(), &act_tx);
+                }
                 match cmd {
+                    voice::Cmd::Takeoff => do_takeoff(takeoff.ask(&live, now), &act_tx),
                     voice::Cmd::StopListening | voice::Cmd::Resume => {}
                     voice::Cmd::Radio(0) => {
                         // The companion has just said it's putting the radio on: no second line.
@@ -1838,6 +1855,9 @@ async fn main() -> Result<()> {
                 }
             }
         }
+        // A take-off under way: let go as soon as the telemetry falters.
+        do_takeoff(takeoff.tick(&live, now, !is_game || last_new_frame.elapsed() < Duration::from_millis(700)), &act_tx);
+        keybinds::keep_holding();
         while later.front().is_some_and(|(t, _, _)| now >= *t) {
             if let Some((_, action, hold)) = later.pop_front() {
                 let req = ActionRequest { panel: "voice".into(), action: action.into(), hold_ms: hold, reply: Box::new(|_| {}) };
@@ -2407,6 +2427,48 @@ async fn main() -> Result<()> {
     tokio::time::sleep(Duration::from_millis(200)).await;
     drop(source);
     Ok(())
+}
+
+/// Carries out what the take-off asks for. What it says goes out as an answer that came back.
+fn do_takeoff(todo: Vec<takeoff::Do>, act_tx: &tokio::sync::mpsc::Sender<ActionRequest>) {
+    for d in todo {
+        match d {
+            takeoff::Do::Press(action) => {
+                let _ = act_tx.try_send(ActionRequest { panel: "voice".into(), action: action.into(), hold_ms: 0, reply: Box::new(|_| {}) });
+            }
+            takeoff::Do::Up(true) => {
+                if let Err(e) = keybinds::hold("v_strafe_up") {
+                    tracing::warn!("take off: {e:#}");
+                }
+            }
+            takeoff::Do::Up(false) => keybinds::let_go(),
+            takeoff::Do::Say(line) => *voice::SAY_LATER.lock().expect("say later") = Some(line.to_owned()),
+        }
+    }
+}
+
+/// The StarMap place at a position in its body's turning frame (metres), within 300 m.
+fn place_at(p: [f64; 3]) -> Option<String> {
+    let km = p.map(|x| x / 1000.0);
+    let d = starmap::DATA.lock().expect("starmap");
+    d.pois
+        .iter()
+        .map(|q| (navcore::dist(q.local_km, km), &q.name))
+        .filter(|(m, n)| *m < 0.3 && !navigator::raw_name(n))
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, n)| n.clone())
+}
+
+/// The planets and moons a plant or ore is found on, the likeliest first, from the game's harvest
+/// data. None when the data doesn't say.
+fn grows_where(name: &str) -> Option<String> {
+    let gd = gamedata::current()?;
+    let base = name.replace(" (ore)", "").replace(" (raw)", "");
+    let mut on: Vec<(f32, &String)> = gd.harvest.iter().filter_map(|(code, l)| l.iter().find(|h| h.name.eq_ignore_ascii_case(&base)).map(|h| (h.share, code))).collect();
+    on.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(b.1)));
+    let d = starmap::DATA.lock().expect("starmap");
+    let names: Vec<String> = on.iter().filter_map(|(_, code)| d.containers.iter().find(|c| c.code == **code).map(|c| c.body.name.clone())).take(3).collect();
+    (!names.is_empty()).then(|| names.join(", "))
 }
 
 /// The four "Resources here" lines (ship, ground vehicle, by hand, plants) for a body by its

@@ -9,7 +9,8 @@ v_ifcs_vtol_off | (vtol|v tol|vertical thrusters|hover mode) (off|offline) ; (di
 v_vtol_toggle | toggle [the] (vtol|v tol|vertical thrusters|hover mode)
 v_atc_request | (request|ask for|call for) (landing|docking|departure|takeoff|take off|launch) [clearance|permission] ; (call|contact|hail) (atc|air traffic control|the tower|traffic control|landing control|docking control) ; (request|ask) (a|for a) (pad|hangar|landing pad) ; (open|give me) (atc|air traffic control)
 v_toggle_docking_request | (request|start|begin) docking ; dock (with|at) (the|that) (station|port|ship) ; (docking|dock) (mode|request)
-seq:v_flightready,v_atc_request@4000 | (take off|takeoff|lift off|liftoff|launch|depart) ; (get|make) [the] ship ready for (launch|takeoff|take off|departure) ; prepare [the ship] for (launch|takeoff|take off|departure) ; (ready|prep) (the ship|for launch|for takeoff) ; let's (get going|head out|get out of here)
+takeoff | (take off|takeoff|lift off|liftoff|launch|depart) ; (take|lift) (us|her) (up|off) ; let's (take off|lift off)
+seq:v_flightready,v_atc_request@4000 | (get|make) [the] ship ready for (launch|takeoff|take off|departure) ; prepare [the ship] for (launch|takeoff|take off|departure) ; (ready|prep) (the ship|for launch|for takeoff) ; let's (get going|head out|get out of here)
 seq:v_power_toggle,pl_exit@1500/900 | (i'm|i am) (leaving|getting off) the ship ; (power down|shut down|shut everything down) and (get out|get up|leave|disembark) ; (i'm|i am) (heading|going) out ; emergency (exit|egress)
 
 # ---- Flight systems (IFCS) ----------------------------------------------------------------------

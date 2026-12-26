@@ -135,7 +135,7 @@ mod tests {
     use super::*;
 
     fn notice(title: &str, text: &str) -> LogEvent {
-        LogEvent::Notice { utc_ms: 0, id: 1, title: title.into(), text: text.into(), mission: String::new() }
+        LogEvent::Notice { utc_ms: 0, id: 1, title: title.into(), text: text.into(), mission: String::new(), objective: String::new() }
     }
 
     #[test]

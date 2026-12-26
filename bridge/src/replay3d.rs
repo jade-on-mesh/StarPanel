@@ -370,6 +370,43 @@ mod tests {
         }
     }
 
+    /// Where the ship was each time it left the ground (FLIGHT=file).
+    #[test]
+    #[ignore]
+    fn liftoffs() {
+        let mut p = Playback::load(&std::path::PathBuf::from(std::env::var("FLIGHT").unwrap())).unwrap();
+        p.seek(0.0);
+        p.paused = false;
+        let (mut t, mut was) = (0.0f32, None);
+        while t <= p.len_s {
+            let s = p.advance(if t == 0.0 { 0.0 } else { 0.5 }).clone();
+            let l = s.get(id::LANDED).clone();
+            if was == Some(Value::Bool(true)) && l == Value::Bool(false) {
+                println!("LIFT {t:.0} alt={:?} place={:?} l2={:?} l3={:?} l4={:?} body={:?} arm={:?} grav={:?} atmo={:?}", s.get(id::RADAR_ALT), s.get(id::LOC_PLACE), s.get(id::LOC_L2), s.get(id::LOC_L3), s.get(id::LOC_L4), s.get(id::LOC_BODY), s.get(id::ARMISTICE), s.get(id::GRAVITY), s.get(id::PRESSURE));
+            }
+            was = Some(l);
+            t += 0.5;
+        }
+    }
+
+    /// How a take-off looks in a recording, twice a second (FLIGHT=file FROM=s TO=s).
+    #[test]
+    #[ignore]
+    fn takeoff_numbers() {
+        let env = |k: &str| std::env::var(k).unwrap().parse::<f32>().unwrap();
+        let mut p = Playback::load(&std::path::PathBuf::from(std::env::var("FLIGHT").unwrap())).unwrap();
+        p.seek(0.0);
+        p.paused = false;
+        let mut t = 0.0f32;
+        while t <= p.len_s.min(env("TO")) {
+            let s = p.advance(if t == 0.0 { 0.0 } else { 0.5 }).clone();
+            if t >= env("FROM") {
+                println!("{t:6.1} alt={:?} vsi={:?} spd={:?} landed={:?} gear={:?} eng={:?} thr={:?} place={:?} arm={:?}", s.get(id::RADAR_ALT), s.get(id::VSI), s.get(id::SPEED), s.get(id::LANDED), s.get(id::GEAR), s.get(id::PWR_ENGINES), s.get(id::ANN_THR), s.get(id::LOC_PLACE), s.get(id::ARMISTICE));
+            }
+            t += 0.5;
+        }
+    }
+
     #[test]
     fn only_flight_files() {
         let d = std::env::temp_dir();

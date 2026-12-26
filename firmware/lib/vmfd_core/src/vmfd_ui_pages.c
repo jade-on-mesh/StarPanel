@@ -2878,9 +2878,11 @@ static void update_nav(void) {
         show(W.g_ltime, has);
         if (has) ui_readout_set(W.g_ltime, lt, SEV_OK);
     }
-    const char *sun = vmfd_get_s(VF_VG_SUN_LINE);
-    ui_set_text(W.g_sun, on && sun ? ui_up(sun) : "");
-    show(W.g_sun, on && sun && *sun);
+    // How long to sunrise or sunset: StarScreen's own reckoning, else VerseGuide's line.
+    const char *sun = vmfd_b(VF_NAV_NO_BODY) ? NULL : vmfd_get_s(VF_NAV_SUN_NEXT);
+    if (!sun || !*sun) sun = on ? vmfd_get_s(VF_VG_SUN_LINE) : NULL;
+    ui_set_text(W.g_sun, sun ? ui_up(sun) : "");
+    show(W.g_sun, sun && *sun);
 
     const char *sys = vmfd_get_s(VF_LOC_SYSTEM), *body = vmfd_get_s(VF_LOC_BODY), *place = vmfd_get_s(VF_LOC_PLACE);
     const char *vb = vmfd_get_s(VF_VG_BODY);
@@ -2912,7 +2914,21 @@ static void update_nav(void) {
                 show(W.g_here, false);
                 lv_obj_update_layout(W.g_rd);
             }
-            if (lv_obj_get_scroll_bottom(W.g_rd) > 0) show(W.g_sun, false);
+            // Still too much: the numbers in the smaller type, then the sun's line joins the clock's.
+            if (lv_obj_get_scroll_bottom(W.g_rd) > 0 && F.value != F.body) {
+                lv_obj_t *rows[4] = {W.g_lat, W.g_lon, W.g_alt, W.g_ltime};
+                for (int i = 0; i < 4; i++) lv_obj_set_style_text_font(lv_obj_get_child(rows[i], 1), F.body, 0);
+                lv_obj_update_layout(W.g_rd);
+            }
+            if (lv_obj_get_scroll_bottom(W.g_rd) > 0) {
+                show(W.g_sun, false);
+                const char *lt = vmfd_get_s(VF_NAV_LOCAL_TIME), *in = sun ? strstr(sun, " in ") : NULL;
+                if (lt && *lt && in && !lv_obj_has_flag(W.g_ltime, LV_OBJ_FLAG_HIDDEN)) {
+                    char j[64];
+                    snprintf(j, sizeof j, "%s, %s %s", lt, strstr(sun, "unrise") ? "rise" : "set", in + 4);
+                    ui_readout_set(W.g_ltime, j, SEV_OK);
+                }
+            }
         }
     }
     // The destination's card.

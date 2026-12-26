@@ -732,9 +732,24 @@ fn scale_of(v: &Value) -> Option<u8> {
     v.as_str()?.rsplit('_').next()?.parse().ok().filter(|n: &u8| (1..=5).contains(n))
 }
 
-/// A contract id as 32 lowercase hex digits (the telemetry's may have dashes or capitals).
+/// A contract id as 32 lowercase hex digits, as the game's data file has it. The telemetry and
+/// Game.log write the same id the usual way, with dashes: there each half's bytes run backwards
+/// ("f128a86a-5667-4c7b-aab0-c6d982037eb1" is "7b4c67566aa828f1b17e0382d9c6b0aa").
 pub fn contract_key(id: &str) -> String {
-    id.chars().filter(|c| c.is_ascii_hexdigit()).collect::<String>().to_lowercase()
+    let hex: String = id.chars().filter(|c| c.is_ascii_hexdigit()).collect::<String>().to_lowercase();
+    if !id.contains('-') || hex.len() != 32 {
+        return hex;
+    }
+    [&hex[..16], &hex[16..]].iter().flat_map(|half| (0..8).rev().map(move |i| &half[i * 2..i * 2 + 2])).collect()
+}
+
+#[cfg(test)]
+#[test]
+fn a_contract_id_from_the_game_finds_its_data() {
+    // Rayari_Intro, as Game.log and as Data.p4k have it.
+    assert_eq!(contract_key("f128a86a-5667-4c7b-aab0-c6d982037eb1"), "7b4c67566aa828f1b17e0382d9c6b0aa");
+    assert_eq!(contract_key("7b4c67566aa828f1b17e0382d9c6b0aa"), "7b4c67566aa828f1b17e0382d9c6b0aa");
+    assert_eq!(contract_key("{F128A86A-5667-4C7B-AAB0-C6D982037EB1}"), "7b4c67566aa828f1b17e0382d9c6b0aa");
 }
 
 /// Where a vehicle's model and animations are in Data.p4k (paths as the game writes them).

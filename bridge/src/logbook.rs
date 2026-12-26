@@ -330,7 +330,7 @@ impl Logbook {
         let at = |t: i64| if t > 0 { t } else { game_ms };
         let mut fight = false;
         match e {
-            LogEvent::Notice { utc_ms, id, title, text, mission } => {
+            LogEvent::Notice { utc_ms, id, title, text, mission, .. } => {
                 let key = format!("{title}:{text}");
                 if self.notes.iter().any(|(i, k, t)| i == id && *k == key && (utc_ms - t).abs() < 10_000) {
                     return false;
@@ -392,7 +392,7 @@ impl Logbook {
             LogEvent::Objective { mission, objective, state, .. } => {
                 self.missions.entry(mission.clone()).or_default().objectives.insert(objective.clone(), state.clone());
             }
-            LogEvent::ContractKind { mission, contract } => {
+            LogEvent::ContractKind { mission, contract, .. } => {
                 self.missions.entry(mission.clone()).or_default().contract = contract.clone();
             }
             LogEvent::ShopBuy { shop, item, price, quantity, .. } => {
@@ -653,7 +653,7 @@ mod tests {
 
     fn note(t: &str, id: u32, title: &str, text: &str, mission: &str) -> LogEvent {
         let ms = chrono::DateTime::parse_from_rfc3339(t).unwrap().timestamp_millis();
-        LogEvent::Notice { utc_ms: ms, id, title: title.into(), text: text.into(), mission: mission.into() }
+        LogEvent::Notice { utc_ms: ms, id, title: title.into(), text: text.into(), mission: mission.into(), objective: String::new() }
     }
 
     fn book() -> (Logbook, Extras) {

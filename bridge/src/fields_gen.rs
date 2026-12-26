@@ -395,6 +395,38 @@ pub mod id {
     pub const RES_LOOT: u16 = 0x0B21;
     /// The rest of res_loot (cut at a space)
     pub const RES_LOOT2: u16 = 0x0B22;
+    /// What the tracked contract asks for, from Game.log: "o open or x done|how many (3x, 1/3)|what|where it is found"
+    pub const OBJ_ITEM0: u16 = 0x0B23;
+    /// Another line of it
+    pub const OBJ_ITEM1: u16 = 0x0B24;
+    /// Another line of it
+    pub const OBJ_ITEM2: u16 = 0x0B25;
+    /// Another line of it
+    pub const OBJ_ITEM3: u16 = 0x0B26;
+    /// Another line of it
+    pub const OBJ_ITEM4: u16 = 0x0B27;
+    /// Another line of it
+    pub const OBJ_ITEM5: u16 = 0x0B28;
+    /// Another line of it
+    pub const OBJ_ITEM6: u16 = 0x0B29;
+    /// Another line of it
+    pub const OBJ_ITEM7: u16 = 0x0B2A;
+    /// Brief, continued
+    pub const CONTRACT_BRIEF4: u16 = 0x0B2B;
+    /// Brief, continued
+    pub const CONTRACT_BRIEF5: u16 = 0x0B2C;
+    /// Brief, continued
+    pub const CONTRACT_BRIEF6: u16 = 0x0B2D;
+    /// Brief, continued
+    pub const CONTRACT_BRIEF7: u16 = 0x0B2E;
+    /// Brief, continued
+    pub const CONTRACT_BRIEF8: u16 = 0x0B2F;
+    /// Brief, continued
+    pub const CONTRACT_BRIEF9: u16 = 0x0B30;
+    /// Brief, continued
+    pub const CONTRACT_BRIEF10: u16 = 0x0B31;
+    /// Brief, continued
+    pub const CONTRACT_BRIEF11: u16 = 0x0B32;
     /// Stall warning 0..1
     pub const STICK_SHAKER: u16 = 0x0C00;
     /// Recoil 0..1
@@ -767,6 +799,8 @@ pub mod id {
     pub const NAV_SUN_LON: u16 = 0x1628;
     /// Your track on this body this flight, oldest first: "lat,lon;lat,lon;..." (deg, 2 decimals, at most 40 points)
     pub const NAV_TRACK: u16 = 0x1629;
+    /// The next sunrise or sunset where you stand: "Sunset in 3 h 05 min"; absent off a planet or moon
+    pub const NAV_SUN_NEXT: u16 = 0x162A;
     /// Newest message: kind letter, age, '|', text: "A3m|Hangar ready". Kinds: A hangar/ATC, P party, F friend, C contract giver, L law, M medical
     pub const COMMS_1: u16 = 0x1630;
     /// The message before it (same form)
@@ -1365,6 +1399,22 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x0B20, "res_loot_at", Ty::Str),
     (0x0B21, "res_loot", Ty::Str),
     (0x0B22, "res_loot2", Ty::Str),
+    (0x0B23, "obj_item0", Ty::Str),
+    (0x0B24, "obj_item1", Ty::Str),
+    (0x0B25, "obj_item2", Ty::Str),
+    (0x0B26, "obj_item3", Ty::Str),
+    (0x0B27, "obj_item4", Ty::Str),
+    (0x0B28, "obj_item5", Ty::Str),
+    (0x0B29, "obj_item6", Ty::Str),
+    (0x0B2A, "obj_item7", Ty::Str),
+    (0x0B2B, "contract_brief4", Ty::Str),
+    (0x0B2C, "contract_brief5", Ty::Str),
+    (0x0B2D, "contract_brief6", Ty::Str),
+    (0x0B2E, "contract_brief7", Ty::Str),
+    (0x0B2F, "contract_brief8", Ty::Str),
+    (0x0B30, "contract_brief9", Ty::Str),
+    (0x0B31, "contract_brief10", Ty::Str),
+    (0x0B32, "contract_brief11", Ty::Str),
     (0x0C00, "stick_shaker", Ty::F32),
     (0x0C01, "gunfire", Ty::F32),
     (0x0D00, "turret_present", Ty::Bool),
@@ -1551,6 +1601,7 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1627, "nav_sun_lat", Ty::F32),
     (0x1628, "nav_sun_lon", Ty::F32),
     (0x1629, "nav_track", Ty::Str),
+    (0x162A, "nav_sun_next", Ty::Str),
     (0x1630, "comms_1", Ty::Str),
     (0x1631, "comms_2", Ty::Str),
     (0x1632, "comms_3", Ty::Str),

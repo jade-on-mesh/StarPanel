@@ -226,6 +226,22 @@
 0x0B20  res_loot_at          str     The place whose loot res_loot gives (the StarMap place you're at)
 0x0B21  res_loot             str     What its crates, lockers and racks can hold, from the game's data: "Weapons (epic), Armour, Medical"
 0x0B22  res_loot2            str     The rest of res_loot (cut at a space)
+0x0B23  obj_item0             str     What the tracked contract asks for, from Game.log: "o open or x done|how many (3x, 1/3)|what|where it is found"
+0x0B24  obj_item1             str     Another line of it
+0x0B25  obj_item2             str     Another line of it
+0x0B26  obj_item3             str     Another line of it
+0x0B27  obj_item4             str     Another line of it
+0x0B28  obj_item5             str     Another line of it
+0x0B29  obj_item6             str     Another line of it
+0x0B2A  obj_item7             str     Another line of it
+0x0B2B  contract_brief4       str     Brief, continued
+0x0B2C  contract_brief5       str     Brief, continued
+0x0B2D  contract_brief6       str     Brief, continued
+0x0B2E  contract_brief7       str     Brief, continued
+0x0B2F  contract_brief8       str     Brief, continued
+0x0B30  contract_brief9       str     Brief, continued
+0x0B31  contract_brief10      str     Brief, continued
+0x0B32  contract_brief11      str     Brief, continued
 
 # --- force feedback and turret -----------------------------------------------------------------
 0x0C00  stick_shaker         f32     Stall warning 0..1
@@ -432,6 +448,7 @@
 0x1627  nav_sun_lat          f32     Where the star is overhead on the body you're on now (subsolar point), latitude, deg: the globe's day and night sides
 0x1628  nav_sun_lon          f32     Subsolar point, longitude, deg (the same longitudes as vg_lon)
 0x1629  nav_track            str     Your track on this body this flight, oldest first: "lat,lon;lat,lon;..." (deg, 2 decimals, at most 40 points)
+0x162A  nav_sun_next         str     The next sunrise or sunset where you stand: "Sunset in 3 h 05 min"; absent off a planet or moon
 # --- comms page (2.0): messages from Game.log, newest first -------------------------------------
 0x1630  comms_1              str     Newest message: kind letter, age, '|', text: "A3m|Hangar ready". Kinds: A hangar/ATC, P party, F friend, C contract giver, L law, M medical
 0x1631  comms_2              str     The message before it (same form)
