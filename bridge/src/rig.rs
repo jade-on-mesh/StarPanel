@@ -18,7 +18,7 @@ use crate::gamedata::VehicleFiles;
 use crate::p4k::Entry;
 use crate::scfiles::{self as sc, Q, V3};
 
-pub const VERSION: u32 = 9;
+pub const VERSION: u32 = 10;
 /// Samples kept per animation track, across its length.
 const SAMPLES: usize = 33;
 /// The most moving parts a panel is told about (part 0 is the ship itself).
@@ -85,6 +85,9 @@ pub struct Rig {
     /// transform): where a ship's change of shape could be missed. For --check-rig.
     #[serde(default)]
     pub unused_groups: Vec<String>,
+    /// The ship's hardpoints by name (lowercase), in the panel's units: where each slot is.
+    #[serde(default)]
+    pub ports: Vec<(String, V3)>,
 }
 
 /// Game space (x right, y forward, z up) to the panel's (x right, y up, nose towards −z).
@@ -621,6 +624,7 @@ pub fn build_with(f: &Files, class: &str, v: &VehicleFiles, key: &str, gear_adb:
         part_tris: Vec::new(),
         part_vis: Vec::new(),
         unused_groups: ship.adb.as_ref().map(unused_groups).unwrap_or_default(),
+        ports: Vec::new(),
     };
     let mut rig = rig0;
 
@@ -667,6 +671,7 @@ pub fn build_with(f: &Files, class: &str, v: &VehicleFiles, key: &str, gear_adb:
     rig.size = size;
     let k = 254.0 / size;
     let u = |v: V3| -> V3 { [0, 1, 2].map(|i| (v[i] - centre[i]) * k) };
+    rig.ports = names.iter().enumerate().filter(|(_, n)| n.to_lowercase().contains("hardpoint")).map(|(i, n)| (n.to_lowercase(), u(to_panel(wb[i].1)))).collect();
 
     // Only what can be seen from outside: a game model has its rooms, corridors and layered panels
     // inside, and drawn in the hologram they pile up into a white mass. A triangle stays if it's
@@ -882,6 +887,18 @@ pub fn lookup<'a>(vehicles: &'a HashMap<String, VehicleFiles>, class: &str) -> O
     }
 }
 
+/// A ship for the app's Loadout lab: its lines and where its hardpoints are.
+pub fn for_app(data_dir: &Path, class: &str) -> Result<serde_json::Value> {
+    static FILES: std::sync::Mutex<Option<Files>> = std::sync::Mutex::new(None);
+    let gd = crate::gamedata::current().ok_or_else(|| anyhow!("the game's files haven't been read yet"))?;
+    let p4k = crate::gamedata::p4k_path().ok_or_else(|| anyhow!("the game folder isn't known"))?;
+    let (key, v) = lookup(&gd.vehicles, class).ok_or_else(|| anyhow!("no model for this ship"))?;
+    // One at a time: building a ship takes seconds and a lot of memory.
+    let mut files = FILES.lock().expect("ship files");
+    let r = get(&mut files, data_dir, &p4k, &key, v, &gd.gear_adb)?;
+    Ok(serde_json::json!({"ok": true, "lines": r.lines, "rec": crate::hololines::REC, "ports": r.ports}))
+}
+
 /// The rig for a class: from the cache when it's from this game build, else built (seconds).
 pub fn get(files: &mut Option<Files>, data_dir: &Path, p4k: &Path, class: &str, v: &VehicleFiles, gear_adb: &HashMap<String, String>) -> Result<Arc<Rig>> {
     let key = format!("{}:{class}:{VERSION}", p4k_key(p4k));
@@ -902,7 +919,7 @@ pub fn get(files: &mut Option<Files>, data_dir: &Path, p4k: &Path, class: &str, 
 
 /// The ship model the panels get for a rig: outline, faces and points tagged with parts.
 pub fn ship_model(rig: &Arc<Rig>, class: &str) -> crate::shipmodel::ShipModel {
-    let rev = crate::shipmodel::rev_for(&format!("rig:{class}:{}", rig.key));
+    let rev = crate::shipmodel::rev_for(&format!("rig:{class}:{}:{VERSION}", rig.key));
     let outline = crate::shipmodel::Outline { rev, segs: rig.segs.clone() };
     let faces = crate::shipmodel::Faces { rev, tris: rig.faces.clone() };
     let points = (rig.npoints > 0).then(|| {
@@ -986,6 +1003,7 @@ mod tests {
             part_tris: Vec::new(),
             part_vis: Vec::new(),
             unused_groups: Vec::new(),
+            ports: Vec::new(),
         }
     }
 
@@ -1061,6 +1079,26 @@ mod tests {
         assert!(f.contains(&(TRANSFORM, "wings_deploy".into(), false)), "{f:?}");
         assert!(f.contains(&(GEAR, "gear_out".into(), false)));
         assert_eq!(f.len(), 2);
+    }
+
+    /// Development: a ship's hardpoints against its loadout's slots. P4K, GD=gamedata.json, SHIP=class [OUT=file]
+    #[test]
+    #[ignore]
+    fn real_ports() {
+        let gd: crate::gamedata::GameData = serde_json::from_slice(&std::fs::read(std::env::var("GD").unwrap()).unwrap()).unwrap();
+        let mut files = None;
+        let d = std::env::temp_dir().join("ss-ports");
+        for class in std::env::var("SHIP").unwrap().split(',') {
+            let Some((key, v)) = lookup(&gd.vehicles, class) else { println!("{class}: not listed"); continue };
+            let r = get(&mut files, &d, Path::new(&std::env::var("P4K").unwrap()), &key, v, &gd.gear_adb).unwrap();
+            let have = |p: &str| r.ports.iter().find(|(n, _)| n.eq_ignore_ascii_case(p.split('/').next().unwrap()));
+            let (hit, miss): (Vec<_>, Vec<_>) = v.slots.iter().partition(|(p, _)| have(p).is_some());
+            println!("{class}: {:.1} m long, off centre {:.2} m", r.size, r.centre[0]);
+            println!("{class}: {} ports, slots placed {} not {} {:?}", r.ports.len(), hit.len(), miss.len(), miss.iter().map(|m| m.0.as_str()).take(8).collect::<Vec<_>>());
+            for (p, _) in hit.iter().take(12) {
+                println!("   {p} {:?}", have(p).unwrap().1.map(|x| x.round()));
+            }
+        }
     }
 }
 

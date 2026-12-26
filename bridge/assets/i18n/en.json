@@ -888,5 +888,22 @@
   "ov.k.session": "Session",
   "ov.k.contract": "Contract",
   "ov.k.timers": "Timers",
-  "ov.k.all": "All of them"
+  "ov.k.all": "All of them",
+  "iv.title": "Your things",
+  "iv.note": "What you've put away, moved, bought or dropped, and where, as Game.log saw it. The game never writes a full list, so anything stored before your oldest log isn't here. Ask your companion \"where did I leave my helmet?\" too.",
+  "iv.ph": "Find an item or a place",
+  "iv.unnamed": "Somewhere without a name",
+  "iv.stored": "stored {when}",
+  "iv.boxed": "in a container, {when}",
+  "iv.bought": "bought {when}",
+  "iv.dropped": "dropped {when}",
+  "iv.off": "Switch on Combat log from Game.log in Options to use this.",
+  "iv.none": "Nothing seen yet.",
+  "iv.none_like": "Nothing like that.",
+  "iv.count.one": "{n} item",
+  "iv.count.other": "{n} items",
+  "ls.aria": "The ship and its slots",
+  "ls.wait": "Reading the ship from your game's files…",
+  "ls.help": "Point at a slot to see it on the ship. Drag to turn; click a dot to go to its slot.",
+  "ls.unknown": "its place isn't in the ship's model"
 }

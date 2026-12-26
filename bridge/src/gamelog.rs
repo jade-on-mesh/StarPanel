@@ -49,6 +49,13 @@ pub enum LogEvent {
     ShopBuy { utc_ms: i64, shop: String, item: String, price: f64, quantity: u32 },
     /// A shop's answer: success or not, and buying or selling.
     ShopResult { utc_ms: i64, shop: String, ok: bool, kind: String },
+    /// The location whose inventory you can reach changed: its number.
+    InvHere { utc_ms: i64, loc: u64 },
+    /// You opened a location's inventory: the game's name for it.
+    InvName { utc_ms: i64, name: String },
+    /// Something of yours put in, moved, taken out or dropped ("Store", "Move", "Interaction",
+    /// "Drop"): from and to which inventory, its class and its own number.
+    InvMove { utc_ms: i64, kind: String, from: String, to: String, class: String, entity: u64 },
     /// An insurance claim was sent, or answered (`ok`).
     Claim { utc_ms: i64, sent: bool, ok: bool },
     /// The quantum drive arrived.
@@ -227,6 +234,28 @@ pub fn parse_line(line: &str) -> Option<LogEvent> {
         let port = line.split("Port[").nth(1)?.split(']').next()?.to_owned();
         return Some(LogEvent::Attached { actor, class, port });
     }
+    if line.contains("<Update Inventory Location>") {
+        let loc = line.split("Location [").last()?.split("-> [").nth(1)?.split(']').next()?.parse().ok()?;
+        return Some(LogEvent::InvHere { utc_ms: utc_ms(), loc });
+    }
+    if line.contains("<RequestLocationInventory>") {
+        return Some(LogEvent::InvName { utc_ms: utc_ms(), name: bracket(line, "Location")?.to_owned() });
+    }
+    if line.contains("<Add Inventory Management Move>") {
+        let kind = bracket(line, "Type")?.to_owned();
+        if !matches!(kind.as_str(), "Store" | "Move" | "Interaction" | "Drop") {
+            return None;
+        }
+        let entity = bracket(line, "StoredEntity").unwrap_or("");
+        return Some(LogEvent::InvMove {
+            utc_ms: utc_ms(),
+            kind,
+            from: bracket(line, "SourceInventory")?.to_owned(),
+            to: bracket(line, "TargetInventory")?.to_owned(),
+            class: bracket(line, "ItemClass").unwrap_or("").to_owned(),
+            entity: entity.rsplit('_').next().and_then(|n| n.parse().ok()).unwrap_or(0),
+        });
+    }
     if line.contains("<[ActorState] Dead>") {
         return Some(LogEvent::ActorDead { utc_ms: utc_ms(), actor: quoted_after(line, "Actor")?.to_owned(), zone: quoted_after(line, "from zone").unwrap_or("").to_owned() });
     }
@@ -387,6 +416,9 @@ pub fn utc_of(e: &LogEvent) -> Option<i64> {
         | LogEvent::ShopBuy { utc_ms, .. }
         | LogEvent::ShopResult { utc_ms, .. }
         | LogEvent::Claim { utc_ms, .. }
+        | LogEvent::InvHere { utc_ms, .. }
+        | LogEvent::InvName { utc_ms, .. }
+        | LogEvent::InvMove { utc_ms, .. }
         | LogEvent::QtArrived { utc_ms }
         | LogEvent::Crew { utc_ms, .. }
         | LogEvent::MissionComms { utc_ms, .. } => *utc_ms,

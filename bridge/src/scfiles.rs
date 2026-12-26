@@ -183,7 +183,13 @@ pub fn mesh(file: &[u8]) -> Result<IvoMesh> {
     let o = *ch.get(&CH_MESH).ok_or_else(|| anyhow!("no mesh"))?;
     need(file, o + 48 + 120)?;
     let (nv, ni, ns) = (u32_at(file, o + 8) as usize, u32_at(file, o + 12) as usize, u32_at(file, o + 16) as usize);
-    let (mn, mx) = (f3(file, o + 24), f3(file, o + 36));
+    // Two boxes: the model's own, all its nodes in place, then the one the vertices are scaled to,
+    // in their nodes' spaces. Scaled to the first, a ship of several nodes comes out stretched, and
+    // away from its hardpoints (the Zeus by 3.4 m).
+    let (mut mn, mut mx) = (f3(file, o + 48), f3(file, o + 60));
+    if !(0..3).all(|k| mn[k].is_finite() && mx[k].is_finite() && mn[k] <= mx[k]) || mn == mx {
+        (mn, mx) = (f3(file, o + 24), f3(file, o + 36));
+    }
     let t = o + 48 + 120;
     need(file, t + ns * 48)?;
     let mut p = t + ns * 48;

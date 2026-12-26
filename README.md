@@ -96,11 +96,14 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
 ## Coming next (on main, not in a release yet)
 
 - **Fixed: replay maps didn't load.** In 2.0.2 the *Terrain* and *Planet* views of a flight replay showed "no PlanetFab map" even when you had one.
+- **Fixed: ships were out of proportion.** The holograms made from the game's own files (since 2.0) scaled each ship to the wrong one of two boxes in its model: a Zeus came out 57 m long in place of 45.6, with its parts off to one side of its hull. They now match the game's figures to the centimetre. Each ship is worked out again the first time you're in it (a few seconds).
+- **See the slot on the ship.** The Loadout lab shows the ship in 3D: point at a slot and that part lights up, or click a dot on the ship to go to its slot.
 - **Two flights side by side.** Pick a second flight *Beside* the first in Flight replay: they play together, lined up by their starts or their ends, turn and zoom together, and export as one clip.
 - **Your ship flies into the tunnel.** When a jump starts, the hologram shoots away into the quantum tunnel, and comes back out of it at the other end.
-- **Emotes.** *Emotes* on the Vitals page opens all 34. The game has no telemetry for them, so StarScreen presses the key you've bound to one, or types its chat command for you, as Locate does.
+- **Emotes.** *Emotes* on the Vitals page opens 34 of them, played through the game's own telemetry (or, if it won't take one, with your key for it or its chat command).
 - **Eject and self-destruct, under hinged covers.** *Emergency* on the Ship page: lift the cover, then press. It falls shut by itself after six seconds.
 - **Where to trade, refine, heal or refuel.** Four new lists on NAV's *Destination* screen (and a *Services* key on the star map), nearest first; or ask your companion "where can I refine this?" From UEX's terminals and StarMap's places.
+- **Your things.** The Logbook lists what you've put away, bought or dropped and where, from Game.log and the older logs the game keeps. Or ask your companion "where did I leave my helmet?" The game never writes a full list, so it only knows what it saw you move.
 - **Timers.** "Set a timer for ten minutes for the refinery", or in the app under Navigation; they count down on the PERF page and ring out loud. The Executive Hangar has its own: tell it once what its lights are doing, and it knows when the hangar opens.
 - **Shopping list.** In the Loadout lab: list what you want and get the fewest stops that sell all of it, at the lowest price among those, then send them to tonight's plan.
 - **Loadouts side by side.** Save loadouts and compare up to four, of one ship or several, with the best figure in each row marked.

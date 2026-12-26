@@ -2109,8 +2109,8 @@ static lv_obj_t *sheet_open(const char *title, uint32_t edge) {
     return body;
 }
 
-// The game's emotes. The bridge plays them the way the game takes them: your own key for one if
-// you've set it, else the emote's chat command.
+// The game's emotes, as its telemetry names them. (One it won't take: the bridge presses your key
+// for it, or types its chat command.)
 static const char *const EMOTES[] = {"wave", "salute", "greet", "agree", "disagree", "dance", "cheer", "clap", "laugh", "bow", "point", "come",
                                      "wait", "attention", "atease", "sit", "sleep", "whistle", "flex", "flirt", "chicken", "bored", "blah", "burp",
                                      "gasp", "cry", "angry", "failure", "gloat", "taunt", "threaten", "smell", "rude", "launch"};
@@ -2202,8 +2202,10 @@ static void guard_draw_cb(lv_event_t *e) {
     lv_draw_label(layer, &l, &la);
     // The cover, hinged at the top: shorter as it swings up toward you.
     int ch = h - (h * 78 / 100) * g->open / 1000;
-    lv_area_t c = {a.x1 - 2 * g->open / 1000, a.y1, a.x2 + 2 * g->open / 1000, a.y1 + ch - 1}, was = layer->_clip_area, clip;
-    if (!lv_area_intersect(&clip, &was, &c)) return;
+    lv_area_t c = {a.x1 - 2 * g->open / 1000, a.y1, a.x2 + 2 * g->open / 1000, a.y1 + ch - 1}, was = layer->_clip_area;
+    // (LVGL's own call for this has two names, by version.)
+    lv_area_t clip = {LV_MAX(was.x1, c.x1), LV_MAX(was.y1, c.y1), LV_MIN(was.x2, c.x2), LV_MIN(was.y2, c.y2)};
+    if (clip.x1 > clip.x2 || clip.y1 > clip.y2) return;
     r.bg_color = lv_color_hex(0xF2B705); r.border_color = lv_color_hex(0x2A2408); r.radius = 8; r.border_width = 0;
     lv_draw_rect(layer, &r, &c);
     layer->_clip_area = clip;

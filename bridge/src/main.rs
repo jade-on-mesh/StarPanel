@@ -66,6 +66,7 @@ mod vosk;
 mod companion;
 mod crew;
 mod instructor;
+mod inventory;
 mod itemfinder;
 mod uexask;
 mod localllm;
@@ -682,14 +683,6 @@ async fn main() -> Result<()> {
                     (req.reply)(1);
                     continue;
                 }
-                // An emote: your own key for it if it has one, else its chat command, typed as
-                // Locate types /showlocation.
-                if let Some(cmd) = showloc::emote_command(&req.action).filter(|_| !keybinds::has_key(&req.action)) {
-                    let ok = action_keys && showloc::type_command(cmd);
-                    tracing::info!(panel = req.panel, "emote: {cmd}{}", if ok { "" } else { " (can't type into the game here)" });
-                    (req.reply)(if ok { 1 } else { status::NOT_ALLOWED });
-                    continue;
-                }
                 let (channel, allow) = game_links.read().expect("links").clone();
                 let link = channel.borrow().clone();
                 let Some(link) = link else {
@@ -706,6 +699,15 @@ async fn main() -> Result<()> {
                     Some(list) if !action_keys && !list.iter().any(|a| a.action_name == req.action) => {
                         tracing::warn!(panel = req.panel, action = req.action, "action is not in the game's allowlist (pressing keys is off)");
                         (req.reply)(status::NOT_ALLOWED);
+                        continue;
+                    }
+                    // An emote the game won't take over telemetry, and with no key of yours: its chat
+                    // command, typed as Locate types /showlocation.
+                    Some(list) if !list.iter().any(|a| a.action_name == req.action) && showloc::emote_command(&req.action).is_some() && !keybinds::has_key(&req.action) => {
+                        let cmd = showloc::emote_command(&req.action).unwrap_or_default();
+                        let ok = showloc::type_command(cmd);
+                        tracing::info!(panel = req.panel, "emote: {cmd}{}", if ok { "" } else { " (can't type into the game here)" });
+                        (req.reply)(if ok { 1 } else { status::NOT_ALLOWED });
                         continue;
                     }
                     Some(list) if !list.iter().any(|a| a.action_name == req.action) => {
@@ -939,12 +941,14 @@ async fn main() -> Result<()> {
     };
     let cig = cigstatus::start();
     let (history_tx, history_rx) = std::sync::mpsc::channel::<usize>();
+    let mut stash: Option<std::sync::Arc<std::sync::Mutex<inventory::Book>>> = None;
     if args.game_log && matches!(source, Source::Game) {
         // Contracts taken before StarScreen started are in the log already.
         for e in gamelog::so_far(args.game_dir.as_deref()) {
             objectives.note_log(&e);
         }
         gamelog::follow(args.game_dir.clone(), log_tx);
+        stash = Some(inventory::start(paths::data_dir(), passphrase::channel_dirs(args.game_dir.as_deref())));
         // What the game's own files say (Data.p4k: contracts and their blueprints, rocks, names).
         gamedata::start(passphrase::channel_dirs(args.game_dir.as_deref()), paths::data_dir());
         keybinds::set_dirs(passphrase::channel_dirs(args.game_dir.as_deref()));
@@ -1275,6 +1279,9 @@ async fn main() -> Result<()> {
                     }
                     body.worn.note_log(&e, &logbook.handle);
                     objectives.note_log(&e);
+                    if let Some(s) = &stash {
+                        s.lock().expect("inventory").note(&e);
+                    }
                     if logbook.handle(&e, &mut extras, &where_, game_ms, now) {
                         if let Some(d) = director.as_mut() {
                             d.note_kill(std::time::Instant::now());

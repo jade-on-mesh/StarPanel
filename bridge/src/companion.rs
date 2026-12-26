@@ -768,6 +768,14 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, mem: &mut crate
         mem.push(text, line.clone());
         return Ok(Some(line));
     }
+    // "Where did I leave my Arclight?": from Game.log, on this PC.
+    if let Some(what) = crate::inventory::ask(&text) {
+        let line = crate::inventory::answer(crate::gamedata::current().as_deref(), &what, crate::timers::now_ms());
+        log_line("ai", &line);
+        speak(cfg, &line, stop)?;
+        mem.push(text, line.clone());
+        return Ok(Some(line));
+    }
     // "Where can I refine this?": the nearest, from UEX's terminals and StarMap's places.
     if let Some(want) = crate::services::ask(&text) {
         let job = std::thread::spawn(move || crate::services::answer(want));

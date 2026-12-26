@@ -21,7 +21,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 pub const PAD: usize = 5;
 pub const LAYOUT: f32 = 1.0;
 /// Triangles a station may have before its smaller pieces are left out.

@@ -206,6 +206,13 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
 .plan-dot{width:12px;height:12px;border-radius:6px;background:var(--accent);flex:none}
 .plan-dot.warm{background:var(--caution)}
 .plan-what{width:100%;max-width:340px}
+#ls-card{position:relative;padding:0;overflow:hidden}
+#ls-cv{display:block;width:100%;height:320px;touch-action:none;cursor:grab}
+#ls-cap{position:absolute;left:16px;top:12px;font-size:14px;pointer-events:none}
+#ls-note{position:absolute;left:16px;bottom:10px;font-size:12px;pointer-events:none}
+main:has(#loadout:not(.hide)){overflow:visible}
+@media (min-height:760px){#ls-card{position:sticky;top:8px;z-index:3}}
+.plan-row.lit{background:color-mix(in srgb,var(--accent) 14%,transparent)}
 .lo-bar{height:8px;border-radius:4px;background:var(--line);margin:4px 0 6px;overflow:hidden}
 .lo-bar i{display:block;height:8px;border-radius:4px;background:var(--accent);width:0}
 .lo-bar i.over{background:var(--warn)}
@@ -320,9 +327,10 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <input type="text" id="lo-name" placeholder="Name this loadout" data-i18n-placeholder="lc.name_ph" maxlength="30" style="max-width:190px"><button class="btn" id="lo-keep" data-i18n="lc.keep">Save to compare</button>
       <span id="lo-msg" class="dim"></span></div></div>
     <div class="plan-wrap">
-      <div class="card grow" style="min-width:0"><h2>Slots</h2>
+      <div class="grow" style="min-width:0"><div class="card" id="ls-card"><canvas id="ls-cv" role="img" aria-label="The ship and its slots" data-i18n-aria-label="ls.aria"></canvas><div id="ls-cap"></div><div id="ls-note" class="dim"></div></div>
+      <div class="card"><h2>Slots</h2>
         <p class="dim" style="font-size:13px">Each slot offers the components of the same kind and size as the one fitted (the game's slot limits are in files the game keeps encrypted, so other sizes aren't offered). Changed slots are marked.</p>
-        <div id="lo-slots"></div></div>
+        <div id="lo-slots"></div></div></div>
       <div class="plan-side" style="width:280px">
         <div><div class="plan-lbl">POWER (EVERYTHING ON)</div><div class="lo-bar"><i id="lo-pw-bar"></i></div><div id="lo-pw" style="font-size:14px"></div></div>
         <div><div class="plan-lbl">COOLING SUPPLY</div><div id="lo-cool" style="font-size:14px"></div></div>
@@ -608,6 +616,10 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <p class="dim" id="sr-none" data-i18n="sr.none">No recorded flights yet.</p>
       <div style="overflow-x:auto"><table class="nowrap-cells hide" id="sr-t"><thead><tr><th data-i18n="sr.ship">Ship</th><th data-i18n="sr.hours">Hours</th><th data-i18n="sr.flights">Flights</th><th data-i18n="sr.flown">Flown</th><th data-i18n="sr.jumps">Jumps</th><th data-i18n="sr.landings">Landings</th><th data-i18n="sr.combat">In combat</th><th data-i18n="sr.kills">Kills</th><th data-i18n="sr.top">Top speed</th><th data-i18n="sr.last">Last flown</th></tr></thead><tbody id="sr-rows"></tbody></table></div>
     </div>
+    <div class="card" id="iv-card"><h2 data-i18n="iv.title">Your things</h2>
+      <p class="dim" data-i18n="iv.note">What you've put away, moved, bought or dropped, and where, as Game.log saw it. The game never writes a full list, so anything stored before your oldest log isn't here. Ask your companion "where did I leave my helmet?" too.</p>
+      <div class="row"><input type="text" id="iv-q" placeholder="Find an item or a place" data-i18n-placeholder="iv.ph" style="max-width:320px" autocomplete="off"><span id="iv-n" class="dim"></span></div>
+      <div id="iv-list" style="max-height:420px;overflow:auto;margin-top:8px"></div></div>
     <div class="card"><h2 data-i18n="card.instructor">Flight instructor</h2>
       <label class="sw"><input type="checkbox" id="ins-on"><span><b data-i18n="ins.on">Grade my flying</b><span class="dim" data-i18n="ins.on_note">Off: no drills are graded and no cards come up. Your scores so far are kept.</span></span></label>
       <p class="dim">Drills graded from telemetry while you fly, out of 100; each one comes up as a card on your panels. Landings: how gently you touch down, the gear down by 60 m, the approach from 300 m. Quantum alignment: how quickly you go from aligning to travelling. Evasion: in a fight of 20 seconds or more, how few hits a minute you take and how much hull you keep. (The game doesn't say where pads are, so lining up isn't graded.)</p>
@@ -1134,7 +1146,7 @@ function show(tab) {
   document.querySelectorAll("main > section").forEach((s) => s.classList.toggle("hide", s.id !== tab));
   document.querySelectorAll("nav button").forEach((b) => b.setAttribute("aria-current", b.dataset.tab === tab ? "page" : "false"));
   if (tab === "flash") scan();
-  if (tab === "logbook") { loadLogbook(); insLoad(); rpList(); crLoad(CR.r?.year); }
+  if (tab === "logbook") { loadLogbook(); ivLoad(); insLoad(); rpList(); crLoad(CR.r?.year); }
   if (tab === "themes") loadThemes();
   if (tab === "mypage") loadMyPage();
   if (tab === "mytheme") loadMyTheme();
@@ -1867,6 +1879,25 @@ async function axSave() {
 $("ax-step").addEventListener("input", axStepText);
 $("ax-voice").onclick = () => otab("voice");
 
+// ---- Your things
+const IV_HOW = ["iv.stored", "iv.boxed", "iv.bought", "iv.dropped"];
+let IV = null;
+async function ivLoad() { try { IV = await api("/api/inventory"); } catch (e) { return; } ivDraw(); }
+function ivDraw() {
+  if (!IV) return;
+  const q = $("iv-q").value.trim().toLowerCase(), day = (ms) => new Date(ms).toLocaleDateString(locale(), { month: "short", day: "numeric" });
+  let n = 0;
+  const html = (IV.places || []).map((p) => {
+    const name = p.place || t("iv.unnamed"), whole = q && name.toLowerCase().includes(q);
+    const items = p.items.filter((i) => !q || whole || i.name.toLowerCase().includes(q));
+    if (!items.length) return "";
+    n += items.reduce((a, i) => a + i.n, 0);
+    return `<details${q ? " open" : ""} style="border-top:1px solid var(--line);padding:6px 0"><summary style="cursor:pointer"><b>${esc(name)}</b> <span class="dim">${items.reduce((a, i) => a + i.n, 0)} · ${esc(day(p.at))}</span></summary>${items.map((i) => `<div class="row" style="font-size:14px;padding:3px 0 3px 16px"><span class="grow">${i.n > 1 ? i.n + "× " : ""}${esc(i.name)}</span><span class="dim">${esc(t(IV_HOW[i.how] || IV_HOW[0], { when: day(i.at) }))}</span></div>`).join("")}</details>`;
+  }).join("");
+  $("iv-list").innerHTML = html || `<p class="dim">${esc(t(IV.off ? "iv.off" : q ? "iv.none_like" : "iv.none"))}</p>`;
+  $("iv-n").textContent = n ? tn("iv.count", n, { n: crNum(n) }) : "";
+}
+$("iv-q").oninput = ivDraw;
 // ---- Stream overlays
 const OV_NAMES = { flight: "ov.k.flight", radio: "ov.k.radio", session: "ov.k.session", contract: "ov.k.contract", timers: "ov.k.timers", all: "ov.k.all" };
 let OV = null;
@@ -2978,8 +3009,99 @@ async function loLoad(cls) {
   let r; try { r = await api("/api/loadout?ship=" + encodeURIComponent(cls)); } catch (e) { return; }
   LO.data = r;
   try { LO.pick = JSON.parse(localStorage.getItem("lo:" + cls) || "{}") || {}; } catch (e) { LO.pick = {}; }
-  loDraw();
+  LS.on = null; loDraw(); lsLoad(cls);
 }
+// ---- The ship over the slots: point at a slot and that part of the ship lights up. The lines are
+// the panels' own hologram (hololines.rs), 15 numbers each: two ends, brightness, and a bit for each
+// of 128 directions it can be seen from.
+const LS = { cls: "", lines: null, ports: new Map(), spots: [], on: null, yaw: 0.7, pitch: 0.42, drag: null, raf: 0 };
+const LS_DIRS = Array.from({ length: 128 }, (_, i) => { const y = 1 - 2 * (i + 0.5) / 128, r = Math.sqrt(1 - y * y), a = i * 2.3999632; return [r * Math.cos(a), y, r * Math.sin(a)]; });
+const lsPort = (s) => s.split("/")[0].toLowerCase().replace(/_/g, "");
+async function lsLoad(cls) {
+  if (LS.cls === cls && LS.lines) { lsSpots(); return; }
+  LS.cls = cls; LS.lines = null; LS.spots = []; lsShow();
+  $("ls-cap").textContent = ""; $("ls-note").textContent = t("ls.wait"); $("ls-card").classList.remove("hide");
+  let r; try { r = await api("/api/loadout/ship?ship=" + encodeURIComponent(cls)); } catch (e) { r = { ok: false }; }
+  if (LS.cls !== cls) return;
+  if (!r.ok || !r.lines || !r.lines.length) { $("ls-card").classList.add("hide"); LS.cls = ""; return; }
+  const n = Math.floor(r.lines.length / r.rec), c = new Float32Array(n * 6), s = (v) => (v > 32767 ? v - 65536 : v) / 64;
+  for (let i = 0; i < n; i++) for (let k = 0; k < 6; k++) c[i * 6 + k] = s(r.lines[i * r.rec + k]);
+  LS.lines = { n, c, raw: r.lines, rec: r.rec };
+  LS.ports = new Map((r.ports || []).map(([k, v]) => [lsPort(k), v]));
+  $("ls-note").textContent = t("ls.help");
+  lsSpots();
+}
+function lsSpots() {
+  if (!LS.lines || !LO.data) return;
+  LS.spots = loGroups().map((g) => ({ g, at: LS.ports.get(lsPort(g.key.split("|")[0])) })).filter((x) => x.at);
+  lsShow();
+}
+function lsLight(key, scroll) {
+  LS.on = key; if (scroll) LS.quiet = Date.now() + 900; // the rows slide under the pointer: not a choice
+  document.querySelectorAll("#lo-slots .plan-row").forEach((r) => { const y = r.dataset.k === key; r.classList.toggle("lit", y); if (y && scroll) r.scrollIntoView({ block: "center", behavior: "smooth" }); });
+  const g = key && LO.data ? loGroups().find((x) => x.key === key) : null, p = g && LO.data.parts[LO.pick[key] || g.part];
+  $("ls-cap").innerHTML = g ? `<b>${esc(p ? p.name : "")}</b><div class="dim" style="font-size:12px">${esc(g.label)}${LS.lines && !LS.spots.some((x) => x.g.key === key) ? " · " + esc(t("ls.unknown")) : ""}</div>` : "";
+  lsShow();
+}
+function lsShow() { if (!LS.raf) LS.raf = requestAnimationFrame(() => { LS.raf = 0; lsPaint(); }); }
+function lsView() {
+  const cv = $("ls-cv"), w = cv.clientWidth, h = cv.clientHeight, cy = Math.cos(LS.yaw), sy = Math.sin(LS.yaw), cp = Math.cos(LS.pitch), sp = Math.sin(LS.pitch);
+  const d = [sy * cp, sp, cy * cp], r = [cy, 0, -sy], u = [-sy * sp, cp, -cy * sp], z = Math.min(w / 270, h / 150);
+  return { w, h, d, at: (x, y, q) => [w / 2 + (x * r[0] + q * r[2]) * z, h / 2 - (x * u[0] + y * u[1] + q * u[2]) * z] };
+}
+function lsPaint() {
+  const cv = $("ls-cv"), V = lsView(), dpr = window.devicePixelRatio || 1;
+  if (!V.w) return;
+  if (cv.width !== Math.round(V.w * dpr) || cv.height !== Math.round(V.h * dpr)) { cv.width = Math.round(V.w * dpr); cv.height = Math.round(V.h * dpr); }
+  const x = cv.getContext("2d"), css = getComputedStyle(document.documentElement), ink = css.getPropertyValue("--accent").trim(), hot = css.getPropertyValue("--warn").trim();
+  x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, V.w, V.h);
+  if (!LS.lines) return;
+  // Seen or hidden: the three directions nearest to this view, weighted by how near they are.
+  const near = LS_DIRS.map((q, i) => [i, q[0] * V.d[0] + q[1] * V.d[1] + q[2] * V.d[2]]).sort((a, b) => b[1] - a[1]).slice(0, 4), base = near[3][1];
+  const sum = near[0][1] + near[1][1] + near[2][1] - 3 * base || 1, wt = near.slice(0, 3).map(([i, q]) => [7 + (i >> 4), i & 15, (q - base) / sum]);
+  const on = LS.spots.find((s) => s.g.key === LS.on), R = on ? 7 + 2.2 * on.g.size : 0;
+  const { n, c, raw, rec } = LS.lines, bins = Array.from({ length: 6 }, () => []), lit = [];
+  for (let i = 0; i < n; i++) {
+    const o = i * rec, j = i * 6;
+    let a = 0; for (const [w, b, q] of wt) if (raw[o + w] >> b & 1) a += q;
+    if (on && Math.hypot((c[j] + c[j + 3]) / 2 - on.at[0], (c[j + 1] + c[j + 4]) / 2 - on.at[1], (c[j + 2] + c[j + 5]) / 2 - on.at[2]) < R) { lit.push(j); continue; }
+    a *= 0.35 + 0.65 * (raw[o + 6] & 255) / 255;
+    if (a > 0.05) bins[Math.min(5, Math.floor(a * 6))].push(j);
+  }
+  const stroke = (list) => { x.beginPath(); for (const j of list) { const p = V.at(c[j], c[j + 1], c[j + 2]), q = V.at(c[j + 3], c[j + 4], c[j + 5]); x.moveTo(p[0], p[1]); x.lineTo(q[0], q[1]); } x.stroke(); };
+  x.strokeStyle = ink; x.lineWidth = 0.9;
+  bins.forEach((b, k) => { x.globalAlpha = (k + 1) / 6 * (on ? 0.55 : 0.85); stroke(b); });
+  x.globalAlpha = 1; x.strokeStyle = hot; x.lineWidth = 1.5; stroke(lit);
+  for (const s of LS.spots) {
+    const [px, py] = V.at(...s.at);
+    x.fillStyle = s === on ? hot : ink; x.globalAlpha = s === on ? 1 : 0.9; x.beginPath(); x.arc(px, py, s === on ? 5 : 3, 0, 7); x.fill();
+    if (s === on) { x.lineWidth = 2; x.beginPath(); x.arc(px, py, 13, 0, 7); x.stroke(); }
+  }
+  x.globalAlpha = 1;
+}
+(() => {
+  const cv = $("ls-cv");
+  cv.onpointerdown = (e) => { cv.setPointerCapture(e.pointerId); LS.drag = { x: e.clientX, y: e.clientY, far: 0 }; };
+  cv.onpointermove = (e) => {
+    const d = LS.drag; if (!d) return;
+    const dx = e.clientX - d.x, dy = e.clientY - d.y; d.x = e.clientX; d.y = e.clientY; d.far += Math.abs(dx) + Math.abs(dy);
+    LS.yaw -= dx * 0.01; LS.pitch = Math.max(-1.5, Math.min(1.5, LS.pitch + dy * 0.01)); lsShow();
+  };
+  cv.onpointercancel = () => { LS.drag = null; };
+  cv.onpointerup = (e) => {
+    const d = LS.drag; LS.drag = null; if (!d || d.far > 6) return;
+    const b = cv.getBoundingClientRect(), V = lsView(), near = LS.spots.map((s) => { const p = V.at(...s.at); return [Math.hypot(p[0] - e.clientX + b.left, p[1] - e.clientY + b.top), s]; }).filter((q) => q[0] < 22).sort((p, q) => p[0] - q[0]);
+    if (!near.length) { lsLight(null); return; }
+    // Several parts can share a place (a rack and its missiles): each click goes on to the next.
+    const same = near.filter((q) => q[0] < near[0][0] + 1).map((q) => q[1].g.key);
+    lsLight(same[(same.indexOf(LS.on) + 1) % same.length], true);
+  };
+  const row = (e) => e.target.closest && e.target.closest("#lo-slots .plan-row");
+  $("lo-slots").addEventListener("pointerover", (e) => { const r = row(e); if (r && r.dataset.k !== LS.on && Date.now() > (LS.quiet || 0)) lsLight(r.dataset.k); });
+  $("lo-slots").addEventListener("focusin", (e) => { const r = row(e); if (r && r.dataset.k !== LS.on && Date.now() > (LS.quiet || 0)) lsLight(r.dataset.k); });
+  new ResizeObserver(lsShow).observe(cv);
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", lsShow);
+})();
 // Slots grouped: the same part on the same top-level port (a rack's missiles) is one row.
 function loGroups() {
   const g = new Map();
@@ -3021,7 +3143,7 @@ function loDraw() {
     }).join("");
     const cur = LO.pick[g.key] || g.part;
     const changed = cur !== g.part;
-    return `<div class="plan-row"><div class="row" style="gap:10px;align-items:center;flex-wrap:wrap">
+    return `<div class="plan-row${LS.on === g.key ? " lit" : ""}" data-k="${esc(g.key)}"><div class="row" style="gap:10px;align-items:center;flex-wrap:wrap">
       <div style="min-width:150px"><b>${esc(LO_KIND[g.kind] || g.kind)}${g.n > 1 ? " ×" + g.n : ""}</b><div class="dim" style="font-size:12px">${esc(g.label)} · S${g.size}</div></div>
       <select class="lo-pick grow" data-k="${esc(g.key)}" style="min-width:220px">${opts}</select>
       ${changed ? '<span class="ok" style="font-size:12px">changed</span>' : ""}
@@ -3029,7 +3151,7 @@ function loDraw() {
   }).join("");
   document.querySelectorAll(".lo-pick").forEach((sel) => {
     sel.value = LO.pick[sel.dataset.k] || groups.find((g) => g.key === sel.dataset.k).part;
-    sel.onchange = () => { const g = groups.find((x) => x.key === sel.dataset.k); if (sel.value === g.part) delete LO.pick[g.key]; else LO.pick[g.key] = sel.value; loSave(); loDraw(); };
+    sel.onchange = () => { const g = groups.find((x) => x.key === sel.dataset.k); if (sel.value === g.part) delete LO.pick[g.key]; else LO.pick[g.key] = sel.value; loSave(); loDraw(); lsLight(g.key); };
   });
   document.querySelectorAll("[data-lo-buy]").forEach((b) => b.onclick = () => loBuy(D.parts[b.dataset.loBuy]));
   const now = loTotals(groups, true), was = loTotals(groups, false);

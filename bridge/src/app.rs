@@ -1245,6 +1245,10 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             }
             json_ok(&stream, &json!({"name": v.name, "class": class, "slots": slots, "parts": parts, "options": options}))
         }
+        ("GET", "/api/loadout/ship") => match crate::rig::for_app(&data_dir(), &url_decode(&req.param("ship").unwrap_or_default())) {
+            Ok(v) => json_ok(&stream, &v),
+            Err(e) => json_ok(&stream, &json!({"ok": false, "msg": e.to_string()})),
+        },
         ("GET", "/api/loadout/buy") => {
             // Where a component is sold: Cornerstone's item finder (only its name is sent).
             let name = url_decode(&req.param("name").unwrap_or_default());
@@ -1259,6 +1263,7 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             let here = crate::navigator::VIEW.lock().expect("nav view").system.clone();
             json_ok(&stream, &json!(crate::shoplist::look_up(&data_dir(), &names, &here)))
         }
+        ("GET", "/api/inventory") => json_ok(&stream, &crate::inventory::report(crate::gamedata::current().as_deref())),
         ("GET", "/api/timers") => json_ok(&stream, &crate::timers::status(&data_dir())),
         ("POST", "/api/timers") => {
             let dir = data_dir();
