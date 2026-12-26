@@ -93,7 +93,7 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
-## Coming next (on main, not in a release yet)
+## New in 2.0.3
 
 - **Fixed: replay maps didn't load.** In 2.0.2 the *Terrain* and *Planet* views of a flight replay showed "no PlanetFab map" even when you had one.
 - **Fixed: ships were out of proportion.** The holograms made from the game's own files (since 2.0) scaled each ship to the wrong one of two boxes in its model: a Zeus came out 57 m long in place of 45.6, with its parts off to one side of its hull. They now match the game's figures to the centimetre. Each ship is worked out again the first time you're in it (a few seconds).
