@@ -882,10 +882,17 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
         }
         ("GET", "/api/instructor") => {
             let book = crate::instructor::load(&data_dir());
-            json_ok(&stream, &json!(crate::instructor::DRILLS.iter().map(|(k, name)| {
+            let drills: Vec<_> = crate::instructor::DRILLS.iter().map(|(k, name)| {
                 let d = book.get(k);
                 json!({"key": k, "name": name, "best": d.best, "recent": d.recent})
-            }).collect::<Vec<_>>()))
+            }).collect();
+            json_ok(&stream, &json!({"on": crate::instructor::ON.load(std::sync::atomic::Ordering::Relaxed), "drills": drills}))
+        }
+        ("POST", "/api/instructor") => {
+            if let Some(on) = body["on"].as_bool() {
+                crate::instructor::ON.store(on, std::sync::atomic::Ordering::Relaxed);
+            }
+            json_ok(&stream, &json!({"ok": true}))
         }
         ("GET", "/api/logbook") => {
             let list = crate::sessions::load(&crate::sessions::file_in(&data_dir()));
@@ -971,6 +978,21 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             if body["op"].as_str() == Some("preview") {
                 let ok = crate::sounds::preview(body["pack"].as_str().unwrap_or(""), body["which"].as_u64().unwrap_or(0) as u8);
                 return json_ok(&stream, &json!({"ok": ok}));
+            }
+            if body["op"].as_str() == Some("on_pc") {
+                // Straight away, without the card's Save (which keeps what else is on file).
+                let mut c = crate::sounds::CONFIG.lock().expect("sounds").clone();
+                if let Some(on) = body["on"].as_bool() {
+                    c.on_pc = on;
+                }
+                if let Some(v) = body["volume"].as_u64() {
+                    c.pc_volume = v.min(100) as u8;
+                }
+                let r = crate::sounds::save(&crate::paths::data_dir(), &c);
+                if r.is_ok() && c.on_pc {
+                    crate::sounds::on_pc(0, crate::sounds::pack_value(&c).saturating_sub(1));
+                }
+                return json_ok(&stream, &json!({"ok": r.is_ok(), "msg": r.err().map(|e| format!("{e:#}"))}));
             }
             match serde_json::from_value::<crate::sounds::Config>(body["config"].clone()) {
                 Ok(mut c) => {

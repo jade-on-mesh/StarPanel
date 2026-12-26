@@ -10,7 +10,7 @@ v_vtol_toggle | toggle [the] (vtol|v tol|vertical thrusters|hover mode)
 v_atc_request | (request|ask for|call for) (landing|docking|departure|takeoff|take off|launch) [clearance|permission] ; (call|contact|hail) (atc|air traffic control|the tower|traffic control|landing control|docking control) ; (request|ask) (a|for a) (pad|hangar|landing pad) ; (open|give me) (atc|air traffic control)
 v_toggle_docking_request | (request|start|begin) docking ; dock (with|at) (the|that) (station|port|ship) ; (docking|dock) (mode|request)
 seq:v_flightready,v_atc_request@4000 | (take off|takeoff|lift off|liftoff|launch|depart) ; (get|make) [the] ship ready for (launch|takeoff|take off|departure) ; prepare [the ship] for (launch|takeoff|take off|departure) ; (ready|prep) (the ship|for launch|for takeoff) ; let's (get going|head out|get out of here)
-seq:v_power_toggle,v_exit@1500/900 | (i'm|i am) (leaving|getting off) the ship ; (power down|shut down|shut everything down) and (get out|get up|leave|disembark) ; (i'm|i am) (heading|going) out ; emergency (exit|egress)
+seq:v_power_toggle,pl_exit@1500/900 | (i'm|i am) (leaving|getting off) the ship ; (power down|shut down|shut everything down) and (get out|get up|leave|disembark) ; (i'm|i am) (heading|going) out ; emergency (exit|egress)
 
 # ---- Flight systems (IFCS) ----------------------------------------------------------------------
 v_ifcs_vector_decoupling_toggle | (decouple|decoupled|uncouple|recouple|couple|re couple) ; (decoupled|coupled|decoupling|coupling) [mode] (on|off) ; (toggle|switch) (decoupled|coupled|decoupling|coupling) [mode] ; flight assist (on|off|toggle) ; (go|switch to) (decoupled|coupled) [mode]
@@ -111,8 +111,8 @@ v_toggle_all_doorlocks | [toggle] (all|the) (door|doors|hatch|hatches) (locks|lo
 v_transform_cycle | (cycle|transform|switch|change) [the] (wings|wing position|ship mode|configuration|stance|mode) ; (transform|reconfigure) [the ship]
 v_transform_deploy | (deploy|extend|open|spread|unfold) [the] (wings|transform|arms|cargo arm|spindle) ; (wings|arms) (out|open|down)
 v_transform_retract | (retract|stow|fold|close|tuck) [the] (wings|transform|arms|cargo arm|spindle) ; (wings|arms) (in|up|closed|folded)
-hold:v_exit:900 | (exit|leave|get out of|climb out of|vacate) [the|my] (seat|chair|pilot seat|cockpit|turret|bed) ; (get|stand) up ; (unbuckle|unstrap) [me] ; (i'm|i am) getting up
-hold:v_exit:2500 | (emergency|quick) (eject|exit|bail out) ; (eject|bail out|punch out|bail) [bail|eject] ; (eject|bail) (eject|bail) (eject|bail)
+hold:pl_exit:900 | (exit|leave|get out of|climb out of|vacate) [the|my] (seat|chair|pilot seat|cockpit|turret|bed) ; (get|stand) up ; (unbuckle|unstrap) [me] ; (i'm|i am) getting up
+hold:pl_exit:2500 | (emergency|quick) (eject|exit|bail out) ; (eject|bail out|punch out|bail) [bail|eject] ; (eject|bail) (eject|bail) (eject|bail)
 
 # ---- StarScreen pages ----------------------------------------------------------------------------
 page:FLT | (show|open|switch to|go to|bring up|display) [the] (flight|flying|flight data|pilot) (page|screen|display|panel) ; flight (page|screen|display)

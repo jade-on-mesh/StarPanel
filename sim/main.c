@@ -68,7 +68,7 @@ static void write_wav(const char *path, const int16_t *s, int n) {
 static void render_sounds(const char *dir) {
     static const char *prof[VMFD_PROF_COUNT] = {"default", "drake", "origin", "aegis", "anvil", "rsi", "misc", "argo", "crusader",
                                                 "banu", "vanduul", "esperia", "aopoa", "greys", "startrip", "retro"};
-    static const char *alerts[] = {"caution", "warning", "missile", "hit", "ping", "emp", "denied", "power_down", "voice"};
+    static const char *alerts[] = {"caution", "warning", "missile", "hit", "ping", "emp", "denied", "power_down", "voice", "tick"};
     mkdir(dir, 0755);
     int n = VMFD_AUDIO_RATE * 3;
     int16_t *buf = malloc((size_t)n * 2);
@@ -95,6 +95,7 @@ static void render_sounds(const char *dir) {
         memset(buf, 0, (size_t)len * 2);
         vmfd_audio_play(VMFD_SND_CAUTION + a);
         for (int at = 0; at < len; at += 256) vmfd_audio_render(buf + at, at + 256 <= len ? 256 : len - at);
+        while (len > 1 && buf[len - 1] == 0) len--;
         snprintf(path, sizeof path, "%s/alert_%s.wav", dir, alerts[a]);
         write_wav(path, buf, len);
     }
@@ -343,10 +344,13 @@ static void ptr_read(lv_indev_t *in, lv_indev_data_t *d) {
 // header and w×h 16-bit values.
 static void send_planet_n(uint8_t kind, uint16_t w16, uint16_t h16, const uint16_t *px, size_t nwords);
 static void send_planet(uint8_t kind, uint16_t w16, uint16_t h16, const uint16_t *px) { send_planet_n(kind, w16, h16, px, (size_t)w16 * h16); }
+static float s_pic_f[4];   // the picture header's four numbers, for the next one sent
 static void send_planet_n(uint8_t kind, uint16_t w16, uint16_t h16, const uint16_t *px, size_t nwords) {
     size_t npx = nwords, total = 20 + npx * 2;
     uint8_t *data = calloc(1, total);
     memcpy(data, &w16, 2); memcpy(data + 2, &h16, 2);
+    memcpy(data + 4, s_pic_f, 16);
+    memset(s_pic_f, 0, sizeof s_pic_f);
     if (px) memcpy(data + 20, px, npx * 2);
     uint16_t chunks = (uint16_t)((total + 479) / 480);
     for (uint16_t c = 0; c < chunks; c++) {
@@ -634,9 +638,11 @@ int main(int argc, char **argv) {
         FILE *f = fopen(holo_file, "rb");
         uint32_t w = 0;
         if (f && fread(&w, 4, 1, f) == 1 && w > 0 && w < 65536) {
-            uint16_t *px = calloc((size_t)w * 5, 2);
-            size_t got = fread(px, 2, (size_t)w * 5, f); (void)got;
-            send_planet(4, (uint16_t)w, 5, px);
+            // The points, then the lines (15 words each), if the file has them.
+            uint16_t *px = calloc(300000, 2);
+            size_t got = fread(px, 2, 300000, f);
+            if (got > (size_t)w * 5 && !getenv("SIM_NO_LINES")) { s_pic_f[2] = (float)((got - (size_t)w * 5) / 15); s_pic_f[3] = 1; }
+            send_planet_n(4, (uint16_t)w, 5, px, got);
             free(px);
         }
         if (f) fclose(f);

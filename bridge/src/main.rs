@@ -86,6 +86,7 @@ mod storage;
 mod usercfg;
 mod refinery;
 mod holo;
+mod hololines;
 mod mining;
 mod mining_table;
 mod weapons;
@@ -1161,7 +1162,7 @@ async fn main() -> Result<()> {
                         a11y_say = Some(a11y::spoken(&t));
                     }
                 }
-                wire::PanelCmd::PageShown(_) | wire::PanelCmd::ResendModels | wire::PanelCmd::Place(_) | wire::PanelCmd::Theme(_) => {}
+                wire::PanelCmd::PageShown(_) | wire::PanelCmd::ResendModels | wire::PanelCmd::Place(_) | wire::PanelCmd::Theme(_) | wire::PanelCmd::Sound { .. } => {}
             }
         }
 
@@ -1180,6 +1181,7 @@ async fn main() -> Result<()> {
                 }
                 let mut snap = snapshot::build(f, contract.current());
                 ride_from_seat(&mut snap);
+                snapshot::out_of_bed(&mut snap);
                 if life.update(&codes, &snap) {
                     tracing::info!("back alive without a respawn event from the game: clearing KIA");
                     published.event_seq += 1;

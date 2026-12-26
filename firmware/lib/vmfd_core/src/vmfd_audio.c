@@ -246,7 +246,11 @@ void vmfd_audio_preview(int pack, int which) {
     vmfd_audio_play(PREVIEW_BASE + pack * 4 + which);
 }
 
+void vmfd_send_sound(uint8_t snd, uint8_t pack);   // vmfd_proto.c
+
 void vmfd_audio_play(int snd) {
+    // The PC is told even when this panel is muted or has no speaker: it has its own volume.
+    if (snd < PREVIEW_BASE) vmfd_send_sound((uint8_t)snd, (uint8_t)(s_profile | (s_pack_alarm ? 0x80 : 0)));
     if (s_volume == 0 && snd != VMFD_SND_HIT) return;
     uint8_t next = (uint8_t)((s_q_head + 1) & 15);
     if (next == s_q_tail) return;  // full: drop

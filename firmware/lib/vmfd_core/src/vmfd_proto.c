@@ -688,6 +688,13 @@ void vmfd_send_theme(uint8_t theme) {
     send_payload(p, 3);
 }
 
+// The panel makes a sound: the app can play the same one on the PC's speakers (Options, Cockpit
+// sounds). `pack` is the sound pack in use; its top bit says the pack's own alarm is on.
+void vmfd_send_sound(uint8_t snd, uint8_t pack) {
+    uint8_t p[4] = {0x0B, 14, snd, pack};
+    send_payload(p, 4);
+}
+
 void vmfd_send_place(uint8_t place) {
     uint8_t p[3] = {0x0B, 11, place};
     send_payload(p, 3);

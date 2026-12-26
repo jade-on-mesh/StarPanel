@@ -295,7 +295,7 @@ pub fn build(files: &crate::rig::Files, paths: &[String], rev: i32) -> anyhow::R
     // tagged above, in that pose).
     lower_arms(&mut pos, centre[0], lo[2], h);
     let upos: Vec<[f32; 3]> = pos.iter().map(|v| [0, 1, 2].map(|i| (v[i] - centre[i]) * k)).collect();
-    let (px, n) = crate::holo::points_in(upos, tagged, rev, BODY_SURFACE, BODY_FOLDS, true);
+    let (px, n, _) = crate::holo::points_in(upos, tagged, rev, BODY_SURFACE, BODY_FOLDS, true, 0);
     Ok(PlanetTex { kind: 5, rev, w: n as u16, h: 6, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: Arc::new(px) })
 }
 

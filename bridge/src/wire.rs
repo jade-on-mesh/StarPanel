@@ -467,6 +467,9 @@ pub enum PanelCmd {
     Theme(u8),
     /// Read aloud: the text of a readout held on the panel (Accessibility).
     Speak(String),
+    /// The panel is making a sound: its number (vmfd_audio.h) and the sound pack in use (top bit:
+    /// the pack's own alarm is on).
+    Sound { snd: u8, pack: u8 },
 }
 
 pub mod cmd {
@@ -482,6 +485,7 @@ pub mod cmd {
     pub const CREW: u8 = 10;
     pub const PLACE: u8 = 11;
     pub const THEME: u8 = 12;
+    pub const SOUND: u8 = 14;
     pub const SPEAK: u8 = 13;
 }
 
@@ -546,6 +550,7 @@ pub fn parse_from_panel(payload: &[u8]) -> Option<FromPanel> {
                 cmd::PLACE => PanelCmd::Place(r.u8()?),
                 cmd::THEME => PanelCmd::Theme(r.u8()?),
                 cmd::SPEAK => PanelCmd::Speak(r.str()?),
+                cmd::SOUND => PanelCmd::Sound { snd: r.u8()?, pack: r.u8()? },
                 cmd::UPDATE => PanelCmd::Update(r.u8()?),
                 cmd::RESEND_MODELS => PanelCmd::ResendModels,
                 cmd::REFINERY => PanelCmd::Refinery(r.u8()?),

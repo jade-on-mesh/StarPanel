@@ -74,6 +74,10 @@ pub fn list(dir: &Path) -> Vec<Listed> {
             let (stamp, ship) = stem.split_once(' ').unwrap_or((stem, ""));
             let when = chrono::NaiveDateTime::parse_from_str(stamp, "%Y%m%d-%H%M%S").map(|d| d.format("%b %-d, %H:%M").to_string()).unwrap_or_else(|_| stamp.to_owned());
             let stats: Option<serde_json::Value> = std::fs::read(e.path().with_extension("json")).ok().and_then(|b| serde_json::from_slice(&b).ok());
+            // Sitting parked (or lying in a bunk, before those stopped counting) isn't a flight to watch.
+            if stats.as_ref().is_some_and(|s| s["dist_m"].as_f64().is_some_and(|d| d < 50.0) && s["qt_jumps"].as_u64() == Some(0)) {
+                return None;
+            }
             let len_s = stats.as_ref().and_then(|s| s["dur_s"].as_f64()).unwrap_or(0.0) as f32;
             Some((e.metadata().ok()?.modified().ok()?, Listed { file: name.clone(), ship: ship.replace('_', " "), when, len_s }))
         })
@@ -344,6 +348,26 @@ mod tests {
             t += 0.5;
         }
         println!("len {}", p.len_s);
+    }
+
+    /// Which seats a recording was made in (FLIGHT=file).
+    #[test]
+    #[ignore]
+    fn seats() {
+        let mut p = Playback::load(&std::path::PathBuf::from(std::env::var("FLIGHT").unwrap())).unwrap();
+        let mut last = String::new();
+        let mut t = 0.0f32;
+        p.seek(0.0);
+        p.paused = false;
+        while t <= p.len_s {
+            let s = p.advance(if t == 0.0 { 0.0 } else { 0.2 }).clone();
+            let k = format!("seat={:?} loco={:?} role={:?} veh={:?} name={:?} landed={:?} power={:?}", s.get(id::SEAT), s.get(id::LOCOMOTION), s.get(id::CREW_ROLE), s.get(id::VEH_PRESENT), s.get(id::VEH_NAME), s.get(id::LANDED), s.get(id::PWR_PLANTS));
+            if k != last {
+                println!("{t:7.1} {k}");
+                last = k;
+            }
+            t += 0.2;
+        }
     }
 
     #[test]

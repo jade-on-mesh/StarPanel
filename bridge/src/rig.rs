@@ -18,7 +18,7 @@ use crate::gamedata::VehicleFiles;
 use crate::p4k::Entry;
 use crate::scfiles::{self as sc, Q, V3};
 
-pub const VERSION: u32 = 8;
+pub const VERSION: u32 = 9;
 /// Samples kept per animation track, across its length.
 const SAMPLES: usize = 33;
 /// The most moving parts a panel is told about (part 0 is the ship itself).
@@ -71,6 +71,8 @@ pub struct Rig {
     /// The hologram's points, 6 rows (see holo.rs; the sixth is the part).
     pub points: Vec<u16>,
     pub npoints: usize,
+    /// Its lines, after the points (see hololines.rs).
+    pub lines: Vec<u16>,
     /// Triangles, for the record and tests.
     pub tris: usize,
     /// Each part's triangles in the game's model, before anything is left out (for checks).
@@ -614,6 +616,7 @@ pub fn build_with(f: &Files, class: &str, v: &VehicleFiles, key: &str, gear_adb:
         face_part: Vec::new(),
         points: Vec::new(),
         npoints: 0,
+        lines: Vec::new(),
         tris: tris.len(),
         part_tris: Vec::new(),
         part_vis: Vec::new(),
@@ -845,8 +848,9 @@ pub fn build_with(f: &Files, class: &str, v: &VehicleFiles, key: &str, gear_adb:
     // The hologram's points, tagged with their parts.
     let pos: Vec<V3> = model.iter().flat_map(|(t, _)| t.iter().map(|v| u(*v))).collect();
     let tri: Vec<([u32; 3], u8)> = model.iter().enumerate().map(|(i, (_, p))| ([i as u32 * 3, i as u32 * 3 + 1, i as u32 * 3 + 2], *p)).collect();
-    let (px, n) = crate::holo::points_in(pos, tri, crate::shipmodel::rev_for(class), crate::holo::SURFACE_POINTS, crate::holo::FOLD_POINTS, true);
+    let (px, n, lines) = crate::holo::points_in(pos, tri, crate::shipmodel::rev_for(class), crate::holo::SURFACE_POINTS, crate::holo::FOLD_POINTS, true, crate::hololines::BUDGET);
     rig.points = px;
+    rig.lines = lines;
     rig.npoints = n;
     Ok(rig)
 }
@@ -902,7 +906,7 @@ pub fn ship_model(rig: &Arc<Rig>, class: &str) -> crate::shipmodel::ShipModel {
     let outline = crate::shipmodel::Outline { rev, segs: rig.segs.clone() };
     let faces = crate::shipmodel::Faces { rev, tris: rig.faces.clone() };
     let points = (rig.npoints > 0).then(|| {
-        Arc::new(crate::planet::PlanetTex { kind: 4, rev, w: rig.npoints as u16, h: 6, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: Arc::new(rig.points.clone()) })
+        Arc::new(crate::holo::picture(rev, rig.points.clone(), rig.npoints, 6, &rig.lines))
     });
     crate::shipmodel::ShipModel {
         outline: Arc::new(outline),
@@ -977,6 +981,7 @@ mod tests {
             face_part: Vec::new(),
             points: Vec::new(),
             npoints: 0,
+            lines: Vec::new(),
             tris: 0,
             part_tris: Vec::new(),
             part_vis: Vec::new(),

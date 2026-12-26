@@ -518,7 +518,9 @@ impl Recorder {
         let flying = sb(s, id::VEH_PRESENT) && matches!(s.get(id::GAME_STATE), Value::U8(3));
         if flying {
             self.absent_since = None;
-            if self.rec.is_none() && !self.held {
+            // A flight begins in a seat: not in a bunk, or walking about the ship.
+            let afoot = matches!(s.get(id::LOCOMOTION), Value::U8(1 | 2));
+            if self.rec.is_none() && !self.held && !afoot {
                 self.start(s, now);
             }
             self.write(s, now);

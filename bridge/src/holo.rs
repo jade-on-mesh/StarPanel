@@ -23,9 +23,10 @@ use crate::planet::PlanetTex;
 use crate::shipmodel::Mesh;
 
 /// Bumped when the sampling changes, so cached point sets are made again.
-pub const VERSION: u32 = 1;
-pub const SURFACE_POINTS: usize = 24000;
-pub const FOLD_POINTS: usize = 10000;
+pub const VERSION: u32 = 2;
+/// Points and lines (hololines.rs) together fit the 480,000 bytes a panel keeps for a hologram.
+pub const SURFACE_POINTS: usize = 15000;
+pub const FOLD_POINTS: usize = 7000;
 const DIRS_AZ: usize = 16;
 const DIRS_EL: i32 = 3; // −3..3: 7 heights
 const RES: usize = 1024;
@@ -198,13 +199,21 @@ pub fn unoct(v: u16) -> V3 {
 pub fn points(m: &Mesh, rev: i32, surface: usize, folds: usize) -> PlanetTex {
     let (pos, tri) = normalised(m);
     let tri = tri.into_iter().map(|t| (t, 0u8)).collect();
-    let (px, n) = points_in(pos, tri, rev, surface, folds, false);
-    PlanetTex { kind: 4, rev, w: n as u16, h: 5, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: Arc::new(px) }
+    let (px, n, lines) = points_in(pos, tri, rev, surface, folds, false, crate::hololines::BUDGET);
+    picture(rev, px, n, 5, &lines)
+}
+
+/// Picture kind 4: the points, then the lines, which only panels that know them read.
+pub fn picture(rev: i32, mut px: Vec<u16>, n: usize, rows: u16, lines: &[u16]) -> PlanetTex {
+    px.truncate(n * rows as usize);
+    let (l1, l2) = crate::hololines::levels(lines);
+    px.extend_from_slice(lines);
+    PlanetTex { kind: 4, rev, w: n as u16, h: rows, lat0: l1 as f32, lon0: l2 as f32, dlat: (lines.len() / crate::hololines::REC) as f32, dlon: crate::hololines::LAYOUT, px: Arc::new(px) }
 }
 
 /// Points from triangles already in the outline's −127..127 cube, each with its moving part.
 /// With `parts`, a sixth row says which part each point moves with (rows of `n`, see the top).
-pub fn points_in(pos: Vec<V3>, tri: Vec<([u32; 3], u8)>, rev: i32, surface: usize, folds: usize, parts: bool) -> (Vec<u16>, usize) {
+pub fn points_in(pos: Vec<V3>, tri: Vec<([u32; 3], u8)>, rev: i32, surface: usize, folds: usize, parts: bool, lines: usize) -> (Vec<u16>, usize, Vec<u16>) {
     // Weld, so fold lines are found across split seams.
     let mut weld: HashMap<[i32; 3], u32> = HashMap::new();
     let mut wpos: Vec<V3> = Vec::new();
@@ -233,6 +242,7 @@ pub fn points_in(pos: Vec<V3>, tri: Vec<([u32; 3], u8)>, rev: i32, surface: usiz
     let (seen, dirs) = exposure(&pos, &tri);
     let vis: Vec<usize> = (0..tri.len()).filter(|&i| seen[i] > 0).collect();
     let expo: Vec<f32> = seen.iter().map(|&s| s as f32 / dirs.max(1) as f32).collect();
+    let lines = if lines > 0 { crate::hololines::build(&pos, &tri, &part_of, &expo, lines) } else { Vec::new() };
     let normal: Vec<V3> = tri
         .iter()
         .map(|t| {
@@ -350,7 +360,7 @@ pub fn points_in(pos: Vec<V3>, tri: Vec<([u32; 3], u8)>, rev: i32, surface: usiz
         px[3 * n + i] = oct(*nr);
         px[4 * n + i] = ((shade / 1.25 * 255.0).round().clamp(0.0, 255.0) as u16) | if *edge { 1 << 8 } else { 0 };
     }
-    (px, n)
+    (px, n, lines)
 }
 
 fn cache_path(glb: &std::path::Path) -> std::path::PathBuf {
@@ -365,7 +375,10 @@ pub fn load(glb: &std::path::Path, rev: i32) -> Option<PlanetTex> {
     }
     let w = u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize;
     let px: Vec<u16> = b[4..].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
-    (w > 0 && px.len() == w * 5 && w <= u16::MAX as usize).then(|| PlanetTex { kind: 4, rev, w: w as u16, h: 5, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: Arc::new(px) })
+    (w > 0 && w <= u16::MAX as usize && px.len() >= w * 5 && (px.len() - w * 5) % crate::hololines::REC == 0).then(|| {
+        let lines = px[w * 5..].to_vec();
+        picture(rev, px, w, 5, &lines)
+    })
 }
 
 /// The points for a model file, from the cache next to it when it's there and current.
@@ -442,6 +455,7 @@ mod dump {
         let m = crate::shipmodel::mesh_from_glb(&std::fs::read(&i).unwrap()).unwrap();
         let t0 = std::time::Instant::now();
         let t = super::cached(std::path::Path::new(&i), &m, 1);
+        eprintln!("lines {} ({} then {})", t.dlat, t.lat0, t.lon0);
         eprintln!("{} points in {:?}", t.w, t0.elapsed());
     }
 }

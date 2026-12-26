@@ -582,6 +582,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       </div>
     </div>
     <div class="card"><h2 data-i18n="card.instructor">Flight instructor</h2>
+      <label class="sw"><input type="checkbox" id="ins-on"><span><b data-i18n="ins.on">Grade my flying</b><span class="dim" data-i18n="ins.on_note">Off: no drills are graded and no cards come up. Your scores so far are kept.</span></span></label>
       <p class="dim">Drills graded from telemetry while you fly, out of 100; each one comes up as a card on your panels. Landings: how gently you touch down, the gear down by 60 m, the approach from 300 m. Quantum alignment: how quickly you go from aligning to travelling. Evasion: in a fight of 20 seconds or more, how few hits a minute you take and how much hull you keep. (The game doesn't say where pads are, so lining up isn't graded.)</p>
       <div id="ins-list"></div></div>
     <div class="card" id="rp-card"><h2 data-i18n="card.replay">Flight replay</h2>
@@ -912,6 +913,8 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
         <label>Sound pack <select id="snd-pack"></select><span class="dim">Follow the theme gives each panel its maker's sounds.</span></label>
       </div>
       <label class="sw"><input type="checkbox" id="snd-alarm"><span><b>Each pack's own alarm</b><span class="dim">The pack's warning sound instead of the shared triple beep. Still three beats, so it reads as a warning; cautions and missile locks stay the same everywhere.</span></span></label>
+      <label class="sw"><input type="checkbox" id="snd-pc"><span><b data-i18n="snd.pc">Play the panels' sounds on this PC too</b><span class="dim" data-i18n="snd.pc_note">Every tap, page change, power-up and alert your tablet and panels make, on this PC's speakers, even when a panel is muted. The same alert on several panels is heard once. Panels and the Android app need to be on this version.</span></span></label>
+      <div class="fields"><label for="snd-pcv"><span data-i18n="snd.pc_vol">Interface sound volume on this PC</span> <span class="row" style="gap:8px;align-items:center"><input type="range" id="snd-pcv" min="0" max="100" step="5" style="flex:1"><span id="snd-pcv-t" class="dim" style="min-width:3em"></span></span></label></div>
       <div id="snd-packs" class="snd-packs"></div>
       <div class="row" style="gap:8px;margin-top:12px"><button class="btn" id="snd-save" type="button">Save</button><span id="snd-msg" class="dim" aria-live="polite"></span></div>
     </div>
@@ -1206,6 +1209,7 @@ async function sndLoad() {
   $("snd-pack").innerHTML = `<option value="">Follow the theme</option>` + r.packs.map((p) => `<option value="${esc(p.code)}">${esc(p.name)}</option>`).join("");
   $("snd-pack").value = r.config.pack || "";
   $("snd-alarm").checked = !!r.config.pack_alarm;
+  $("snd-pc").checked = !!r.config.on_pc; $("snd-pcv").value = r.config.pc_volume; $("snd-pcv-t").textContent = r.config.pc_volume + "%"; $("snd-pcv").disabled = !r.config.on_pc;
   sndDraw();
 }
 function sndDraw() {
@@ -1220,6 +1224,16 @@ async function sndPlay(pack, which) {
   $("snd-msg").className = r.ok ? "dim" : "warn";
   $("snd-msg").textContent = !r.ok ? "Couldn't play that." : here ? "Playing on this PC, on the companion's speakers." : "Playing on your panels (their volume is on each panel's Settings page).";
 }
+// These two work at once, with a click to hear how loud it is.
+async function sndPc() {
+  SND.config.on_pc = $("snd-pc").checked; SND.config.pc_volume = Number($("snd-pcv").value);
+  $("snd-pcv").disabled = !SND.config.on_pc;
+  let r; try { r = await api("/api/sounds", { op: "on_pc", on: SND.config.on_pc, volume: SND.config.pc_volume }); } catch (e) { r = { ok: false }; }
+  $("snd-msg").className = r.ok ? "dim" : "warn"; $("snd-msg").textContent = r.ok ? "" : "Couldn't save that. " + (r.msg || "");
+}
+$("snd-pc").onchange = sndPc;
+$("snd-pcv").oninput = () => { $("snd-pcv-t").textContent = $("snd-pcv").value + "%"; };
+$("snd-pcv").onchange = sndPc;
 $("snd-startup").onclick = () => sndPlay("", 4);
 $("snd-pack").onchange = () => { SND.config.pack = $("snd-pack").value; sndDraw(); };
 $("snd-alarm").onchange = () => { SND.config.pack_alarm = $("snd-alarm").checked; };
@@ -2765,7 +2779,8 @@ document.querySelector('nav button[data-tab="navigate"]').addEventListener("clic
 async function insLoad() {
   let r; try { r = await api("/api/instructor"); } catch (e) { return; }
   const when = (t) => new Date(t * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-  $("ins-list").innerHTML = r.map((d) => {
+  $("ins-on").checked = !!r.on;
+  $("ins-list").innerHTML = r.drills.map((d) => {
     const last = d.recent[0];
     const spark = d.recent.slice(0, 12).reverse().map((a) => `<i title="${a.score}" style="height:${Math.max(3, a.score * 0.3)}px"></i>`).join("");
     return `<div class="plan-row"><div class="row" style="gap:14px;align-items:center;flex-wrap:wrap">
@@ -2776,6 +2791,8 @@ async function insLoad() {
     </div></div>`;
   }).join("");
 }
+
+$("ins-on").onchange = () => api("/api/instructor", { on: $("ins-on").checked }).catch(insLoad);
 
 // ---- Loadout lab ---------------------------------------------------------------------------------
 let LO = { ships: [], data: null, pick: {} };

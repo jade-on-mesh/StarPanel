@@ -325,7 +325,7 @@ fn build_phrases(grammar: bool) -> Vec<(&'static str, Cmd)> {
         (&["combat mode", "s c m mode", "switch to combat", "switch to combat mode"], a("v_master_mode_set_scm", 0, None)),
         (&["quantum mode", "quantum drive mode", "prepare for quantum", "ready the quantum drive", "spool quantum", "prepare to jump", "get ready to jump"], a("v_set_quantum_mode", 0, None)),
         (&["jump", "engage", "engage jump", "engage quantum", "engage quantum drive", "punch it", "jump now", "make the jump"], Jump),
-        (&["exit seat", "exit the seat", "leave the seat", "get up", "get out of the seat", "stand up"], Hold { action: "v_exit", ms: 900 }),
+        (&["exit seat", "exit the seat", "leave the seat", "get up", "get out of the seat", "stand up"], Hold { action: "pl_exit", ms: 900 }),
         (&["abort jump", "abort quantum", "abort the jump", "cancel jump", "cancel the jump"], AbortJump),
         (&["missile mode", "missiles ready", "ready missiles", "arm missiles"], a("v_set_missile_mode", 0, None)),
         (&["guns mode", "gun mode", "switch to guns"], a("v_set_guns_mode", 0, None)),
@@ -1196,7 +1196,7 @@ mod tests {
             assert_eq!(command_by_text(p, "computer").map(|c| c.1), Some(Cmd::Jump), "{p}");
         }
         assert!(matches!(command_by_text("prepare to jump", "computer").map(|c| c.1), Some(Cmd::Action { action: "v_set_quantum_mode", .. })));
-        assert!(matches!(command_by_text("exit seat", "computer").map(|c| c.1), Some(Cmd::Hold { action: "v_exit", .. })));
+        assert!(matches!(command_by_text("exit seat", "computer").map(|c| c.1), Some(Cmd::Hold { action: "pl_exit", .. })));
         assert_eq!(command_by_text("abort jump", "computer").map(|c| c.1), Some(Cmd::AbortJump));
         assert_eq!(command_by_text("tell me about the people's radio", "computer"), None);
         assert!(companion_commands().contains(&"play the radio"));

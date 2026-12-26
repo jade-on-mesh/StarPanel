@@ -80,10 +80,17 @@ pub use imp::Stream;
 pub fn play(samples: &[i16], rate: u32, stop: &AtomicBool) -> Result<()> {
     let v = VOLUME.load(std::sync::atomic::Ordering::Relaxed).min(100) as i32;
     if v >= 100 {
-        return imp::play(samples, rate, stop);
+        return imp::play(samples, rate, stop, true);
     }
     let quiet: Vec<i16> = samples.iter().map(|s| (*s as i32 * v / 100) as i16).collect();
-    imp::play(&quiet, rate, stop)
+    imp::play(&quiet, rate, stop, true)
+}
+
+/// Plays a short sound at its own volume (0..100), over whatever else is playing.
+pub fn play_beside(samples: &[i16], rate: u32, volume: u8) -> Result<()> {
+    let v = i32::from(volume.min(100));
+    let out: Vec<i16> = samples.iter().map(|s| (i32::from(*s) * v / 100) as i16).collect();
+    imp::play(&out, rate, &AtomicBool::new(false), false)
 }
 
 /// When to stop recording: the samples so far and the time since recording began.
@@ -102,7 +109,7 @@ mod imp {
     }
     const HDR: u32 = std::mem::size_of::<WAVEHDR>() as u32;
 
-    pub fn play(samples: &[i16], rate: u32, stop: &AtomicBool) -> Result<()> {
+    pub fn play(samples: &[i16], rate: u32, stop: &AtomicBool, spoken: bool) -> Result<()> {
         if samples.is_empty() {
             return Ok(());
         }
@@ -134,7 +141,7 @@ mod imp {
                 // Where the sound card is, for the panels' waveform.
                 let mut mt: windows_sys::Win32::Media::MMTIME = std::mem::zeroed();
                 mt.wType = windows_sys::Win32::Media::TIME_SAMPLES;
-                if waveOutGetPosition(h, &mut mt, std::mem::size_of::<windows_sys::Win32::Media::MMTIME>() as u32) == 0 && mt.wType == windows_sys::Win32::Media::TIME_SAMPLES {
+                if spoken && waveOutGetPosition(h, &mut mt, std::mem::size_of::<windows_sys::Win32::Media::MMTIME>() as u32) == 0 && mt.wType == windows_sys::Win32::Media::TIME_SAMPLES {
                     super::played(mt.u.sample as u64, rate);
                 }
                 std::thread::sleep(Duration::from_millis(5));
@@ -401,7 +408,7 @@ mod imp {
         }
     }
 
-    pub fn play(samples: &[i16], rate: u32, stop: &AtomicBool) -> Result<()> {
+    pub fn play(samples: &[i16], rate: u32, stop: &AtomicBool, _spoken: bool) -> Result<()> {
         use std::io::Write;
         let r = rate.to_string();
         let dev = super::output().map(|d| format!("--device={d}"));

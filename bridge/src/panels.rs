@@ -410,6 +410,7 @@ fn run_session_inner(
                     planet_sent = [0; PICS];
                     planet_queue.iter_mut().for_each(|q| q.clear());
                 }
+                Some(FromPanel::Cmd(wire::PanelCmd::Sound { snd, pack })) => crate::sounds::on_pc(snd, pack),
                 Some(FromPanel::Cmd(wire::PanelCmd::Theme(t))) => {
                     if let Some(pi) = PANELS.lock().expect("panels").get_mut(&port) {
                         pi.theme = t;

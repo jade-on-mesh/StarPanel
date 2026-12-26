@@ -127,6 +127,16 @@ pub fn maker_code(class_name: &str, manufacturer: &str) -> String {
         .unwrap_or_default()
 }
 
+/// A ship's bed is a seat to the game ("RSI_Zeus_SCItem_Seat_Bed_Upper_Right"): seated, in the
+/// vehicle, crew. Nobody works the ship from there, so the panels are told you're on foot.
+pub fn out_of_bed(s: &mut Snapshot) {
+    let bed = matches!(s.get(id::SEAT), Value::Str(v) if v.to_lowercase().split(['_', ' ', '-']).any(|p| matches!(p, "bed" | "beds" | "medbed" | "bunk" | "bunkbed" | "hammock")));
+    if bed {
+        s.put(id::LOCOMOTION, Value::U8(1));
+        s.put(id::CREW_ROLE, Value::Absent);
+    }
+}
+
 /// Builds the snapshot. `contract` is the latched tracked contract (details arrive once per revision).
 pub fn build(frame: &TelemetryStreamResponse, contract: Option<&TrackedContract>) -> Snapshot {
     let mut b = Builder { snap: Snapshot::empty() };
@@ -401,6 +411,22 @@ pub fn plain_text(v: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_bunk_is_not_a_pilots_seat() {
+        let ride = |seat: &str, role: u8| {
+            let mut s = Snapshot::empty();
+            s.put(id::SEAT, Value::Str(seat.into()));
+            s.put(id::LOCOMOTION, Value::U8(3));
+            s.put(id::CREW_ROLE, Value::U8(role));
+            s.put(id::VEH_PRESENT, Value::Bool(true));
+            out_of_bed(&mut s);
+            (matches!(s.get(id::LOCOMOTION), Value::U8(1)), matches!(s.get(id::CREW_ROLE), Value::Absent))
+        };
+        assert_eq!(ride("RSI_Zeus_SCItem_Seat_Bed_Upper_Right_123", 3), (true, true));
+        assert_eq!(ride("RSI_Zeus_SCItem_SeatDashboard_Pilot_123", 1), (false, false));
+        assert_eq!(ride("RSI_Zeus_SCItem_Seat_CoPilot_Embedded", 3), (false, false));
+    }
 
     #[test]
     fn typographic_quotes_become_plain() {

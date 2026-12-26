@@ -1760,6 +1760,123 @@ static void holo_scorch(lv_layer_t *layer, float m[3][3], float k, int cx, int c
     }
 }
 
+// The ship's lines (the bridge's hololines.rs), after the points in the same picture: x y z, x y z
+// (i16, × 64), brightness (low byte) and part (high), then a bit for each of 128 directions the line
+// can be seen from. Returns how many there are.
+#define HOLO_DIRS 128
+#define HOLO_REC (7 + HOLO_DIRS / 16)
+static int holo_lines(const vmfd_planet_t *pt, const uint16_t **rec) {
+    if (pt->dlon != 1.0f || pt->dlat < 1 || pt->dlat > 20000) return 0;
+    *rec = pt->px + (size_t)pt->w * pt->h;
+    return (int)pt->dlat;
+}
+
+// The directions nearest a view, and how much each counts.
+typedef struct { uint8_t i[4]; float w[4]; } holo_look_t;
+static float (*s_hdir)[3];
+static void holo_look(holo_look_t *l, float x, float y, float z) {
+    float best[4] = {-2, -2, -2, -2};
+    memset(l, 0, sizeof *l);
+    for (int i = 0; i < HOLO_DIRS; i++) {
+        float d = s_hdir[i][0] * x + s_hdir[i][1] * y + s_hdir[i][2] * z;
+        for (int k = 0; k < 4; k++) {
+            if (d <= best[k]) continue;
+            for (int j = 3; j > k; j--) { best[j] = best[j - 1]; l->i[j] = l->i[j - 1]; }
+            best[k] = d; l->i[k] = (uint8_t)i;
+            break;
+        }
+    }
+    // The fourth only sets the scale, so a direction fades out before it drops off the list.
+    float sum = 0;
+    for (int k = 0; k < 3; k++) { l->w[k] = best[k] - best[3] + 0.002f; sum += l->w[k]; }
+    for (int k = 0; k < 3; k++) l->w[k] /= sum;
+}
+
+// One line into the light buffer, soft at its sides. The brightest line at a pixel wins, so where
+// many meet they stay lines and don't pile up into a white patch.
+static void holo_stroke(int size, float x0, float y0, float x1, float y1, int light, uint8_t sv) {
+    float hi = size - 2.0f;
+    // Cut to the picture.
+    float dx = x1 - x0, dy = y1 - y0, t0 = 0, t1 = 1;
+    float p[4] = {-dx, dx, -dy, dy}, q[4] = {x0 - 1, hi - x0, y0 - 1, hi - y0};
+    for (int i = 0; i < 4; i++) {
+        if (fabsf(p[i]) < 1e-6f) { if (q[i] < 0) return; continue; }
+        float t = q[i] / p[i];
+        if (p[i] < 0) { if (t > t0) t0 = t; } else if (t < t1) t1 = t;
+    }
+    if (t0 > t1) return;
+    x1 = x0 + dx * t1; y1 = y0 + dy * t1; x0 += dx * t0; y0 += dy * t0;
+    dx = x1 - x0; dy = y1 - y0;
+    bool steep = fabsf(dy) > fabsf(dx);
+    int n = (int)(steep ? fabsf(dy) : fabsf(dx)) + 1;
+    int32_t fx = (int32_t)(x0 * 65536), fy = (int32_t)(y0 * 65536);
+    int32_t sx = (int32_t)(dx * 65536 / n), sy = (int32_t)(dy * 65536 / n);
+    int side = steep ? 1 : size;
+    for (int i = 0; i <= n; i++, fx += sx, fy += sy) {
+        int x = fx >> 16, y = fy >> 16;
+        int f = ((steep ? fx : fy) >> 8) & 255;
+        if (steep) y = (fy + 32768) >> 16; else x = (fx + 32768) >> 16;
+        int at = y * size + x;
+        int a = (light * (256 - f)) >> 8, b = (light * f) >> 8;
+        if (a > s_hp.acc[at]) { s_hp.acc[at] = (uint16_t)a; if (sv > s_hp.sev[at]) s_hp.sev[at] = sv; }
+        if (b > s_hp.acc[at + side]) { s_hp.acc[at + side] = (uint16_t)b; if (sv > s_hp.sev[at + side]) s_hp.sev[at + side] = sv; }
+    }
+}
+
+// Draws the ship's lines, the ones behind the ship left out. m turns the model to the view.
+static bool holo_draw_lines(const vmfd_planet_t *pt, float m[3][3], float k, int size, const uint8_t *zsev) {
+    const uint16_t *r;
+    int n = holo_lines(pt, &r);
+    if (!n) return false;
+    if (!s_hdir) {
+        s_hdir = lv_malloc(sizeof(float) * 3 * HOLO_DIRS);
+        if (!s_hdir) return false;
+        for (int i = 0; i < HOLO_DIRS; i++) {
+            float y = 1.0f - 2.0f * (i + 0.5f) / HOLO_DIRS, rr = sqrtf(1 - y * y), a = i * 2.3999632f;
+            s_hdir[i][0] = rr * cosf(a); s_hdir[i][1] = y; s_hdir[i][2] = rr * sinf(a);
+        }
+    }
+    static holo_look_t look[VMFD_PARTS_MAX + 1];
+    int parts = s_pm ? s_pn : 0;
+    if (parts > VMFD_PARTS_MAX) parts = VMFD_PARTS_MAX;
+    holo_look(&look[0], m[2][0], m[2][1], m[2][2]);
+    // A moving part is looked at from its own side: the view, turned back by how far it has turned.
+    for (int i = 0; i < parts; i++) {
+        const float *q = s_pm[i];
+        holo_look(&look[i + 1], q[0] * m[2][0] + q[3] * m[2][1] + q[6] * m[2][2], q[1] * m[2][0] + q[4] * m[2][1] + q[7] * m[2][2],
+                  q[2] * m[2][0] + q[5] * m[2][1] + q[8] * m[2][2]);
+    }
+    float half = size / 2.0f, inv_rad = 1.0f / s_hp.rad;
+    // Three levels of detail, in order: the finer lines come up as the ship gets bigger on the
+    // screen (k: pixels a model unit), before they'd run together.
+    float lvl[4] = {1, (k - 0.75f) / 0.5f, (k - 1.5f) / 0.8f, 0};
+    for (int i = 1; i < 3; i++) lvl[i] = lvl[i] < 0 ? 0 : lvl[i] > 1 ? 1 : lvl[i];
+    for (int i = 0; i < n; i++, r += HOLO_REC) {
+        float fine = lvl[r[6] & 3] * ((r[6] & 3) ? 0.8f : 1.0f);
+        if (fine <= 0) continue;
+        int part = r[6] >> 8;
+        const holo_look_t *l = &look[part <= parts ? part : 0];
+        float see = 0;
+        for (int j = 0; j < 3; j++) if (r[7 + (l->i[j] >> 4)] >> (l->i[j] & 15) & 1) see += l->w[j];
+        if (see < 0.3f) continue;
+        see = see > 0.75f ? 1 : (see - 0.3f) / 0.45f;
+        float s[2][2], d = 0, zx = 0, zz = 0;
+        for (int e = 0; e < 2; e++) {
+            float x = (int16_t)r[e * 3] * (1 / 64.0f), y = (int16_t)r[e * 3 + 1] * (1 / 64.0f), z = (int16_t)r[e * 3 + 2] * (1 / 64.0f);
+            zx += x * 0.5f; zz += z * 0.5f;
+            if (part) part_xf(part, &x, &y, &z);
+            float D = m[2][0] * x + m[2][1] * y + m[2][2] * z;
+            float persp = k / (1.0f - D * 0.0012f);
+            s[e][0] = half + (m[0][0] * x + m[0][1] * y + m[0][2] * z) * persp;
+            s[e][1] = half - (m[1][0] * x + m[1][1] * y + m[1][2] * z) * persp;
+            d += D * 0.5f;
+        }
+        float depth = 0.62f + 0.38f * (d * inv_rad + 1) * 0.5f;
+        holo_stroke(size, s[0][0], s[0][1], s[1][0], s[1][1], (int)((r[6] & 0xFC) * see * depth * fine), zsev[zone_of(zx, zz) & 7]);
+    }
+    return true;
+}
+
 static bool holo_points(lv_layer_t *layer, const holo_t *h, int cx, int cy, int r, float cy_, float sy_, float cp, float sp,
                         float zoom, uint32_t hull, float boom) {
     vmfd_planet_t pt;
@@ -1790,6 +1907,9 @@ static bool holo_points(lv_layer_t *layer, const holo_t *h, int cx, int cy, int 
     uint8_t zsev[5];
     for (int z = 0; z < 5; z++) zsev[z] = h->zones[z] >= 5 ? 2 : h->zones[z] >= 3 ? 1 : 0;
     const uint16_t *prow = (pt.h == 6 && s_pn) ? px + 5 * n : NULL;
+    // With lines, the points are a faint skin under them (and the pieces of an explosion).
+    const uint16_t *lrec;
+    bool lined = boom <= 0 && holo_lines(&pt, &lrec) > 0;
     // The ship's width and height as posed (for the view), from its own extent: the model's origin
     // is often at the wheels, so measuring from it counted the whole height as half (the Zeus got
     // the upright ships' level view).
@@ -1829,7 +1949,10 @@ static bool holo_points(lv_layer_t *layer, const holo_t *h, int cx, int cy, int 
         float depth = 0.55f + 0.45f * (D * inv_rad + 1) * 0.5f;
         float rim = (1 - face) * (1 - face);
         float lit = fold ? 1.25f : 0.55f + 1.1f * rim;
-        if (!fold && nz < 0) lit *= 0.45f;   // the far side, seen through the hologram
+        if (lined) {
+            if (fold || nz < 0.05f) continue;
+            lit *= 0.35f;
+        } else if (!fold && nz < 0) lit *= 0.45f;   // the far side, seen through the hologram
         float I = s_hp.light[i] * (1.25f / 255) * depth * lit * 0.6f;
         int idx = sy2 * size + sx;
         uint32_t a = s_hp.acc[idx] + (uint32_t)(I * 128);
@@ -1846,6 +1969,7 @@ static bool holo_points(lv_layer_t *layer, const holo_t *h, int cx, int cy, int 
             if (!s_holo_touched) s_holo_pitch = t ? HOLO_PITCH_TALL : HOLO_PITCH_FLAT;   // from the next frame
         }
     }
+    if (lined) holo_draw_lines(&pt, m, k, size, zsev);
     // A soft glow: the light spread over its neighbours (two passes, across then down).
     uint16_t *acc = s_hp.acc, *tmp = s_hp.tmp;
     for (int y = 0; y < size; y++) {
@@ -1875,7 +1999,7 @@ static bool holo_points(lv_layer_t *layer, const holo_t *h, int cx, int cy, int 
             if (y < size - 2) v += tmp[idx + 2 * size];
             v = v / 10;
             // The point itself stays crisp, the spread is a glow around it.
-            uint32_t lum = acc[idx] + v / 2;
+            uint32_t lum = acc[idx] + (lined ? v / 5 : v / 2);
             if (lum > 1023) lum = 1023;
             uint8_t a = s_tone[lum], wh = s_white[lum];
             if (scan) a = (uint8_t)(a * 220 / 256);

@@ -8,6 +8,7 @@
 //! - Evasion: in a fight that lasts, how few hits you took a minute and how much hull you kept.
 //!   A death scores 0.
 
+use std::sync::atomic::Ordering::Relaxed;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -48,6 +49,9 @@ impl Drill {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Book {
+    /// The switch in the app (Logbook): off until you turn it on.
+    #[serde(default)]
+    pub on: bool,
     pub landing: Drill,
     pub quantum: Drill,
     pub evasion: Drill,
@@ -115,6 +119,9 @@ pub fn score_evasion(hits_per_min: f32, hull_lost: f32, died: bool) -> (u32, Vec
     (score, vec![("Hits taken".into(), format!("{hits_per_min:.0} a minute"), s_hits), ("Hull lost".into(), format!("{:.0}%", hull_lost * 100.0), s_hull)])
 }
 
+/// Whether drills are graded now. The app sets it; `tick` keeps it in instructor.json.
+pub static ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub struct Instructor {
     file: PathBuf,
     book: Book,
@@ -157,7 +164,15 @@ fn text(s: &Snapshot, i: u16) -> String {
 
 impl Instructor {
     pub fn new(data_dir: &Path) -> Instructor {
-        Instructor { file: file_in(data_dir), book: load(data_dir), recent: VecDeque::new(), was_landed: None, approach_from: None, gear_alt: None, aligning_from: None, fight: None }
+        let book = load(data_dir);
+        ON.store(book.on, Relaxed);
+        Instructor { file: file_in(data_dir), book, recent: VecDeque::new(), was_landed: None, approach_from: None, gear_alt: None, aligning_from: None, fight: None }
+    }
+
+    fn save(&self) {
+        if let Ok(t) = serde_json::to_string_pretty(&self.book) {
+            let _ = std::fs::write(&self.file, t);
+        }
     }
 
     fn keep(&mut self, drill: &str, name: &str, ship: String, (score, parts): (u32, Vec<(String, String, f32)>)) {
@@ -175,9 +190,7 @@ impl Instructor {
             d.by_year.insert(year.clone(), had);
         }
         *d.by_year.entry(year).or_default() += 1;
-        if let Ok(t) = serde_json::to_string_pretty(&self.book) {
-            let _ = std::fs::write(&self.file, t);
-        }
+        self.save();
         tracing::info!("instructor: {name} {score}");
         let sub = if new_best { format!("Score {score} · a new best") } else { format!("Score {score} · best {best}") };
         let rows = parts.iter().map(|(k, v, _)| format!("{k}|{v}")).collect();
@@ -185,6 +198,21 @@ impl Instructor {
     }
 
     pub fn tick(&mut self, live: &Snapshot, now: Instant) {
+        let on = ON.load(Relaxed);
+        if on != self.book.on {
+            self.book.on = on;
+            self.save();
+        }
+        if !on {
+            // Nothing half-flown is left to be graded when it's turned on again.
+            self.recent.clear();
+            self.was_landed = None;
+            self.approach_from = None;
+            self.gear_alt = None;
+            self.aligning_from = None;
+            self.fight = None;
+            return;
+        }
         let in_ship = b(live, id::VEH_PRESENT) == Some(true);
         let ship = text(live, id::VEH_NAME);
         // ---- Landing
@@ -298,6 +326,13 @@ mod tests {
         let t = Instant::now();
         let mut s = Snapshot::empty();
         s.put(id::VEH_PRESENT, Value::Bool(true));
+        // It starts turned off: nothing is graded, and nothing begun while off counts later.
+        s.put(id::QT_STATE, Value::U8(3));
+        ins.tick(&s, t);
+        ON.store(true, Relaxed);
+        s.put(id::QT_STATE, Value::U8(4));
+        ins.tick(&s, t);
+        assert!(load(&dir).quantum.recent.is_empty() && load(&dir).on, "the switch is kept");
         s.put(id::QT_STATE, Value::U8(3));
         ins.tick(&s, t);
         s.put(id::QT_STATE, Value::U8(4));
@@ -305,6 +340,9 @@ mod tests {
         let book = load(&dir);
         assert_eq!(book.quantum.recent.len(), 1);
         assert!(book.quantum.best.unwrap() > 90);
+        ON.store(false, Relaxed);
+        ins.tick(&s, t);
+        assert!(!load(&dir).on && load(&dir).quantum.recent.len() == 1, "off, with the scores kept");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
