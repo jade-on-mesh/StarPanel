@@ -709,6 +709,13 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, mem: &mut crate
         speak(cfg, line, stop)?;
         return Ok(Some(line.to_owned()));
     }
+    // "Any hostiles around?": a radar ping and what the ship knows, never made up.
+    if crate::voice::hostiles_ask(&text) {
+        let _ = out.send(Out::Command("scan for hostiles".into()));
+        mem.push(text, "I pinged the radar. The ship doesn't pass its contacts to me.".into());
+        mem.save(data_dir);
+        return Ok(None);
+    }
     // A command said to the companion ("radio off", "gear down below 400 meters"): done at once.
     if !crate::voice::commands_by_text(&text, "computer").is_empty() {
         let _ = out.send(Out::Command(text.clone()));
@@ -865,10 +872,12 @@ fn converse(cfg: &Config, data_dir: &std::path::Path, ptt: bool, mem: &mut crate
     let (reply, audio) = job.join().map_err(|_| anyhow!("the reply was lost"))??;
     // What the conversation led to ("yes" to music: the radio), done as it's said.
     let (reply, cmds) = take_commands(&reply);
+    let cmds_led = !cmds.is_empty();
     for c in cmds {
         tracing::info!("voice companion: {c}");
         let _ = out.send(Out::Command(c));
     }
+    let reply = if cmds_led { reply } else { no_empty_promise(&reply) };
     let reply = if reply.trim().is_empty() { crew::pick(data_dir, "doing", crew::DOING).to_owned() } else { reply };
     log_line("ai", &reply);
     match audio {
@@ -1148,9 +1157,30 @@ fn doing_prompt() -> String {
          digits. You can request songs on The People's Radio for the pilot, under their name: when they name a song or \
          artist, use {{{{do: song request <the song or artist>}}}}, like {{{{do: song request daft punk}}}}; if they want to \
          request one but haven't said which, ask what song or artist they'd like. Never say you can't request songs. \
+         These are the only things you can do: you have no scanners, sensors or readings of your own, and nothing \
+         comes back later. Never say you're scanning, checking, searching or working on something, never ask the pilot \
+         to hold on, and never offer to do anything that isn't on the list: say plainly that you can't. \
          Never do one the pilot didn't ask for or agree to, and never more than two in a reply. The brackets are \
          never read out. Commands: {list}."
     )
+}
+
+/// A reply with no command in it can't be doing anything: "Scanning now. Please hold on." would
+/// leave the pilot waiting for an answer that never comes. Those sentences are taken out.
+fn no_empty_promise(reply: &str) -> String {
+    let empty = |s: &str| {
+        let t = norm(s);
+        let has = |w: &[&str]| w.iter().any(|x| t.contains(&format!(" {x} ")));
+        let starts = |w: &[&str]| w.iter().any(|x| t.starts_with(&format!(" {x} ")));
+        has(&["please hold on", "hold on a moment", "hold on a second", "one moment please", "please stand by", "stand by while", "give me a moment", "give me a second", "i'll let you know what", "i'll report back"])
+            || starts(&["scanning", "checking for", "checking the", "checking now", "searching for", "running a scan", "initiating", "analyzing", "i'm scanning", "i am scanning", "i'm checking", "let me scan", "let me check", "i'll scan", "i'll check", "i'll run a", "would you like me to scan", "want me to scan", "shall i scan", "should i scan"])
+    };
+    let all = sentences(reply);
+    let kept: Vec<&str> = all.iter().map(|s| s.trim()).filter(|s| !empty(s)).collect();
+    if kept.len() == all.len() {
+        return reply.to_owned();
+    }
+    if kept.is_empty() { "I can't do that from here, sorry.".to_owned() } else { kept.join(" ") }
 }
 
 /// Takes the {{do: …}} commands out of a reply: (what's said, the commands).
@@ -1760,6 +1790,15 @@ mod tests {
         let first: std::collections::HashSet<&String> = said[..ACKS.len()].iter().collect();
         assert_eq!(first.len(), ACKS.len());
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn she_never_leaves_you_waiting() {
+        // What she said on 2026-12-26, with nothing to scan with.
+        assert_eq!(no_empty_promise("Scanning for nearby hostiles now. Please hold on."), "I can't do that from here, sorry.");
+        assert_eq!(no_empty_promise("The archive has nothing on that. Would you like me to scan for nearby hostiles?"), "The archive has nothing on that.");
+        assert_eq!(no_empty_promise("Checking in on me, are you? Pyro is rough."), "Checking in on me, are you? Pyro is rough.");
+        assert_eq!(no_empty_promise("Hold on to your hat. Levski is a riot."), "Hold on to your hat. Levski is a riot.");
     }
 
     #[test]

@@ -110,6 +110,8 @@ pub static AWAKE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool:
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Question {
+    /// "Any hostiles around?": with a radar ping, when you're in the ship.
+    Hostiles,
     Fuel,
     Arrival,
     Threats,
@@ -266,6 +268,14 @@ fn build_phrases(grammar: bool) -> Vec<(&'static str, Cmd)> {
         ("time to arrival", Ask(Question::Arrival)),
         ("who is shooting", Ask(Question::Threats)),
         ("threat report", Ask(Question::Threats)),
+        ("scan for hostiles", Ask(Question::Hostiles)),
+        ("scan for nearby hostiles", Ask(Question::Hostiles)),
+        ("scan for enemies", Ask(Question::Hostiles)),
+        ("scan for contacts", Ask(Question::Hostiles)),
+        ("any hostiles", Ask(Question::Hostiles)),
+        ("any hostiles nearby", Ask(Question::Hostiles)),
+        ("any enemies nearby", Ask(Question::Hostiles)),
+        ("are there any hostiles", Ask(Question::Hostiles)),
         ("where is the fire", Ask(Question::Threats)),
         ("best contract", Ask(Question::Contract)),
         ("what should i do next", Ask(Question::Contract)),
@@ -821,6 +831,16 @@ pub fn answer(q: Question, s: &Snapshot) -> String {
                 if to.is_empty() { "No destination set.".into() } else { format!("{to}, {d}.") }
             }
         }
+        Question::Hostiles => {
+            // The game sends no list of contacts: say what's known, and where to look for the rest.
+            let hit = answer(Question::Threats, s);
+            let hit = if hit == "No incoming fire." { "Nobody's hitting us right now.".to_owned() } else { hit };
+            if pings(s) {
+                format!("Radar pinged, so look for contacts there: the ship doesn't pass them to me, and I can't count them. {hit} Say next hostile to lock one.")
+            } else {
+                format!("I can't tell. I only get what hits us, not who's nearby. {hit}")
+            }
+        }
         Question::Threats => {
             let rate = fv(s, id::THR_RATE).unwrap_or(0.0);
             if rate < 0.1 {
@@ -861,6 +881,22 @@ pub fn answer(q: Question, s: &Snapshot) -> String {
             format!("{}{}", if t.is_empty() { "Server status unknown".into() } else { format!("The comm network is {}", t.to_lowercase()) }, if region.is_empty() { ".".into() } else { format!(". You're on {region}.") })
         }
     }
+}
+
+/// Whether a radar ping can go out: you're in a seat of a ship with power.
+pub fn pings(s: &Snapshot) -> bool {
+    uv(s, id::LOCOMOTION) == 3 && ship_powered(s) != Some(false)
+}
+
+/// Whether the words ask who's out there: "have any hostiles around?", "scan for nearby enemies".
+/// Not "next hostile" or "target the enemy", which are commands.
+pub fn hostiles_ask(text: &str) -> bool {
+    let t: String = text.to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { ' ' }).collect();
+    let w: Vec<&str> = t.split_whitespace().collect();
+    let has = |l: &[&str]| w.iter().any(|x| l.contains(x));
+    has(&["hostile", "hostiles", "enemy", "enemies", "bandit", "bandits", "contacts", "bogeys", "bogey"])
+        && has(&["scan", "scanning", "ping", "around", "nearby", "near", "any", "detect", "area", "close", "radar", "there"])
+        && !has(&["next", "target", "lock", "select", "cycle", "who", "what", "why", "tell", "about", "history", "when"])
 }
 
 /// A spoken summary for "status report".
@@ -1365,6 +1401,24 @@ mod tests {
         let mut a = Announcer::default();
         s.put(id::THR_DIR, Value::F32x4(vec![0.1, 1.0, 0.0, 0.0]));
         assert_eq!(a.check(&s, t).as_deref(), Some("Taking fire from behind."));
+    }
+
+    #[test]
+    fn asking_for_hostiles_gets_a_real_answer() {
+        for t in ["Have any hostiles around?", "Scan for nearby hostiles.", "Are there any enemies near us?", "scan the area for contacts"] {
+            assert!(hostiles_ask(t), "{t}");
+        }
+        for t in ["next hostile", "target the nearest enemy", "Who are the enemies of the Nine Tails?", "scan that rock"] {
+            assert!(!hostiles_ask(t), "{t}");
+        }
+        assert!(matches!(commands_by_text("scan for nearby hostiles", "computer")[..], [(_, Cmd::Ask(Question::Hostiles))]));
+        let mut s = Snapshot::empty();
+        assert!(answer(Question::Hostiles, &s).starts_with("I can't tell."), "on foot");
+        s.put(id::LOCOMOTION, Value::U8(3));
+        s.put(id::THR_RATE, Value::F32(14.0));
+        s.put(id::THR_DIR, Value::F32x4(vec![0.1, 1.0, 0.0, 0.0]));
+        let a = answer(Question::Hostiles, &s);
+        assert!(a.starts_with("Radar pinged") && a.contains("Fire from behind"), "{a}");
     }
 
     #[test]

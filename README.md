@@ -93,6 +93,10 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
+## Coming next (on main, not in a release yet)
+
+- **"Any hostiles around?" gets an answer.** Ask Nova (or say "scan for hostiles") and StarScreen sends the ship's radar ping and tells you what it knows: whether you're being hit, from where, and who by. The game doesn't share its radar contacts, so she says so rather than guessing. She also no longer says she's scanning or checking something she can't.
+
 ## New in 2.0.2
 
 - **Flight replays on the map.** Logbook › Flight replay now shows a recorded flight where it happened: *Terrain* lays the track over PlanetFab's map of the ground with the places round it, *Planet* shows the whole trip on the globe, jumps as arcs and lit as it was that day, and *System* draws the route between planets and stations. The old view is still there as *Shape*. The game doesn't send your position, so StarScreen works it out from the places you landed at, your `/showlocation` fixes, and the distance and heading of each jump. It says how it placed each part, and when nothing in the recording says where a part was, it says that instead of guessing. Flights you've already recorded work too.

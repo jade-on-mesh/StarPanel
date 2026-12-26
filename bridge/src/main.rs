@@ -1812,6 +1812,18 @@ async fn main() -> Result<()> {
                         }
                         None => v.say(&voice::answer(q, &live)),
                     },
+                    voice::Cmd::Ask(voice::Question::Hostiles) => {
+                        if voice::pings(&live) {
+                            let _ = act_tx.try_send(ActionRequest { panel: "voice".into(), action: "v_invoke_ping".into(), hold_ms: 0, reply: Box::new(|_| {}) });
+                        }
+                        let line = voice::answer(voice::Question::Hostiles, &live);
+                        match &companion {
+                            Some(c) => {
+                                let _ = c.tx.send(companion::Req::Say(line));
+                            }
+                            None => v.say(&line),
+                        }
+                    }
                     voice::Cmd::Ask(q) => v.say(&voice::answer(q, &live)),
                     voice::Cmd::Action { action, field, want } => {
                         // Said one way ("gear down"): the action that sets it, whatever it is now.
