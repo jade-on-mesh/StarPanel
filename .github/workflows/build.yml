@@ -169,9 +169,21 @@ jobs:
       - name: Signing key, if the repository has one
         env:
           KS: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           if [ -n "$KS" ]; then
-            echo "$KS" | base64 -d > "$RUNNER_TEMP/starscreen.jks"
+            # Which of the two is wrong, if one is (sizes only, never what's in them).
+            printf %s "$KS" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/starscreen.jks" || true
+            size=$(stat -c %s "$RUNNER_TEMP/starscreen.jks")
+            if [ "$KS" = "$PW" ]; then
+              echo "::error::ANDROID_KEYSTORE_B64 and ANDROID_KEYSTORE_PASSWORD hold the same text. The first should be the long block made from starscreen.pfx."; exit 1
+            fi
+            if [ "$size" -lt 1000 ] || [ "$(head -c1 "$RUNNER_TEMP/starscreen.jks" | od -An -tx1 | tr -d ' ')" != 30 ]; then
+              echo "::error::ANDROID_KEYSTORE_B64 isn't a key file ($size bytes). It should be the long block made from starscreen.pfx, not the password."; exit 1
+            fi
+            if ! PW="$PW" keytool -list -storetype PKCS12 -keystore "$RUNNER_TEMP/starscreen.jks" -storepass:env PW > /dev/null 2>&1; then
+              echo "::error::ANDROID_KEYSTORE_PASSWORD (${#PW} characters) doesn't open the key. It should be the one line in password.txt."; exit 1
+            fi
             echo "SP_KEYSTORE=$RUNNER_TEMP/starscreen.jks" >> "$GITHUB_ENV"
           else
             echo "::warning::No signing key: this APK can't update an installed one. Run tools/make_android_key.ps1 once."
