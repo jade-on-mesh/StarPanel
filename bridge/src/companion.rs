@@ -196,6 +196,7 @@ pub const FIXED_PHRASES: &[&str] = &[
     "You've got a party invite.",
     "Someone from the party is jumping to us.",
     "Your CrimeStat just went up.",
+    "You're wanted here.",
     "Message from your contract giver.",
     "Warning. Power failure.",
     "Warning. Incoming missile.",

@@ -147,6 +147,24 @@ impl Data {
         }
         self.pois.iter().any(|p| norm(&p.name) == n)
     }
+    /// Whether the place the game names (`now`) is somewhere other than on `body`: a station or
+    /// belt, or another planet or moon. False when StarMap doesn't know the place, or when any
+    /// place of that name is on `body` (names repeat).
+    pub fn has_left(&self, body: &str, now: &str) -> bool {
+        let norm = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
+        let (b, n) = (norm(body), norm(now));
+        if n.is_empty() || n == b {
+            return false;
+        }
+        let mut known = self.containers.iter().any(|c| norm(&c.body.name) == n);
+        for p in self.pois.iter().filter(|p| norm(&p.name) == n) {
+            if norm(&p.planet) == b {
+                return false;
+            }
+            known = true;
+        }
+        known
+    }
     /// The planet or moon a place is on or is: "Yela" for Yela, "Daymar" for Shubin Mining
     /// Facility SCD-1. None for stations and open space, and for names StarMap doesn't know.
     pub fn body_of_place(&self, name: &str) -> Option<String> {
@@ -452,5 +470,21 @@ mod tests {
         assert!((la - p[0].lat).abs() < 1e-4 && (lo - p[0].lon).abs() < 1e-4);
         assert!(matches(&p[0], &["derelict".into(), "daymar".into()]));
         assert!(!matches(&p[0], &["cave".into()]));
+    }
+
+    #[test]
+    fn a_station_in_the_belt_is_not_on_the_planet_you_left() {
+        let oc = json!([{"item_id":1,"System":"Nyx","ObjectContainer":"Nyx I","Type":"Planet","XCoord":1,"YCoord":1,"ZCoord":0,"BodyRadius":300000},
+                        {"item_id":2,"System":"Nyx","ObjectContainer":"Delamar","Type":"Planet","XCoord":9,"YCoord":1,"ZCoord":0,"BodyRadius":65000}]);
+        let pois = json!([{"item_id":3,"System":"Nyx","Planet":"keeger_segment_social_002","PoiName":"People's Service Station Delta","Type":"RestStop","XCoord":1,"YCoord":1,"ZCoord":1},
+                          {"item_id":4,"System":"Nyx","Planet":"Delamar","PoiName":"Cave","Type":"Cave","XCoord":1,"YCoord":1,"ZCoord":1},
+                          {"item_id":5,"System":"Nyx","Planet":"Nyx I","PoiName":"Cave","Type":"Cave","XCoord":1,"YCoord":1,"ZCoord":1}]);
+        let d = Data { containers: parse_containers(&oc), pois: parse_pois(&pois), ..Default::default() };
+        assert!(d.has_left("Nyx I", "People's Service Station Delta"));
+        assert!(d.has_left("Nyx I", "Delamar"));
+        assert!(!d.has_left("Nyx I", "Nyx I"));
+        assert!(!d.has_left("Nyx I", "Cave"), "there's one here too");
+        assert!(!d.has_left("Nyx I", "Somewhere new"), "unknown to StarMap");
+        assert!(!d.has_left("Nyx I", ""));
     }
 }

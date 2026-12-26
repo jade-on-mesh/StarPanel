@@ -23,6 +23,8 @@ pub struct Msg {
 pub struct Comms {
     list: VecDeque<Msg>,
     count: i32,
+    /// When you last entered a jurisdiction (the log's time).
+    entered_ms: i64,
     /// What the companion could say about the newest message (canned, no names).
     pub spoken: Option<&'static str>,
 }
@@ -80,8 +82,18 @@ impl Comms {
     pub fn note_log(&mut self, e: &LogEvent, now: Instant) -> bool {
         let before = self.count;
         match e {
-            LogEvent::Notice { title, text, .. } => {
-                if let Some((k, t, say)) = classify(title, text) {
+            LogEvent::Notice { title, text, utc_ms, .. } => {
+                if crate::logbook::entered_jurisdiction(title).is_some() {
+                    self.entered_ms = *utc_ms;
+                }
+                // Coming back to where you're wanted gives the same notice as a new crime.
+                let back = title.starts_with("CrimeStat Rating Increased") && (0..=2000).contains(&(utc_ms - self.entered_ms));
+                if back {
+                    self.push('L', "You're wanted here".into(), now);
+                    if self.count != before {
+                        self.spoken = Some("You're wanted here.");
+                    }
+                } else if let Some((k, t, say)) = classify(title, text) {
                     self.push(k, t, now);
                     if self.count != before {
                         self.spoken = say;

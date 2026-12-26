@@ -2001,6 +2001,21 @@ async fn main() -> Result<()> {
         // destination picked on a panel or in the app (VerseGuide has no route of its own then).
         {
             use fields_gen::id;
+            // VerseGuide keeps its last spot until it's given another: once the game says you're
+            // somewhere else (a station, another planet), it isn't where you are.
+            let left = match snap.get(id::VG_BODY) {
+                wire::Value::Str(v) => {
+                    let map = starmap::DATA.lock().expect("starmap");
+                    [id::LOC_BODY, id::LOC_PLACE].iter().any(|&i| matches!(snap.get(i), wire::Value::Str(g) if map.has_left(v, g)))
+                }
+                _ => false,
+            };
+            if left {
+                for i in [id::VG_BODY, id::VG_LAT, id::VG_LON, id::VG_ALT, id::VG_SUN_DAY, id::VG_SUN_LINE, id::VG_SUN_RISE_S, id::VG_SUN_SET_S] {
+                    snap.put(i, wire::Value::Absent);
+                }
+                snap.put(id::VG_SPOT_SRC, wire::Value::U8(0));
+            }
             let on = matches!(snap.get(id::VG_STATE), wire::Value::U8(3)) && matches!(snap.get(id::VG_SPOT_SRC), wire::Value::U8(1..=2));
             if on {
                 if let (wire::Value::Str(b), wire::Value::F32(la), wire::Value::F32(lo)) = (snap.get(id::VG_BODY), snap.get(id::VG_LAT), snap.get(id::VG_LON)) {

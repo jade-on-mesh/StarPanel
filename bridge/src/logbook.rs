@@ -75,9 +75,13 @@ pub struct Logbook {
     msn_seq: i32,
     msn_last: String,
     inj: [u8; 6],
-    /// CrimeStat counted from the game's notices this session ("CrimeStat Rating Increased", one
-    /// level each), for when telemetry gives none: cleared by death or a clearing notice.
-    crime: i32,
+    /// CrimeStat by jurisdiction, counted from the game's notices this session ("CrimeStat Rating
+    /// Increased", one level each), for when telemetry gives none: cleared by death or a clearing
+    /// notice. The game gives the same notice each time you come back to a jurisdiction that wants
+    /// you, in the same moment as "Entered ... Jurisdiction": that isn't another level.
+    crimes: HashMap<String, i32>,
+    juris: String,
+    entered_ms: i64,
     flags: u8,
     money_seq: i32,
     money_last: String,
@@ -292,7 +296,7 @@ impl Logbook {
     }
 
     fn died(&mut self, cause: &str, where_: &str, utc_ms: i64, now: Instant) {
-        self.crime = 0;
+        self.crimes.clear();
         if self.last_death.is_some_and(|t| now.duration_since(t).as_secs() < 20) {
             // Already recorded: a cause the log gives a moment later is better than none.
             if self.death_cause.is_empty() && !cause.is_empty() {
@@ -474,13 +478,18 @@ impl Logbook {
     fn notice(&mut self, utc_ms: i64, title: &str, text: &str, mission: &str, extras: &mut Extras, at: i64) {
         let t = title.to_lowercase();
         if t.starts_with("crimestat") {
+            let c = self.crimes.entry(self.juris.clone()).or_default();
             if t.contains("increase") {
-                self.crime = (self.crime + 1).min(5);
+                let again = (0..=2000).contains(&(utc_ms - self.entered_ms));
+                *c = if again { (*c).max(1) } else { (*c + 1).min(5) };
             } else if t.contains("decrease") || t.contains("reduced") || t.contains("lowered") {
-                self.crime = (self.crime - 1).max(0);
+                *c = (*c - 1).max(0);
             } else if t.contains("clear") || t.contains("removed") || t.contains("expunged") || t.contains("pardon") {
-                self.crime = 0;
+                *c = 0;
             }
+        } else if let Some(j) = entered_jurisdiction(title) {
+            self.juris = j.to_owned();
+            self.entered_ms = utc_ms;
         }
         match title {
             "Received Blueprint" | "Bauplan erhalten" if !text.is_empty() => {
@@ -566,13 +575,10 @@ impl Logbook {
     }
 
     pub fn publish(&mut self, snap: &mut Snapshot) {
-        // CrimeStat: the game's own figure when telemetry has one, else the count of rises.
-        if self.crime > 0 {
-            let tel = match snap.get(id::CRIMESTAT) {
-                Value::I32(v) => *v,
-                _ => 0,
-            };
-            snap.put(id::CRIMESTAT, Value::I32(tel.max(self.crime)));
+        // CrimeStat: the game's own figure when telemetry has one, else the count for where you are.
+        let crime = self.crimes.get(&self.juris).copied().unwrap_or(0);
+        if crime > 0 && !matches!(snap.get(id::CRIMESTAT), Value::I32(v) if *v > 0) {
+            snap.put(id::CRIMESTAT, Value::I32(crime));
         }
         let s = |v: &str| if v.is_empty() { Value::Absent } else { Value::Str(crate::wire::truncate_utf8(v, 62).to_owned()) };
         snap.put(id::BP_SEQ, Value::I32(self.bp_seq));
@@ -631,6 +637,11 @@ impl Logbook {
 }
 
 /// 12345 -> "12,345".
+/// "Entered People's Alliance Jurisdiction" -> "People's Alliance".
+pub fn entered_jurisdiction(title: &str) -> Option<&str> {
+    title.trim().strip_prefix("Entered ")?.strip_suffix(" Jurisdiction")
+}
+
 pub fn group(n: i64) -> String {
     let s = n.unsigned_abs().to_string();
     let mut out = String::new();
@@ -676,9 +687,13 @@ mod tests {
         b.publish(&mut snap);
         assert_eq!(snap.get(id::CRIMESTAT), &Value::I32(1));
         b.handle(&note("2026-12-24T01:40:44Z", 10, "CrimeStat Rating Increased", "", ""), &mut x, "", 0, now);
+        snap.put(id::CRIMESTAT, Value::I32(0));
         b.publish(&mut snap);
         assert_eq!(snap.get(id::CRIMESTAT), &Value::I32(2));
-        // Telemetry's own higher figure wins.
+        // Telemetry's own figure wins, higher or lower.
+        snap.put(id::CRIMESTAT, Value::I32(1));
+        b.publish(&mut snap);
+        assert_eq!(snap.get(id::CRIMESTAT), &Value::I32(1));
         snap.put(id::CRIMESTAT, Value::I32(4));
         b.publish(&mut snap);
         assert_eq!(snap.get(id::CRIMESTAT), &Value::I32(4));
@@ -687,6 +702,26 @@ mod tests {
         let mut s2 = Snapshot::empty();
         b.publish(&mut s2);
         assert_eq!(s2.get(id::CRIMESTAT), &Value::Absent);
+    }
+
+    /// As Game.log had it on 2026-12-26: one crime, two visits.
+    #[test]
+    fn coming_back_wanted_is_not_another_crime() {
+        let (mut b, mut x) = book();
+        let now = Instant::now();
+        let mut see = |b: &mut Logbook, at: &str, title: &str| {
+            b.handle(&note(at, 2, title, "", ""), &mut x, "", 0, now);
+            let mut s = Snapshot::empty();
+            s.put(id::CRIMESTAT, Value::I32(0));
+            b.publish(&mut s);
+            match s.get(id::CRIMESTAT) { Value::I32(v) => *v, _ => -1 }
+        };
+        see(&mut b, "2026-12-26T10:18:29Z", "Entered People's Alliance Jurisdiction");
+        assert_eq!(see(&mut b, "2026-12-26T10:18:29Z", "CrimeStat Rating Increased"), 1);
+        assert_eq!(see(&mut b, "2026-12-26T10:20:48Z", "Entered Ungoverned Jurisdiction"), 0, "nobody wants you here");
+        assert_eq!(see(&mut b, "2026-12-26T10:32:55Z", "Entered People's Alliance Jurisdiction"), 1);
+        assert_eq!(see(&mut b, "2026-12-26T10:32:55Z", "CrimeStat Rating Increased"), 1, "the same one");
+        assert_eq!(see(&mut b, "2026-12-26T10:40:00Z", "CrimeStat Rating Increased"), 2, "a new one");
     }
 
     #[test]
