@@ -130,8 +130,10 @@ bool shipmap_plan_on(void);                  // the star map's page shows a loca
 void ui_content_taller(void);                // this page has no buttons: it takes their strip too
 lv_obj_t *ui_sheet_open(const char *title);  // a pop-up over the page; returns its body
 void ui_sheet_close(void);
-enum { LIST_SHOPPING = 1, LIST_THINGS = 2, LIST_RECORD = 3 };
+enum { LIST_SHOPPING = 1, LIST_LOOT = 2, LIST_RECORD = 3 };
 void ui_list_open(int list);                 // one of the bridge's lists, over the page
+void loot_build(lv_obj_t *content);         // your things, on their own page
+void loot_update(void);
 void ui_list_cb(lv_event_t *e);              // the same from a button (user data: which)
 void ui_body_colors(const char *body, uint32_t out[3]);   // dark, mid, light of a body's look
 void ui_view_buttons(lv_obj_t *o, lv_event_cb_t cb);   // +, - and reset; cb gets 1, -1 or 0
@@ -192,7 +194,7 @@ int st_esp(void);
 int st_gsafe(void);
 
 // MFD pages (vmfd_ui_pages.c).
-enum { PG_FLT, PG_SHIP, PG_CMBT, PG_SYS, PG_QT, PG_WPN, PG_IFCS, PG_OPS, PG_SELF, PG_NAV, PG_MAP, PG_MSN, PG_RES, PG_TRADE, PG_WING, PG_LOG, PG_PERF, PG_RADIO, PG_COMMS, PG_MINE, PG_SET, PG_COUNT };
+enum { PG_FLT, PG_SHIP, PG_CMBT, PG_SYS, PG_QT, PG_WPN, PG_IFCS, PG_OPS, PG_SELF, PG_NAV, PG_MAP, PG_MSN, PG_RES, PG_TRADE, PG_WING, PG_LOG, PG_PERF, PG_RADIO, PG_COMMS, PG_MINE, PG_SET, PG_LOOT, PG_COUNT };
 extern const char *const PAGE_NAMES[PG_COUNT];
 extern const char *const PAGE_TITLES[PG_COUNT];
 void pages_build(int page, lv_obj_t *content, lv_obj_t *rail);

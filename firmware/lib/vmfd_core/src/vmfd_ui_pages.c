@@ -14,10 +14,10 @@
 #include "vmfd_line.h"
 
 const char *const PAGE_NAMES[PG_COUNT] = {"FLT", "SHIP", "CMBT", "SYS", "QT", "WPN", "IFCS", "OPS", "VIT", "NAV", "MAP",
-                                          "MSN", "RES", "TRADE", "WING", "LOG", "PERF", "RADIO", "COMMS", "CUSTOM", "SET"};
+                                          "MSN", "RES", "TRADE", "WING", "LOG", "PERF", "RADIO", "COMMS", "CUSTOM", "SET", "LOOT"};
 const char *const PAGE_TITLES[PG_COUNT] = {"Flight", "Self status", "Combat", "Power management", "Quantum", "Weapon config",
                                            "Configuration", "Operator mode", "Vitals", "Navigation", "Star map", "Mission",
-                                           "Resources", "Trade", "Wing", "Flight recorder", "Diagnostics", "Radio", "Comms", "Custom page", "Settings"};
+                                           "Resources", "Trade", "Wing", "Flight recorder", "Diagnostics", "Radio", "Comms", "Custom page", "Settings", "Loot"};
 
 // Widget handles for the page on screen. Reset on every build.
 static struct {
@@ -2312,13 +2312,10 @@ static void build_self(void) {
 
     ui_action_btn(s_rail, "Helmet", "toggleEquipHelmet", NULL, BTN_TAP);
     ui_action_btn(s_rail, "Light", "toggle_flashlight", NULL, BTN_TAP);
-    ui_action_btn(s_rail, g_compact ? "Wipe" : "Visor wipe", "visor_wipe", NULL, BTN_TAP);
-    ui_action_btn(s_rail, g_compact ? "Mobi" : "mobiGlas", "mobiglas", NULL, BTN_TAP);
-    ui_action_btn(s_rail, g_compact ? "Map" : "Star map", "v_starmap", NULL, BTN_TAP);
+    ui_action_btn(s_rail, "Visor wipe", "visor_wipe", NULL, BTN_TAP);
+    ui_action_btn(s_rail, "mobiGlas", "mobiglas", NULL, BTN_TAP);
+    ui_action_btn(s_rail, "Star map", "v_starmap", NULL, BTN_TAP);
     ui_nav_btn(s_rail, "Emotes", emotes_cb, NULL, false);
-#ifndef VMFD_LV_BUILTIN_MEM
-    ui_nav_btn(s_rail, g_compact ? "Things" : "My things", ui_list_cb, (void *)(intptr_t)LIST_THINGS, false);
-#endif
 }
 
 static void update_self(void) {
@@ -4643,6 +4640,7 @@ void pages_build(int page, lv_obj_t *content, lv_obj_t *rail) {
         case PG_PERF: build_perf(); break;
         case PG_MINE: ui_mine_build(content, rail); break;
         case PG_SET: settings_build(content); break;
+        case PG_LOOT: loot_build(content); break;
         case PG_CMBT: case PG_MSN: case PG_RES: case PG_TRADE: case PG_WING: case PG_LOG: case PG_RADIO: case PG_COMMS: more_build(page, content, rail); break;
         default: break;
     }
@@ -4665,5 +4663,6 @@ void pages_update(int page) {
         case PG_CMBT: case PG_MSN: case PG_RES: case PG_TRADE: case PG_WING: case PG_LOG: case PG_RADIO: case PG_COMMS: more_update(page); break;
         case PG_MINE: ui_mine_update(); break;
         case PG_SET: settings_update(); break;
+        case PG_LOOT: loot_update(); break;
     }
 }

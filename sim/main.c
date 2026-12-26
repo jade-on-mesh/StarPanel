@@ -509,7 +509,7 @@ int main(int argc, char **argv) {
     int drag[4] = {0}, dragging = 0;
     double rig_deg = -999;
     const char *rig_file = NULL;
-    int list_n = 0; const char *list_file = NULL;
+    int list_n = 0; const char *list_file[3]; int nlists = 0;
     const char *place_pic = NULL; int pic_w = 0, pic_h = 0, npts = 0, extra_frames = 0, after_frames = 0, seq_frames = 0, trip_mirror = 0, tap_x = -1, tap_y = -1, a11y = 0, hold_x = -1, hold_y = -1, scan_steps = 0; const char *holo_file = NULL;
     const char *station_file = NULL;
     int taps = 1, npics = 0;
@@ -577,7 +577,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--lap") && i + 1 < argc) s_lap = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--bridge-page") && i + 1 < argc) bridge_page = argv[++i];
         else if (!strcmp(argv[i], "--vgqr")) vgqr = 1;
-        else if (!strcmp(argv[i], "--list") && i + 2 < argc) { list_n = atoi(argv[++i]); list_file = argv[++i]; }   // a list open over the page (1 shopping, 2 things, 3 records), with these lines
+        else if (!strcmp(argv[i], "--list") && i + 2 < argc && nlists < 3) { list_n = atoi(argv[++i]); list_file[nlists++] = argv[++i]; }   // a list open over the page (1 shopping, 3 records), with these lines; 2: an answer for the LOOT page (more than one: in turn)
         else if (!strcmp(argv[i], "--plan") && i + 2 < argc) { int a = atoi(argv[++i]); ui_plan_show(a, atoi(argv[++i])); }   // two things chosen on the location map (with --map-view 2 and --pic 12 and 13)
         else if (!strcmp(argv[i], "--perf") && i + 1 < argc) perf = atof(argv[++i]);
         else if (!strcmp(argv[i], "--gauge") && i + 1 < argc) gauge_sel = atoi(argv[++i]);
@@ -926,10 +926,9 @@ int main(int argc, char **argv) {
                 for (int k = 0; k < 3; k++) { s_now += 20; lv_indev_read(hp); lv_timer_handler(); }
                 settle(4);
             }
-            if (list_n) {
-                ui_list_open(list_n);
-                settle(3);
-                FILE *f = fopen(list_file, "rb");
+            if (list_n && list_n != 2) { ui_list_open(list_n); settle(3); }
+            for (int li = 0; li < nlists; li++) {
+                FILE *f = fopen(list_file[li], "rb");
                 static uint16_t t[16384];
                 memset(t, 0, sizeof t);
                 size_t n = f ? fread(t, 1, sizeof t - 2, f) : 0;

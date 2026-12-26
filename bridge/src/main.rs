@@ -1282,7 +1282,14 @@ async fn main() -> Result<()> {
                     body.worn.note_log(&e, &logbook.handle);
                     objectives.note_log(&e);
                     if let Some(s) = &stash {
-                        s.lock().expect("inventory").note(&e);
+                        let got = s.lock().expect("inventory").note(&e);
+                        // Looted something that was on the shopping list: no need to buy it now.
+                        if let Some(class) = got {
+                            let name = inventory::item_name(gamedata::current().as_deref(), &class);
+                            if sheets::looted(&paths::data_dir(), &name) {
+                                tracing::info!("looted {name}: ticked off the shopping list");
+                            }
+                        }
                     }
                     if logbook.handle(&e, &mut extras, &where_, game_ms, now) {
                         if let Some(d) = director.as_mut() {

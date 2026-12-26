@@ -36,7 +36,10 @@ pub enum LogEvent {
     /// Left a server; the line names you (handle, player id) and how long you were there.
     Disconnected { utc_ms: i64, reason: String, handle: String, geid: u64, uptime_s: f32 },
     /// Something was put on a character: who, the item's class, and the port (Armor_Helmet...).
-    Attached { actor: String, class: String, port: String },
+    /// Something put on you (worn, holstered, in your hand): its class, its own number, where.
+    Attached { actor: String, class: String, id: u64, port: String },
+    /// An inventory was opened: "Lootable_Container_Small_1030709519844", a backpack's, and its number.
+    InvOpen { utc_ms: i64, name: String, id: u64 },
     /// A mission ended for you: id and how ("Complete", "Fail", "Abandon"...).
     MissionEnd { utc_ms: i64, mission: String, how: String },
     /// An objective changed: mission id, objective id ("pickup_<id>_1"...), state (COMPLETED...).
@@ -230,9 +233,15 @@ pub fn parse_line(line: &str) -> Option<LogEvent> {
     }
     if line.contains("<AttachmentReceived>") {
         let actor = line.split("Player[").nth(1)?.split(']').next()?.to_owned();
-        let class = line.split("Attachment[").nth(1)?.split(']').next()?.split(',').nth(1)?.trim().to_owned();
+        let mut thing = line.split("Attachment[").nth(1)?.split(']').next()?.split(',').skip(1);
+        let class = thing.next()?.trim().to_owned();
+        let id = thing.next().and_then(|n| n.trim().parse().ok()).unwrap_or(0);
         let port = line.split("Port[").nth(1)?.split(']').next()?.to_owned();
-        return Some(LogEvent::Attached { actor, class, port });
+        return Some(LogEvent::Attached { actor, class, id, port });
+    }
+    if line.contains("<Inventory Token Flow> Requesting") {
+        let (name, id) = bracket(line, "Inventory")?.rsplit_once(',')?;
+        return Some(LogEvent::InvOpen { utc_ms: utc_ms(), name: name.trim().to_owned(), id: id.trim().parse().ok()? });
     }
     if line.contains("<Update Inventory Location>") {
         let loc = line.split("Location [").last()?.split("-> [").nth(1)?.split(']').next()?.parse().ok()?;
@@ -243,7 +252,7 @@ pub fn parse_line(line: &str) -> Option<LogEvent> {
     }
     if line.contains("<Add Inventory Management Move>") {
         let kind = bracket(line, "Type")?.to_owned();
-        if !matches!(kind.as_str(), "Store" | "Move" | "Interaction" | "Drop") {
+        if !matches!(kind.as_str(), "Store" | "Move" | "Stack" | "Interaction" | "Drop") {
             return None;
         }
         let entity = bracket(line, "StoredEntity").unwrap_or("");
@@ -419,6 +428,7 @@ pub fn utc_of(e: &LogEvent) -> Option<i64> {
         | LogEvent::InvHere { utc_ms, .. }
         | LogEvent::InvName { utc_ms, .. }
         | LogEvent::InvMove { utc_ms, .. }
+        | LogEvent::InvOpen { utc_ms, .. }
         | LogEvent::QtArrived { utc_ms }
         | LogEvent::Crew { utc_ms, .. }
         | LogEvent::MissionComms { utc_ms, .. } => *utc_ms,

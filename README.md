@@ -95,8 +95,9 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
 
 ## Coming next (on main, not in a release yet)
 
-- **You, on the location map.** *Me* on the panels' location map (*Where am I?* in the app) types `/showlocation` in the game, opens the map you're on and marks where you stand; pick a room or a door in *Find* and the way starts from you. It works out where each station is from the game's own files. The mark says how old your position is: the game only gives it when asked.
-- **Your lists on the panels.** *My list* on TRADE is the shopping list planned in the app, stop by stop: tick things off as you buy them. *My things* on Vitals shows what you've stored, bought or dropped, place by place. *Record* on the Ship page is the ship's service record, the one you're in first. (Not on the small CYD panels.)
+- **You, on the location map.** *Locate* on the location map types `/showlocation` in the game, opens the map you're on and marks where you stand; pick a room or a door in *Find* and the way starts from you. It works out where each station is from the game's own files. The mark says how old your position is: the game only gives it when asked.
+- **Loot: a page of its own.** *LOOT* on the panels and the tablet (or say "show loot"). *Looted* is what you took from crates and bodies, by day and place, noted as you take it. *Loot here* is what can turn up where you are and how rare it is, with anything from your shopping list on top; loot something on that list and it ticks itself off. *Your things* lists what you're wearing and carrying, and the places where you've left something. It comes from Game.log, live, and from the older logs the game keeps. The game never writes a full list or says what's in a crate, so it only knows what it saw move. (Not on the small CYD panels.)
+- **Your lists on the panels.** *My list* on TRADE is the shopping list planned in the app, stop by stop: tick things off as you buy them. *Record* on the Ship page is the ship's service record, the one you're in first. (Not on the small CYD panels.)
 
 ## New in 2.0.3
 

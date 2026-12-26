@@ -311,7 +311,7 @@ main:has(#loadout:not(.hide)){overflow:visible}
     </div>
     <div class="card" id="rm-card"><h2 data-i18n="rm.title">Location maps</h2>
       <p class="dim" data-i18n-html="rm.note">The insides of contested zones, the Executive Hangar, Pyro's and Nyx's stations, the ASD facilities and Levski, drawn from your game's own files: rooms by the game's names, and where the cards, fuses, relays and locked doors are. Pick two things to see the way between them. <i>Where am I?</i> types /showlocation in the game and marks you on the map. A map takes about fifteen seconds the first time.</p>
-      <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><select id="rm-sel" style="min-width:280px"></select><button type="button" class="btn ghost" id="rm-me" data-i18n="rm.me">Where am I?</button><span class="seg" id="rm-decks" role="radiogroup" aria-label="Height" data-i18n-aria-label="rm.height"></span><span id="rm-msg" class="dim"></span></div>
+      <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><select id="rm-sel" style="min-width:280px"></select><button type="button" class="btn ghost" id="rm-me" data-i18n="nav.locate">Locate</button><span class="seg" id="rm-decks" role="radiogroup" aria-label="Height" data-i18n-aria-label="rm.height"></span><span id="rm-msg" class="dim"></span></div>
       <div class="plan-wrap hide" id="rm-body" style="margin-top:10px"><div class="grow" style="min-width:0"><canvas id="rm-cv" role="img" aria-label="Floor plan" data-i18n-aria-label="rm.aria"></canvas><div id="rm-way" style="font-size:14px;margin-top:8px"></div></div>
         <div class="rm-side"><div id="rm-keys"></div><div id="rm-list"></div></div></div></div>
     <div class="card" id="tm-card"><h2 data-i18n="tm.title">Timers</h2>
@@ -627,8 +627,8 @@ main:has(#loadout:not(.hide)){overflow:visible}
       <p class="dim" id="sr-none" data-i18n="sr.none">No recorded flights yet.</p>
       <div style="overflow-x:auto"><table class="nowrap-cells hide" id="sr-t"><thead><tr><th data-i18n="sr.ship">Ship</th><th data-i18n="sr.hours">Hours</th><th data-i18n="sr.flights">Flights</th><th data-i18n="sr.flown">Flown</th><th data-i18n="sr.jumps">Jumps</th><th data-i18n="sr.landings">Landings</th><th data-i18n="sr.combat">In combat</th><th data-i18n="sr.kills">Kills</th><th data-i18n="sr.top">Top speed</th><th data-i18n="sr.last">Last flown</th></tr></thead><tbody id="sr-rows"></tbody></table></div>
     </div>
-    <div class="card" id="iv-card"><h2 data-i18n="iv.title">Your things</h2>
-      <p class="dim" data-i18n="iv.note">What you've put away, moved, bought or dropped, and where, as Game.log saw it. The game never writes a full list, so anything stored before your oldest log isn't here. Ask your companion "where did I leave my helmet?" too.</p>
+    <div class="card" id="iv-card"><h2 data-i18n="iv.title">Loot</h2>
+      <p class="dim" data-i18n="iv.note">What you've looted, put away, moved, bought or dropped, and where, as Game.log saw it. The game never writes a full list, so anything stored before your oldest log isn't here. Ask your companion "where did I leave my helmet?" too.</p>
       <div class="row"><input type="text" id="iv-q" placeholder="Find an item or a place" data-i18n-placeholder="iv.ph" style="max-width:320px" autocomplete="off"><span id="iv-n" class="dim"></span></div>
       <div id="iv-list" style="max-height:420px;overflow:auto;margin-top:8px"></div></div>
     <div class="card"><h2 data-i18n="card.instructor">Flight instructor</h2>
@@ -1783,7 +1783,7 @@ $("b-wall").onclick = async () => {
 };
 $("b-wall-close").onclick = async () => { await api("/api/monitor_wall", { preset: "close" }); $("wall-msg").textContent = "Closed"; $("wall-msg").className = "dim"; };
 {
-  const VR_PAGES = [["", "Off"], ["NAV", "Navigation"], ["FLT", "Flight"], ["VIT", "Vitals"], ["SYS", "Power"], ["CMBT", "Combat"], ["SHIP", "Ship status"], ["QT", "Quantum"], ["WPN", "Weapons"], ["MSN", "Mission"], ["MAP", "Star map"], ["RADIO", "Radio"], ["COMMS", "Comms"], ["TRADE", "Trade"]];
+  const VR_PAGES = [["", "Off"], ["NAV", "Navigation"], ["FLT", "Flight"], ["VIT", "Vitals"], ["SYS", "Power"], ["CMBT", "Combat"], ["SHIP", "Ship status"], ["QT", "Quantum"], ["WPN", "Weapons"], ["MSN", "Mission"], ["MAP", "Star map"], ["RADIO", "Radio"], ["COMMS", "Comms"], ["TRADE", "Trade"], ["LOOT", "Loot"]];
   const VR_DEFAULT = { left: "NAV", right: "VIT", low: "", "wrist-left": "", "wrist-right": "" };
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem("vrSlots") || "{}") || {}; } catch (e) { saved = {}; }
@@ -1892,13 +1892,16 @@ $("ax-voice").onclick = () => otab("voice");
 
 // ---- Your things
 const IV_HOW = ["iv.stored", "iv.boxed", "iv.bought", "iv.dropped"];
+const IV_FROM = ["iv.f.crate", "iv.f.weapons", "iv.f.armour", "iv.f.medical", "iv.f.food", "iv.f.tool", "iv.f.body", "iv.f.ammo"];
 let IV = null;
 async function ivLoad() { try { IV = await api("/api/inventory"); } catch (e) { return; } ivDraw(); }
 function ivDraw() {
   if (!IV) return;
   const q = $("iv-q").value.trim().toLowerCase(), day = (ms) => new Date(ms).toLocaleDateString(locale(), { month: "short", day: "numeric" });
   let n = 0;
-  const html = (IV.places || []).map((p) => {
+  const loot = (IV.loot || []).filter((i) => !q || i.name.toLowerCase().includes(q) || i.place.toLowerCase().includes(q));
+  const haul = loot.length ? `<details${q ? " open" : ""} style="border-top:1px solid var(--line);padding:6px 0"><summary style="cursor:pointer"><b>${esc(t("iv.looted"))}</b> <span class="dim">${loot.reduce((a, i) => a + i.n, 0)} · ${esc(day(loot[0].at))}</span></summary>${loot.map((i) => `<div class="row" style="font-size:14px;padding:3px 0 3px 16px"><span class="grow">${i.n > 1 ? i.n + "× " : ""}${esc(i.name)}</span><span class="dim">${esc([t(IV_FROM[i.from] || IV_FROM[0]), i.place, day(i.at)].filter(Boolean).join(", "))}</span></div>`).join("")}</details>` : "";
+  const html = haul + (IV.places || []).map((p) => {
     const name = p.place || t("iv.unnamed"), whole = q && name.toLowerCase().includes(q);
     const items = p.items.filter((i) => !q || whole || i.name.toLowerCase().includes(q));
     if (!items.length) return "";

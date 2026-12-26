@@ -79,7 +79,7 @@ pub struct Worn {
 impl Worn {
     pub fn note_log(&mut self, e: &LogEvent, handle: &str) {
         match e {
-            LogEvent::Attached { actor, class, port } if !handle.is_empty() && actor.eq_ignore_ascii_case(handle) => {
+            LogEvent::Attached { actor, class, port, .. } if !handle.is_empty() && actor.eq_ignore_ascii_case(handle) => {
                 // On the body: armour, clothes (shirt, jacket, trousers, shoes, gloves, hat) and
                 // the backpack. Not a helmet clipped to the hip (helmethook) or held in a hand.
                 let worn = port == "Body_ItemPort"
@@ -394,7 +394,7 @@ mod tests {
     #[test]
     fn the_worn_list_follows_the_log() {
         let mut w = Worn::default();
-        let at = |port: &str, class: &str| LogEvent::Attached { actor: "JadeStarwatcher".into(), class: class.into(), port: port.into() };
+        let at = |port: &str, class: &str| LogEvent::Attached { actor: "JadeStarwatcher".into(), class: class.into(), id: 0, port: port.into() };
         w.note_log(&at("Armor_Helmet", "rsi_odyssey_undersuit_helmet_01_01_01"), "JadeStarwatcher");
         w.note_log(&at("wep_sidearm", "behr_pistol"), "JadeStarwatcher");
         w.note_log(&at("Armor_Torso", "x"), "SomeoneElse");

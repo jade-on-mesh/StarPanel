@@ -42,6 +42,17 @@ pub struct Book {
     /// A location's number -> the game's name for it.
     pub places: BTreeMap<u64, String>,
     logs_read: BTreeSet<String>,
+    /// What you took from crates and bodies, oldest first.
+    pub looted: Vec<Got>,
+    /// The numbers of armour and packs that were on you once: taking your things out isn't looting.
+    mine: BTreeSet<u64>,
+    /// 0 before loot was kept: the older logs are then read once more.
+    version: u32,
+    /// What's on you: port -> item class.
+    #[serde(skip)]
+    on: BTreeMap<String, String>,
+    #[serde(skip)]
+    opened: HashMap<u64, String>,
     #[serde(skip)]
     here: u64,
     #[serde(skip)]
@@ -50,6 +61,55 @@ pub struct Book {
 
 /// The book the app and the companion read.
 pub static BOOK: Mutex<Option<Arc<Mutex<Book>>>> = Mutex::new(None);
+
+/// Something taken from a crate or a body.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct Got {
+    pub class: String,
+    pub at: i64,
+    /// What it was in, an index in FROM.
+    pub from: u8,
+    /// The location's number, 0 not known.
+    #[serde(default)]
+    pub loc: u64,
+}
+pub const FROM: [&str; 8] = ["crate", "weapons crate", "armour crate", "medical crate", "food crate", "tool crate", "body", "ammo crate"];
+const BODY: u8 = 6;
+/// The newest this many are kept.
+const MOST_GOT: usize = 1500;
+
+/// Armour and clothes with pockets, by their class.
+fn has_pockets(class: &str) -> bool {
+    let c = class.to_lowercase();
+    ["_core_", "_legs_", "_arms_", "backpack", "jacket", "pants", "jumpsuit", "undersuit", "_shirt"].iter().any(|p| c.contains(p))
+}
+/// What an opened inventory is to loot from: an index in FROM; None for a ship's locker and the like.
+fn loot_from(name: &str) -> Option<u8> {
+    let n = name.to_lowercase();
+    if !n.starts_with("lootable") {
+        return has_pockets(&n).then_some(BODY);
+    }
+    Some([("weapon", 1), ("armo", 2), ("medical", 3), ("food", 4), ("tool", 5), ("ammo", 7)].iter().find(|(w, _)| n.contains(w)).map_or(0, |x| x.1))
+}
+
+/// The things on you: (worn, name, how many). What's in your hand for a
+/// moment is left out.
+pub fn on_you(gd: Option<&GameData>) -> Vec<(bool, String, u32)> {
+    let Some(book) = BOOK.lock().expect("inventory").clone() else { return Vec::new() };
+    let b = book.lock().expect("inventory");
+    let mut by: BTreeMap<(bool, String), u32> = BTreeMap::new();
+    for (port, class) in &b.on {
+        let p = port.to_lowercase();
+        // Gear only: the same list names your eyebrows, your mobiGlas and the parts of your guns.
+        let gear = ["armor_", "clothing_", "hat_", "backpack", "helmet", "wep_", "utility_attach", "gadget_attach", "grenade_attach", "pen_attach", "magazine_attach_"].iter().any(|g| p.contains(g));
+        if !gear || is_body(class) {
+            continue;
+        }
+        let worn = p.starts_with("armor_") || p.starts_with("clothing_") || p.starts_with("hat_") || p.contains("backpack") || p.contains("helmet");
+        *by.entry((!worn, item_name(gd, class))).or_default() += 1;
+    }
+    by.into_iter().map(|((carried, n), c)| (!carried, n, c)).collect()
+}
 
 pub fn file(dir: &Path) -> PathBuf {
     dir.join("inventory.json")
@@ -68,7 +128,12 @@ fn is_body(class: &str) -> bool {
 
 impl Book {
     pub fn load(dir: &Path) -> Book {
-        std::fs::read(file(dir)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+        let mut b: Book = std::fs::read(file(dir)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        if b.version < 1 {
+            b.version = 1;
+            b.logs_read.clear();
+        }
+        b
     }
 
     pub fn save(&mut self, dir: &Path) {
@@ -78,13 +143,80 @@ impl Book {
             let cut = ages[ages.len() - MOST];
             self.things.retain(|_, t| t.at >= cut);
         }
+        if self.looted.len() > MOST_GOT {
+            self.looted.drain(..self.looted.len() - MOST_GOT);
+        }
+        while self.mine.len() > MOST {
+            self.mine.pop_first();   // the numbers go up: the oldest
+        }
         if std::fs::write(file(dir), serde_json::to_vec(self).unwrap_or_default()).is_ok() {
             self.dirty = false;
         }
     }
 
-    pub fn note(&mut self, e: &LogEvent) {
+    /// The container a move takes from (or puts into), when it's one to loot: its index in FROM.
+    fn foreign(&self, inv: &str) -> Option<u8> {
+        let id: u64 = inv.split_once(":Container:")?.0.parse().ok()?;
+        if self.mine.contains(&id) { None } else { loot_from(self.opened.get(&id)?) }
+    }
+
+    /// Something taken from a crate or a body, or put back.
+    fn loot(&mut self, e: &LogEvent) -> Option<String> {
+        let LogEvent::InvMove { utc_ms, kind, from, to, class, .. } = e else { return None };
+        if is_body(class) {
+            return None;
+        }
+        // "Store" names the inventory it goes into first.
+        let (src, dst) = if kind == "Store" && !to.contains(":Container:") { ("", from.as_str()) } else { (from.as_str(), to.as_str()) };
+        match (self.foreign(src), self.foreign(dst)) {
+            (Some(f), None) if kind != "Drop" => {
+                // The same log read again (this session's, after a restart) adds nothing.
+                let seen = self.looted.iter().rev().take_while(|g| g.at >= *utc_ms).any(|g| g.at == *utc_ms && g.class == *class) || self.looted.last().is_some_and(|g| g.at > *utc_ms);
+                if seen {
+                    return None;
+                }
+                self.looted.push(Got { class: class.clone(), at: *utc_ms, from: f, loc: self.here });
+                self.dirty = true;
+                Some(class.clone())
+            }
+            (None, Some(_)) => {
+                // Put back within ten minutes: not looted after all.
+                if let Some(i) = self.looted.iter().rposition(|g| g.class == *class && (0..600_000).contains(&(*utc_ms - g.at))) {
+                    self.looted.remove(i);
+                    self.dirty = true;
+                }
+                None
+            }
+            _ => None,
+        }
+    }
+
+    /// Notes an event; the item's class when it was looted just now.
+    pub fn note(&mut self, e: &LogEvent) -> Option<String> {
+        let got = self.loot(e);
+        self.keep(e);
+        got
+    }
+
+    fn keep(&mut self, e: &LogEvent) {
         match e {
+            LogEvent::InvOpen { name, id, .. } => {
+                self.opened.insert(*id, name.clone());
+            }
+            LogEvent::Attached { class, id, port, .. } => {
+                if port == "Body_ItemPort" {
+                    self.on.clear();   // a new body: nothing on it yet
+                }
+                if class.eq_ignore_ascii_case("default") {
+                    self.on.remove(port);
+                } else {
+                    // Moved from one place on you to another: it isn't in both.
+                    self.on.insert(port.clone(), class.clone());
+                }
+                if *id != 0 && has_pockets(class) {
+                    self.mine.insert(*id);
+                }
+            }
             LogEvent::InvHere { loc, .. } => self.here = *loc,
             LogEvent::InvName { name, .. } => {
                 if self.here != 0 && !name.is_empty() && self.places.insert(self.here, name.clone()).as_deref() != Some(name) {
@@ -129,6 +261,8 @@ impl Book {
 
     fn read(&mut self, text: &str) {
         self.here = 0;
+        self.on.clear();
+        self.opened.clear();
         for l in text.lines() {
             // Only the lines that can matter are taken apart: these logs run to millions of lines.
             if l.contains("Inventory") || l.contains("SendStandardItemBuyRequest") || l.contains("SShopBuyRequest") {
@@ -182,6 +316,11 @@ pub fn start(dir: PathBuf, channels: Vec<PathBuf>) -> Arc<Mutex<Book>> {
             // What was noted live meanwhile is newer.
             let (things, places, here) = (std::mem::take(&mut live.things), std::mem::take(&mut live.places), live.here);
             b.things.extend(things);
+            let last = b.looted.last().map_or(0, |g| g.at);
+            b.looted.extend(std::mem::take(&mut live.looted).into_iter().filter(|g| g.at > last));
+            b.on.extend(std::mem::take(&mut live.on));
+            b.mine.append(&mut live.mine);
+            b.opened.extend(std::mem::take(&mut live.opened));
             b.places.extend(places);
             if here != 0 {
                 b.here = here;
@@ -235,7 +374,21 @@ pub fn report(gd: Option<&GameData>) -> J {
     }
     let mut places: Vec<(String, (i64, BTreeMap<(String, u8), (u32, i64)>))> = by.into_iter().collect();
     places.sort_by_key(|p| (p.0.is_empty(), std::cmp::Reverse(p.1.0)));
-    json!({"ok": true, "places": places.into_iter().map(|(p, (at, items))| {
+    // The haul, newest first: the same thing from the same kind of crate at a place that day is one row.
+    let day = |ms: i64| {
+        use chrono::TimeZone;
+        chrono::Local.timestamp_millis_opt(ms).single().map_or(0, |t| i64::from(chrono::Datelike::num_days_from_ce(&t)))
+    };
+    let mut haul: Vec<(i64, String, String, u8, u32, i64)> = Vec::new();
+    for g in b.looted.iter().rev() {
+        let (d, n) = (day(g.at), item_name(gd, &g.class));
+        let place = b.places.get(&g.loc).map_or_else(String::new, |r| place_name(gd, r));
+        match haul.iter_mut().rev().take_while(|h| h.0 == d).find(|h| h.1 == place && h.2 == n && h.3 == g.from) {
+            Some(h) => h.4 += 1,
+            None => haul.push((d, place, n, g.from, 1, g.at)),
+        }
+    }
+    json!({"ok": true, "loot": haul.into_iter().map(|(d, p, n, f, c, at)| json!({"day": d, "place": p, "name": n, "from": f, "n": c, "at": at})).collect::<Vec<_>>(), "today": day(crate::timers::now_ms()), "places": places.into_iter().map(|(p, (at, items))| {
         let mut v: Vec<_> = items.into_iter().collect();
         v.sort_by_key(|x| std::cmp::Reverse(x.1.1));
         json!({"place": p, "at": at, "items": v.into_iter().map(|((n, how), (c, at))| json!({"name": n, "how": how, "n": c, "at": at})).collect::<Vec<_>>()})
@@ -324,6 +477,34 @@ mod tests {
     }
 
     #[test]
+    fn taken_from_a_crate_and_a_body_but_not_from_your_own_pack() {
+        let on = |id: u64, class: &str, port: &str| format!("<2026-12-26T09:13:58.860Z> [Notice] <AttachmentReceived> Player[Jade] Attachment[{class}_{id}, {class}, {id}] Status[persistent] Port[{port}] Elapsed[0.000025] [Team_CoreGameplayFeatures][Inventory]");
+        let open = |id: u64, class: &str| format!("<2026-12-26T11:33:53.040Z> [Notice] <Inventory Token Flow> Requesting access token for User[Jade, 204821711757] on Inventory[{class}_{id}, {id}] [Team_CoreGameplayFeatures][Inventory]");
+        let mv = |s: u32, kind: &str, from: &str, to: &str, class: &str| format!("<2026-12-26T11:38:{s:02}.674Z> [Notice] <Add Inventory Management Move> New Request[78] Player[Jade] Type[{kind}] SourceInventory[{from}] TargetInventory[{to}] ItemClass[{class}] StoredEntity[NULL] LocallyDetached[No] LocalAttached[NULL, ] PendingMoves[1, ] Caller[X] [Team_CoreGameplayFeatures][Inventory]");
+        let (pack, crate_, corpse) = ("12:Container:0", "30:Container:0", "40:Container:0");
+        let log = [
+            on(12, "grin_utility_medium_backpack_02_02_10", "backpack"),
+            open(30, "Lootable_Container_Small_Medical_Cabinet_01"),
+            open(12, "grin_utility_medium_backpack_02_02_10"),
+            open(40, "thp_light_core_01_01_12"),
+            mv(10, "Stack", crate_, pack, "Fuse_subItem_standard"),
+            mv(11, "Move", crate_, pack, "crlf_consumable_healing_01"),
+            mv(12, "Interaction", corpse, "INVALID", "ksar_smg_energy_01_mag"),
+            mv(13, "Interaction", pack, "INVALID", "Drink_bottle_smoothie_02_a"),   // yours
+            mv(14, "Move", crate_, crate_, "crlf_medgun_vial_01"),                   // tidied up in it
+            mv(15, "Store", crate_, "INVALID", "crlf_consumable_healing_01"),        // put back
+        ]
+        .join("\n");
+        let mut b = Book::default();
+        b.read(&log);
+        let got = |b: &Book| b.looted.iter().map(|g| (g.class.clone(), FROM[g.from as usize])).collect::<Vec<_>>();
+        let want = vec![("Fuse_subItem_standard".to_owned(), "medical crate"), ("ksar_smg_energy_01_mag".to_owned(), "body")];
+        assert_eq!(got(&b), want);
+        assert_eq!(b.on.get("backpack").map(String::as_str), Some("grin_utility_medium_backpack_02_02_10"));
+        assert_eq!(loot_from("PersonalStorage_ANVL_C8R_5"), None);
+    }
+
+    #[test]
     fn asked_about() {
         assert_eq!(ask("Where did I leave my Arclight pistol?").as_deref(), Some("arclight pistol"));
         assert_eq!(ask("where's my helmet").as_deref(), Some("helmet"));
@@ -348,5 +529,9 @@ mod tests {
             *at.entry(b.places.get(&t.loc).map_or("?".into(), |p| place_name(None, p))).or_default() += 1;
         }
         println!("{how:?} {at:?}");
+        for g in &b.looted {
+            println!("{} {} from {} at {}", g.at, item_name(None, &g.class), FROM[g.from as usize], b.places.get(&g.loc).map_or("?".into(), |p| place_name(None, p)));
+        }
+        println!("{} looted; on you: {:?}", b.looted.len(), b.on);
     }
 }

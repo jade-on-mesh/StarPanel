@@ -775,10 +775,10 @@ static bool foot_now(void) {
 }
 
 // The pages that make sense on foot, in the order the rail lists them there.
-static const int FOOT_PAGES[] = {PG_SELF, PG_MSN, PG_RES, PG_TRADE, PG_MAP, PG_NAV, PG_PERF, PG_RADIO, PG_COMMS, PG_MINE, PG_SET, PG_WING};
+static const int FOOT_PAGES[] = {PG_SELF, PG_MSN, PG_RES, PG_TRADE, PG_MAP, PG_NAV, PG_LOOT, PG_PERF, PG_RADIO, PG_COMMS, PG_MINE, PG_SET, PG_WING};
 // The order the rail lists every page in a vehicle (Wing comes last, below Settings).
 static const int RAIL_PAGES[PG_COUNT] = {PG_FLT, PG_SHIP, PG_CMBT, PG_SYS, PG_QT, PG_WPN, PG_IFCS, PG_OPS, PG_SELF, PG_NAV, PG_MAP, PG_MSN,
-                                         PG_RES, PG_TRADE, PG_LOG, PG_PERF, PG_RADIO, PG_COMMS, PG_MINE, PG_SET, PG_WING};
+                                         PG_RES, PG_TRADE, PG_LOOT, PG_LOG, PG_PERF, PG_RADIO, PG_COMMS, PG_MINE, PG_SET, PG_WING};
 #define FOOT_N ((int)(sizeof FOOT_PAGES / sizeof FOOT_PAGES[0]))
 
 static bool s_on_foot;
@@ -810,6 +810,13 @@ const char *ui_page_title(int page) {
 // The pages that make sense in a ground vehicle: all but quantum and flight control.
 static bool ground_page(int page) { return page != PG_QT && page != PG_IFCS; }  // the bridge picks pages for the situation: it decides, not the seat mode
 
+// Your things come as a list from the app, like pictures: the CYDs have no memory for them.
+#ifdef VMFD_LV_BUILTIN_MEM
+#define HAS_PAGE(p) ((p) != PG_LOOT)
+#else
+#define HAS_PAGE(p) true
+#endif
+
 // The pages the rail, the picker and the chevrons offer: every one in a vehicle, only the on-foot
 // ones on foot (no flight, quantum or ship pages with no ship).
 // The radio's page is there only while it plays.
@@ -819,17 +826,17 @@ static int page_list(int *out) {
     if (!s_on_foot) {
         for (int k = 0; k < PG_COUNT; k++) {
             int i = RAIL_PAGES[k];
-            if ((!s_ground || ground_page(i)) && (i != PG_MINE || mine)) out[n++] = i;
+            if ((!s_ground || ground_page(i)) && (i != PG_MINE || mine) && HAS_PAGE(i)) out[n++] = i;
         }
         return n;
     }
     for (int i = 0; i < FOOT_N; i++)
-        if (FOOT_PAGES[i] != PG_MINE || mine) out[n++] = FOOT_PAGES[i];
+        if ((FOOT_PAGES[i] != PG_MINE || mine) && HAS_PAGE(FOOT_PAGES[i])) out[n++] = FOOT_PAGES[i];
     return n;
 }
 
 static bool page_fits(int page) {
-    if (page == PG_MINE && !ui_mine_present()) return false;
+    if ((page == PG_MINE && !ui_mine_present()) || !HAS_PAGE(page)) return false;
     if (!s_on_foot) return !s_ground || ground_page(page);
     for (int i = 0; i < FOOT_N; i++)
         if (FOOT_PAGES[i] == page) return true;
