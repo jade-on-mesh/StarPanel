@@ -24,6 +24,7 @@ mod scfiles;
 mod rig;
 mod gamedata;
 mod flightcalc;
+mod flightmap;
 mod threat;
 mod comms;
 mod lights;

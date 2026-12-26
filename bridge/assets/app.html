@@ -96,6 +96,7 @@ button.pill:disabled { cursor: default; background: transparent; color: var(--di
 .cr-sum ul { margin: 0 0 10px; padding-left: 18px; }
 #rp-cv { display: block; width: 100%; height: 380px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); cursor: grab; touch-action: none; margin-top: 8px; }
 #rp-cv:active { cursor: grabbing; }
+#rp-view button:disabled { opacity: .4; cursor: default; }
 .rp-tl { position: relative; padding-top: 14px; margin-top: 6px; }
 .rp-tl input { width: 100%; }
 #rp-marks { position: absolute; left: 8px; right: 8px; top: 0; height: 14px; }
@@ -584,10 +585,12 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
       <p class="dim">Drills graded from telemetry while you fly, out of 100; each one comes up as a card on your panels. Landings: how gently you touch down, the gear down by 60 m, the approach from 300 m. Quantum alignment: how quickly you go from aligning to travelling. Evasion: in a fight of 20 seconds or more, how few hits a minute you take and how much hull you keep. (The game doesn't say where pads are, so lining up isn't graded.)</p>
       <div id="ins-list"></div></div>
     <div class="card" id="rp-card"><h2 data-i18n="card.replay">Flight replay</h2>
-      <p class="dim" data-i18n="rp.note">Watch a recorded flight again in 3D. The game doesn't send your position, so the track is rebuilt from your speed, heading and climb rate: its shape is close, not exact. A quantum jump shows as a dashed line, with the leg after it set beside the one before. Drag to turn it, scroll to zoom.</p>
+      <p class="dim" data-i18n="rp.note">Watch a recorded flight again where it happened: over the ground, round the planet and across the system. The game doesn't send your position, so StarScreen works it out from the places you landed at, your /showlocation fixes, your jumps, speed and heading. Drag to turn it, scroll to zoom.</p>
       <div class="row"><label for="rp-sel" class="dim" data-i18n="rp.flight">Flight</label><select id="rp-sel" class="grow"></select><span id="rp-msg" class="dim" aria-live="polite"></span></div>
       <p id="rp-none" class="dim hide" data-i18n="rp.none">No recorded flights yet: they're saved while you fly with StarScreen running.</p>
       <div id="rp-box" class="hide">
+        <div class="row"><span class="seg" role="radiogroup" id="rp-view" aria-label="View" data-i18n-aria-label="rp.view"><button type="button" role="radio" data-v="ground" data-i18n="rp.v_ground">Terrain</button><button type="button" role="radio" data-v="globe" data-i18n="rp.v_globe">Planet</button><button type="button" role="radio" data-v="system" data-i18n="rp.v_system">System</button><button type="button" role="radio" data-v="shape" data-i18n="rp.v_shape">Shape</button></span>
+          <label class="sw" id="rp-biow"><input type="checkbox" id="rp-bio"><span data-i18n="rp.biomes">Biomes</span></label><span id="rp-where" class="dim grow" aria-live="polite"></span></div>
         <canvas id="rp-cv" role="img" aria-label="3D track of the flight" data-i18n-aria-label="rp.canvas"></canvas>
         <div class="rp-tl"><div id="rp-marks"></div><input type="range" id="rp-t" min="0" max="1" step="0.1" value="0" aria-label="Time" data-i18n-aria-label="rp.time"></div>
         <div class="row"><button class="btn" id="rp-play" data-i18n="rp.play">Play</button>
@@ -1857,7 +1860,7 @@ $("cr-copy").onclick = async () => {
 };
 
 // ---- Flight replay -----------------------------------------------------------------------------
-const RP = { r: null, yaw: -0.6, pitch: 0.8, zoom: 1, t: 0, playing: false, last: 0, rec: null, list: [], box: null, drag: null };
+const RP = { r: null, yaw: -0.6, pitch: 0.8, zoom: 1, t: 0, playing: false, last: 0, rec: null, list: [], box: null, drag: null, view: "shape", cam: null, moved: false, img: {}, tex: null, pan: [0, 0] };
 const RP_EV = { takeoff: ["T", "#11795B"], landing: ["L", "#11795B"], quantum: ["Q", "#6B4FBF"], combat: ["C", "#C2410C"], death: ["✕", "#9B1C1C"] };
 const RP_RAMP = ["#2F6FD6", "#0E9F8A", "#D08A00", "#D2382C"];
 function rpRamp(f) {
@@ -1892,32 +1895,273 @@ async function rpLoad(file) {
   // Height is usually tiny next to tens of km of track, so it's stretched until it shows.
   const zs = zr > 0.5 ? Math.max(1, Math.min(50, Math.round(0.3 * span / zr))) : 1;
   RP.box = { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, span, z0, zr, zs, top };
-  RP.t = 0; RP.zoom = 1;
+  RP.shape = RP.box; RP.geo = []; RP.view = "shape";
+  RP.t = 0; RP.zoom = 1; RP.cam = null; RP.moved = false; RP.pan = [0, 0]; RP.img = {}; RP.tex = null; RP.leg = -1;
+  rpGeo(top);
   $("rp-t").max = String(R.len_s || 1); $("rp-t").value = "0";
   $("rp-marks").innerHTML = (R.events || []).map((e, i) => { const [l, c] = RP_EV[e.kind] || ["•", "#4A5C7A"]; return `<button type="button" data-i="${i}" title="${esc(rpClock(e.t))} ${esc(e.text)}" aria-label="${esc(rpClock(e.t))} ${esc(e.text)}" style="left:${(100 * e.t / (R.len_s || 1)).toFixed(2)}%;background:${c}">${l}</button>`; }).join("");
   $("rp-box").classList.remove("hide");
   rpDraw();
+}
+// Where sample i is in the picture: the rebuilt shape, or metres east and north of the leg's middle.
+function rpXY(i) {
+  if (RP.view !== "ground") { const s = RP.r.samples[i]; return [s.x, s.y, s.z]; }
+  const L = RP.geo[RP.leg];
+  return L && L.xy && i >= L.from && i <= L.to ? L.xy[i - L.from] : null;
+}
+const RAD = Math.PI / 180;
+// Distance (m) and bearing between two points on a ball of radius R (m), as east and north.
+function rpFlat(c, p, R) {
+  const a = c[0] * RAD, b = p[0] * RAD, dl = (p[1] - c[1]) * RAD;
+  const h = Math.sin((b - a) / 2) ** 2 + Math.cos(a) * Math.cos(b) * Math.sin(dl / 2) ** 2, d = 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+  const br = Math.atan2(Math.sin(dl) * Math.cos(b), Math.cos(a) * Math.sin(b) - Math.sin(a) * Math.cos(b) * Math.cos(dl));
+  return [d * Math.sin(br), d * Math.cos(br)];
+}
+function rpGeo(top) {
+  const G = RP.r.geo || { legs: [], jumps: [], systems: [] };
+  RP.geo = G.legs;
+  for (const L of G.legs) {
+    L.ok = L.pts.length > 0;
+    if (!L.ok) continue;
+    const R = L.radius_km * 1000;
+    L.xy = L.pts.map((p) => [...rpFlat(L.center, p, R), p[2]]);
+    for (const p of L.places) p.xy = rpFlat(L.center, [p.lat, p.lon], R);
+    let hi = L.floor; for (const p of L.pts) hi = Math.max(hi, p[2]);
+    const zr = hi - L.floor, span = L.span_km * 1000 / 1.2;
+    L.box = { cx: 0, cy: 0, span, z0: L.floor, zr, zs: zr > 0.5 ? Math.max(1, Math.min(20, Math.round(0.15 * span / zr))) : 1, top };
+  }
+  const can = { ground: G.legs.some((L) => L.ok), globe: G.legs.some((L) => L.ok), system: G.legs.some((L) => L.at), shape: true };
+  RP.can = can;
+  for (const b of document.querySelectorAll("#rp-view button")) { b.disabled = !can[b.dataset.v]; b.title = b.disabled ? t("rp.cant") : ""; }
+  let first = RP.want && can[RP.want] ? RP.want : ["ground", "system", "shape"].find((v) => can[v]);
+  rpView(first);
+}
+function rpView(v) {
+  RP.view = v; RP.zoom = 1; RP.pan = [0, 0]; RP.moved = false; RP.cam = null; RP.leg = -1;
+  for (const b of document.querySelectorAll("#rp-view button")) b.setAttribute("aria-checked", String(b.dataset.v === v));
+  $("rp-biow").classList.toggle("hide", v !== "ground" && v !== "globe");
+}
+// The leg to show at a time: the one being flown; in a jump the one it left, until half way.
+function rpLeg(tm, need) {
+  const ls = RP.geo, ss = RP.r.samples;
+  let k = 0;
+  for (let i = 0; i < ls.length; i++) {
+    if (ss[ls[i].from].t <= tm) k = i;
+    else if (i > 0 && tm > (ss[ls[i - 1].to].t + ss[ls[i].from].t) / 2) k = i;
+  }
+  if (!need || need(ls[k])) return k;
+  return -1;
+}
+const rpShort = (n) => n && n.length > 34 ? n.slice(0, 32) + "…" : n;
+function rpWhere(L) {
+  let s = "";
+  if (L) {
+    const at = [L.body ? prettyBody(L.body) : L.near || "", L.system].filter(Boolean).join(", ");
+    s = at || t("rp.open_space");
+    if (L.ok) s += " · " + t({ place: "rp.by_place", fix: "rp.by_fix", jump: "rp.by_jump", arrival: "rp.by_arrival" }[L.how] || "rp.by_jump", { place: L.how_name || "" });
+    else if (L.body) s += " · " + t("rp.unplaced");
+  }
+  if ($("rp-where").textContent !== s) $("rp-where").textContent = s;
+}
+const prettyBody = (n) => n === "Microtech" ? "microTech" : n;
+function rpImg(key, url) {
+  let im = RP.img[key];
+  if (!im) {
+    im = RP.img[key] = new Image();
+    im.onload = () => { im.ok = true; rpDraw(); };
+    im.onerror = () => { im.bad = true; rpDraw(); };
+    im.src = url;
+  }
+  return im;
+}
+const rpLayer = () => $("rp-bio").checked ? 1 : 0;
+// Labels that don't cover each other: the first asked for wins.
+function rpLabels(g, dpr) {
+  const used = [];
+  return (txt, x, y, color, dot) => {
+    g.font = `600 ${Math.round(11 * dpr)}px system-ui, sans-serif`;
+    const w = g.measureText(txt).width + 10 * dpr, h = 15 * dpr, bx = x + 7 * dpr, by = y - h / 2;
+    if (dot) { g.fillStyle = "rgba(8,12,22,.85)"; g.beginPath(); g.arc(x, y, 4.5 * dpr, 0, 7); g.fill(); g.fillStyle = dot; g.beginPath(); g.arc(x, y, 3 * dpr, 0, 7); g.fill(); }
+    if (used.some((u) => bx < u[2] && bx + w > u[0] && by < u[3] && by + h > u[1])) return false;
+    used.push([bx, by, bx + w, by + h]);
+    g.fillStyle = "rgba(8,12,22,.72)"; g.fillRect(bx, by, w, h);
+    g.fillStyle = color; g.textAlign = "left"; g.textBaseline = "middle"; g.fillText(txt, bx + 5 * dpr, y + 0.5 * dpr);
+    return true;
+  };
+}
+const RP_PL = { 2: "#FFC24A", 3: "#9AD0FF", 4: "#FF8A70", 5: "#C9D3E6" };
+// The title, time and speed, drawn in so an exported clip has them.
+function rpTitle(g, dpr, now, sub, over) {
+  const pad = 10 * dpr, css = getComputedStyle(document.documentElement), col = (n) => css.getPropertyValue(n).trim();
+  const l1 = RP.r.ship || "", l2 = `${rpClock(RP.t)} / ${rpClock(RP.r.len_s)}   ${Math.round(now.speed)} m/s${now.s.quantum ? "   " + t("rp.quantum") : ""}`;
+  const f1 = `700 ${Math.round(14 * dpr)}px system-ui, sans-serif`, f2 = `${Math.round(12 * dpr)}px system-ui, sans-serif`;
+  if (over) {
+    g.font = f1; let w = g.measureText(l1).width; g.font = f2; w = Math.max(w, g.measureText(l2).width, g.measureText(sub || "").width);
+    g.fillStyle = "rgba(8,12,22,.72)"; g.fillRect(pad - 5 * dpr, pad - 5 * dpr, w + 10 * dpr, (sub ? 58 : 42) * dpr);
+  }
+  g.textAlign = "left"; g.textBaseline = "top";
+  g.font = f1; g.fillStyle = over ? "#F2F5FB" : col("--text"); g.fillText(l1, pad, pad);
+  g.font = f2; g.fillStyle = over ? "#C9D3E6" : col("--dim"); g.fillText(l2, pad, pad + 20 * dpr);
+  if (sub) g.fillText(sub, pad, pad + 37 * dpr);
+}
+function rpSize(cv, dpr) {
+  if (RP.rec) return;
+  const w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr);
+  if (w && (cv.width !== w || cv.height !== h)) { cv.width = w; cv.height = h; }
+}
+function rpMsg(g, W, H, dpr, txt) {
+  g.font = `${Math.round(13 * dpr)}px system-ui, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
+  const words = txt.split(" "), lines = [""];
+  for (const w of words) { const l = lines[lines.length - 1]; if (g.measureText(l + " " + w).width > W * 0.7) lines.push(w); else lines[lines.length - 1] = l ? l + " " + w : w; }
+  g.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--dim").trim();
+  lines.forEach((l, i) => g.fillText(l, W / 2, H / 2 + (i - (lines.length - 1) / 2) * 19 * dpr));
+}
+// ---- the planet
+function rpGlobe() {
+  const cv = $("rp-cv"), dpr = window.devicePixelRatio || 1; rpSize(cv, dpr);
+  const W = cv.width, H = cv.height, g = cv.getContext("2d"), css = getComputedStyle(document.documentElement);
+  let k = rpLeg(RP.t); const now = rpAt(RP.t); rpWhere(RP.geo[k]);
+  // A leg off this planet: show the nearest one that is on one.
+  let on = RP.geo[k].ok ? k : -1;
+  for (let d = 1; on < 0 && d < RP.geo.length; d++) on = RP.geo[k + d] && RP.geo[k + d].ok ? k + d : RP.geo[k - d] && RP.geo[k - d].ok ? k - d : -1;
+  const L = RP.geo[on], legs = RP.geo.filter((x) => x.ok && x.body === L.body);
+  if (!RP.moved && RP.leg !== on) {
+    // Face the middle of the whole trip on this planet when it fits on one side, else this leg.
+    let v = [0, 0, 0]; const u = (c) => [Math.cos(c[0] * RAD) * Math.cos(c[1] * RAD), Math.cos(c[0] * RAD) * Math.sin(c[1] * RAD), Math.sin(c[0] * RAD)];
+    for (const x of legs) { const q = u(x.center); v = [v[0] + q[0], v[1] + q[1], v[2] + q[2]]; }
+    const n = Math.hypot(...v) || 1, m = v.map((x) => x / n), fits = Math.hypot(...v) > 0.2 && legs.every((x) => { const q = u(x.center); return q[0] * m[0] + q[1] * m[1] + q[2] * m[2] > 0.35; });
+    RP.cam = fits ? [Math.asin(m[2]) / RAD, Math.atan2(m[1], m[0]) / RAD] : [...L.center]; RP.tex = null;
+  }
+  RP.leg = on;
+  const [clat, clon] = RP.cam, sa = Math.sin(clat * RAD), ca = Math.cos(clat * RAD);
+  const R = Math.min(W, H) * 0.4 * RP.zoom;
+  g.fillStyle = "#070B14"; g.fillRect(0, 0, W, H);
+  // The ball, lit by the star as it stood then.
+  const im = rpImg("globe" + L.body + rpLayer(), `/api/replay/globe?b=${encodeURIComponent(L.body)}&layer=${rpLayer()}`);
+  const key = [L.body, rpLayer(), clat.toFixed(3), clon.toFixed(3), R | 0, W, H, im.ok ? 1 : 0].join();
+  if (!RP.tex || RP.tex.key !== key) {
+    const q = Math.max(1, Math.sqrt(W * H / 260000)), bw = Math.round(W / q), bh = Math.round(H / q), c2 = document.createElement("canvas"); c2.width = bw; c2.height = bh;
+    const g2 = c2.getContext("2d"), o = g2.createImageData(bw, bh), O = o.data, r = R / q;
+    if (im.ok && !im.data) { const c3 = document.createElement("canvas"); c3.width = im.width; c3.height = im.height; const g3 = c3.getContext("2d", { willReadFrequently: true }); g3.drawImage(im, 0, 0); im.data = g3.getImageData(0, 0, im.width, im.height).data; }
+    const T = im.ok ? im.data : null, tw = im.width, th = im.height, sun = L.sun, sx = sun && Math.cos(sun[0] * RAD) * Math.cos((sun[1] - clon) * RAD), sy = sun && Math.cos(sun[0] * RAD) * Math.sin((sun[1] - clon) * RAD), sz = sun && Math.sin(sun[0] * RAD);
+    for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
+      const e = (x - bw / 2) / r, n = (bh / 2 - y) / r, d2 = e * e + n * n, i = (y * bw + x) * 4;
+      if (d2 >= 1) { const a = (Math.sqrt(d2) - 1) * 14; if (a < 1) { O[i] = 90; O[i + 1] = 150; O[i + 2] = 230; O[i + 3] = 110 * (1 - a) ** 2; } continue; }
+      const z = Math.sqrt(1 - d2), vx = z * ca - n * sa, vz = z * sa + n * ca, vy = e;
+      const la = Math.asin(vz), lo = Math.atan2(vy, vx) + clon * RAD;
+      let cr = 58, cg = 74, cb = 104;
+      if (T) {
+        const fx = ((lo / (2 * Math.PI) + 0.5) % 1 + 1) % 1 * tw - 0.5, fy = Math.max(0, Math.min(th - 1.001, (0.5 - la / Math.PI) * th - 0.5)), x0 = Math.floor(fx), y0 = Math.floor(fy), ax = fx - x0, ay = fy - y0;
+        const p = (X, Y) => (Y * tw + ((X + tw) % tw)) * 4, A = p(x0, y0), B = p(x0 + 1, y0), C = p(x0, y0 + 1), D = p(x0 + 1, y0 + 1), mix = (c) => (T[A + c] * (1 - ax) + T[B + c] * ax) * (1 - ay) + (T[C + c] * (1 - ax) + T[D + c] * ax) * ay;
+        cr = mix(0); cg = mix(1); cb = mix(2);
+      } else if (Math.abs((la / RAD + 90) % 15) < 0.7 || Math.abs((lo / RAD + 720) % 15) < 0.7) { cr += 26; cg += 30; cb += 36; }
+      const lit = sun ? Math.max(0, Math.min(1, (vx * sx + vy * sy + vz * sz) * 4 + 0.5)) : 1, f = (0.34 + 0.66 * lit) * (0.72 + 0.28 * z);
+      O[i] = cr * f; O[i + 1] = cg * f; O[i + 2] = cb * f; O[i + 3] = 255;
+    }
+    g2.putImageData(o, 0, 0); RP.tex = { key, c: c2 };
+  }
+  g.imageSmoothingEnabled = true; g.drawImage(RP.tex.c, 0, 0, W, H);
+  // Heights are true to the planet's size, with a little lift so a low flight isn't in the ground.
+  const Q = (p, up) => { const h = 1 + 0.004 + (up == null ? p[2] : up) / (L.radius_km * 1000), a = p[0] * RAD, b = (p[1] - clon) * RAD, vx = Math.cos(a) * Math.cos(b), vy = Math.cos(a) * Math.sin(b), vz = Math.sin(a), e = vy * h, n = (vz * ca - vx * sa) * h, z = (vx * ca + vz * sa) * h; return [W / 2 + e * R, H / 2 - n * R, z > 0 || e * e + n * n > 1]; };
+  const line = (a, b) => { if (a[2] && b[2]) { g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); } };
+  const ss = RP.r.samples;
+  // Jumps on this planet: an arc over the ground.
+  const arc = (a, b, f) => { const u = (p) => [Math.cos(p[0] * RAD) * Math.cos(p[1] * RAD), Math.cos(p[0] * RAD) * Math.sin(p[1] * RAD), Math.sin(p[0] * RAD)], A = u(a), B = u(b), w = Math.acos(Math.max(-1, Math.min(1, A[0] * B[0] + A[1] * B[1] + A[2] * B[2]))) || 1e-6, s = Math.sin(w), c1 = Math.sin((1 - f) * w) / s, c2 = Math.sin(f * w) / s, v = [0, 1, 2].map((i) => A[i] * c1 + B[i] * c2); return [Math.asin(Math.max(-1, Math.min(1, v[2]))) / RAD, Math.atan2(v[1], v[0]) / RAD, (a[2] * (1 - f) + b[2] * f) + Math.sin(Math.PI * f) * w * L.radius_km * 120]; };
+  let ship = null;
+  g.lineCap = "round";
+  for (const j of RP.r.geo.jumps) {
+    const A = RP.geo[j.from_leg], B = RP.geo[j.to_leg];
+    if (!A.ok || !B.ok || A.body !== L.body || B.body !== L.body) continue;
+    const a = A.pts[A.pts.length - 1], b = B.pts[0], t0 = ss[A.to].t, t1 = ss[B.from].t;
+    g.strokeStyle = "#B79CFF"; g.lineWidth = 2 * dpr; g.setLineDash([6 * dpr, 5 * dpr]); g.globalAlpha = RP.t >= t0 ? 1 : 0.45;
+    g.beginPath(); let pen = false;
+    for (let i = 0; i <= 40; i++) { const q = Q(arc(a, b, i / 40)); if (q[2]) { if (pen) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); } pen = q[2]; }
+    g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
+    if (RP.t > t0 && RP.t < t1) ship = Q(arc(a, b, (RP.t - t0) / (t1 - t0)));
+  }
+  g.lineWidth = 3 * dpr;
+  for (const x of legs) for (let i = 0; i + 1 < x.pts.length; i++) { g.globalAlpha = x.from + i < now.i ? 1 : 0.45; g.strokeStyle = rpRamp(ss[x.from + i].speed / RP.shape.top); line(Q(x.pts[i]), Q(x.pts[i + 1])); }
+  g.globalAlpha = 1;
+  const lab = rpLabels(g, dpr);
+  for (const x of legs) if (x.how_name) { const pl = x.places.find((p) => p.n === x.how_name), q = Q(pl ? [pl.lat, pl.lon, 0] : x.pts[0]); if (q[2]) lab(rpShort(x.how_name), q[0], q[1], "#FFE3A8", RP_PL[2]); }
+  if (RP.zoom > 2) for (const x of legs) for (const p of x.places.slice(0, 12)) { const q = Q([p.lat, p.lon, 0]); if (q[2]) lab(rpShort(p.n), q[0], q[1], "#E6ECF7", RP_PL[p.c]); }
+  if (!ship && RP.geo[k].ok && RP.geo[k].body === L.body) { const i = Math.max(0, Math.min(RP.geo[k].pts.length - 1, now.i - RP.geo[k].from)); ship = Q(RP.geo[k].pts[i]); }
+  if (ship && ship[2]) { g.fillStyle = "#fff"; g.strokeStyle = "#070B14"; g.lineWidth = 2 * dpr; g.beginPath(); g.arc(ship[0], ship[1], 6 * dpr, 0, 7); g.fill(); g.stroke(); g.strokeStyle = "#fff"; g.lineWidth = 1.5 * dpr; g.beginPath(); g.arc(ship[0], ship[1], 10 * dpr, 0, 7); g.stroke(); }
+  rpTitle(g, dpr, now, prettyBody(L.body) + (im.bad ? " · " + t("rp.no_map") : ""), true);
+  rpRead(now);
+}
+// ---- the system
+function rpSystem() {
+  const cv = $("rp-cv"), dpr = window.devicePixelRatio || 1; rpSize(cv, dpr);
+  const W = cv.width, H = cv.height, g = cv.getContext("2d"), ss = RP.r.samples, now = rpAt(RP.t), k = rpLeg(RP.t), L = RP.geo[k];
+  rpWhere(L);
+  const S = RP.r.geo.systems.find((s) => s.name.toLowerCase() === L.system.toLowerCase()) || RP.r.geo.systems[0];
+  g.fillStyle = "#070B14"; g.fillRect(0, 0, W, H);
+  if (!S || !S.bodies.length) { rpTitle(g, dpr, now, "", true); rpRead(now); return; }
+  const star = S.bodies.find((b) => b.kind === "star") || { x: 0, y: 0 };
+  const far = Math.max(...S.bodies.filter((b) => b.kind !== "jumppoint" || b.on).map((b) => Math.hypot(b.x - star.x, b.y - star.y)), 1);
+  // Distances are eased so the inner planets don't pile up on the star; directions are true.
+  const M = Math.min(W * 0.6, H) * 0.44 * RP.zoom, P = (x, y) => { const dx = x - star.x, dy = y - star.y, d = Math.hypot(dx, dy), f = d ? Math.pow(d / far, 0.6) * M / d : 0; return [W / 2 + RP.pan[0] * dpr + dx * f, H / 2 + RP.pan[1] * dpr - dy * f]; };
+  const O = P(star.x, star.y);
+  g.lineWidth = dpr;
+  for (const b of S.bodies) if (b.kind === "planet") { const q = P(b.x, b.y); g.strokeStyle = "rgba(120,150,200,.28)"; g.beginPath(); g.arc(O[0], O[1], Math.hypot(q[0] - O[0], q[1] - O[1]), 0, 7); g.stroke(); }
+  const glow = g.createRadialGradient(O[0], O[1], 0, O[0], O[1], 26 * dpr); glow.addColorStop(0, "#FFF3C9"); glow.addColorStop(0.3, "#FFC24A"); glow.addColorStop(1, "rgba(255,160,40,0)");
+  g.fillStyle = glow; g.beginPath(); g.arc(O[0], O[1], 26 * dpr, 0, 7); g.fill();
+  let ship = null;
+  for (const j of RP.r.geo.jumps) {
+    const A = RP.geo[j.from_leg], B = RP.geo[j.to_leg];
+    if (!A.at || !B.at || (A.at[0] === B.at[0] && A.at[1] === B.at[1]) || A.system !== B.system || A.system.toLowerCase() !== S.name.toLowerCase()) continue;
+    const t0 = ss[A.to].t, t1 = ss[B.from].t, a = P(...A.at), b = P(...B.at), f = Math.max(0, Math.min(1, (RP.t - t0) / (t1 - t0 || 1)));
+    g.strokeStyle = "rgba(183,156,255,.45)"; g.lineWidth = 2 * dpr; g.setLineDash([6 * dpr, 5 * dpr]); g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke(); g.setLineDash([]);
+    if (f > 0) { g.strokeStyle = "#B79CFF"; g.lineWidth = 3 * dpr; g.beginPath(); g.moveTo(...a); g.lineTo(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f); g.stroke(); }
+    if (RP.t > t0 && RP.t < t1) ship = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+    if (j.dist_m > 1e9) { g.font = `${Math.round(11 * dpr)}px system-ui, sans-serif`; g.fillStyle = "#D9CCFF"; g.textAlign = "center"; g.textBaseline = "bottom"; g.fillText(`${(j.dist_m / 1e9).toFixed(1)} Gm`, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 5 * dpr); }
+  }
+  const lab = rpLabels(g, dpr);
+  for (const b of [...S.bodies].sort((x, y) => y.on - x.on)) {
+    if (b.kind === "star") continue;
+    const q = P(b.x, b.y), jp = b.kind === "jumppoint";
+    if (jp && !b.on && RP.zoom < 1.5) { g.fillStyle = "#5E6E8E"; g.beginPath(); g.arc(q[0], q[1], 2.5 * dpr, 0, 7); g.fill(); continue; }
+    if (b.kind === "planet") { g.fillStyle = b.on ? "#7FB6FF" : "#4C628C"; g.beginPath(); g.arc(q[0], q[1], (b.on ? 7 : 5) * dpr, 0, 7); g.fill(); }
+    lab(rpShort(prettyBody(b.n)), q[0] + (b.kind === "planet" ? 3 * dpr : 0), q[1], b.on ? "#FFE3A8" : "#C9D3E6", b.kind === "planet" ? null : jp ? "#5E6E8E" : RP_PL[2]);
+  }
+  if (!ship && L.at) ship = P(...L.at);
+  if (ship) { g.strokeStyle = "#fff"; g.lineWidth = 2 * dpr; g.beginPath(); g.arc(ship[0], ship[1], 12 * dpr, 0, 7); g.stroke(); g.fillStyle = "#fff"; g.beginPath(); g.arc(ship[0], ship[1], 3.5 * dpr, 0, 7); g.fill(); }
+  rpTitle(g, dpr, now, S.name, true);
+  rpRead(now);
 }
 function rpAt(tm) {
   const ss = RP.r.samples;
   let lo = 0, hi = ss.length - 1;
   while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (ss[mid].t <= tm) lo = mid; else hi = mid - 1; }
   const a = ss[lo], b = ss[lo + 1];
-  if (!b || b.gap || a.quantum || b.t <= a.t) return { i: lo, s: a, x: a.x, y: a.y, z: a.z, speed: a.speed };
+  const pa = rpXY(lo), pb = b && rpXY(lo + 1);
+  if (!b || b.gap || a.quantum || b.quantum || b.t <= a.t || !pa || !pb) { const L = RP.geo[RP.leg], p = pa || (L && L.xy ? L.xy[lo < L.from ? 0 : L.xy.length - 1] : [0, 0, 0]); return { i: lo, s: a, x: p[0], y: p[1], z: p[2], speed: a.speed }; }
   const k = Math.max(0, Math.min(1, (tm - a.t) / (b.t - a.t)));
-  return { i: lo, s: a, x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k, speed: a.speed + (b.speed - a.speed) * k };
+  return { i: lo, s: a, x: pa[0] + (pb[0] - pa[0]) * k, y: pa[1] + (pb[1] - pa[1]) * k, z: pa[2] + (pb[2] - pa[2]) * k, speed: a.speed + (b.speed - a.speed) * k };
 }
 function rpDraw() {
-  const cv = $("rp-cv"), R = RP.r, B = RP.box;
-  if (!R || !B || $("rp-box").classList.contains("hide")) return;
+  const cv = $("rp-cv"), R = RP.r;
+  if (!R || !RP.shape || $("rp-box").classList.contains("hide")) return;
+  if (RP.view === "globe") return rpGlobe();
+  if (RP.view === "system") return rpSystem();
   const dpr = window.devicePixelRatio || 1;
-  if (!RP.rec) {
-    const w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr);
-    if (w && (cv.width !== w || cv.height !== h)) { cv.width = w; cv.height = h; }
-  }
+  rpSize(cv, dpr);
   const W = cv.width, H = cv.height, g = cv.getContext("2d"), css = getComputedStyle(document.documentElement);
   const col = (n) => css.getPropertyValue(n).trim();
-  const k = Math.min(W, H) * 0.42 * RP.zoom, cy = Math.cos(RP.yaw), sy = Math.sin(RP.yaw), cp = Math.cos(RP.pitch), sp = Math.sin(RP.pitch);
+  const ground = RP.view === "ground", li = RP.geo.length ? rpLeg(RP.t) : -1, L = ground ? RP.geo[li] : null;
+  if (ground) {
+    RP.leg = li;
+    if (!L.ok) {
+      g.fillStyle = col("--bg"); g.fillRect(0, 0, W, H); rpWhere(L);
+      const n = rpAt(RP.t);
+      rpMsg(g, W, H, dpr, L.body ? t("rp.unplaced_long", { body: prettyBody(L.body) }) : L.near ? t("rp.at_station", { place: L.near }) : t("rp.in_space"));
+      rpTitle(g, dpr, n, "", false); rpRead(n); return;
+    }
+  }
+  rpWhere(li >= 0 ? RP.geo[li] : null);
+  const B = ground ? L.box : RP.shape;
+  const k = Math.min(W, H) * (ground ? 0.72 : 0.42) * RP.zoom, cy = Math.cos(RP.yaw), sy = Math.sin(RP.yaw), cp = Math.cos(RP.pitch), sp = Math.sin(RP.pitch);
   const P = (x, y, z) => {
     const X = (x - B.cx) / B.span, Y = (y - B.cy) / B.span, Z = ((z - B.z0) - B.zr / 2) * B.zs / B.span;
     const rx = X * cy - Y * sy, ry = X * sy + Y * cy;
@@ -1935,23 +2179,41 @@ function rpDraw() {
   }
   g.stroke();
   const ss = R.samples, now = rpAt(RP.t);
-  const linked = (a, b) => !b.gap && !a.quantum && !b.quantum;
+  // The ground itself, from PlanetFab's map: seen without perspective it's one slanted picture.
+  let im = null;
+  if (ground) {
+    im = rpImg("ground" + li + rpLayer(), `/api/replay/ground?b=${encodeURIComponent(L.body)}&layer=${rpLayer()}&lat=${L.center[0]}&lon=${L.center[1]}&km=${L.span_km}&r=${L.radius_km}`);
+    const h = L.span_km * 500, o = P(-h, h, floor), a = P(h, h, floor), b = P(-h, -h, floor);
+    if (im.ok) {
+      g.save(); g.setTransform((a[0] - o[0]) / im.width, (a[1] - o[1]) / im.width, (b[0] - o[0]) / im.height, (b[1] - o[1]) / im.height, o[0], o[1]);
+      g.imageSmoothingQuality = "high"; g.drawImage(im, 0, 0); g.restore();
+    }
+    // North, on the far edge.
+    const n = P(0, h * 1.05, floor); g.font = `700 ${Math.round(12 * dpr)}px system-ui, sans-serif`; g.fillStyle = col("--dim"); g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("N", n[0], n[1]);
+  }
+  const over = ground && im.ok;
+  const xy = ss.map((_, i) => rpXY(i));
+  const linked = (a, b, i) => !b.gap && !a.quantum && !b.quantum && xy[i] && xy[i + 1];
   // Shadow on the ground.
-  g.strokeStyle = col("--line"); g.lineWidth = 2 * dpr; g.beginPath();
-  for (let i = 0; i + 1 < ss.length; i++) { if (!linked(ss[i], ss[i + 1])) continue; const a = P(ss[i].x, ss[i].y, floor), b = P(ss[i + 1].x, ss[i + 1].y, floor); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); }
+  g.strokeStyle = over ? "rgba(0,0,0,.55)" : col("--line"); g.lineWidth = 2 * dpr; g.beginPath();
+  for (let i = 0; i + 1 < ss.length; i++) { if (!linked(ss[i], ss[i + 1], i)) continue; const a = P(xy[i][0], xy[i][1], floor), b = P(xy[i + 1][0], xy[i + 1][1], floor); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); }
   g.stroke();
   // The track, coloured by speed; the part still to come is faint.
-  g.lineCap = "round"; g.lineWidth = 2.5 * dpr;
+  // Known places, on the ground.
+  if (ground) { const lab = rpLabels(g, dpr); for (const p of L.places) { const q = P(p.xy[0], p.xy[1], floor); if (q[0] > 0 && q[0] < W && q[1] > 0 && q[1] < H) lab(rpShort(p.n), q[0], q[1], p.n === L.how_name ? "#FFE3A8" : "#E6ECF7", RP_PL[p.c]); } }
+  g.lineCap = "round";
+  if (over) { g.strokeStyle = "rgba(8,12,22,.7)"; g.lineWidth = 5.5 * dpr; g.beginPath(); for (let i = 0; i + 1 < ss.length; i++) if (linked(ss[i], ss[i + 1], i)) { const a = P(...xy[i]), b = P(...xy[i + 1]); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); } g.stroke(); }
+  g.lineWidth = (over ? 3 : 2.5) * dpr;
   for (let i = 0; i + 1 < ss.length; i++) {
-    if (!linked(ss[i], ss[i + 1])) continue;
-    const a = P(ss[i].x, ss[i].y, ss[i].z), b = P(ss[i + 1].x, ss[i + 1].y, ss[i + 1].z);
-    g.globalAlpha = i < now.i ? 1 : 0.28; g.strokeStyle = rpRamp(ss[i].speed / B.top);
+    if (!linked(ss[i], ss[i + 1], i)) continue;
+    const a = P(...xy[i]), b = P(...xy[i + 1]);
+    g.globalAlpha = i < now.i ? 1 : over ? 0.5 : 0.28; g.strokeStyle = rpRamp(ss[i].speed / B.top);
     g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
   }
   g.globalAlpha = 1;
   // Quantum jumps: a dashed line from where the jump began to where the next leg starts.
   g.strokeStyle = RP_EV.quantum[1]; g.lineWidth = 1.5 * dpr; g.setLineDash([6 * dpr, 5 * dpr]); g.beginPath();
-  for (let i = 1, from = null; i < ss.length; i++) {
+  for (let i = 1, from = null; !ground && i < ss.length; i++) {
     if (ss[i].quantum && !ss[i - 1].quantum) from = ss[i - 1];
     if (ss[i].gap && from) { const a = P(from.x, from.y, from.z), b = P(ss[i].x, ss[i].y, ss[i].z); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); from = null; }
   }
@@ -1959,6 +2221,7 @@ function rpDraw() {
   // Events on the track.
   g.font = `700 ${Math.round(9 * dpr)}px system-ui, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
   for (const e of R.events || []) {
+    if (ground && (e.t < ss[L.from].t || e.t > ss[L.to].t + 0.6)) continue;
     const p = rpAt(e.t), q = P(p.x, p.y, p.z), [l, c] = RP_EV[e.kind] || ["•", "#4A5C7A"];
     g.fillStyle = c; g.beginPath(); g.arc(q[0], q[1], 7 * dpr, 0, 7); g.fill();
     g.fillStyle = "#fff"; g.fillText(l, q[0], q[1] + 0.5);
@@ -1968,16 +2231,14 @@ function rpDraw() {
   g.strokeStyle = col("--dim"); g.lineWidth = dpr; g.setLineDash([3 * dpr, 3 * dpr]); g.beginPath(); g.moveTo(m[0], m[1]); g.lineTo(gnd[0], gnd[1]); g.stroke(); g.setLineDash([]);
   const hr = (now.s.heading || 0) * Math.PI / 180, ahead = P(now.x + Math.sin(hr) * B.span * 0.04 / RP.zoom, now.y + Math.cos(hr) * B.span * 0.04 / RP.zoom, now.z);
   let dx = ahead[0] - m[0], dy = ahead[1] - m[1]; const dl = Math.hypot(dx, dy) || 1; dx /= dl; dy /= dl;
-  const L = 13 * dpr;
+  const sz = 13 * dpr;
   g.fillStyle = col("--text"); g.strokeStyle = col("--bg"); g.lineWidth = 2 * dpr;
-  g.beginPath(); g.moveTo(m[0] + dx * L, m[1] + dy * L); g.lineTo(m[0] - dx * L * 0.6 - dy * L * 0.55, m[1] - dy * L * 0.6 + dx * L * 0.55); g.lineTo(m[0] - dx * L * 0.3, m[1] - dy * L * 0.3); g.lineTo(m[0] - dx * L * 0.6 + dy * L * 0.55, m[1] - dy * L * 0.6 - dx * L * 0.55); g.closePath();
+  g.beginPath(); g.moveTo(m[0] + dx * sz, m[1] + dy * sz); g.lineTo(m[0] - dx * sz * 0.6 - dy * sz * 0.55, m[1] - dy * sz * 0.6 + dx * sz * 0.55); g.lineTo(m[0] - dx * sz * 0.3, m[1] - dy * sz * 0.3); g.lineTo(m[0] - dx * sz * 0.6 + dy * sz * 0.55, m[1] - dy * sz * 0.6 - dx * sz * 0.55); g.closePath();
   g.stroke(); g.fill();
   // Labels drawn into the picture so an exported clip carries them.
   const fs = Math.round(12 * dpr), pad = 10 * dpr;
-  g.textAlign = "left"; g.textBaseline = "top";
-  g.font = `700 ${Math.round(14 * dpr)}px system-ui, sans-serif`; g.fillStyle = col("--text"); g.fillText(R.ship || "", pad, pad);
-  g.font = `${fs}px system-ui, sans-serif`; g.fillStyle = col("--dim");
-  g.fillText(`${rpClock(RP.t)} / ${rpClock(R.len_s)}   ${Math.round(now.speed)} m/s${now.s.quantum ? "   " + t("rp.quantum") : ""}`, pad, pad + 20 * dpr);
+  rpTitle(g, dpr, now, ground ? `${prettyBody(L.body)} · ${L.span_km < 10 ? L.span_km.toFixed(1) : Math.round(L.span_km)} km${im.bad ? " · " + t("rp.no_map") : ""}` : "", ground);
+  g.font = `${fs}px system-ui, sans-serif`;
   // Speed key.
   const kw = 120 * dpr, ky = H - pad - 8 * dpr, grad = g.createLinearGradient(pad, 0, pad + kw, 0);
   RP_RAMP.forEach((c, i) => grad.addColorStop(i / 3, c));
@@ -2022,6 +2283,9 @@ $("rp-marks").onclick = (ev) => { const b = ev.target.closest("button"); if (!b 
   cv.addEventListener("pointerdown", (e) => { RP.drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); });
   cv.addEventListener("pointermove", (e) => {
     if (!RP.drag) return;
+    const dx = e.clientX - RP.drag[0], dy = e.clientY - RP.drag[1];
+    if (RP.view === "globe" && RP.cam) { RP.moved = true; const f = 0.35 / RP.zoom; RP.cam = [Math.max(-89, Math.min(89, RP.cam[0] + dy * f)), RP.cam[1] - dx * f]; RP.drag = [e.clientX, e.clientY]; if (!RP.playing) rpDraw(); return; }
+    if (RP.view === "system") { RP.pan = [RP.pan[0] + dx, RP.pan[1] + dy]; RP.drag = [e.clientX, e.clientY]; if (!RP.playing) rpDraw(); return; }
     RP.yaw += (e.clientX - RP.drag[0]) * 0.01; RP.pitch = Math.max(0.05, Math.min(1.55, RP.pitch + (e.clientY - RP.drag[1]) * 0.01));
     RP.drag = [e.clientX, e.clientY]; if (!RP.playing) rpDraw();
   });
@@ -2030,6 +2294,8 @@ $("rp-marks").onclick = (ev) => { const b = ev.target.closest("button"); if (!b 
   cv.addEventListener("wheel", (e) => { e.preventDefault(); RP.zoom = Math.max(0.3, Math.min(40, RP.zoom * Math.exp(-e.deltaY * 0.0015))); if (!RP.playing) rpDraw(); }, { passive: false });
   window.addEventListener("resize", () => { if (!RP.playing) rpDraw(); });
 }
+$("rp-view").onclick = (ev) => { const b = ev.target.closest("button"); if (!b || b.disabled || !RP.r) return; RP.want = b.dataset.v; rpView(b.dataset.v); rpDraw(); };
+$("rp-bio").onchange = () => { RP.tex = null; rpDraw(); };
 $("rp-rec").onclick = () => {
   if (RP.rec) { RP.rec.stop(); return; }
   const cv = $("rp-cv");

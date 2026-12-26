@@ -93,6 +93,11 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
+## Coming next (on main, not in a release yet)
+
+- **Flight replays on the map.** Logbook › Flight replay now shows a recorded flight where it happened: *Terrain* lays the track over PlanetFab's map of the ground with the places round it, *Planet* shows the whole trip on the globe, jumps as arcs and lit as it was that day, and *System* draws the route between planets and stations. The old view is still there as *Shape*. The game doesn't send your position, so StarScreen works it out from the places you landed at, your `/showlocation` fixes, and the distance and heading of each jump. It says how it placed each part, and when nothing in the recording says where a part was, it says that instead of guessing. Flights you've already recorded work too.
+- **The companion keeps quiet outside the 'verse.** She no longer speaks up by herself with the game closed, at the main menu or on a loading screen.
+
 ## New in 2.0.1
 
 - **The sun is on the right side of the planet.** StarScreen counted longitude the way StarMap does, half a turn away from VerseGuide and PlanetFab. With VerseGuide giving your position, the Navigation page could show night by day and the wrong local time, put the Places dots on the wrong side of the globe, and steer wrongly to a destination picked in StarScreen. With StarScreen's own `/showlocation` position, the PlanetFab map and biome were read from the opposite side. All of them now agree, on every planet and moon. Longitudes from your own position now read as VerseGuide shows them, 180° from StarMap's website.

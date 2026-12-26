@@ -291,6 +291,16 @@ impl Surface {
         (((p >> 11) & 31) << 3, ((p >> 5) & 63) << 2, (p & 31) << 3)
     }
 
+    /// The colour at a point, blended from the four pixels round it.
+    pub fn sample(&self, lat: f64, lon: f64) -> [u8; 3] {
+        let fy = ((90.0 - lat) / 180.0 * self.h as f64 - 0.5).clamp(0.0, (self.h - 1) as f64);
+        let fx = ((lon + 180.0).rem_euclid(360.0) / 360.0 * self.w as f64 - 0.5).rem_euclid(self.w as f64);
+        let (x0, y0, tx, ty) = (fx.floor() as usize, fy.floor() as usize, fx.fract(), fy.fract());
+        let (a, b, c, d) = (self.rgb(x0, y0), self.rgb(x0 + 1, y0), self.rgb(x0, y0 + 1), self.rgb(x0 + 1, y0 + 1));
+        let mix = |p: u32, q: u32, r: u32, s: u32| ((f64::from(p) * (1.0 - tx) + f64::from(q) * tx) * (1.0 - ty) + (f64::from(r) * (1.0 - tx) + f64::from(s) * tx) * ty) as u8;
+        [mix(a.0, b.0, c.0, d.0), mix(a.1, b.1, c.1, d.1), mix(a.2, b.2, c.2, d.2)]
+    }
+
     /// The whole body, box-averaged to 256 × 128.
     pub fn globe(&self, rev: i32) -> PlanetTex {
         let mut out = vec![0u16; GLOBE_W * GLOBE_H];

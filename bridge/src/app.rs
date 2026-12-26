@@ -1039,9 +1039,26 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
         }
         ("GET", "/api/replay") => {
             let file = url_decode(&req.param("f").unwrap_or_default());
-            match crate::replay3d::path_of(&crate::recorder::default_dir(), &file).and_then(|p| crate::replay3d::load(&p)) {
+            match crate::replay3d::path_of(&crate::recorder::default_dir(), &file).and_then(|p| crate::replay3d::load(&p, &data_dir().join("nav"))) {
                 Ok(r) => json_ok(&stream, &json!({"ok": true, "replay": r})),
                 Err(e) => json_ok(&stream, &json!({"ok": false, "msg": format!("{e:#}")})),
+            }
+        }
+        // The replay's maps, from PlanetFab's exports on this PC: the ground under a leg, or the globe.
+        ("GET", "/api/replay/ground" | "/api/replay/globe") => {
+            let n = |k: &str| req.param(k).and_then(|v| v.parse::<f64>().ok()).filter(|v| v.is_finite());
+            let body = url_decode(&req.param("b").unwrap_or_default());
+            let layer = u8::from(req.param("layer").as_deref() == Some("1"));
+            let set = load_settings().planetfab_dir;
+            let r = if req.path.ends_with("globe") {
+                crate::flightmap::globe_png(&set, &body, layer)
+            } else {
+                let (lat, lon) = (n("lat").unwrap_or(0.0).clamp(-90.0, 90.0), n("lon").unwrap_or(0.0));
+                crate::flightmap::ground_png(&set, &body, layer, lat, lon, n("km").unwrap_or(50.0).clamp(1.0, 5000.0), n("r").unwrap_or(1000.0).clamp(10.0, 100_000.0))
+            };
+            match r {
+                Ok(p) => respond(&stream, "200 OK", "image/png", &p),
+                Err(e) => respond(&stream, "404 Not Found", "text/plain", format!("{e:#}").as_bytes()),
             }
         }
         ("GET", "/api/ticker") => {

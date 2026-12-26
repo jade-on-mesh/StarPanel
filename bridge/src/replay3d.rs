@@ -49,6 +49,8 @@ pub struct Replay {
     pub len_s: f32,
     pub samples: Vec<Sample>,
     pub events: Vec<Event>,
+    /// Where it was, for the maps.
+    pub geo: crate::flightmap::Geo,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -114,13 +116,22 @@ fn i32v(s: &Snapshot, i: u16) -> Option<i32> {
     }
 }
 
-pub fn load(path: &Path) -> Result<Replay> {
+fn text(s: &Snapshot, i: u16) -> String {
+    match s.get(i) {
+        Value::Str(v) => v.clone(),
+        _ => String::new(),
+    }
+}
+
+/// `nav_dir` holds StarScreen's position log, for placing the flight.
+pub fn load(path: &Path, nav_dir: &Path) -> Result<Replay> {
     let mut p = Playback::load(path)?;
     let len = p.len_s;
     // At most about 3000 samples, at least two a second.
     let step = (len / 3000.0).max(0.5);
     let ship = path.file_stem().map(|s| s.to_string_lossy().split_once(' ').map(|(_, n)| n.replace('_', " ")).unwrap_or_default()).unwrap_or_default();
     let mut samples = Vec::new();
+    let mut clues: Vec<crate::flightmap::Clue> = Vec::new();
     let mut events = Vec::new();
     let (mut x, mut y, mut z) = (0.0f32, 0.0f32, 0.0f32);
     let mut heading = 0.0f32;
@@ -131,13 +142,27 @@ pub fn load(path: &Path) -> Result<Replay> {
     p.paused = false;
     p.seek(0.0);
     loop {
-        let s = p.advance(if t == 0.0 { 0.0 } else { step }).clone();
+        // In small steps, so a hop of under half a second isn't missed.
+        let (mut hop, mut remaining, mut dest) = (false, None, String::new());
+        let parts = (step / 0.1).ceil().max(1.0);
+        let mut s = Snapshot::empty();
+        for _ in 0..parts as u32 {
+            s = p.advance(if t == 0.0 { 0.0 } else { step / parts }).clone();
+            if u8v(&s, id::QT_STATE) == Some(4) {
+                hop = true;
+                remaining = remaining.or(f(&s, id::QT_REMAINING));
+            }
+            let d = text(&s, id::QT_DEST);
+            if !d.is_empty() {
+                dest = d;
+            }
+        }
         let speed = f(&s, id::SPEED).unwrap_or(0.0).abs();
         if let Some(h) = f(&s, id::HEADING) {
             heading = h;
         }
         let vsi = f(&s, id::VSI).unwrap_or(0.0);
-        let quantum = u8v(&s, id::QT_STATE) == Some(4);
+        let quantum = hop;
         let landed = matches!(s.get(id::LANDED), Value::Bool(true));
         if quantum {
             gap = true;
@@ -172,6 +197,19 @@ pub fn load(path: &Path) -> Result<Replay> {
             }
         }
         prev = Some((landed, quantum, hits, deaths));
+        clues.push(crate::flightmap::Clue {
+            utc: match s.get(id::GAME_TIME_MS) {
+                Value::I64(v) => *v as f64 / 1000.0,
+                _ => 0.0,
+            },
+            system: text(&s, id::LOC_SYSTEM),
+            body: text(&s, id::LOC_BODY),
+            place: text(&s, id::LOC_PLACE),
+            dest,
+            alt: f(&s, id::ALTITUDE),
+            vsi,
+            remaining,
+        });
         samples.push(Sample {
             t,
             x,
@@ -192,12 +230,14 @@ pub fn load(path: &Path) -> Result<Replay> {
         }
         t = (t + step).min(len);
     }
+    let fixes = crate::flightmap::fixes(nav_dir);
+    let geo = crate::flightmap::place(&samples, &clues, &fixes, &crate::starmap::DATA.lock().expect("starmap"));
     separate_legs(&mut samples);
     // A flight that ended with the hull gone.
     if samples.last().and_then(|s| s.hull).is_some_and(|h| h <= 0.001) && !events.iter().any(|e| e.kind == "death") {
         events.push(Event { t: len, kind: "death", text: "Ship lost".into() });
     }
-    Ok(Replay { ship, len_s: len, samples, events })
+    Ok(Replay { ship, len_s: len, samples, events, geo })
 }
 
 /// A quantum jump ends somewhere else entirely, so the leg after it is set beside the one before
@@ -252,7 +292,21 @@ mod tests {
     #[ignore]
     fn real_flight() {
         let p = std::path::PathBuf::from(std::env::var("FLIGHT").unwrap());
-        let r = load(&p).unwrap();
+        let u = std::path::PathBuf::from(std::env::var("NAV_DATA").unwrap());
+        let j = |n: &str| -> serde_json::Value { serde_json::from_slice(&std::fs::read(u.join("starmap").join(n)).unwrap()).unwrap() };
+        {
+            let mut d = crate::starmap::DATA.lock().unwrap();
+            d.containers = crate::starmap::parse_containers(&j("containers.json"));
+            d.pois = crate::starmap::parse_pois(&j("pois.json"));
+            d.index();
+        }
+        let r = load(&p, &u.join("nav")).unwrap();
+        for l in &r.geo.legs {
+            println!("leg {:.0}-{:.0}s {} {:?} near {:?} how {}({}) span {:.0} km, start {:.3?} end {:.3?} places {:?}", r.samples[l.from].t, r.samples[l.to].t, l.system, l.body, l.near, l.how, l.how_name, l.span_km, l.pts.first(), l.pts.last(), l.places.iter().take(4).map(|p| &p.n).collect::<Vec<_>>());
+        }
+        for x in &r.geo.jumps {
+            println!("jump {}->{} {:?} {}", x.from_leg, x.to_leg, x.dist_m, x.dest);
+        }
         if let Ok(out) = std::env::var("REPLAY_OUT") {
             std::fs::write(out, serde_json::to_string(&r).unwrap()).unwrap();
         }
@@ -268,6 +322,28 @@ mod tests {
         }
         let top = r.samples.iter().map(|s| s.speed).fold(0f32, f32::max);
         println!("top speed {top:.0}, gaps {}", r.samples.iter().filter(|s| s.gap).count());
+    }
+
+    /// What a recording says about where it was, line by line as it changes (FLIGHT=file).
+    #[test]
+    #[ignore]
+    fn clues() {
+        let mut p = Playback::load(&std::path::PathBuf::from(std::env::var("FLIGHT").unwrap())).unwrap();
+        let st = |s: &Snapshot, i: u16| match s.get(i) { Value::Str(v) => v.clone(), _ => String::new() };
+        let mut last = String::new();
+        let mut t = 0.0f32;
+        p.seek(0.0);
+        p.paused = false;
+        while t <= p.len_s {
+            let s = p.advance(if t == 0.0 { 0.0 } else { 0.5 }).clone();
+            let k = format!("sys={} body={} place={} l2={} l3={} | qt={:?} dest={} | landed={:?}", st(&s, id::LOC_SYSTEM), st(&s, id::LOC_BODY), st(&s, id::LOC_PLACE), st(&s, id::LOC_L2), st(&s, id::LOC_L3), u8v(&s, id::QT_STATE), st(&s, id::QT_DEST), s.get(id::LANDED));
+            if k != last {
+                println!("{t:7.1} {k} rem={:?} alt={:?} spd={:?} hdg={:?} utc={:?}", f(&s, id::QT_REMAINING), f(&s, id::ALTITUDE), f(&s, id::SPEED), f(&s, id::HEADING), s.get(id::GAME_TIME_MS));
+                last = k;
+            }
+            t += 0.5;
+        }
+        println!("len {}", p.len_s);
     }
 
     #[test]
