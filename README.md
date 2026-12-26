@@ -738,7 +738,8 @@ talk key, and **Save**. Windows only for listening and speaking.
   lines are fixed text voiced once and kept on your PC, so nothing from the game is sent.
 - **No dead air:** when a reply takes more than a second it says a short line first ("Let me
   check the archive."), and on a calm flight it now and then says something unprompted, at most
-  twice until you talk. Those remarks get no game data either.
+  twice until you talk, and only while you're in the 'verse: not with the game closed, at the main
+  menu or on a loading screen. Those remarks get no game data either.
 - **Conversations:** when it asks you something, answer: it listens a few seconds for your reply
   (no wake word, no key) and the talk goes on, ten turns at most in a row; say nothing and it drops.
   It asks back now and then itself, and closes without a question once you're done.

@@ -1380,11 +1380,8 @@ async fn main() -> Result<()> {
                 }
                 if companion.is_some() && now.duration_since(brief_at) >= Duration::from_secs(3) {
                     brief_at = now;
-                    let veh = matches!(snap.get(fields_gen::id::VEH_PRESENT), wire::Value::Bool(true));
                     let threat = matches!(snap.get(fields_gen::id::THREAT_LEVEL), wire::Value::U8(t) if *t > 0);
-                    let qt = matches!(snap.get(fields_gen::id::QT_STATE), wire::Value::U8(4));
                     companion::CALM.store(!threat, std::sync::atomic::Ordering::Relaxed);
-                    companion::IN_GAME.store(is_game || veh || qt, std::sync::atomic::Ordering::Relaxed);
                     *companion::BRIEF.lock().expect("brief") = format!("{} {}", voice::status_report(&snap), navigator::spoken());
                 }
                 if let Some(a) = announcer.check(&snap, now).or(warn).or_else(|| comms_say.take()) {
@@ -1404,6 +1401,9 @@ async fn main() -> Result<()> {
         } else if contract.clear() {
             live = Arc::new(snapshot::Snapshot::empty());
         }
+        // Worked out every time round, not only when a frame comes: with the game closed none do.
+        let linked = matches!(status, ConnectionStatus::Connected) && last_new_frame.elapsed() < Duration::from_secs(5);
+        companion::IN_GAME.store(frame.is_some() && linked && companion::in_the_verse(&live), std::sync::atomic::Ordering::Relaxed);
 
         if let Some(t) = a11y_say.take() {
             if voice.is_none() {

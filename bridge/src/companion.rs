@@ -92,6 +92,17 @@ pub static BRIEF: Mutex<String> = Mutex::new(String::new());
 pub static IN_GAME: AtomicBool = AtomicBool::new(false);
 pub static CALM: AtomicBool = AtomicBool::new(false);
 
+/// Whether the latest frame is from inside the 'verse: not the main menu, not a loading screen.
+/// A source that doesn't say (state 0 or none) counts while there's a ship.
+pub fn in_the_verse(s: &crate::snapshot::Snapshot) -> bool {
+    use crate::{fields_gen::id, wire::Value};
+    match s.get(id::GAME_STATE) {
+        Value::U8(3) => true,
+        Value::U8(1 | 2) => false,
+        _ => matches!(s.get(id::VEH_PRESENT), Value::Bool(true)),
+    }
+}
+
 /// What the app shows.
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct Status {
@@ -317,7 +328,7 @@ fn worker(cfg: Config, data_dir: PathBuf, rx: mpsc::Receiver<Req>, out: mpsc::Se
                 })
             }
             Some(Req::React(ev)) => {
-                if !cfg.reactions || paused {
+                if !cfg.reactions || paused || !IN_GAME.load(Ordering::Relaxed) {
                     continue;
                 }
                 last_activity = Instant::now();
@@ -588,6 +599,11 @@ fn remark(cfg: &Config, data_dir: &std::path::Path, mem: &crate::crew::Memory, s
     if text == NOTHING_ON_IT {
         return Ok(String::new());
     }
+    // The game may have closed while the brain was thinking.
+    if !IN_GAME.load(Ordering::Relaxed) {
+        return Ok(String::new());
+    }
+    tracing::info!("companion: spoke up unprompted");
     log_line("ai", &text);
     match audio {
         Some((pcm, rate)) => play_voice(cfg, &pcm, rate, stop)?,
@@ -1617,6 +1633,26 @@ pub fn save_settings(data_dir: &std::path::Path, s: &Settings) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    /// She only speaks up by herself in the 'verse: not at the main menu or while it loads.
+    #[test]
+    fn in_the_verse_only_when_the_game_says_so() {
+        use crate::{fields_gen::id, snapshot::Snapshot, wire::Value};
+        let with = |state: Option<u8>, ship: bool| {
+            let mut s = Snapshot::empty();
+            if let Some(v) = state {
+                s.put(id::GAME_STATE, Value::U8(v));
+            }
+            s.put(id::VEH_PRESENT, Value::Bool(ship));
+            super::in_the_verse(&s)
+        };
+        assert!(with(Some(3), false), "on foot in the 'verse");
+        assert!(!with(Some(1), true), "main menu");
+        assert!(!with(Some(2), true), "loading");
+        assert!(!with(None, false));
+        assert!(with(None, true));
+        assert!(!super::in_the_verse(&Snapshot::empty()), "no game at all");
+    }
+
     /// Nothing about the pilot's flying goes to a cloud brain until the pilot turns it on.
     #[test]
     fn a_cloud_brain_hears_nothing_of_the_flying_by_default() {
