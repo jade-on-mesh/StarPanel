@@ -95,6 +95,8 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
 
 ## Coming next (on main, not in a release yet)
 
+- **More radio stations.** HCN's five stations join The People's Radio, with HCN's permission ([hcnradio.com](https://www.hcnradio.com/)): HCN Radio One and Two, Investigative, Beats and Classical. Touch a logo along the bottom of the RADIO page (swipe for more), or say "play HCN 1" or "play TPR", to *computer* or your companion. "Play the radio" is still The People's Radio. StarScreen now plays AAC streams as well as MP3, so more stations of your own work too.
+- **The song's cover first.** The RADIO page shows the song's cover whenever there is one, and the station's logo only when there isn't. Covers are sharper too, and the song's name is bigger.
 - **Rock calculator.** On OPS in mining mode, the keypad now takes a rock's mass and resistance as well as its signature, and says whether your laser breaks it, breaks it with a gadget (and which), or how many lasers like yours it takes. It works from the laser you set up, or your ship's own; *Laser* picks another. A community estimate: CIG never published the sums.
 - **Plan a route through a location map.** *Route* on the location map: tick the cards and fuses you have, where you come in and up to five places to go, and get the shortest run that opens every door on it, step by step, with a stop at a card printer or for fuses where you'll need them. It says so when something's in the way that nothing there gets you past. *Show it on the map* draws it. (Not on the small CYD panels.) Ruin Station's three vault doors and their own cards are on the map now too.
 - **Timers, a page of its own.** *TIMERS* has everything you're waiting on, soonest first: your contract's clock, refinery orders and your timers (they were on Mission, OPS and PERF). *New timer* starts one from the panel; tap one twice to end it. Say "show timers".
@@ -699,7 +701,7 @@ install, nothing leaves your PC): say the wake word and a command.
   nav mode / combat mode / quantum mode / decouple / night vision / request landing / call ATC / hail (or hail target) / flight ready / ping*
 - *computer, status report*: hull, shields, fuel and location, spoken
 - *computer, battle stations* (or *red alert*): combat on your main panel, systems on the next
-- *computer, play the radio*, *stop the radio*, *turn it up*, *turn it down*: see [Radio](#radio)
+- *computer, play the radio*, *play TPR*, *play HCN 1*, *stop the radio*, *turn it up*, *turn it down*: see [Radio](#radio)
 - *computer, stop listening* or *computer, voice control off*: it says "Voice recognition off." and every command is ignored until *computer, voice control on* or *computer, start listening*
 
 Commands that set a state are skipped when the ship is already in it (no gear up when you said
@@ -751,18 +753,35 @@ parts follow the game's own animations at the game's speed.
 
 ## Radio
 
-**Options › Radio** plays an internet radio station, The People's Radio of Levski by default, through
-your PC's sound output or the speaker of a panel that has one (CrowPanel 3.5", CYD 2.8" and 4"). Say
-*computer, play the radio*, *stop the radio*, *turn it up* / *turn the radio up* or *turn it down* /
-*turn the radio down*. The companion announces it ("Now playing The People's Radio."), the radio
-dips while the companion talks, and the panels show each new track. While it plays, a **RADIO**
-page joins the panels' pages and comes up on one of them: the station, the track, its cover (the one
-the station's web player shows for the track (The People's Radio's, from its StreamingPulse player),
-else the one the station sends for the track on a Shoutcast 2 server, else the station's own picture
-for the stream, else the album's from Apple's public search by artist and title, else the station's logo) and the music's waveform in
-step with the speakers, with Stop and volume buttons. StarScreen decodes the stream
-(Shoutcast or Icecast MP3) on your PC; a panel gets it as 16 kHz audio over its link. Any other
-MP3 station's address can go in the **Station** box.
+The **RADIO** page and **Options › Radio** play internet radio through your PC's sound output or the
+speaker of a panel that has one (CrowPanel 3.5", CYD 2.8" and 4"). Six stations are in:
+
+| Station | In the 'verse | Say |
+|---|---|---|
+| [The People's Radio](https://thepeoplesradio.space) | 1337.0 | *play TPR*, *play The People's Radio*, or just *play the radio* |
+| HCN Radio One | 305.5 | *play HCN 1* |
+| HCN Radio Two | 315.0 | *play HCN 2* |
+| HCN Investigative | 319.7 | *play HCN Investigative* |
+| HCN Beats | 320.0 | *play HCN Beats* |
+| HCN Classical | 317.9 | *play HCN Classical* |
+
+HCN's stations and logos are here with HCN's permission: [hcnradio.com](https://www.hcnradio.com/).
+
+Touch a station's logo at the bottom of the RADIO page (swipe the row for more), click it in the app,
+or say it after *computer* or to your companion. *Put on*, *tune to* and *switch to* work like
+*play*, and so do the frequencies (*tune to 305.5*). *Play the radio* always means The People's
+Radio; the Play button starts the station you had last. *Stop the radio*, *turn it up* and *turn it
+down* do as they say, and the radio dips while the companion talks. (The small CYD panels show the
+stations by name: they have no memory for pictures.)
+
+The page shows the station, the track, the music's waveform in step with the speakers, and the
+song's cover: the one the station shows for it, else the album's from Apple's public search by artist
+and title. Only when there's no cover does it show the station's logo.
+
+StarScreen decodes the stream (Shoutcast or Icecast; MP3, AAC and AAC+) on your PC; a panel with a
+speaker gets it as 16 kHz audio over its link. The address of any other station can go in **A station
+of your own**: it joins the row, and *play the radio* then plays it. Song requests go to The People's
+Radio, whatever is playing.
 
 ## Voice companion
 

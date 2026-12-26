@@ -77,6 +77,7 @@ mod lore;
 mod lorebook;
 mod loot;
 mod radio;
+mod stations;
 mod themes;
 mod wifi;
 mod wing;
@@ -681,7 +682,12 @@ async fn main() -> Result<()> {
                         "wave" => {
                             tracing::info!("radio: waveform style now {}", radio::next_wave(&dd));
                         }
-                        _ => {}
+                        // A logo touched: "station_3", by its place in the list.
+                        _ => {
+                            if let Some(k) = op.strip_prefix("station_").and_then(|k| k.parse().ok()) {
+                                radio::play_station(&dd, stations::at(k));
+                            }
+                        }
                     }
                     (req.reply)(1);
                     continue;
@@ -1640,10 +1646,17 @@ async fn main() -> Result<()> {
                 match cmd {
                     voice::Cmd::Takeoff => do_takeoff(takeoff.ask(&live, now), &act_tx),
                     voice::Cmd::StopListening | voice::Cmd::Resume => {}
-                    voice::Cmd::Radio(0) => {
+                    voice::Cmd::Radio(0) | voice::Cmd::Station(_) => {
+                        let station = match cmd {
+                            voice::Cmd::Station(i) => stations::STATIONS.get(i as usize).map(|s| (i as usize, s.key)),
+                            _ => None,
+                        };
                         // The companion has just said it's putting the radio on: no second line.
                         if !from_companion {
-                            let line = crew::pick(&data_dir, "radio", radio::ANNOUNCE);
+                            let line = match station {
+                                Some((i, key)) => crew::pick(&data_dir, &format!("radio_{key}"), &stations::ANNOUNCE[i]),
+                                None => crew::pick(&data_dir, "radio", radio::ANNOUNCE),
+                            };
                             match &companion {
                                 Some(c) => {
                                     let _ = c.tx.send(companion::Req::Line(line));
@@ -1651,7 +1664,10 @@ async fn main() -> Result<()> {
                                 None => v.say(line),
                             }
                         }
-                        radio::play(&data_dir);
+                        match station {
+                            Some((_, key)) => radio::play_station(&data_dir, key),
+                            None => radio::play_default(&data_dir),
+                        }
                     }
                     voice::Cmd::GearBelow(h) => {
                         let line = if voice::already(&live, fields_gen::id::GEAR, true) {
@@ -2302,6 +2318,17 @@ async fn main() -> Result<()> {
         if args.landing_guide {
             landing.publish(&live, &mut snap);
         }
+        {
+            let names = stations::names(radio::HAS_OWN.load(std::sync::atomic::Ordering::Relaxed));
+            let at = radio::AT.load(std::sync::atomic::Ordering::Relaxed);
+            let a = crate::wire::truncate_utf8(&names, 63).to_owned();
+            let b = crate::wire::truncate_utf8(&names[a.len()..], 63).to_owned();
+            snap.put(fields_gen::id::RADIO_STATIONS, wire::Value::Str(a));
+            snap.put(fields_gen::id::RADIO_STATIONS2, if b.is_empty() { wire::Value::Absent } else { wire::Value::Str(b) });
+            snap.put(fields_gen::id::RADIO_STATION_AT, wire::Value::U8(at));
+            snap.put(fields_gen::id::RADIO_FREQ, stations::STATIONS.get(at as usize).map_or(wire::Value::Absent, |s| wire::Value::Str(s.freq.into())));
+        }
+        published.planet[15] = Some(stations::SHEET.clone());
         snap.put(fields_gen::id::RADIO_WAVE_STYLE, wire::Value::U8(radio::wave_style()));
         snap.put(fields_gen::id::RADIO_EQ, radio::eq_now().map_or(wire::Value::Absent, wire::Value::Str));
         match radio::wave_now() {

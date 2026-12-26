@@ -643,6 +643,14 @@ pub mod id {
     pub const RADIO_WAVE_BANDS: u16 = 0x130E;
     /// The radio's 32-band equaliser at the speakers now: 32 levels '0' to 'o', 40 Hz to 16 kHz (style 2)
     pub const RADIO_EQ: u16 = 0x130F;
+    /// The stations to pick from, by their short names: "TPR|HCN 1|..."
+    pub const RADIO_STATIONS: u16 = 0x1310;
+    /// The rest of a list too long for radio_stations
+    pub const RADIO_STATIONS2: u16 = 0x1311;
+    /// The station picked, by its place in the list
+    pub const RADIO_STATION_AT: u16 = 0x1312;
+    /// Its frequency in the 'verse ("305.5")
+    pub const RADIO_FREQ: u16 = 0x1313;
     /// 0 not checked, 1 checking, 2 up to date, 3 update available, 4 downloading, 5 installing, 6 failed
     pub const UPD_STATE: u16 = 0x1400;
     /// Newest release, e.g. 0.2.1
@@ -1551,6 +1559,10 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x130D, "radio_wave_style", Ty::U8),
     (0x130E, "radio_wave_bands", Ty::Str),
     (0x130F, "radio_eq", Ty::Str),
+    (0x1310, "radio_stations", Ty::Str),
+    (0x1311, "radio_stations2", Ty::Str),
+    (0x1312, "radio_station_at", Ty::U8),
+    (0x1313, "radio_freq", Ty::Str),
     (0x1400, "upd_state", Ty::U8),
     (0x1401, "upd_latest", Ty::Str),
     (0x1402, "upd_bridge", Ty::Str),

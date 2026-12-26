@@ -173,6 +173,17 @@ contributors under the Creative Commons Attribution-ShareAlike 4.0 licence
 (https://creativecommons.org/licenses/by-sa/4.0/). It is fetched on demand, not shipped with
 StarScreen.
 
+## Radio stations
+
+The People's Radio (https://thepeoplesradio.space) and HCN Radio (https://www.hcnradio.com/): their
+names, logos (`bridge/assets/stations`) and streams belong to them and are used with their
+permission. They aren't covered by StarScreen's licence.
+
+## rusty_aac (AAC decoding for the radio)
+
+https://github.com/Remade-With-Rust/remade_ffmpeg_rs, Apache License 2.0
+(https://www.apache.org/licenses/LICENSE-2.0).
+
 ## rustls and webpki-roots (voice companion connection to ElevenLabs Agents)
 
 rustls is licensed under Apache-2.0, ISC or MIT. webpki-roots is licensed under

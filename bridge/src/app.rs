@@ -730,6 +730,13 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             None => respond(&stream, "404 Not Found", "text/plain", b""),
         };
     }
+    // A radio station's logo.
+    if req.method == "GET" && req.path.starts_with("/station/") {
+        return match crate::stations::by_key(req.path.trim_start_matches("/station/").trim_end_matches(".jpg")) {
+            Some(s) => respond(&stream, "200 OK", "image/jpeg", s.logo),
+            None => respond(&stream, "404 Not Found", "text/plain", b""),
+        };
+    }
     // Stream overlays: their own key, which only opens these.
     if let Some(kind) = req.path.strip_prefix("/overlay/").filter(|_| req.method == "GET") {
         if req.param("k").as_deref() != Some(crate::overlay::key(&data_dir()).as_str()) {
@@ -1522,15 +1529,23 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             let r = crate::radio::load(&data_dir());
             let playing = crate::radio::PLAYING.load(std::sync::atomic::Ordering::Relaxed);
             json_ok(&stream, &json!({
-                "url": r.url, "name": r.name, "output": r.output, "volume": r.volume, "wave": r.wave, "playing": playing,
+                "url": r.url, "name": crate::radio::STATION.lock().expect("radio").clone(), "station": r.current(), "own": r.has_own(),
+                "stations": crate::stations::STATIONS.iter().map(|s| json!({"key": s.key, "short": s.short, "name": s.name, "freq": s.freq})).collect::<Vec<_>>(), "output": r.output, "volume": r.volume, "wave": r.wave, "playing": playing,
                 "title": crate::radio::TITLE.lock().expect("radio").clone(), "error": crate::radio::ERROR.lock().expect("radio").clone(),
             }))
         }
         ("POST", "/api/radio") => {
             let mut r = crate::radio::load(&data_dir());
+            let (was, mut retune) = (r.output.clone(), false);
             if let Some(v) = body["url"].as_str() {
                 let v = v.trim();
-                r.url = if v.is_empty() { crate::radio::DEFAULT_URL.into() } else { v.to_owned() };
+                let v = if v.is_empty() { crate::radio::DEFAULT_URL } else { v };
+                // An address of your own typed in: that's the station now. Taken out: back to The People's Radio.
+                if r.url != v {
+                    r.url = v.to_owned();
+                    r.station = if r.has_own() { crate::stations::OWN.into() } else { String::new() };
+                    retune = true;
+                }
             }
             if let Some(v) = body["output"].as_str() {
                 r.output = if v == "panel" { "panel".into() } else { "windows".into() };
@@ -1541,14 +1556,16 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             if let Some(v) = body["wave"].as_str() {
                 r.wave = match v { "fine" | "eq" => v.into(), _ => "bars".into() };
             }
+            retune |= r.output != was;
             crate::radio::save(&data_dir(), &r)?;
             crate::radio::VOLUME.store(r.volume, std::sync::atomic::Ordering::Relaxed);
             let playing = crate::radio::PLAYING.load(std::sync::atomic::Ordering::Relaxed);
             match body["op"].as_str() {
+                Some("play") if body["station"].is_string() => crate::radio::play_station(&data_dir(), body["station"].as_str().unwrap_or("")),
                 Some("play") => crate::radio::play(&data_dir()),
                 Some("stop") => crate::radio::stop(),
                 // A new station or output takes effect at once if it's playing.
-                _ if playing && (body["url"].is_string() || body["output"].is_string()) => crate::radio::play(&data_dir()),
+                _ if playing && retune => crate::radio::play(&data_dir()),
                 _ => {}
             }
             json_ok(&stream, &json!({"ok": true}))

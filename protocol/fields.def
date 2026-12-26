@@ -364,6 +364,10 @@
 0x130D  radio_wave_style     u8      The radio page's waveform: 0 bars, 1 fine (like a DJ deck: the last 4 s, lows, mids and highs), 2 a 32-band graphic equaliser
 0x130E  radio_wave_bands     str     For the fine waveform: "<first bar>,<low mid high>..." for the next 18 bars (each '0' to 'o')
 0x130F  radio_eq             str     The radio's 32-band equaliser at the speakers now: 32 levels '0' to 'o', 40 Hz to 16 kHz (style 2)
+0x1310  radio_stations       str     The stations to pick from, by their short names: "TPR|HCN 1|..."
+0x1311  radio_stations2      str     The rest of a list too long for radio_stations
+0x1312  radio_station_at     u8      The station picked, by its place in the list
+0x1313  radio_freq           str     Its frequency in the 'verse ("305.5")
 
 # --- updates: new releases on GitHub for the bridge and panel firmware -------------------------
 0x1400  upd_state            u8      0 not checked, 1 checking, 2 up to date, 3 update available, 4 downloading, 5 installing, 6 failed

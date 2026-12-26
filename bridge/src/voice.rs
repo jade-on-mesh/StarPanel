@@ -43,6 +43,8 @@ pub enum Cmd {
     Resume,
     /// The radio: 0 play, 1 stop, 2 louder, 3 quieter.
     Radio(u8),
+    /// A station by its place in stations.rs's list.
+    Station(u8),
     /// Gear down once the ground is less than this many metres below.
     GearBelow(u32),
     /// Missile mode, then launch at what's locked.
@@ -419,7 +421,7 @@ fn build_phrases(grammar: bool) -> Vec<(&'static str, Cmd)> {
         (&["stay alive", "keep me alive", "stay alive on", "keep alive", "don't log me out", "anti idle on"], StayAlive(true)),
         (&["cancel stay alive", "stay alive off", "stop staying alive", "keep alive off", "anti idle off", "i'm back"], StayAlive(false)),
         (&["panic mode", "panic", "dump countermeasures", "dump everything", "break lock"], Panic),
-        (&["play some music", "put some music on", "music on", "play radio", "play the people's radio", "put the radio on", "put on the radio", "start the radio", "radio please"], Radio(0)),
+        (&["play some music", "put some music on", "music on", "play radio", "put the radio on", "put on the radio", "start the radio", "radio please"], Radio(0)),
         (&["stop the music", "music off"], Radio(1)),
         (&["radio louder", "music louder"], Radio(2)),
         (&["radio quieter", "radio softer", "music quieter"], Radio(3)),
@@ -434,6 +436,12 @@ fn build_phrases(grammar: bool) -> Vec<(&'static str, Cmd)> {
     // "Lower landing gear below four hundred meters": the gear comes down on the way down.
     for (p, h) in GEAR_BELOW.iter() {
         v.push((p.as_str(), GearBelow(*h)));
+    }
+    // "Play TPR", "play HCN 1".
+    for (p, i) in crate::stations::PHRASES.iter() {
+        if !v.iter().any(|(q, _)| q == p) {
+            v.push((p.as_str(), Station(*i)));
+        }
     }
     // The catalog (assets/voice_catalog.txt), its numbered watches, then the game's own actions
     // by the names its options show: each phrase only once, the built-in meaning first.
@@ -517,6 +525,10 @@ pub fn command_by_text(text: &str, wake: &str) -> Option<(&'static str, Cmd)> {
     let t = fold(text, wake);
     if let Some(hit) = phrases().into_iter().find(|(p, _)| *p == t) {
         return Some(hit);
+    }
+    // A station, however its name was written down: "play H.C.N. one", "tune in to 319.7".
+    if let Some(i) = crate::stations::asked(&t) {
+        return Some(("a radio station", Cmd::Station(i)));
     }
     // A song request: "tell the people's radio to play daft punk", "play neural link on the radio".
     if let Some(song) = radio_request_text(&t) {
@@ -612,7 +624,7 @@ pub fn companion_commands() -> Vec<&'static str> {
     let mut seen: Vec<Cmd> = Vec::new();
     let mut out = Vec::new();
     for (p, c) in phrases() {
-        let ok = matches!(c, Cmd::Radio(_) | Cmd::RadioRequest(_) | Cmd::Action { .. } | Cmd::Page(_) | Cmd::BattleStations | Cmd::Locate | Cmd::LaunchMissile | Cmd::StayAlive(_) | Cmd::Panic | Cmd::Hold { .. } | Cmd::AbortJump | Cmd::Jump | Cmd::Takeoff);
+        let ok = matches!(c, Cmd::Radio(_) | Cmd::Station(_) | Cmd::RadioRequest(_) | Cmd::Action { .. } | Cmd::Page(_) | Cmd::BattleStations | Cmd::Locate | Cmd::LaunchMissile | Cmd::StayAlive(_) | Cmd::Panic | Cmd::Hold { .. } | Cmd::AbortJump | Cmd::Jump | Cmd::Takeoff);
         if ok && !seen.contains(&c) {
             seen.push(c);
             out.push(p);
@@ -1293,7 +1305,7 @@ mod tests {
         assert!(matches!(command_by_text("gimbal lock", "computer").map(|c| c.1), Some(Cmd::Action { action: "v_weapon_gimbals_state_toggle", want: Some(true), .. })));
         assert!(matches!(command_by_text("gimbal", "computer").map(|c| c.1), Some(Cmd::Action { action: "v_weapon_gimbals_state_toggle", want: Some(true), .. })));
         assert!(matches!(command_by_text("Could you raise the shields for me, please?", "computer").map(|c| c.1), Some(Cmd::Action { action: "v_power_toggle_shields", want: Some(true), .. })));
-        for t in ["please play some music", "Play radio.", "Put on the radio", "play the People's Radio"] {
+        for t in ["please play some music", "Play radio.", "Put on the radio"] {
             assert_eq!(command_by_text(t, "computer").map(|c| c.1), Some(Cmd::Radio(0)), "{t}");
         }
         assert_eq!(command_by_text("Stay alive.", "computer").map(|c| c.1), Some(Cmd::StayAlive(true)));
@@ -1306,6 +1318,11 @@ mod tests {
         assert!(matches!(command_by_text("prepare to jump", "computer").map(|c| c.1), Some(Cmd::Action { action: "v_set_quantum_mode", .. })));
         assert!(matches!(command_by_text("exit seat", "computer").map(|c| c.1), Some(Cmd::Hold { action: "pl_exit", .. })));
         assert_eq!(command_by_text("abort jump", "computer").map(|c| c.1), Some(Cmd::AbortJump));
+        for (t, i) in [("Play TPR.", 0), ("Play T.P.R.", 0), ("Play The People's Radio", 0), ("Play HCN 1", 1), ("Could you play H.C.N. One please?", 1), ("Computer, play HCN Radio Two", 2), ("Tune to 319.7", 3), ("play HCN Beats", 4), ("Play HCN Classical.", 5)] {
+            assert_eq!(command_by_text(t, "computer").map(|c| c.1), Some(Cmd::Station(i)), "{t}");
+        }
+        assert!(matches!(command_by_text("play daft punk on the radio", "computer").map(|c| c.1), Some(Cmd::RadioRequest(_))));
+        assert!(companion_commands().contains(&"play tpr") && companion_commands().contains(&"play hcn 1"));
         assert_eq!(command_by_text("tell me about the people's radio", "computer"), None);
         assert!(companion_commands().contains(&"play the radio"));
         assert!(!companion_commands().contains(&"stop listening"));

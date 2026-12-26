@@ -325,6 +325,10 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_RADIO_WAVE_STYLE       0x130D  /* u8: The radio page's waveform: 0 bars, 1 fine (like a DJ deck: the last 4 s, lows, mids and highs), 2 a 32-band graphic equaliser */
 #define VF_RADIO_WAVE_BANDS       0x130E  /* str: For the fine waveform: "<first bar>,<low mid high>..." for the next 18 bars (each '0' to 'o') */
 #define VF_RADIO_EQ               0x130F  /* str: The radio's 32-band equaliser at the speakers now: 32 levels '0' to 'o', 40 Hz to 16 kHz (style 2) */
+#define VF_RADIO_STATIONS         0x1310  /* str: The stations to pick from, by their short names: "TPR|HCN 1|..." */
+#define VF_RADIO_STATIONS2        0x1311  /* str: The rest of a list too long for radio_stations */
+#define VF_RADIO_STATION_AT       0x1312  /* u8: The station picked, by its place in the list */
+#define VF_RADIO_FREQ             0x1313  /* str: Its frequency in the 'verse ("305.5") */
 #define VF_UPD_STATE              0x1400  /* u8: 0 not checked, 1 checking, 2 up to date, 3 update available, 4 downloading, 5 installing, 6 failed */
 #define VF_UPD_LATEST             0x1401  /* str: Newest release, e.g. 0.2.1 */
 #define VF_UPD_BRIDGE             0x1402  /* str: This bridge's version */
@@ -619,5 +623,5 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_UTHEME_BOOT            0x1B66  /* i32: The logo (or the words below) fades in at power-up: bit 0 on your theme, bit 1 on every theme */
 #define VF_UTHEME_BOOT_TEXT       0x1B67  /* str: Shown under the logo, or alone on panels that take no pictures (your org's name) */
 
-#define VMFD_FIELD_COUNT 612
+#define VMFD_FIELD_COUNT 616
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

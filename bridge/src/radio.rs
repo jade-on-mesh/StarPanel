@@ -1,5 +1,5 @@
-//! The radio: an internet (Shoutcast/Icecast MP3) station, The People's Radio of Levski by default,
-//! played through this PC's speakers or a panel's own speaker. "Computer, play the radio", "stop the
+//! The radio: an internet (Shoutcast/Icecast, MP3 or AAC) station, The People's Radio of Levski by
+//! default (stations.rs has the others), played through this PC's speakers or a panel's own speaker. "Computer, play the radio", "stop the
 //! radio", "turn it up", "turn it down". It turns itself down while the companion talks.
 //!
 //! The bridge decodes the stream here. For a panel it is mixed down to 16 kHz mono and sent as
@@ -43,6 +43,23 @@ pub struct Settings {
     /// the stream it was set for.
     pub player: String,
     pub player_channel: String,
+    /// The station picked last (stations.rs's key, or "own" for the address above): what Play starts.
+    pub station: String,
+}
+
+impl Settings {
+    /// Whether the address is one you set yourself.
+    pub fn has_own(&self) -> bool {
+        self.url != DEFAULT_URL && !self.url.is_empty()
+    }
+    /// The station Play starts: the one picked last, else your own, else The People's Radio.
+    pub fn current(&self) -> &'static str {
+        match crate::stations::by_key(&self.station) {
+            Some(s) => s.key,
+            None if self.has_own() => crate::stations::OWN,
+            None => crate::stations::STATIONS[0].key,
+        }
+    }
 }
 
 impl Default for Settings {
@@ -56,6 +73,7 @@ impl Default for Settings {
             wave: "bars".into(),
             player: DEFAULT_PLAYER.into(),
             player_channel: DEFAULT_PLAYER_CHANNEL.into(),
+            station: String::new(),
         }
     }
 }
@@ -84,10 +102,14 @@ pub fn load(data_dir: &Path) -> Settings {
 fn load_file(data_dir: &Path) -> Settings {
     let s: Settings = std::fs::read(settings_file(data_dir)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     VOLUME.store(s.volume.min(100), Ordering::Relaxed);
+    AT.store(crate::stations::place(s.current()), Ordering::Relaxed);
+    HAS_OWN.store(s.has_own(), Ordering::Relaxed);
     s
 }
 
 pub fn save(data_dir: &Path, s: &Settings) -> Result<()> {
+    AT.store(crate::stations::place(s.current()), Ordering::Relaxed);
+    HAS_OWN.store(s.has_own(), Ordering::Relaxed);
     WAVE_FINE.store(s.wave == "fine", Ordering::Relaxed);
     WAVE_EQ.store(s.wave == "eq", Ordering::Relaxed);
     std::fs::create_dir_all(data_dir)?;
@@ -350,18 +372,35 @@ fn picture(agent: &ureq::Agent, url: &str) -> Option<crate::planet::PlanetTex> {
     decode_art(&bytes)
 }
 
-fn decode_art(bytes: &[u8]) -> Option<crate::planet::PlanetTex> {
+/// The middle square of a picture, `n` pixels across, each the average of those it stands for.
+pub fn square(px: &[u16], w: usize, h: usize, n: usize) -> Vec<u16> {
+    let side = w.min(h);
+    let (x0, y0) = ((w - side) / 2, (h - side) / 2);
+    let mut out = Vec::with_capacity(n * n);
+    for y in 0..n {
+        let (ya, yb) = (y * side / n, ((y + 1) * side / n).max(y * side / n + 1));
+        for x in 0..n {
+            let (xa, xb) = (x * side / n, ((x + 1) * side / n).max(x * side / n + 1));
+            let (mut r, mut g, mut b, mut c) = (0u32, 0u32, 0u32, 0u32);
+            for sy in ya..yb {
+                for p in &px[(y0 + sy) * w + x0 + xa..(y0 + sy) * w + x0 + xb] {
+                    r += u32::from(p >> 11);
+                    g += u32::from(p >> 5 & 63);
+                    b += u32::from(p & 31);
+                    c += 1;
+                }
+            }
+            out.push((((r + c / 2) / c) << 11 | ((g + c / 2) / c) << 5 | ((b + c / 2) / c)) as u16);
+        }
+    }
+    out
+}
+
+pub fn decode_art(bytes: &[u8]) -> Option<crate::planet::PlanetTex> {
     let (w, h, px) = crate::placepics::to_rgb565(bytes).ok()?;
     // Square, the middle of it, ART_SIZE across.
     let (w, h) = (w as usize, h as usize);
-    let side = w.min(h);
-    let (x0, y0) = ((w - side) / 2, (h - side) / 2);
-    let mut out = vec![0u16; ART_SIZE * ART_SIZE];
-    for y in 0..ART_SIZE {
-        for x in 0..ART_SIZE {
-            out[y * ART_SIZE + x] = px[(y0 + y * side / ART_SIZE) * w + x0 + x * side / ART_SIZE];
-        }
-    }
+    let out = square(&px, w, h, ART_SIZE);
     // Numbered on from the clock, not from 1: a panel that kept a cover from before StarScreen
     // restarted must never take a new cover's number for the old one (it showed the wrong cover).
     static BASE: std::sync::LazyLock<u64> = std::sync::LazyLock::new(|| {
@@ -418,8 +457,9 @@ fn station_art(agent: &ureq::Agent, base: &str, which: &str) -> Option<crate::pl
 }
 
 /// Finds the art for each new title (in the background): the station's own cover for the track,
-/// else the station's picture for the stream, else the album's from Apple's search, else the logo.
-fn art_for(title: String, s: &Settings) {
+/// else the album's from Apple's search, else the station's logo.
+fn art_for(title: String, s: &Settings, run: u64) {
+    let built_in = crate::stations::by_key(&s.station).map(|b| b.logo);
     let (logo, url) = (s.logo.clone(), s.url.clone());
     // The web player goes with the stream it was set for (the default station's, unless changed).
     let player = (!s.player.is_empty() && (s.url == DEFAULT_URL || s.player != DEFAULT_PLAYER)).then(|| (s.player.clone(), s.player_channel.clone()));
@@ -432,7 +472,7 @@ fn art_for(title: String, s: &Settings) {
         if player.is_some() || base.is_some() {
             for wait in [1500u64, 6000, 8000] {
                 std::thread::sleep(Duration::from_millis(wait));
-                if *TITLE.lock().expect("radio") != title {
+                if *TITLE.lock().expect("radio") != title || RUN.load(Ordering::Relaxed) != run {
                     return;
                 }
                 pic = player.as_ref().and_then(|(p, c)| player_art(&agent, p, c, &title)).or_else(|| base.as_ref().and_then(|b| station_art(&agent, b, "playingart")));
@@ -441,17 +481,19 @@ fn art_for(title: String, s: &Settings) {
                 }
             }
         }
-        // The station's own picture for the stream comes before Apple's album covers.
+        // A cover of the song comes before any picture of the station's, which is only for when
+        // there's no cover (Jade's call, 2026-12-26).
         let pic = pic
-            .or_else(|| base.as_deref().and_then(|b| station_art(&agent, b, "streamart")))
             .or_else(|| {
                 // The station's own shows have no album: their picture is the station's.
                 let own = station_segment(&title, &STATION.lock().expect("radio"));
                 (!own).then(|| itunes_art(&agent, &title).and_then(|u| picture(&agent, &u))).flatten()
             })
+            .or_else(|| built_in.and_then(decode_art))
+            .or_else(|| base.as_deref().and_then(|b| station_art(&agent, b, "streamart")))
             .or_else(|| (!logo.is_empty()).then(|| picture(&agent, &logo)).flatten());
         // Still the same track?
-        if *TITLE.lock().expect("radio") == title {
+        if *TITLE.lock().expect("radio") == title && RUN.load(Ordering::Relaxed) == run {
             *ART.lock().expect("radio art") = pic.map(std::sync::Arc::new);
         }
     });
@@ -462,9 +504,53 @@ pub fn has_speaker(board: &str) -> bool {
     matches!(board, "crow35" | "cyd28" | "cyd40")
 }
 
+/// For the panels' row of logos: the station picked, by its place in the list, and whether you
+/// have one of your own on it.
+pub static AT: AtomicU8 = AtomicU8::new(0);
+pub static HAS_OWN: AtomicBool = AtomicBool::new(false);
+
+/// Plays the station picked last.
 pub fn play(data_dir: &Path) {
-    let s = load(data_dir);
+    let key = load(data_dir).current();
+    play_station(data_dir, key);
+}
+
+/// "Play the radio": The People's Radio, or the station you set yourself in its place.
+pub fn play_default(data_dir: &Path) {
+    let own = load(data_dir).has_own();
+    play_station(data_dir, if own { crate::stations::OWN } else { crate::stations::STATIONS[0].key });
+}
+
+/// Plays a station by its key, and keeps it as the one Play starts.
+pub fn play_station(data_dir: &Path, key: &str) {
+    AT.store(crate::stations::place(key), Ordering::Relaxed);
+    let mut s = load(data_dir);
+    if s.station != key {
+        s.station = key.to_owned();
+        let _ = save(data_dir, &s);
+    }
     let run = RUN.fetch_add(1, Ordering::Relaxed) + 1;
+    let logo = match crate::stations::by_key(key) {
+        Some(b) => {
+            s.url = b.url.into();
+            s.name = b.name.into();
+            decode_art(b.logo)
+        }
+        None => {
+            // Your own station: no logo of ours for it.
+            if s.name == DEFAULT_NAME {
+                s.name = String::new();
+            }
+            if s.logo == DEFAULT_LOGO {
+                s.logo = String::new();
+            }
+            None
+        }
+    };
+    // Nothing of the station before stays up while this one tunes in.
+    TITLE.lock().expect("radio").clear();
+    *STATION.lock().expect("radio") = s.name.clone();
+    *ART.lock().expect("radio art") = logo.map(std::sync::Arc::new);
     PLAYING.store(true, Ordering::Relaxed);
     TO_PANEL.store(s.output == "panel", Ordering::Relaxed);
     ERROR.lock().expect("radio").clear();
@@ -849,29 +935,96 @@ impl Down {
     }
 }
 
+/// The stream's decoder: MP3, or AAC in ADTS frames (plain AAC and AAC+, which HCN sends).
+enum Kind {
+    Mp3(Box<nanomp3_core::Decoder>, Vec<i16>),
+    Aac(Box<rusty_aac::AacDecoder>),
+}
+
+struct Dec {
+    kind: Kind,
+    channels: usize,
+    rate: u32,
+}
+
+impl Dec {
+    fn new(aac: bool) -> Dec {
+        let kind = if aac { Kind::Aac(Box::new(rusty_aac::AacDecoder::new())) } else { Kind::Mp3(Box::new(nanomp3_core::Decoder::new()), vec![0i16; nanomp3_core::MAX_SAMPLES_PER_FRAME]) };
+        Dec { kind, channels: 2, rate: 44100 }
+    }
+
+    /// The next frame of `b` into `pcm` (interleaved; empty when those bytes held no sound): the
+    /// bytes used, or none until more of the stream is in.
+    fn next(&mut self, b: &[u8], pcm: &mut Vec<i16>) -> Option<usize> {
+        pcm.clear();
+        match &mut self.kind {
+            Kind::Mp3(d, buf) => {
+                // Enough for the decoder to see whole frames.
+                if b.len() <= 8192 {
+                    return None;
+                }
+                let (used, r) = d.decode(b, buf);
+                if let Ok(i) = r {
+                    self.channels = i.channels.num() as usize;
+                    self.rate = i.sample_rate;
+                    pcm.extend_from_slice(&buf[..i.samples_produced * self.channels]);
+                }
+                Some(used.max(1))
+            }
+            Kind::Aac(d) => {
+                // A stream starts anywhere in a frame: a frame is one that the next one follows.
+                if b.len() < 9 {
+                    return None;
+                }
+                let Some(len) = rusty_aac::parse_adts(b).ok().map(|h| h.frame_length).filter(|&l| l > 7) else {
+                    return Some(1 + b[1..].iter().position(|&x| x == 0xFF).unwrap_or(b.len() - 1));
+                };
+                if b.len() < len + 2 {
+                    return None;
+                }
+                if b[len] != 0xFF || b[len + 1] & 0xF6 != 0xF0 {
+                    return Some(1);
+                }
+                match d.decode(&b[..len], None) {
+                    Ok(f) if f.channels > 0 => {
+                        self.channels = f.channels as usize;
+                        self.rate = f.sample_rate as u32;
+                        pcm.extend(f.samples.iter().map(|v| (v.clamp(-1.0, 1.0) * 32767.0) as i16));
+                    }
+                    Ok(_) => {}
+                    Err(e) => tracing::debug!("radio: an AAC frame didn't decode ({e:?})"),
+                }
+                Some(len)
+            }
+        }
+    }
+}
+
 fn stream(s: &Settings, run: u64) -> Result<()> {
     let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(10)).timeout_read(Duration::from_secs(20)).build();
     let resp = agent.get(&s.url).set("Icy-MetaData", "1").set("User-Agent", "StarScreen (github.com/jade-on-mesh/StarScreen)").call()?;
     let metaint: usize = resp.header("icy-metaint").and_then(|v| v.trim().parse().ok()).unwrap_or(0);
     if let Some(ct) = resp.header("content-type") {
-        if !ct.contains("mpeg") && !ct.contains("mp3") {
-            bail!("the station sends {ct}, and StarScreen plays MP3 streams");
+        if !ct.contains("mpeg") && !ct.contains("mp3") && !ct.contains("aac") {
+            bail!("the station sends {ct}, and StarScreen plays MP3 and AAC streams");
         }
     }
+    let aac = resp.header("content-type").is_some_and(|ct| ct.contains("aac"));
     tracing::info!("radio: playing {}", s.url);
-    *STATION.lock().expect("radio") = resp.header("icy-name").map(|n| n.trim().to_owned()).filter(|n| !n.is_empty()).unwrap_or_else(|| s.name.clone());
-    if s.logo.is_empty() {
-        *ART.lock().expect("radio art") = None;
-    } else if ART.lock().expect("radio art").is_none() {
-        art_for(String::new(), &s);
+    // A station of your own goes by the name it gives itself.
+    if crate::stations::by_key(&s.station).is_none() {
+        *STATION.lock().expect("radio") = resp.header("icy-name").map(|n| n.trim().to_owned()).filter(|n| !n.is_empty()).unwrap_or_else(|| s.name.clone());
+        if !s.logo.is_empty() && ART.lock().expect("radio art").is_none() {
+            art_for(String::new(), s, run);
+        }
     }
     LEVELS.lock().expect("radio levels").clear();
     let (mut bars, mut acc) = (0u64, Acc::default());
     ERROR.lock().expect("radio").clear();
     let mut body = resp.into_reader();
     let mut icy = Icy::new(metaint);
-    let mut dec = nanomp3_core::Decoder::new();
-    let mut pcm = vec![0i16; nanomp3_core::MAX_SAMPLES_PER_FRAME];
+    let mut dec = Dec::new(aac);
+    let mut pcm: Vec<i16> = Vec::new();
     let mut mp3: Vec<u8> = Vec::new();
     let mut buf = vec![0u8; 16384];
     let mut out: Option<crate::voiceaudio::Stream> = None;
@@ -883,25 +1036,35 @@ fn stream(s: &Settings, run: u64) -> Result<()> {
         if n == 0 {
             bail!("the station stopped sending");
         }
+        // Stopped, or another station picked, while this waited.
+        if RUN.load(Ordering::Relaxed) != run {
+            break;
+        }
         let mut title = None;
         icy.feed(&buf[..n], &mut mp3, &mut title);
         if let Some(t) = title {
+            let t = crate::stations::tidy_title(&s.station, &t);
             if !t.is_empty() {
                 tracing::info!("radio: {t}");
             }
             if *TITLE.lock().expect("radio") != t {
                 *TITLE.lock().expect("radio") = t.clone();
-                art_for(t, &s);
+                // The last song's cover goes with it: the logo until this one's is found.
+                if let Some(b) = crate::stations::by_key(&s.station) {
+                    *ART.lock().expect("radio art") = decode_art(b.logo).map(std::sync::Arc::new);
+                }
+                art_for(t, s, run);
             }
         }
         // Decode while there's enough for the decoder to see whole frames.
         let mut at = 0;
-        while mp3.len() - at > 8192 {
-            let (used, r) = dec.decode(&mp3[at..], &mut pcm);
-            at += used.max(1);
-            let Ok(info) = r else { continue };
-            let ch = info.channels.num() as usize;
-            let samples = &mut pcm[..info.samples_produced * ch];
+        while let Some(used) = dec.next(&mp3[at..], &mut pcm) {
+            at += used;
+            if pcm.is_empty() {
+                continue;
+            }
+            let (ch, rate) = (dec.channels, dec.rate);
+            let samples = &mut pcm[..];
             let g = gain();
             // The waveform shows the music, whatever the volume: levels from before the gain.
             let shown: Vec<i16> = samples.to_vec();
@@ -912,8 +1075,8 @@ fn stream(s: &Settings, run: u64) -> Result<()> {
                 out = None;
                 // Heard on the panel once its quarter-second buffer and what's on the way have played.
                 let ahead = Duration::from_micros(sent * 1_000_000 / PANEL_RATE as u64).saturating_sub(t0.elapsed());
-                note_levels(&shown, ch, info.sample_rate, ahead + Duration::from_millis(280), &mut bars, &mut acc);
-                down.run(samples, ch, info.sample_rate, &mut mono);
+                note_levels(&shown, ch, rate, ahead + Duration::from_millis(280), &mut bars, &mut acc);
+                down.run(samples, ch, rate, &mut mono);
                 while mono.len() >= PANEL_FRAME {
                     let frame: Vec<u8> = mono.drain(..PANEL_FRAME).map(mulaw).collect();
                     let mut q = PANEL_AUDIO.lock().expect("radio");
@@ -931,11 +1094,11 @@ fn stream(s: &Settings, run: u64) -> Result<()> {
                     }
                 }
             } else {
-                if out.as_ref().is_none_or(|o| o.rate != info.sample_rate || o.channels != ch as u16) {
-                    out = Some(crate::voiceaudio::Stream::open(info.sample_rate, ch as u16)?);
+                if out.as_ref().is_none_or(|o| o.rate != rate || o.channels != ch as u16) {
+                    out = Some(crate::voiceaudio::Stream::open(rate, ch as u16)?);
                 }
                 if let Some(o) = &mut out {
-                    note_levels(&shown, ch, info.sample_rate, o.queued() + Duration::from_millis(samples.len() as u64 * 1000 / (info.sample_rate as u64 * ch as u64)), &mut bars, &mut acc);
+                    note_levels(&shown, ch, rate, o.queued() + Duration::from_millis(samples.len() as u64 * 1000 / (rate as u64 * ch as u64)), &mut bars, &mut acc);
                     o.write(samples)?;
                 }
             }
@@ -958,7 +1121,7 @@ pub fn panel_frames(after: u64) -> (u64, Vec<Vec<u8>>) {
     (end, q.1.iter().skip((from - q.0) as usize).cloned().collect())
 }
 
-/// What the companion says before the station comes on.
+/// What the companion says before the station comes on, when it's just "play the radio".
 pub const ANNOUNCE: &[&str] = &[
     "Now playing The People's Radio.",
     "Here's The People's Radio of Levski.",
@@ -974,6 +1137,35 @@ mod tests {
         let c = super::song_choices(r);
         assert_eq!(c, vec!["The Prodigy - Spitfire (Sj Ocean Tribute Remix)", "The Prodigy - Voodoo People (Jet Remix)"]);
         assert!(super::song_choices("Song queued: X").is_empty());
+    }
+
+    /// A tone through the AAC decoder, starting mid-frame as a stream does, in odd-sized pieces.
+    #[test]
+    fn decodes_aac_from_anywhere() {
+        let tone: Vec<f32> = (0..88200).flat_map(|i| [0.5 * (i as f32 * 440.0 * std::f32::consts::TAU / 44100.0).sin(); 2]).collect();
+        let mut enc = rusty_aac::AacEncoder::new(rusty_aac::AacEncoderConfig { bitrate_bps: 128_000, ..Default::default() });
+        enc.push_pcm(&tone, 2, 44100).unwrap();
+        enc.finish();
+        let mut b = vec![0xFF, 0xF1, 0x12, 0xFF, 0x00, 0x55];
+        while let Ok(p) = enc.next_packet() {
+            b.extend(rusty_aac::write_adts_header(&rusty_aac::AdtsHeader { object_type: 2, sample_rate: 44100, channels: 2, frame_length: 7 + p.data.len(), header_len: 7 }));
+            b.extend_from_slice(&p.data);
+        }
+        let (mut dec, mut held, mut out, mut pcm) = (super::Dec::new(true), Vec::new(), Vec::new(), Vec::new());
+        for piece in b[..].chunks(777) {
+            held.extend_from_slice(piece);
+            let mut at = 0;
+            while let Some(n) = dec.next(&held[at..], &mut pcm) {
+                at += n;
+                out.extend_from_slice(&pcm);
+            }
+            held.drain(..at);
+        }
+        assert_eq!((dec.channels, dec.rate), (2, 44100));
+        assert!(out.len() > 160_000, "{}", out.len());
+        let mid = &out[out.len() / 2..out.len() / 2 + 8820];
+        let rms = (mid.iter().map(|&v| (v as f64).powi(2)).sum::<f64>() / mid.len() as f64).sqrt();
+        assert!((rms - 0.5 * 32767.0 / 2f64.sqrt()).abs() < 600.0, "{rms}");
     }
 
     #[test]
@@ -1000,16 +1192,15 @@ mod tests {
     fn live_waveform() {
         let dd = std::env::temp_dir().join("radiotest");
         std::fs::create_dir_all(&dd).unwrap();
-        std::fs::write(dd.join("radio.json"), r#"{"url":"https://us1.streamingpulse.com/ssl/7058","name":"t","logo":"","output":"panel","volume":60}"#).unwrap();
-        for round in 0..2 {
-            play(&dd);
-            for i in 0..20 {
+        std::fs::write(dd.join("radio.json"), r#"{"output":"panel","volume":60}"#).unwrap();
+        for round in crate::stations::STATIONS.iter().map(|s| s.key).chain(["tpr"]) {
+            play_station(&dd, round);
+            for i in 0..19 {
                 std::thread::sleep(Duration::from_millis(500));
-                let w = wave_now();
-                println!("round {round} t {i}: {:?} err {:?}", w.map(|(ms, s, b)| (ms, s.chars().take(30).collect::<String>(), b)), ERROR.lock().unwrap());
+                if i % 9 == 0 {
+                    println!("{round} {i}: {:?}, {:?}, picture {:?}, {} panel frames, levels {:?}, error {:?}", STATION.lock().unwrap(), TITLE.lock().unwrap(), ART.lock().unwrap().as_ref().map(|a| if crate::stations::by_key(round).and_then(|b| decode_art(b.logo)).is_some_and(|l| l.px == a.px) { "the logo" } else { "a cover" }), PANEL_AUDIO.lock().unwrap().0, wave_now().map(|w| w.1.chars().skip(5).take(24).collect::<String>()), ERROR.lock().unwrap());
+                }
             }
-            stop();
-            std::thread::sleep(Duration::from_secs(2));
         }
     }
 

@@ -572,12 +572,12 @@
   "cp.sound.note": "Played on this PC through a filter; the waveform on the panels follows it.",
   "cp.how": "When it asks you something, just answer: it listens for a few seconds without the wake word or the talk key, and the conversation goes on for as long as you both keep it going. Say nothing and it lets it drop. It remembers your conversations, and anything you ask it to (\"remember that I fly for the Wildcats\"), in StarScreen's folder on this PC. Say \"forget that…\" or \"forget everything\". With a model on this PC as its brain, it also knows how the ship is doing and how you've been flying; a cloud brain does only with \"Tell a cloud brain about my flying\" on.",
   "rd.title": "Radio",
-  "rd.lead_html": "An internet radio station on your PC's speakers or a panel's own speaker. Say <i>computer, play the radio</i>, <i>stop the radio</i>, <i>turn it up</i> or <i>turn it down</i> (also <i>turn the radio up</i>, <i>turn the radio down</i>). It turns itself down while the companion talks, and the panels show what's playing.",
+  "rd.lead_html": "Internet radio on your PC's speakers or a panel's own speaker. Touch a station, or say <i>computer, play TPR</i> or <i>play HCN 1</i>. <i>Play the radio</i> puts on The People's Radio; <i>stop the radio</i>, <i>turn it up</i> and <i>turn it down</i> work too. It turns itself down while the companion talks, and the panels show what's playing.",
   "rd.output": "Play through",
   "rd.output.windows": "This PC's sound output",
   "rd.output.panel": "A panel's speaker (CrowPanel 3.5\", CYD 2.8\" and 4\")",
-  "rd.station": "Station",
-  "rd.station.note": "Any Shoutcast or Icecast MP3 stream. Empty: The People's Radio of Levski.",
+  "rd.station": "A station of your own",
+  "rd.station.note": "The address of any Shoutcast or Icecast stream, MP3 or AAC. \"Play the radio\" then plays it. Empty: The People's Radio.",
   "rd.picture": "Radio picture on the panels",
   "rd.wave.bars": "Bars: big, the last second or so",
   "rd.wave.fine": "Fine: like a DJ deck, the last 4 seconds in lows, mids and highs",
@@ -961,5 +961,7 @@
   "rm.k.vaultdoor": "Vault {n} door",
   "rm.k.vaultcard": "Vault {n} card printer",
   "rm.k.cardany": "Card printer",
-  "rm.key_vnoway": "No way on foot found from its card printer"
+  "rm.key_vnoway": "No way on foot found from its card printer",
+  "rd.hcn_html": "HCN's stations are here with HCN's permission: <a href=\"https://www.hcnradio.com/\" target=\"_blank\" rel=\"noopener\">hcnradio.com</a>.",
+  "rd.own": "Your own"
 }

@@ -292,6 +292,7 @@ static void hitring_draw_cb(lv_event_t *e) {
 
 // ---- Page state ----------------------------------------------------------------------------------------
 
+#define RD_STATIONS 16   // the most radio stations shown
 static struct {
     // combat
     lv_obj_t *t_none, *t_body, *t_name, *t_maker, *t_holo, *t_range, *t_close, *t_aspect, *t_hull, *t_sub[6], *t_note;
@@ -319,6 +320,11 @@ static struct {
     // radio
     lv_obj_t *rd_box, *rd_art, *rd_disc, *rd_station, *rd_title, *rd_status, *rd_wave;
     int32_t rd_art_gen;
+    // The row of stations under the waveform.
+    lv_obj_t *rd_strip, *rd_tile[RD_STATIONS], *rd_logo[RD_STATIONS], *rd_name[RD_STATIONS];
+    char rd_names[130];
+    int rd_n, rd_at, rd_size;
+    int32_t rd_logos_gen;
     // comms
     lv_obj_t *cm_row[6], *cm_kind[6], *cm_text[6], *cm_age[6], *cm_none;
 } M;
@@ -1938,6 +1944,117 @@ static void rd_wave_cb(lv_event_t *e) {
 
 static void rd_wave_tap_cb(lv_event_t *e);
 
+static void rd_station_cb(lv_event_t *e) {
+    char a[40];
+    snprintf(a, sizeof a, "starscreen_radio_station_%d", (int)(intptr_t)lv_event_get_user_data(e));
+    vmfd_send_action(a, 0);
+}
+
+// The stations, a logo and a short name each, in a row that swipes sideways.
+static void rd_stations(const char *names) {
+    snprintf(M.rd_names, sizeof M.rd_names, "%s", names);
+    lv_obj_clean(M.rd_strip);
+    M.rd_n = 0;
+    M.rd_at = -1;
+    M.rd_logos_gen = -1;
+    const char *p = M.rd_names;
+    while (*p && M.rd_n < RD_STATIONS) {
+        const char *q = strchr(p, '|');
+        int len = q ? (int)(q - p) : (int)strlen(p), i = M.rd_n++;
+        char nm[24];
+        snprintf(nm, sizeof nm, "%.*s", len, p);
+        lv_obj_t *b = lv_button_create(M.rd_strip);
+        lv_obj_remove_style_all(b);
+        lv_obj_set_flex_flow(b, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_style_pad_row(b, 2, 0);
+        lv_obj_remove_flag(b, LV_OBJ_FLAG_GESTURE_BUBBLE);
+        lv_obj_add_event_cb(b, rd_station_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+        M.rd_tile[i] = b;
+#ifdef VMFD_LV_BUILTIN_MEM
+        // No pictures on these: the names, as buttons.
+        lv_obj_set_size(b, LV_SIZE_CONTENT, LV_PCT(100));
+        lv_obj_set_style_pad_hor(b, 8, 0);
+        lv_obj_set_flex_align(b, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_border_width(b, 1, 0);
+        M.rd_logo[i] = NULL;
+        M.rd_name[i] = ui_label(b, F.small, T->text, nm);
+#else
+        lv_obj_set_size(b, M.rd_size, LV_SIZE_CONTENT);
+        lv_obj_t *box = ui_box(b);
+        lv_obj_set_size(box, M.rd_size, M.rd_size);
+        lv_obj_remove_flag(box, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_style_border_width(box, g_compact ? 2 : 3, 0);
+        M.rd_logo[i] = lv_image_create(box);
+        lv_obj_center(M.rd_logo[i]);
+        lv_obj_add_flag(M.rd_logo[i], LV_OBJ_FLAG_HIDDEN);
+        M.rd_name[i] = ui_label(b, F.small, T->text, nm);
+        lv_obj_set_width(M.rd_name[i], M.rd_size);
+        lv_label_set_long_mode(M.rd_name[i], LV_LABEL_LONG_DOT);
+        lv_obj_set_height(M.rd_name[i], lv_font_get_line_height(F.small));
+#endif
+        if (!q) break;
+        p = q + 1;
+    }
+}
+
+static void rd_strip_update(void) {
+    char names[130];
+    const char *a = vmfd_get_s(VF_RADIO_STATIONS), *b = vmfd_get_s(VF_RADIO_STATIONS2);
+    snprintf(names, sizeof names, "%s%s", a ? a : "", b ? b : "");
+    if (strcmp(names, M.rd_names)) rd_stations(names);
+    // (An older StarScreen on the PC sends no list: no row.)
+    if ((M.rd_n == 0) != lv_obj_has_flag(M.rd_strip, LV_OBJ_FLAG_HIDDEN)) {
+        if (M.rd_n) lv_obj_remove_flag(M.rd_strip, LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_add_flag(M.rd_strip, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (!M.rd_n) return;
+#ifndef VMFD_LV_BUILTIN_MEM
+    vmfd_planet_t pp;
+    bool has = vmfd_planet(15, &pp) && pp.w > 0;
+    int32_t gen = has ? (int32_t)pp.gen : -2;
+    if (gen != M.rd_logos_gen) {
+        M.rd_logos_gen = gen;
+        static lv_image_dsc_t pic[RD_STATIONS];
+        for (int i = 0; i < M.rd_n; i++) {
+            if (!has || (i + 1) * pp.w > pp.h) { lv_obj_add_flag(M.rd_logo[i], LV_OBJ_FLAG_HIDDEN); continue; }
+            memset(&pic[i], 0, sizeof pic[i]);
+            pic[i].header.magic = LV_IMAGE_HEADER_MAGIC;
+            pic[i].header.cf = LV_COLOR_FORMAT_RGB565;
+            pic[i].header.w = pic[i].header.h = (uint32_t)pp.w;
+            pic[i].header.stride = (uint32_t)pp.w * 2;
+            pic[i].data = (const uint8_t *)(pp.px + (size_t)i * pp.w * pp.w);
+            pic[i].data_size = (uint32_t)pp.w * pp.w * 2;
+            lv_image_cache_drop(&pic[i]);
+            lv_image_set_src(M.rd_logo[i], &pic[i]);
+            int in = M.rd_size - 2 * (g_compact ? 2 : 3);
+            // Rounded up, so no line of the page shows along an edge.
+            lv_image_set_scale(M.rd_logo[i], (uint32_t)((256L * in + pp.w - 1) / pp.w));
+            lv_obj_set_size(M.rd_logo[i], in, in);
+            lv_image_set_inner_align(M.rd_logo[i], LV_IMAGE_ALIGN_CENTER);
+            lv_obj_center(M.rd_logo[i]);
+            lv_obj_remove_flag(M.rd_logo[i], LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+#endif
+    int32_t at = 0;
+    vmfd_get_i(VF_RADIO_STATION_AT, &at);
+    if (at == M.rd_at) return;
+    bool first = M.rd_at < 0;
+    M.rd_at = at;
+    for (int i = 0; i < M.rd_n; i++) {
+        bool on = i == at;
+        lv_obj_t *frame = M.rd_logo[i] ? lv_obj_get_parent(M.rd_logo[i]) : M.rd_tile[i];
+        lv_obj_set_style_border_color(frame, C(on ? T->accent : T->line), 0);
+        lv_obj_set_style_border_opa(frame, on || !M.rd_logo[i] ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+        lv_obj_set_style_text_color(M.rd_name[i], C(on ? T->accent : T->text), 0);
+    }
+    // One picked by voice may be off the end of the row.
+    if (at < M.rd_n) {
+        lv_obj_update_layout(M.rd_strip);
+        lv_obj_scroll_to_view(M.rd_tile[at], first ? LV_ANIM_OFF : LV_ANIM_ON);
+    }
+}
+
 static void build_radio(void) {
     lv_obj_t *col = ui_box(s_content);
     lv_obj_set_size(col, LV_PCT(100), LV_PCT(100));
@@ -1953,7 +2070,18 @@ static void build_radio(void) {
     lv_obj_set_flex_align(top, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_update_layout(s_content);
     int ch = lv_obj_get_content_height(s_content), cw = lv_obj_get_content_width(s_content);
-    int side = ui_portrait() ? cw * 2 / 3 : ch * 3 / 5;
+    // The stations: five and a bit across, so it's plain there are more to swipe to.
+#ifdef VMFD_LV_BUILTIN_MEM
+    int strip = lv_font_get_line_height(F.small) + 10;
+#else
+    int across = ui_portrait() ? cw * 10 / 33 : cw * 10 / 56, tall = ui_portrait() ? ch / 6 : ch * 3 / 10;
+    M.rd_size = across < tall ? across : tall;
+    if (M.rd_size > 144) M.rd_size = 144;   // the logos come 96 across: no bigger than they look good
+    int strip = M.rd_size + 2 + lv_font_get_line_height(F.small);
+#endif
+    ch -= strip + UI_PAD;
+    // No taller than its share of the page: a cover past its box made the page's text smaller.
+    int side = ui_portrait() ? cw * 2 / 3 : (ch - UI_PAD) * 3 / 5 - 1;
     if (!ui_portrait() && side > cw * 2 / 5) side = cw * 2 / 5;
     if (ui_portrait() && side > ch * 2 / 5) side = ch * 2 / 5;
     if (side < 40) side = 40;
@@ -1975,6 +2103,7 @@ static void build_radio(void) {
     M.rd_station = wrap_label(txt, F.label, T->accent, "");
     M.rd_title = wrap_label(txt, g_compact ? F.body : F.value, T->text, "");
     M.rd_status = line_label(txt, F.small, T->dim, "");
+    if (side < 70) one_line(M.rd_title);   // the smallest screens: three lines is all there's room for
     M.rd_wave = lv_obj_create(col);
     lv_obj_remove_style_all(M.rd_wave);
     lv_obj_set_width(M.rd_wave, LV_PCT(100));
@@ -1984,6 +2113,15 @@ static void build_radio(void) {
     // A tap on the waveform or equaliser: the next style (bars, fine, equaliser), for every panel.
     lv_obj_add_flag(M.rd_wave, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(M.rd_wave, rd_wave_tap_cb, LV_EVENT_CLICKED, NULL);
+    M.rd_strip = ui_box(col);
+    lv_obj_set_size(M.rd_strip, LV_PCT(100), strip);
+    lv_obj_set_flex_flow(M.rd_strip, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(M.rd_strip, g_compact ? 6 : 8, 0);
+    lv_obj_add_flag(M.rd_strip, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_remove_flag(M.rd_strip, LV_OBJ_FLAG_GESTURE_BUBBLE | LV_OBJ_FLAG_SCROLL_CHAIN);
+    lv_obj_set_scroll_dir(M.rd_strip, LV_DIR_HOR);
+    lv_obj_set_scrollbar_mode(M.rd_strip, LV_SCROLLBAR_MODE_OFF);
+    M.rd_at = -1;
     ui_action_btn(s_rail, "Play", "starscreen_radio_play", NULL, BTN_TAP);
     ui_action_btn(s_rail, "Stop", "starscreen_radio_stop", NULL, BTN_TAP);
     ui_action_btn(s_rail, "Vol +", "starscreen_radio_up", NULL, BTN_TAP);
@@ -2006,7 +2144,12 @@ static void update_radio(void) {
     ui_set_text(M.rd_title, full);
     float lv;
     bool on = vmfd_b(VF_RADIO_ON);
-    ui_set_text(M.rd_status, !on ? "Off. Tap Play to listen." : fx_radio_level(0, &lv) ? "On the air" : "Tuning in...");
+    const char *fq = vmfd_get_s(VF_RADIO_FREQ);
+    char air[40];
+    if (fq && *fq) snprintf(air, sizeof air, "%s, on the air", fq);
+    else snprintf(air, sizeof air, "On the air");
+    ui_set_text(M.rd_status, !on ? (M.rd_n ? "Off. Tap Play or a station." : "Off. Tap Play to listen.") : fx_radio_level(0, &lv) ? air : "Tuning in...");
+    rd_strip_update();
     // The cover, scaled to the box, when the bridge has one for this track.
     static lv_image_dsc_t pic;
     vmfd_planet_t pp;

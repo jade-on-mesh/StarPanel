@@ -160,6 +160,12 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
 @media (max-width: 760px) { nav .lang { margin: 0; } }
 .os-linux .win-only, .os-windows .linux-only { display: none; }
 
+.rdst { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 10px; margin: 12px 0 6px; }
+.rdst button { display: flex; flex-direction: column; gap: 1px; padding: 6px; text-align: left; font: inherit; color: inherit; background: transparent; border: 2px solid transparent; border-radius: 6px; cursor: pointer; }
+.rdst button:hover { border-color: var(--line); }
+.rdst button[aria-pressed="true"] { border-color: var(--accent); }
+.rdst img, .rdst .rdown { width: 100%; aspect-ratio: 1; display: block; margin-bottom: 5px; }
+.rdst .rdown { display: grid; place-items: center; font-size: 44px; border: 1px solid var(--line); box-sizing: border-box; }
 .thgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
 .thc { border: 2px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); padding: 6px; text-align: left; cursor: pointer; font: inherit; }
 .thc img, .thc .thnone { width: 100%; aspect-ratio: 5 / 3; display: block; border-radius: 6px; object-fit: cover; background: #000; }
@@ -856,10 +862,12 @@ main:has(#loadout:not(.hide)){overflow:visible}
     </div>
 
     <div data-otab="radio" class="card" id="rd-card"><h2 data-i18n="rd.title">Radio</h2>
-      <p class="dim" data-i18n-html="rd.lead_html">An internet radio station on your PC's speakers or a panel's own speaker. Say <i>computer, play the radio</i>, <i>stop the radio</i>, <i>turn it up</i> or <i>turn it down</i> (also <i>turn the radio up</i>, <i>turn the radio down</i>). It turns itself down while the companion talks, and the panels show what's playing.</p>
+      <p class="dim" data-i18n-html="rd.lead_html">Internet radio on your PC's speakers or a panel's own speaker. Touch a station, or say <i>computer, play TPR</i> or <i>play HCN 1</i>. <i>Play the radio</i> puts on The People's Radio; <i>stop the radio</i>, <i>turn it up</i> and <i>turn it down</i> work too. It turns itself down while the companion talks, and the panels show what's playing.</p>
+      <div id="rd-st" class="rdst"></div>
+      <p class="dim" data-i18n-html="rd.hcn_html">HCN's stations are here with HCN's permission: <a href="https://www.hcnradio.com/" target="_blank" rel="noopener">hcnradio.com</a>.</p>
       <div class="fields">
         <label><span data-i18n="rd.output">Play through</span> <select id="rd-out"><option value="windows" data-i18n="rd.output.windows">This PC's sound output</option><option value="panel" data-i18n="rd.output.panel">A panel's speaker (CrowPanel 3.5", CYD 2.8" and 4")</option></select></label>
-        <label><span data-i18n="rd.station">Station</span> <input type="text" id="rd-url" placeholder="https://us1.streamingpulse.com/ssl/7058"><span class="dim" data-i18n="rd.station.note">Any Shoutcast or Icecast MP3 stream. Empty: The People's Radio of Levski.</span></label>
+        <label><span data-i18n="rd.station">A station of your own</span> <input type="text" id="rd-url" placeholder="https://…"><span class="dim" data-i18n="rd.station.note">The address of any Shoutcast or Icecast stream, MP3 or AAC. &quot;Play the radio&quot; then plays it. Empty: The People's Radio.</span></label>
       </div>
       <div class="fields" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;align-items:end">
         <label>Request a song on The People's Radio <input type="text" id="rd-req" maxlength="120" placeholder="An artist or a song"></label>
@@ -3950,7 +3958,15 @@ $("cp-save").onclick = async () => {
 $("mic-gain").oninput = () => { $("mic-gain-t").textContent = $("mic-gain").value + "%"; };
 $("mic-gain").onchange = () => api("/api/micgain", { gain: Number($("mic-gain").value) });
 // Radio.
-let rdLoaded = false;
+let rdLoaded = false, rdDrawn = "";
+function rdStations(r) {
+  const own = r.own ? [{ key: "own", short: t("rd.own"), name: t("rd.own"), freq: "" }] : [];
+  const sig = JSON.stringify([r.station, r.playing, r.own, t("rd.own")]);
+  if (sig === rdDrawn) return;
+  rdDrawn = sig;
+  $("rd-st").innerHTML = (r.stations || []).concat(own).map((s) => `<button type="button" data-rdst="${esc(s.key)}" aria-pressed="${s.key === r.station}" title="${esc(s.name)}">${s.key === "own" ? '<span class="rdown" aria-hidden="true">♪</span>' : `<img src="/station/${esc(s.key)}.jpg" alt="">`}<b>${esc(s.short)}</b><span class="dim">${esc(s.freq)}</span></button>`).join("");
+}
+$("rd-st").onclick = (e) => { const b = e.target.closest("[data-rdst]"); if (b) rdSend({ op: "play", station: b.dataset.rdst }); };
 async function rdLoad() {
   let r; try { r = await api("/api/radio"); } catch (e) { return; }
   if (!rdLoaded) {
@@ -3960,6 +3976,7 @@ async function rdLoad() {
     $("rd-vol").value = r.volume ?? 60;
     $("rd-wave").value = ["fine", "eq"].includes(r.wave) ? r.wave : "bars";
   }
+  rdStations(r);
   $("rd-vol-t").textContent = $("rd-vol").value + "%";
   $("rd-msg").textContent = r.error ? t("rd.cant_play", { error: r.error }) : r.playing ? (r.title ? t("rd.playing_title", { title: r.title }) : t("rd.playing_name", { name: r.name || "" })) : t("rd.off");
   $("rd-msg").className = r.error ? "warn grow" : "dim grow";

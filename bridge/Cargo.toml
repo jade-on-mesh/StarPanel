@@ -13,6 +13,8 @@ path = "src/main.rs"
 [dependencies]
 # MP3 decoding for the radio (pure Rust port of minimp3; MIT OR Apache-2.0).
 nanomp3-core = "0.2"
+# AAC and HE-AAC (AAC+) decoding for the radio (pure Rust, no unsafe SIMD; Apache-2.0).
+rusty_aac = { version = "2.3.1", default-features = false }
 ruzstd = "0.8"
 png = "0.17"
 # Star Citizen SDK crates, pinned to one release. Update the rev when you update the game.
