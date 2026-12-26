@@ -93,7 +93,7 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
-## Coming next (on main, not in a release yet)
+## New in 2.0.2
 
 - **Flight replays on the map.** Logbook › Flight replay now shows a recorded flight where it happened: *Terrain* lays the track over PlanetFab's map of the ground with the places round it, *Planet* shows the whole trip on the globe, jumps as arcs and lit as it was that day, and *System* draws the route between planets and stations. The old view is still there as *Shape*. The game doesn't send your position, so StarScreen works it out from the places you landed at, your `/showlocation` fixes, and the distance and heading of each jump. It says how it placed each part, and when nothing in the recording says where a part was, it says that instead of guessing. Flights you've already recorded work too.
 - **The companion keeps quiet outside the 'verse.** She no longer speaks up by herself with the game closed, at the main menu or on a loading screen.
@@ -107,6 +107,8 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
 - **NAV lets go of the planet you left.** At a station, it no longer shows the last spot VerseGuide had for you on the ground.
 - **The flight instructor has a switch**, in the Logbook, and starts turned off.
 - **Sunrise and sunset on NAV**, counted down under the local time, and your track on the globe is a dotted trail along the ground.
+
+**Update your panels and tablet too:** the holograms, Mission page, sunrise and sunset, and panel sounds need the new firmware or app.
 
 ## New in 2.0.1
 
