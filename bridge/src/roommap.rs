@@ -21,6 +21,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 const VERSION: u32 = 1;
+/// The list's own: it also holds where each map is.
+const INDEX: u32 = 2;
 /// How far above a deck its walls are cut.
 const CUT: f32 = 1.2;
 /// Floors this near to each other (m) are one deck: ramps and sunken rooms belong to it.
@@ -84,6 +86,12 @@ pub struct Entry {
     pub place: String,
     pub part: String,
     pub group: String,
+    /// Where it is in its star system, each time it's there (see `poses`).
+    #[serde(default)]
+    pub at: Vec<M34>,
+    /// The game's own box round it: least x, y, z, then most.
+    #[serde(default)]
+    pub bounds: [f64; 6],
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -593,6 +601,7 @@ fn build(f: &Files, path: &str, text: &HashMap<String, String>, key: &str) -> Re
 fn list(f: &Files, names: &HashMap<String, (String, String)>, text: &HashMap<String, String>) -> Vec<Entry> {
     let mut wanted: BTreeMap<String, String> = BTreeMap::new();
     let mut holds: BTreeMap<String, HashSet<String>> = BTreeMap::new();
+    let mut boxes: HashMap<String, [f64; 6]> = HashMap::new();
     let records: HashMap<String, String> = crate::station::list(f).into_iter().map(|p| (p.path, p.record)).collect();
     for path in f.paths().filter(|p| p.contains("/pu/loc/") && p.ends_with(".socpak") && !p.contains("/outpost/")) {
         let Some(pak) = f.pak(path) else { continue };
@@ -605,6 +614,10 @@ fn list(f: &Files, names: &HashMap<String, (String, String)>, text: &HashMap<Str
         if let Some(e) = x.kids.iter().max_by(|a, b| area(a).total_cmp(&area(b))) {
             let n = e.attr("name").and_then(|k| text.get(&k.trim_start_matches('@').to_lowercase())).cloned().unwrap_or_default();
             wanted.insert(path.clone(), n);
+            let mid = e.attr("transform_ls").and_then(|t| t.split("T :").nth(1)).and_then(numbers::<3>);
+            if let (Some(c), Some(s)) = (mid, e.attr("size").and_then(numbers::<3>)) {
+                boxes.insert(path.clone(), std::array::from_fn(|k| c[k % 3] + s[k % 3] / if k < 3 { -2.0 } else { 2.0 }));
+            }
         }
     }
     // Which place each is in: the container that holds it also holds that place's concourse, whose
@@ -620,6 +633,7 @@ fn list(f: &Files, names: &HashMap<String, (String, String)>, text: &HashMap<Str
             }
         }
     }
+    let mut put = poses(f, &wanted.keys().map(String::as_str).collect());
     wanted
         .into_iter()
         // (Outsides, and pieces every station has.)
@@ -634,9 +648,41 @@ fn list(f: &Files, names: &HashMap<String, (String, String)>, text: &HashMap<Str
                 () if path.contains("/nyx/") => "nyx",
                 () => "pyro",
             };
-            Entry { id: stem(&path).to_owned(), place: home.get(&path).cloned().unwrap_or_else(|| if path.contains("keeger") { "Keeger".into() } else { String::new() }), part, group: group.into(), path }
+            Entry { id: stem(&path).to_owned(), place: home.get(&path).cloned().unwrap_or_else(|| if path.contains("keeger") { "Keeger".into() } else { String::new() }), part, group: group.into(), at: put.remove(&path).unwrap_or_default().into_iter().map(|p| p.1).collect(), bounds: boxes.get(&path).copied().unwrap_or_default(), path }
         })
         .collect()
+}
+
+/// A place in a container's own frame (its parent's `xf` undone: turns only, so its transpose).
+fn local(xf: &M34, p: [f64; 3]) -> [f64; 3] {
+    let o = at(xf, [0.0; 3]);
+    let axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].map(|e| at(xf, e));
+    let d: [f64; 3] = std::array::from_fn(|k| p[k] - o[k]);
+    std::array::from_fn(|a| (0..3).map(|k| (axes[a][k] - o[k]) * d[k]).sum())
+}
+
+/// Where a map is in its star system: every place its container is put, by going down from the
+/// system's own container. The same metres and axes as /showlocation's.
+fn poses(f: &Files, wanted: &HashSet<&str>) -> HashMap<String, Vec<(String, M34)>> {
+    let mut out: HashMap<String, Vec<(String, M34)>> = HashMap::new();
+    let mut kids: HashMap<String, std::rc::Rc<Vec<crate::station::Child>>> = HashMap::new();
+    let mut todo: Vec<(String, String, M34, u32)> = f
+        .paths()
+        .filter(|k| k.starts_with("data/objectcontainers/pu/system/") && k.ends_with("system.socpak"))
+        .map(|k| (stem(k).trim_end_matches("system").to_owned(), k.clone(), ID, 0))
+        .collect();
+    while let Some((sys, path, xf, depth)) = todo.pop() {
+        let list = kids.entry(path.clone()).or_insert_with(|| std::rc::Rc::new(f.pak(&path).map(|p| children(&p, &path)).unwrap_or_default())).clone();
+        for c in list.iter() {
+            let m = mul(&xf, &c.xf);
+            if wanted.contains(c.path.as_str()) {
+                out.entry(c.path.clone()).or_default().push((sys.clone(), m));
+            } else if depth < 7 && c.path.contains("/pu/") && !["/outpost/", "/derelict/", "gascloud", "childcloud", "/cave", "/int/", "/setup/", "/props/", "/rooms/"].iter().any(|w| c.path.contains(w)) {
+                todo.push((sys.clone(), c.path.clone(), m, depth + 1));
+            }
+        }
+    }
+    out
 }
 
 static WORK: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -661,15 +707,15 @@ fn texts(p4k: &Path) -> Result<HashMap<String, String>> {
 
 /// The list of maps, found the first time and after a game update.
 fn index(dir: &Path, p4k: &Path, names: &HashMap<String, (String, String)>) -> Result<Vec<Entry>> {
-    let key = format!("{}:{VERSION}", crate::rig::p4k_key(p4k));
+    let key = format!("{}:{INDEX}", crate::rig::p4k_key(p4k));
     let file = dir.join("index.json");
-    if let Some(i) = read::<Index>(&file).filter(|i| i.version == VERSION && i.key == key) {
+    if let Some(i) = read::<Index>(&file).filter(|i| i.version == INDEX && i.key == key) {
         return Ok(i.maps);
     }
     let t = std::time::Instant::now();
     let maps = list(&Files::open(p4k)?, names, &texts(p4k)?);
     tracing::info!("{} places have a map of their insides, found in {:.1} s", maps.len(), t.elapsed().as_secs_f32());
-    let i = Index { version: VERSION, key, maps };
+    let i = Index { version: INDEX, key, maps };
     write(&file, &i);
     Ok(i.maps)
 }
@@ -694,14 +740,122 @@ fn one(data_dir: &Path, p4k: &Path, e: &Entry) -> Result<Map> {
     Ok(m)
 }
 
+// ---------------------------------------------------------------- you, on it
+
+/// Where your last /showlocation puts you.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct You {
+    /// Which map, by its place in the list.
+    pub map: usize,
+    /// In the map's own metres.
+    pub pos: [f32; 3],
+    pub age_s: i64,
+}
+
+/// Which map a /showlocation is in, and where on it. `floor` says how far above a floor of a map a
+/// place is: for places where one map's box reaches over another's.
+fn place_you(maps: &[Entry], pos: [f64; 3], floor: impl Fn(usize, [f32; 3]) -> Option<f32>) -> Option<(usize, [f32; 3])> {
+    let mut found: Vec<(f64, usize, [f32; 3])> = Vec::new();
+    for (i, e) in maps.iter().enumerate() {
+        for xf in &e.at {
+            let l = local(xf, pos);
+            let b = &e.bounds;
+            if (0..3).all(|k| l[k] > b[k] - 6.0 && l[k] < b[k + 3] + 6.0) {
+                found.push(((0..3).map(|k| b[k + 3] - b[k]).product(), i, l.map(|v| v as f32)));
+            }
+        }
+    }
+    found.sort_by(|a, b| a.0.total_cmp(&b.0));
+    if found.len() > 1 {
+        if let Some(f) = found.iter().find(|f| floor(f.1, f.2).is_some()) {
+            return Some((f.1, f.2));
+        }
+    }
+    found.first().map(|f| (f.1, f.2))
+}
+
+/// How far above its nearest deck's floor a place is, if there's floor there.
+fn floor_under(m: &Map, p: [f32; 3]) -> Option<f32> {
+    m.decks.iter().filter(|d| p[2] - d.z > -SAME_DECK && p[2] - d.z < 4.0).find_map(|d| {
+        let (w, h, img) = pixels(d)?;
+        let (x, y) = (((p[0] - d.x0) / d.mpp) as i64, ((d.y0 + d.h as f32 * d.mpp - p[1]) / d.mpp) as i64);
+        // (Half a metre round it: you may be on a bed or a stair.)
+        let r = (0.5 / d.mpp).ceil() as i64;
+        let on = (y - r..=y + r).flat_map(|b| (x - r..=x + r).map(move |a| (a, b))).any(|(a, b)| a >= 0 && b >= 0 && (a as usize) < w && (b as usize) < h && img[b as usize * w + a as usize] > 40);
+        on.then_some(p[2] - d.z)
+    })
+}
+
+fn you(data_dir: &Path, p4k: &Path, maps: &[Entry]) -> Option<You> {
+    let fix = crate::showloc::start().lock().ok()?.clone()?;
+    let age_s = (chrono::Utc::now().timestamp() as f64 - fix.at).max(0.0) as i64;
+    let (map, pos) = place_you(maps, fix.pos, |i, p| floor_under(&one(data_dir, p4k, &maps[i]).ok()?, p))?;
+    Some(You { map, pos, age_s })
+}
+
+/// The deck a height belongs to.
+fn deck_at(m: &Map, z: f32) -> usize {
+    m.decks.iter().enumerate().min_by(|x, y| (x.1.z - z).abs().total_cmp(&(y.1.z - z).abs())).map_or(0, |x| x.0)
+}
+
+/// The way from where you are to a spot: straight to the nearest of the ways that lead there, then
+/// along it. None when no way comes within a room's width of you.
+fn way_from(m: &Map, p: [f32; 3], b: usize) -> Option<Route> {
+    let gap = |a: [f32; 3], c: [f32; 3]| (0..3).map(|k| (a[k] - c[k]).powi(2)).sum::<f32>().sqrt();
+    // The nearest point of a stretch, and how far off it is.
+    let near = |a: [f32; 3], c: [f32; 3], q: [f32; 3]| {
+        let d: [f32; 3] = std::array::from_fn(|k| c[k] - a[k]);
+        let t = ((0..3).map(|k| (q[k] - a[k]) * d[k]).sum::<f32>() / d.iter().map(|v| v * v).sum::<f32>().max(1e-6)).clamp(0.0, 1.0);
+        let n: [f32; 3] = std::array::from_fn(|k| a[k] + d[k] * t);
+        (n, gap(n, q))
+    };
+    let mut best: Option<(f32, Vec<[f32; 3]>)> = None;
+    for r in m.routes.iter().filter(|r| (r.a == b || r.b == b) && r.path.len() > 1) {
+        let mut path = r.path.clone();
+        if r.a == b {
+            path.reverse();
+        }
+        for i in 0..path.len() - 1 {
+            let (n, off) = near(path[i], path[i + 1], p);
+            if off > 12.0 || (n[2] - p[2]).abs() > 2.5 {
+                continue;
+            }
+            let mut rest = vec![p, n];
+            rest.extend(&path[i + 1..]);
+            let score = off * 4.0 + rest.windows(2).map(|w| gap(w[0], w[1])).sum::<f32>();
+            if best.as_ref().is_none_or(|x| score < x.0) {
+                best = Some((score, rest));
+            }
+        }
+    }
+    let path = best?.1;
+    let mut gates: Vec<(usize, usize)> = (0..m.spots.len())
+        .filter(|&k| k != b && matches!(m.spots[k].kind.as_str(), "carddoor" | "relaydoor"))
+        .filter_map(|k| path.windows(2).position(|w| {
+            let (n, _) = near(w[0], w[1], m.spots[k].pos);
+            (n[0] - m.spots[k].pos[0]).hypot(n[1] - m.spots[k].pos[1]) < 2.5 && (n[2] - m.spots[k].pos[2]).abs() < 3.0
+        }).map(|i| (i, k)))
+        .collect();
+    gates.sort();
+    Some(Route { a: usize::MAX, b, m: path.windows(2).map(|w| gap(w[0], w[1])).sum::<f32>().round(), path, gates: gates.into_iter().map(|g| g.1).collect() })
+}
+
 /// For the app: the list, or one map.
 pub fn for_app(data_dir: &Path, id: Option<&str>) -> Result<serde_json::Value> {
     let _one = WORK.lock().unwrap_or_else(|e| e.into_inner());
     let (p4k, maps) = listed(data_dir)?;
-    let Some(id) = id else { return Ok(json!({"ok": true, "maps": maps})) };
+    let me = you(data_dir, &p4k, &maps);
+    let Some(id) = id else {
+        let maps: Vec<_> = maps.iter().map(|m| json!({"id": m.id, "place": m.place, "part": m.part, "group": m.group})).collect();
+        return Ok(json!({"ok": true, "here": me.map(|y| maps[y.map]["id"].clone()), "maps": maps}));
+    };
     let e = maps.iter().find(|m| m.id == id).ok_or_else(|| anyhow!("no such map"))?;
     let map = one(data_dir, &p4k, e)?;
-    Ok(json!({"ok": true, "map": e, "decks": map.decks, "spots": map.spots, "routes": map.routes}))
+    let me = me.filter(|y| maps[y.map].id == id).map(|y| {
+        let ways: Vec<Route> = (0..map.spots.len()).filter(|&b| map.spots[b].kind != "ladder").filter_map(|b| way_from(&map, y.pos, b)).map(|mut r| { r.a = 9999; r }).collect();
+        json!({"pos": y.pos, "deck": deck_at(&map, y.pos[2]), "age": y.age_s, "routes": ways})
+    });
+    Ok(json!({"ok": true, "map": {"id": e.id, "place": e.place, "part": e.part}, "decks": map.decks, "spots": map.spots, "routes": map.routes, "you": me}))
 }
 
 // ---------------------------------------------------------------- for the panels
@@ -712,7 +866,7 @@ pub struct Ask {
     /// Its place in the list.
     pub map: i16,
     pub deck: i8,
-    /// The way from one spot to another.
+    /// The way from one spot to another (a = -2: from where you are).
     pub a: i16,
     pub b: i16,
     /// The revision of the deck the panel has: it isn't sent twice.
@@ -727,6 +881,11 @@ fn rev_of(b: &[u8]) -> i32 {
     ((h & 0x7fff_ffff) as i32).max(1)
 }
 
+/// Lines of text for a panel, as a picture of this kind.
+pub fn words_for_panel(kind: u8, t: String) -> crate::planet::PlanetTex {
+    words(kind, rev_of(t.as_bytes()), t.into_bytes())
+}
+
 fn words(kind: u8, rev: i32, mut b: Vec<u8>) -> crate::planet::PlanetTex {
     if b.len() % 2 == 1 {
         b.push(0);
@@ -735,15 +894,20 @@ fn words(kind: u8, rev: i32, mut b: Vec<u8>) -> crate::planet::PlanetTex {
     crate::planet::PlanetTex { kind, rev, w: px.len() as u16, h: 1, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: px.into() }
 }
 
-/// A deck for a panel (picture kind 12): w, h, where its top left corner is, metres a pixel, then
-/// where each row starts, then the rows as runs: two bits what (0 nothing, 1 floor, 2 wall), six
-/// bits how many. Made smaller until it fits.
-fn deck_bytes(d: &Deck) -> Option<Vec<u8>> {
+/// A deck's picture: its width, height and greys.
+fn pixels(d: &Deck) -> Option<(usize, usize, Vec<u8>)> {
     let raw = crate::companion::b64(d.png.split(',').nth(1)?).ok()?;
     let mut r = png::Decoder::new(std::io::Cursor::new(raw)).read_info().ok()?;
     let mut img = vec![0u8; r.output_buffer_size()];
     r.next_frame(&mut img).ok()?;
-    let (w, h) = (d.w as usize, d.h as usize);
+    Some((d.w as usize, d.h as usize, img))
+}
+
+/// A deck for a panel (picture kind 12): w, h, where its top left corner is, metres a pixel, then
+/// where each row starts, then the rows as runs: two bits what (0 nothing, 1 floor, 2 wall), six
+/// bits how many. Made smaller until it fits.
+fn deck_bytes(d: &Deck) -> Option<Vec<u8>> {
+    let (w, h, img) = pixels(d)?;
     for n in 1..=6usize {
         let (nw, nh) = (w.div_ceil(n), h.div_ceil(n));
         let mut out = Vec::new();
@@ -838,14 +1002,15 @@ fn title(e: &Entry) -> String {
 }
 
 /// The list as lines for a panel, the ones where you are first.
-fn list_lines(maps: &[Entry], here: &[String]) -> (String, Vec<usize>) {
+fn list_lines(maps: &[Entry], here: &[String], me: Option<usize>) -> (String, Vec<usize>) {
     let is_here = |e: &Entry| here.iter().any(|h| !h.is_empty() && (h.eq_ignore_ascii_case(&e.place) || h.eq_ignore_ascii_case(&e.part)));
-    let near: Vec<usize> = (0..maps.len()).filter(|&i| is_here(&maps[i])).collect();
+    let mut near: Vec<usize> = (0..maps.len()).filter(|&i| Some(i) == me || is_here(&maps[i])).collect();
+    near.sort_by_key(|&i| Some(i) != me);
     let mut seen: HashMap<String, u32> = HashMap::new();
     let mut out = String::new();
     let order = |g: &str| ["cz", "exec", "pyro", "nyx", "levski", "asd"].iter().position(|x| *x == g).unwrap_or(9);
     let mut all: Vec<usize> = (0..maps.len()).collect();
-    all.sort_by_key(|&i| (!near.contains(&i), order(&maps[i].group), i));
+    all.sort_by_key(|&i| (Some(i) != me, !near.contains(&i), order(&maps[i].group), i));
     for i in all {
         let group = match maps[i].group.as_str() { "cz" => "Contested zones", "exec" => "Executive Hangar", "pyro" => "Pyro", "nyx" => "Nyx", "levski" => "Levski", _ => "ASD facilities" };
         let t = title(&maps[i]);
@@ -858,7 +1023,7 @@ fn list_lines(maps: &[Entry], here: &[String]) -> (String, Vec<usize>) {
 }
 
 /// A map's lines for a panel (picture kind 13): see vmfd_ui_plan.c, which reads them.
-fn map_lines(i: usize, e: &Entry, m: &Map, deck: usize, a: i16, b: i16) -> String {
+fn map_lines(i: usize, e: &Entry, m: &Map, deck: usize, a: i16, b: i16, me: Option<You>) -> String {
     let mut o = format!("T\t{i}\t{deck}\t{}\n", plain(&title(e)));
     for d in &m.decks {
         o += &format!("Z\t{:.0}\n", d.z);
@@ -878,6 +1043,24 @@ fn map_lines(i: usize, e: &Entry, m: &Map, deck: usize, a: i16, b: i16) -> Strin
         };
         o += &format!("K\t{k}\t{c}\t{}\t{}\n", plain(&full_name(s, d)), plain(&t));
     }
+    let me = me.filter(|y| y.map == i);
+    if let Some(y) = me {
+        o += &format!("Y\t{:.1}\t{:.1}\t{}\t{}\n", y.pos[0], y.pos[1], deck_at(m, y.pos[2]), y.age_s);
+    }
+    let points = |path: &[[f32; 3]]| path.iter().map(|p| format!("P\t{:.1}\t{:.1}\t{}\n", p[0], p[1], deck_at(m, p[2]))).collect::<String>();
+    if let (-2, Ok(b), Some(y)) = (a, usize::try_from(b), me) {
+        if b < s.len() {
+            let to = plain(&full_name(s, &s[b]));
+            match way_from(m, y.pos, b) {
+                Some(r) => {
+                    let gates: Vec<String> = r.gates.iter().map(|&g| kind_name(&s[g])).collect();
+                    o += &format!("R\t-2\t{b}\tYou\t{to}\t{:.0} m on foot{}\n", r.m, if gates.is_empty() { String::new() } else { format!(", past: {}", gates.join("; ")) });
+                    o += &points(&r.path);
+                }
+                None => o += &format!("R\t-2\t{b}\tYou\t{to}\tNo way on foot found: a lift or a vent may join them\n"),
+            }
+        }
+    }
     if let (Ok(a), Ok(b)) = (usize::try_from(a), usize::try_from(b)) {
         if a < s.len() && b < s.len() && a != b {
             let (from, to) = (plain(&full_name(s, &s[a])), plain(&full_name(s, &s[b])));
@@ -890,10 +1073,7 @@ fn map_lines(i: usize, e: &Entry, m: &Map, deck: usize, a: i16, b: i16) -> Strin
                         path.reverse();
                     }
                     o += &format!("R\t{a}\t{b}\t{from}\t{to}\t{:.0} m on foot{}\n", r.m, if gates.is_empty() { String::new() } else { format!(", past: {}", gates.join("; ")) });
-                    for p in path {
-                        let d = m.decks.iter().enumerate().min_by(|x, y| (x.1.z - p[2]).abs().total_cmp(&(y.1.z - p[2]).abs())).map_or(0, |x| x.0);
-                        o += &format!("P\t{:.1}\t{:.1}\t{d}\n", p[0], p[1]);
-                    }
+                    o += &points(&path);
                 }
                 None => o += &format!("R\t{a}\t{b}\t{from}\t{to}\tNo way on foot found: a lift or a vent may join them\n"),
             }
@@ -920,9 +1100,12 @@ pub fn for_panel(data_dir: &Path, ask: Ask, here: &[String], send: impl Fn(crate
             say("W\tLooking through the game's files for maps...\n");
         }
         let (p4k, maps) = listed(data_dir)?;
-        let (list, near) = list_lines(&maps, here);
+        let me = you(data_dir, &p4k, &maps);
+        // (A fix from an hour ago doesn't say where you are now, but the station's name does.)
+        let (list, near) = list_lines(&maps, here, me.filter(|y| y.age_s < 1800).map(|y| y.map));
         let i = match usize::try_from(ask.map) {
             Ok(i) if i < maps.len() => i,
+            _ if me.is_some_and(|y| y.age_s < 1800) => near[0],
             _ if near.len() == 1 => near[0],
             _ => {
                 say(&list);
@@ -934,13 +1117,13 @@ pub fn for_panel(data_dir: &Path, ask: Ask, here: &[String], send: impl Fn(crate
             say(&format!("W\tDrawing the map from the game's files...\n{list}"));
         }
         let m = one(data_dir, &p4k, e)?;
-        // The deck asked for, or the one with the most on it.
-        let deck = usize::try_from(ask.deck).ok().filter(|d| *d < m.decks.len()).unwrap_or_else(|| {
+        // The deck asked for, yours, or the one with the most on it.
+        let deck = usize::try_from(ask.deck).ok().filter(|d| *d < m.decks.len()).or(me.filter(|y| y.map == i).map(|y| deck_at(&m, y.pos[2]))).unwrap_or_else(|| {
             (0..m.decks.len()).max_by_key(|&d| (m.spots.iter().filter(|s| s.deck == d && s.kind != "ladder").count(), std::cmp::Reverse(d))).unwrap_or(0)
         });
         let pic = m.decks.get(deck).and_then(deck_bytes).ok_or_else(|| anyhow!("no deck {deck}"))?;
         let rev = rev_of(&pic);
-        say(&format!("D\t{rev}\n{}{list}", map_lines(i, e, &m, deck, ask.a, ask.b)));
+        say(&format!("D\t{rev}\n{}{list}", map_lines(i, e, &m, deck, ask.a, ask.b, me)));
         if rev != ask.have {
             send(words(12, rev, pic));
         }
@@ -1004,11 +1187,15 @@ mod tests {
         let spot = |kind: &str, level, name: &str, x| Spot { kind: kind.into(), level, name: name.into(), pos: [x, 1.0, 4.0], deck: 0 };
         let m = Map { version: 1, key: String::new(), decks: vec![d], spots: vec![spot("card", 1, "", 1.0), spot("carddoor", 1, "", 9.0), spot("room", 0, "Hub", 2.0)], routes: vec![Route { a: 0, b: 1, m: 8.0, path: vec![[1.0, 1.0, 4.0], [9.0, 1.0, 4.0]], gates: vec![] }] };
         let e = Entry { place: "Checkmate".into(), part: "Contested Zone".into(), group: "cz".into(), ..Default::default() };
-        let t = map_lines(3, &e, &m, 0, 1, 0);
+        let t = map_lines(3, &e, &m, 0, 1, 0, None);
+        // From where you stand, a step off the way.
+        let u = map_lines(3, &e, &m, 0, -2, 1, Some(You { map: 3, pos: [5.0, 3.0, 4.0], age_s: 70 }));
+        assert!(u.ends_with("Y\t5.0\t3.0\t0\t70\nR\t-2\t1\tYou\tCard door, level 1 - Hub\t6 m on foot\nP\t5.0\t3.0\t0\nP\t5.0\t1.0\t0\nP\t9.0\t1.0\t0\n"), "{u}");
+        assert!(way_from(&m, [5.0, 30.0, 4.0], 1).is_none());
         assert!(t.starts_with("T\t3\t0\tCheckmate - Contested Zone\nZ\t4\nS\t0\tC\t1\t1\t1\t0\tCard printer, level 1 - Hub\n"), "{t}");
         assert!(t.contains("K\t1\t0\tCard door, level 1 - Hub\tNearest card: Hub, 8 m\n"), "{t}");
         assert!(t.ends_with("8 m on foot\nP\t9.0\t1.0\t0\nP\t1.0\t1.0\t0\n"), "{t}");
-        let (l, near) = list_lines(&[Entry { place: "Orbituary".into(), group: "cz".into(), ..Default::default() }, e], &["checkmate".into()]);
+        let (l, near) = list_lines(&[Entry { place: "Orbituary".into(), group: "cz".into(), ..Default::default() }, e], &["checkmate".into()], None);
         assert_eq!(near, vec![1]);
         assert!(l.starts_with("L\t1\t1\tWhere you are\tCheckmate"), "{l}");
     }
@@ -1024,12 +1211,44 @@ mod tests {
         let e = |place: &str, part: &str, group: &str| Entry { place: place.into(), part: part.into(), group: group.into(), ..Default::default() };
         let maps = [e("Checkmate", "Contested Zone", "cz"), e("Orbituary", "Contested Zone", "cz"), e("Ruin Station", "Ghost Arena", "cz"), e("", "Executive Hangar", "exec"), e("", "Checkmate", "pyro"), e("", "Starlight Service Station", "pyro"), e("", "QV Breaker Station", "nyx"), e("", "Sub-Level 02", "levski")];
         let pic = deck_bytes(&m.decks[deck]).unwrap();
-        let t = format!("D\t1\n{}{}", map_lines(0, &maps[0], &m, deck, n("A"), n("B")), list_lines(&maps, &["Checkmate".into()]).0);
+        let t = format!("D\t1\n{}{}", map_lines(0, &maps[0], &m, deck, n("A"), n("B"), Some(You { map: 0, pos: [-36.0, 262.0, 0.0], age_s: 95 })), list_lines(&maps, &["Checkmate".into()], Some(0)).0);
         println!("deck {} bytes, lines {}", pic.len(), t.len());
         for (k, b) in [(12, pic), (13, t.into_bytes())] {
             let rev = rev_of(&b);
             let x: Vec<u8> = crate::planet::payloads(&words(k, rev, b)).iter().flat_map(|p| p[10..].to_vec()).collect();
             std::fs::write(Path::new(&env("OUT").unwrap()).join(format!("plan{k}.bin")), x).unwrap();
+        }
+    }
+
+    /// A map turned a quarter and far out in space: a place in it comes back in its own metres.
+    #[test]
+    fn a_fix_lands_on_its_map() {
+        let xf: M34 = [0.0, -1.0, 0.0, 6_448_258_165.0, 1.0, 0.0, 0.0, -3_813_503_915.0, 0.0, 0.0, 1.0, 5_883.0];
+        let e = |b: f64, x: M34| Entry { at: vec![x], bounds: [-b, -b, -10.0, b, b, 10.0], ..Default::default() };
+        let maps = [e(200.0, xf), e(50.0, xf), e(50.0, ID)];
+        let fix = at(&xf, [12.0, -30.0, 1.5]);
+        let (i, p) = place_you(&maps, fix, |_, _| None).unwrap();
+        assert_eq!(i, 1);
+        assert!((p[0] - 12.0).abs() < 0.01 && (p[1] + 30.0).abs() < 0.01 && (p[2] - 1.5).abs() < 0.01, "{p:?}");
+        assert_eq!(place_you(&maps, fix, |i, _| (i == 0).then_some(0.0)).unwrap().0, 0, "the one with a floor there");
+        assert!(place_you(&maps, at(&xf, [500.0, 0.0, 0.0]), |_, _| None).is_none());
+    }
+
+    /// Development: P4K=, GD=, FIXES="x y z;x y z", OUT=folder: which map each fix is in, and how far above its floor.
+    #[test]
+    #[ignore]
+    fn real_fixes() {
+        let p4k = std::path::PathBuf::from(std::env::var("P4K").unwrap());
+        let gd: crate::gamedata::GameData = serde_json::from_slice(&std::fs::read(std::env::var("GD").unwrap()).unwrap()).unwrap();
+        let dir = std::path::PathBuf::from(std::env::var("OUT").unwrap());
+        let maps = index(&dir.join("roommaps"), &p4k, &gd.places).unwrap();
+        println!("list {} bytes", std::fs::metadata(dir.join("roommaps/index.json")).unwrap().len());
+        for q in std::env::var("FIXES").unwrap().split(';').filter_map(|l| numbers::<3>(&l.replace(' ', ","))) {
+            let Some((i, p)) = place_you(&maps, q, |i, p| floor_under(&one(&dir, &p4k, &maps[i]).ok()?, p)) else { continue };
+            let m = one(&dir, &p4k, &maps[i]).unwrap();
+            println!("{} at {p:.1?}: {:?} above a floor, deck {:.1}", maps[i].id, floor_under(&m, p), m.decks[deck_at(&m, p[2])].z);
+            let ways: Vec<String> = (0..m.spots.len()).filter(|&b| m.spots[b].kind != "ladder").map(|b| format!("{} {:?}", full_name(&m.spots, &m.spots[b]), way_from(&m, p, b).map(|r| r.m))).collect();
+            println!("   {}", ways.join("; "));
         }
     }
 
@@ -1073,7 +1292,7 @@ mod tests {
                 let b = deck_bytes(d).unwrap();
                 println!("  deck {i} for a panel: {} bytes, {} x {}", b.len(), u16::from_le_bytes([b[0], b[1]]), u16::from_le_bytes([b[2], b[3]]));
             }
-            println!("  lines for a panel: {} bytes", map_lines(0, &Entry::default(), &m, 0, -1, -1).len());
+            println!("  lines for a panel: {} bytes", map_lines(0, &Entry::default(), &m, 0, -1, -1, None).len());
             write(Path::new(&format!("{id}.map.json")), &m);
         }
     }

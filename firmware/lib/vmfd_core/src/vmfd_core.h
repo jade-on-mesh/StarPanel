@@ -159,6 +159,7 @@ void vmfd_send_trade_refresh(void);
 void vmfd_send_nav(uint8_t op, int16_t arg);   // navigation: see vmfd_proto.c
 void vmfd_send_view(float lat, float lon, float span_km);   // the ground there, closer (picture kind 10)
 void vmfd_send_plan(int16_t map, int8_t deck, int16_t a, int16_t b, int32_t have);   // a location map (picture kinds 12 and 13)
+void vmfd_send_list(uint8_t list, uint8_t op, int16_t arg);   // the shopping list, your things, service records (picture kind 14)
 void vmfd_send_refinery(uint8_t op);   // 1: take away the ready orders
 void vmfd_send_mine(int32_t rs);       // what could a rock with this scan signature be
 // Asks the bridge to send the ship, target and planet models again if one came in incomplete.

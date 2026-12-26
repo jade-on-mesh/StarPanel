@@ -437,7 +437,7 @@ typedef struct {
     size_t ready_cap;  // the ready picture's buffer size (reused for the next one)
     int32_t refused;   // a picture with no room for it
 } planet_slot_t;
-static planet_slot_t s_planet[14];   // the globe, the close-up, the picture of where you are, the places, the hologram, the body
+static planet_slot_t s_planet[15];   // the globe, the close-up, the picture of where you are, the places, the hologram, the body
 static uint16_t planet_rev_field(int kind) {
     return kind == 0 ? VF_PLANET_GLOBE_REV : kind == 1 ? VF_PLANET_CLOSE_REV : kind == 2 ? VF_PLACE_PIC_REV : kind == 3 ? VF_NAV_PTS_REV : kind == 4 ? VF_HOLO_REV : kind == 5 ? VF_BODY_REV : kind == 6 ? VF_RADIO_ART_REV : kind == 7 ? VF_ITEM_PIC_REV : kind == 9 ? VF_NAV_STATION_REV : kind == 11 ? VF_NAV_PTS_REV : VF_UTHEME_LOGO_REV;
 }
@@ -446,14 +446,14 @@ static void apply_planet(const uint8_t *p, size_t len) {
 #ifdef VMFD_LV_BUILTIN_MEM
     (void)p; (void)len;  // no room for pictures: the panel draws the bodies itself
 #else
-    if (len < 11 || p[1] > 13) return;
+    if (len < 11 || p[1] > 14) return;
     planet_slot_t *s = &s_planet[p[1]];
     int32_t rev = (int32_t)(p[2] | (p[3] << 8) | (p[4] << 16) | ((uint32_t)p[5] << 24));
     uint16_t chunk = (uint16_t)(p[6] | (p[7] << 8)), chunks = (uint16_t)(p[8] | (p[9] << 8));
     const uint8_t *d = p + 10;
     size_t n = len - 10;
     int kind = p[1];
-    size_t maxpx = kind == 2 ? VMFD_PLACE_MAXPX : kind == 3 ? VMFD_PTS_MAX : kind == 4 ? VMFD_HOLO_MAX : kind == 5 ? VMFD_BODY_MAX : kind == 9 ? VMFD_STATION_MAX : kind == 11 || kind == 13 ? VMFD_NAMES_MAX : kind == 12 ? VMFD_PLAN_MAX : kind >= 6 ? VMFD_ART_MAXPX : VMFD_PLANET_MAXPX;
+    size_t maxpx = kind == 2 ? VMFD_PLACE_MAXPX : kind == 3 ? VMFD_PTS_MAX : kind == 4 ? VMFD_HOLO_MAX : kind == 5 ? VMFD_BODY_MAX : kind == 9 ? VMFD_STATION_MAX : kind == 11 || kind == 13 || kind == 14 ? VMFD_NAMES_MAX : kind == 12 ? VMFD_PLAN_MAX : kind >= 6 ? VMFD_ART_MAXPX : VMFD_PLANET_MAXPX;
     if (chunks == 0 || chunks > VMFD_PLANET_PARTS || chunk >= chunks || n > VMFD_PLANET_CHUNK) return;
     // Kind 8 (the boot logo) carries an opacity byte a pixel after its colours: RGB565A8.
     size_t bpp = kind == 8 ? 3 : 2;
@@ -514,7 +514,7 @@ static void apply_planet(const uint8_t *p, size_t len) {
 }
 
 bool vmfd_planet(int kind, vmfd_planet_t *out) {
-    if (kind < 0 || kind > 13 || !s_planet[kind].ready_buf) return false;
+    if (kind < 0 || kind > 14 || !s_planet[kind].ready_buf) return false;
     // Only the picture the bridge says is current (another body's must never show).
     int32_t want;
     if (kind != 10 && kind < 12 && (!vmfd_get_i(planet_rev_field(kind), &want) || want != s_planet[kind].ready.rev)) return false;
@@ -523,7 +523,7 @@ bool vmfd_planet(int kind, vmfd_planet_t *out) {
 }
 
 void vmfd_planet_forget(void) {
-    for (int k = 0; k < 14; k++) {
+    for (int k = 0; k < 15; k++) {
         free(s_planet[k].ready_buf);
         s_planet[k].ready_buf = NULL;
         s_planet[k].ready.gen++;
@@ -736,6 +736,12 @@ void vmfd_send_plan(int16_t map, int8_t deck, int16_t a, int16_t b, int32_t have
     uint8_t p[13] = {0x0B, 16, (uint8_t)map, (uint8_t)((uint16_t)map >> 8), (uint8_t)deck, (uint8_t)a, (uint8_t)((uint16_t)a >> 8), (uint8_t)b, (uint8_t)((uint16_t)b >> 8),
                      (uint8_t)h, (uint8_t)(h >> 8), (uint8_t)(h >> 16), (uint8_t)(h >> 24)};
     send_payload(p, 13);
+}
+
+// A list for this panel (vmfd_ui_lists.c): op 0 show it (or its part `arg`), 1 tick row `arg`.
+void vmfd_send_list(uint8_t list, uint8_t op, int16_t arg) {
+    uint8_t p[6] = {0x0B, 17, list, op, (uint8_t)arg, (uint8_t)((uint16_t)arg >> 8)};
+    send_payload(p, 6);
 }
 
 void vmfd_send_refinery(uint8_t op) {

@@ -11,14 +11,14 @@ use crate::itemfinder::{Item, Shop};
 /// Most things on a list: each is a page fetched from the finder.
 pub const MOST: usize = 24;
 
-#[derive(Clone, Debug, Serialize, PartialEq)]
+#[derive(Clone, Debug, Serialize, serde::Deserialize, PartialEq)]
 pub struct Buy {
     pub item: String,
     pub shop: String,
     pub price: u64,
 }
 
-#[derive(Clone, Debug, Serialize, PartialEq)]
+#[derive(Clone, Debug, Serialize, serde::Deserialize, PartialEq)]
 pub struct Stop {
     pub system: String,
     pub place: String,
@@ -26,7 +26,7 @@ pub struct Stop {
     pub total: u64,
 }
 
-#[derive(Clone, Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default, Serialize, serde::Deserialize)]
 pub struct Trip {
     pub stops: Vec<Stop>,
     pub total: u64,

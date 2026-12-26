@@ -99,6 +99,7 @@ mod mining_table;
 mod weapons;
 mod flasher;
 mod services;
+mod sheets;
 mod shoplist;
 mod starglance;
 // VerseGuide's card on the MSN page. Its data reaches StarScreen through VerseMFD's reviewed
@@ -1218,7 +1219,7 @@ async fn main() -> Result<()> {
                         a11y_say = Some(a11y::spoken(&t));
                     }
                 }
-                wire::PanelCmd::PageShown(_) | wire::PanelCmd::ResendModels | wire::PanelCmd::Place(_) | wire::PanelCmd::Theme(_) | wire::PanelCmd::Sound { .. } | wire::PanelCmd::View { .. } | wire::PanelCmd::Plan(_) => {}
+                wire::PanelCmd::PageShown(_) | wire::PanelCmd::ResendModels | wire::PanelCmd::Place(_) | wire::PanelCmd::Theme(_) | wire::PanelCmd::Sound { .. } | wire::PanelCmd::View { .. } | wire::PanelCmd::Plan(_) | wire::PanelCmd::List { .. } => {}
             }
         }
 

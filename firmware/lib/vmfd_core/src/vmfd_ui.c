@@ -4474,6 +4474,16 @@ static void build_page(void) {
     ui_set_text(s_top_page, ui_up(PAGE_NAMES[s_page]));
     if (s_trip_title) trip_fit_title(ui_up(ui_page_title(s_page)));
     if (T->chrome == VT_CHROME_ORIGIN || T->chrome == VT_CHROME_STD) origin_after_page();
+    // More buttons in the row under the page than it has room for: each gives a little, down to a
+    // width its word still fits (past that the row scrolls, as before).
+    if (T->chrome == VT_CHROME_ORIGIN || T->chrome == VT_CHROME_STD) {
+        lv_obj_update_layout(s_actions);
+        int n = (int)lv_obj_get_child_count(s_actions), gap = lv_obj_get_style_pad_column(s_actions, 0), W = lv_obj_get_content_width(s_actions), sum = gap * (n - 1), shown = 0;
+        for (int i = 0; i < n; i++) if (!lv_obj_has_flag(lv_obj_get_child(s_actions, i), LV_OBJ_FLAG_HIDDEN)) { sum += lv_obj_get_width(lv_obj_get_child(s_actions, i)); shown++; } else sum -= gap;
+        int each = shown ? (W - gap * (shown - 1)) / shown : 0;
+        if (sum > W && each >= (g_compact ? 44 : 72))
+            for (int i = 0; i < n; i++) lv_obj_set_width(lv_obj_get_child(s_actions, i), each);
+    }
     ui_fit_all(s_root);
     fit_hdg_spd();
 }

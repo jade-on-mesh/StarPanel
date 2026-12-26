@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 /// Picture kinds: 0 globe, 1 close-up, 2 where you are, 3 places, 4 hologram, 5 body, 6 cover,
 /// 7 an item, 8 your theme's boot logo.
-pub const PICS: usize = 14;
+pub const PICS: usize = 15;
 
 use tokio::sync::{mpsc, watch};
 
@@ -432,6 +432,11 @@ fn run_session_inner(
                     std::thread::spawn(move || crate::roommap::for_panel(&crate::paths::data_dir(), ask, &here, |t| {
                         let _ = tx.send((seq, t));
                     }));
+                }
+                Some(FromPanel::Cmd(wire::PanelCmd::List { list, op, arg })) => {
+                    let ship = match published.borrow().snap.get(crate::fields_gen::id::VEH_NAME) { Value::Str(s) => s.clone(), _ => String::new() };
+                    let t = crate::sheets::for_panel(&crate::paths::data_dir(), list, op, arg, &ship);
+                    planet_queue[14] = crate::planet::payloads(&t).into();
                 }
                 Some(FromPanel::Cmd(wire::PanelCmd::Sound { snd, pack })) => crate::sounds::on_pc(snd, pack),
                 Some(FromPanel::Cmd(wire::PanelCmd::Theme(t))) => {

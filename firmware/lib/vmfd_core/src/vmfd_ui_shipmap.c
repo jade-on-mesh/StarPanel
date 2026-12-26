@@ -968,8 +968,8 @@ void shipmap_build_map(lv_obj_t *content, lv_obj_t *rail) {
     lv_obj_set_width(s_plan_bar, cw);
     lv_obj_t *r1 = ui_row(s_plan_bar, bgap), *r2 = cw < 360 ? ui_row(s_plan_bar, bgap) : r1;   // narrow: the decks in a row of their own
     static const struct { const char *t; int grow, row; lv_event_cb_t cb; int v; } PB[] = {
-        {"Places", 3, 1, ui_plan_places_cb, 0}, {"Find", 3, 1, ui_plan_find_cb, 0}, {LV_SYMBOL_DOWN, 2, 2, plan_deck_cb, 1}, {"", 0, 2, NULL, 0}, {LV_SYMBOL_UP, 2, 2, plan_deck_cb, -1}, {"Star map", 3, 1, key_cb, 1}};
-    for (int i = 0; i < 6; i++) {
+        {"Places", 3, 1, ui_plan_places_cb, 0}, {"Find", 3, 1, ui_plan_find_cb, 0}, {LV_SYMBOL_DOWN, 2, 2, plan_deck_cb, 1}, {"", 0, 2, NULL, 0}, {LV_SYMBOL_UP, 2, 2, plan_deck_cb, -1}, {"Me", 2, 1, ui_plan_me_cb, 0}, {"Star map", 3, 1, key_cb, 1}};
+    for (int i = 0; i < 7; i++) {
         lv_obj_t *row = PB[i].row == 1 ? r1 : r2;
         if (!PB[i].cb) {
             s_plan_z = ui_label(row, F.body, T->text, "");
@@ -981,7 +981,7 @@ void shipmap_build_map(lv_obj_t *content, lv_obj_t *rail) {
         lv_obj_set_flex_grow(b, PB[i].grow);
         lv_obj_set_width(b, 1);
         lv_obj_set_height(b, g_compact ? 28 : 38);
-        if (PB[i].grow == 2) lv_obj_set_style_text_font(lv_obj_get_child(b, 0), &lv_font_montserrat_14, 0);
+        if (PB[i].row == 2) lv_obj_set_style_text_font(lv_obj_get_child(b, 0), &lv_font_montserrat_14, 0);
     }
     lv_obj_add_flag(s_plan_bar, LV_OBJ_FLAG_HIDDEN);
 #endif
@@ -1147,6 +1147,9 @@ void shipmap_build_ship(lv_obj_t *content, lv_obj_t *rail) {
     ui_action_btn_only_if_fitted(ui_action_btn(rail, "VTOL", "v_vtol_toggle", st_vtol, BTN_TAP));
     ui_action_btn_only_if_fitted(ui_action_btn(rail, "Transform", "v_transform_cycle", st_xform, BTN_TAP));
     ui_action_btn(rail, "Ping", "v_invoke_ping", NULL, BTN_HOLD);
+#ifndef VMFD_LV_BUILTIN_MEM
+    ui_nav_btn(rail, "Record", ui_list_cb, (void *)(intptr_t)LIST_RECORD, false);
+#endif
     ui_nav_btn(rail, "Emergency", ui_emergency_cb, NULL, false);
 }
 

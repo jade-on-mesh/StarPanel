@@ -2312,10 +2312,13 @@ static void build_self(void) {
 
     ui_action_btn(s_rail, "Helmet", "toggleEquipHelmet", NULL, BTN_TAP);
     ui_action_btn(s_rail, "Light", "toggle_flashlight", NULL, BTN_TAP);
-    ui_action_btn(s_rail, "Visor wipe", "visor_wipe", NULL, BTN_TAP);
-    ui_action_btn(s_rail, "mobiGlas", "mobiglas", NULL, BTN_TAP);
-    ui_action_btn(s_rail, "Star map", "v_starmap", NULL, BTN_TAP);
+    ui_action_btn(s_rail, g_compact ? "Wipe" : "Visor wipe", "visor_wipe", NULL, BTN_TAP);
+    ui_action_btn(s_rail, g_compact ? "Mobi" : "mobiGlas", "mobiglas", NULL, BTN_TAP);
+    ui_action_btn(s_rail, g_compact ? "Map" : "Star map", "v_starmap", NULL, BTN_TAP);
     ui_nav_btn(s_rail, "Emotes", emotes_cb, NULL, false);
+#ifndef VMFD_LV_BUILTIN_MEM
+    ui_nav_btn(s_rail, g_compact ? "Things" : "My things", ui_list_cb, (void *)(intptr_t)LIST_THINGS, false);
+#endif
 }
 
 static void update_self(void) {

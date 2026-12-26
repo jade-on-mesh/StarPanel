@@ -1193,6 +1193,9 @@ static void build_trade(void) {
     one_line(M.tr_where);
     M.tr_cargo = ui_chip(head, "--- SCU");
     M.tr_age = ui_chip(head, "--");
+#ifndef VMFD_LV_BUILTIN_MEM
+    cmd_btn(head, "My list", ui_list_cb, (void *)(intptr_t)LIST_SHOPPING, g_compact ? 62 : 84, g_compact ? 26 : 32);
+#endif
     cmd_btn(head, LV_SYMBOL_REFRESH, refresh_cb, NULL, g_compact ? 34 : 44, g_compact ? 26 : 32);
     M.tr_msg = wrap_label(col, F.body, T->dim, "");
 

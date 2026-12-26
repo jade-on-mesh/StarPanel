@@ -310,8 +310,8 @@ main:has(#loadout:not(.hide)){overflow:visible}
       <div class="row" style="gap:8px;margin-top:12px"><button class="btn" id="pl-go">Send route to NAV</button><button class="btn ghost" id="pl-stop">Stop the route</button><button class="btn ghost" id="pl-clear">Clear the plan</button></div>
     </div>
     <div class="card" id="rm-card"><h2 data-i18n="rm.title">Location maps</h2>
-      <p class="dim" data-i18n="rm.note">The insides of contested zones, the Executive Hangar, Pyro's and Nyx's stations, the ASD facilities and Levski, drawn from your game's own files: rooms by the game's names, and where the cards, fuses, relays and locked doors are. Pick two things to see the way between them. A map takes about fifteen seconds the first time.</p>
-      <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><select id="rm-sel" style="min-width:280px"></select><span class="seg" id="rm-decks" role="radiogroup" aria-label="Height" data-i18n-aria-label="rm.height"></span><span id="rm-msg" class="dim"></span></div>
+      <p class="dim" data-i18n-html="rm.note">The insides of contested zones, the Executive Hangar, Pyro's and Nyx's stations, the ASD facilities and Levski, drawn from your game's own files: rooms by the game's names, and where the cards, fuses, relays and locked doors are. Pick two things to see the way between them. <i>Where am I?</i> types /showlocation in the game and marks you on the map. A map takes about fifteen seconds the first time.</p>
+      <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><select id="rm-sel" style="min-width:280px"></select><button type="button" class="btn ghost" id="rm-me" data-i18n="rm.me">Where am I?</button><span class="seg" id="rm-decks" role="radiogroup" aria-label="Height" data-i18n-aria-label="rm.height"></span><span id="rm-msg" class="dim"></span></div>
       <div class="plan-wrap hide" id="rm-body" style="margin-top:10px"><div class="grow" style="min-width:0"><canvas id="rm-cv" role="img" aria-label="Floor plan" data-i18n-aria-label="rm.aria"></canvas><div id="rm-way" style="font-size:14px;margin-top:8px"></div></div>
         <div class="rm-side"><div id="rm-keys"></div><div id="rm-list"></div></div></div></div>
     <div class="card" id="tm-card"><h2 data-i18n="tm.title">Timers</h2>
@@ -3030,20 +3030,37 @@ const RM_MARK = { carddoor: "D", card: "C", relaydoor: "P", relay: "R", fuse: "F
 const rmLocked = (k) => k === "carddoor" || k === "relaydoor";
 const rmGroup = { cz: "rm.g.cz", exec: "rm.g.exec", pyro: "rm.g.pyro", nyx: "rm.g.nyx", levski: "rm.g.levski", asd: "rm.g.asd" };
 async function rmList() {
-  if (RM.maps.length) return;
+  if (RM.maps.length || RM.busy) return; RM.busy = true;
   $("rm-msg").textContent = t("rm.finding");
   let r; try { r = await api("/api/maps"); } catch (e) { r = { ok: false, msg: "" }; }
-  $("rm-msg").textContent = r.ok ? "" : t("rm.notyet");
+  $("rm-msg").textContent = r.ok ? "" : t("rm.notyet"); RM.busy = false;
   if (!r.ok) return;
-  RM.maps = r.maps;
+  RM.maps = r.maps; const here = r.here;
   const name = (m) => [m.place, m.part].filter(Boolean).join(" · ") || m.id;
   const twice = {}; r.maps.forEach((m) => { const n = m.group + name(m); twice[n] = (twice[n] || 0) + 1; });
   $("rm-sel").innerHTML = `<option value="">${esc(t("rm.pick"))}</option>` + Object.keys(rmGroup).map((g) => { const l = r.maps.filter((m) => m.group === g); return l.length ? `<optgroup label="${esc(t(rmGroup[g]))}">${l.map((m) => `<option value="${esc(m.id)}">${esc(name(m))}${twice[g + name(m)] > 1 ? " (" + esc(m.id.replace(/^.*?(\d+)$/, "$1")) + ")" : ""}</option>`).join("")}</optgroup>` : ""; }).join("");
+  if (here && !$("rm-sel").value) { $("rm-sel").value = here; rmOpen(here); }
 }
+// Where you are: types /showlocation, waits for the game's answer, and opens the map it's on.
+async function rmMe() {
+  const age = async () => { try { return (await api("/api/nav")).fix_age_s; } catch (e) { return null; } };
+  const was = await age(), t0 = Date.now(); $("rm-msg").textContent = t("rm.locating"); try { await api("/api/nav", { op: "locate" }); } catch (e) { /* the wait below says so */ }
+  while (Date.now() - t0 < 12000) {
+    await new Promise((ok) => setTimeout(ok, 700)); const now = await age();
+    if (now === null || now === undefined || (typeof was === "number" && now >= was)) continue;
+    let r; try { r = await api("/api/maps"); } catch (e) { break; }
+    if (!r.here) { $("rm-msg").textContent = t("rm.notonmap"); return; }
+    $("rm-sel").value = r.here; await rmOpen(r.here); const y = RM.m && RM.m.you; if (y) { RM.a = RM_YOU; RM.b = null; RM.x = y.pos[0]; RM.y = y.pos[1]; RM.z = Math.max(RM.z, 3); rmSide(); rmDeck(y.deck); }
+    return;
+  }
+  $("rm-msg").textContent = t("rm.nofix");
+}
+const RM_YOU = 9999;
+const rmSpot = (i) => i === RM_YOU ? { i, kind: "you", name: "", pos: RM.m.you.pos, deck: RM.m.you.deck } : i === null ? undefined : RM.m.spots[i];
 const rmNear = (s) => { let b = null, d = 1e9; for (const r of RM.m.spots) if (r.kind === "room") { const q = Math.hypot(r.pos[0] - s.pos[0], r.pos[1] - s.pos[1], 2 * (r.pos[2] - s.pos[2])); if (q < d) { d = q; b = r; } } return b && d < 70 ? b.name : ""; };
 const rmName = (s) => s.name && s.kind === "room" ? s.name : t(RM_KIND[s.kind], { n: s.level || 1 }) + (s.name ? " · " + s.name : "");
-const rmFull = (s) => { const n = s.kind === "room" ? "" : rmNear(s); return rmName(s) + (n ? " · " + n : ""); };
-const rmRoute = (a, b) => RM.m.routes.find((r) => r.a === a && r.b === b || r.a === b && r.b === a);
+const rmFull = (s) => { if (s.kind === "you") return t("rm.you"); const n = s.kind === "room" ? "" : rmNear(s); return rmName(s) + (n ? " · " + n : ""); };
+const rmRoute = (a, b) => a === RM_YOU ? RM.m.you && RM.m.you.routes.find((r) => r.b === b) : RM.m.routes.find((r) => r.a === a && r.b === b || r.a === b && r.b === a);
 async function rmOpen(id) {
   RM.m = null; RM.a = RM.b = null; $("rm-body").classList.add("hide"); $("rm-decks").innerHTML = ""; if (!id) return;
   $("rm-msg").textContent = t("rm.wait");
@@ -3051,7 +3068,8 @@ async function rmOpen(id) {
   if ($("rm-sel").value !== id) return;
   $("rm-msg").textContent = r.ok ? "" : t("rm.failed"); if (!r.ok) return;
   RM.m = r; r.spots.forEach((s, i) => { s.i = i; });
-  const count = r.decks.map((d, i) => r.spots.filter((s) => s.deck === i).length); RM.deck = count.indexOf(Math.max(...count));
+  if (r.you) r.you.at = Date.now();
+  const count = r.decks.map((d, i) => r.spots.filter((s) => s.deck === i).length); RM.deck = r.you ? r.you.deck : count.indexOf(Math.max(...count));
   RM.img = await Promise.all(r.decks.map((d) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = d.png; })));
   if (RM.m !== r) return;
   $("rm-body").classList.remove("hide"); rmTint(); rmSide(); rmDeck(RM.deck, true);
@@ -3085,15 +3103,16 @@ function rmSide() {
   rmWay();
 }
 function rmWay() {
-  const S = RM.m.spots, a = S[RM.a], b = S[RM.b];
+  const S = RM.m.spots, a = rmSpot(RM.a), b = rmSpot(RM.b);
   if (!a) { $("rm-way").innerHTML = `<span class="dim">${esc(t("rm.help"))}</span>`; return; }
   if (!b) { $("rm-way").innerHTML = `<b>${esc(rmFull(a))}</b> <span class="dim">${esc(t("rm.then"))}</span>`; return; }
   const r = rmRoute(RM.a, RM.b); let g = r ? r.gates.map((i) => S[i]) : []; if (r && r.a !== RM.a) g.reverse();
   $("rm-way").innerHTML = `<b>${esc(rmFull(a))}</b> → <b>${esc(rmFull(b))}</b><br>` + (r ? esc(t("rm.walk", { m: r.m, min: Math.max(1, Math.round(r.m / 4 / 60)) })) + (g.length ? `<br>${esc(t("rm.past"))} ${g.map((s) => esc(rmFull(s))).join("; ")}` : "") : `<span class="warn">${esc(t("rm.noway"))}</span>`);
 }
-function rmPick(i) {
+function rmPick(i, list) {
+  if (list && RM.m.you && RM.a === null) RM.a = RM_YOU;   // from the list: the way from where you are
   if (RM.a === null || RM.b !== null || RM.a === i) { RM.a = i; RM.b = null; } else RM.b = i;
-  const s = RM.m.spots[i]; RM.x = s.pos[0]; RM.y = s.pos[1]; RM.z = Math.max(RM.z, 2.2); rmSide(); rmDeck(s.deck);
+  const s = rmSpot(i); RM.x = s.pos[0]; RM.y = s.pos[1]; RM.z = Math.max(RM.z, 2.2); rmSide(); rmDeck(s.deck);
 }
 function rmShow() { if (!RM.raf) RM.raf = requestAnimationFrame(() => { RM.raf = 0; rmPaint(); }); }
 function rmPaint() {
@@ -3116,7 +3135,14 @@ function rmPaint() {
     const [px, py] = at(s.pos), on = s.i === RM.a || s.i === RM.b; x.fillStyle = on ? C("--ok") : C(rmLocked(s.kind) ? "--warn" : "--accent"); x.beginPath(); x.arc(px, py, on ? 11 : 8, 0, 7); x.fill();
     x.strokeStyle = C("--card"); x.lineWidth = 1.5; x.stroke(); x.fillStyle = C("--card"); x.font = "700 10px Inter, sans-serif"; x.fillText(RM_MARK[s.kind], px, py + 0.5); boxes.push([px - 10, py - 10, px + 10, py + 10]);
   }
-  x.font = "600 12px Inter, sans-serif"; x.lineWidth = 4;
+  x.font = "600 12px Inter, sans-serif";
+  const Y = RM.m.you;
+  if (Y) {
+    const [px, py] = at(Y.pos), age = Y.age + (Date.now() - Y.at) / 1000, n = t("rm.you") + (age < 60 ? "" : ", " + t("rm.ago", { min: Math.round(age / 60) }));
+    x.globalAlpha = Y.deck === RM.deck ? 1 : 0.5; x.fillStyle = C("--bg"); x.strokeStyle = C("--ok"); x.lineWidth = 4; x.beginPath(); x.arc(px, py, 11, 0, 7); x.fill(); x.stroke(); x.fillStyle = C("--text"); x.beginPath(); x.arc(px, py, 4, 0, 7); x.fill(); x.globalAlpha = 1;
+    x.strokeStyle = C("--bg"); x.strokeText(n, px, py + 22); x.fillText(n, px, py + 22); const l = x.measureText(n).width / 2 + 3; boxes.push([px - 13, py - 13, px + 13, py + 13], [px - l, py + 14, px + l, py + 30]);
+  }
+  x.lineWidth = 4;
   for (const s of S) if (s.kind === "room") {
     const [px, py] = at(s.pos), l = x.measureText(s.name).width / 2 + 3, b = [px - l, py - 8, px + l, py + 8]; if (boxes.some((q) => q[0] < b[2] && b[0] < q[2] && q[1] < b[3] && b[1] < q[3])) { b[1] += 18; b[3] += 18; if (boxes.some((q) => q[0] < b[2] && b[0] < q[2] && q[1] < b[3] && b[1] < q[3])) continue; }
     boxes.push(b); x.strokeStyle = C("--bg"); x.strokeText(s.name, px, b[1] + 8); x.fillStyle = C("--text"); x.fillText(s.name, px, b[1] + 8);
@@ -3124,10 +3150,10 @@ function rmPaint() {
 }
 $("rm-sel").onchange = () => rmOpen($("rm-sel").value);
 $("rm-card").addEventListener("click", (e) => {
-  const b = e.target.closest("button"); if (!b || !RM.m) return; const d = b.dataset;
+  const b = e.target.closest("button"); if (b && b.id === "rm-me") { rmMe(); return; } if (!b || !RM.m) return; const d = b.dataset;
   if (d.rmDeck) rmDeck(+d.rmDeck);
-  else if (d.rmWay) { [RM.a, RM.b] = d.rmWay.split(",").map(Number); const r = rmRoute(RM.a, RM.b), cv = $("rm-cv"), xs = r.path.map((p) => p[0]), ys = r.path.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys); RM.x = (x0 + x1) / 2; RM.y = (y0 + y1) / 2; RM.z = Math.min(cv.clientWidth / (x1 - x0 + 30), cv.clientHeight / (y1 - y0 + 30), 8); rmSide(); rmDeck(RM.m.spots[RM.a].deck); }
-  else if (d.rmAt) rmPick(+d.rmAt);
+  else if (d.rmWay) { [RM.a, RM.b] = d.rmWay.split(",").map(Number); const r = rmRoute(RM.a, RM.b), cv = $("rm-cv"), xs = r.path.map((p) => p[0]), ys = r.path.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys); RM.x = (x0 + x1) / 2; RM.y = (y0 + y1) / 2; RM.z = Math.min(cv.clientWidth / (x1 - x0 + 30), cv.clientHeight / (y1 - y0 + 30), 8); rmSide(); rmDeck(rmSpot(RM.a).deck); }
+  else if (d.rmAt) rmPick(+d.rmAt, true);
 });
 (() => {
   const cv = $("rm-cv"), zoom = (f, px, py) => { const w = cv.clientWidth, h = cv.clientHeight, wx = RM.x + (px - w / 2) / RM.z, wy = RM.y - (py - h / 2) / RM.z; RM.z = Math.max(0.5, Math.min(30, RM.z * f)); RM.x = wx - (px - w / 2) / RM.z; RM.y = wy + (py - h / 2) / RM.z; rmShow(); }, touch = new Map();
@@ -3352,7 +3378,7 @@ $("lc-list").onclick = async (e) => {
 };
 $("lc-list").onchange = (e) => { const i = Number(e.target.dataset.lcOn); if (!i) return; if (e.target.checked) LC.on.push(i); else LC.on = LC.on.filter((x) => x !== i); lcSave(); lcDraw(); };
 // ---- Shopping list
-const SH = { items: [], trip: null };
+const SH = { items: [], trip: null, got: [] };
 try { SH.items = JSON.parse(localStorage.getItem("sh:items") || "[]") || []; } catch (e) { /* none kept */ }
 function shDraw() {
   try { localStorage.setItem("sh:items", JSON.stringify(SH.items)); } catch (e) { /* not kept */ }
@@ -3363,19 +3389,22 @@ $("sh-add").onclick = () => { $("sh-q").value.split(",").forEach(shPut); $("sh-q
 $("sh-q").onkeydown = (e) => { if (e.key === "Enter") $("sh-add").click(); };
 $("sh-lo").onclick = () => { if (!LO.data || !LO.data.slots) return; const g = loGroups().filter((x) => LO.pick[x.key]); if (!g.length) { $("sh-msg").textContent = t("sh.no_changes"); return; } g.forEach((x) => shPut((LO.data.parts[LO.pick[x.key]] || {}).name)); $("sh-msg").textContent = ""; shDraw(); };
 $("sh-list").onclick = (e) => { const i = e.target.dataset.sh; if (i === undefined) return; SH.items.splice(+i, 1); shDraw(); };
-$("sh-clear").onclick = () => { SH.items = []; SH.trip = null; $("sh-res").innerHTML = ""; $("sh-msg").textContent = ""; shDraw(); };
+$("sh-clear").onclick = () => { api("/api/shopping", { clear: true }).catch(() => {}); SH.items = []; SH.trip = null; SH.got = []; $("sh-res").innerHTML = ""; $("sh-msg").textContent = ""; shDraw(); };
 $("sh-go").onclick = async () => {
   if (!SH.items.length) return;
   $("sh-go").disabled = true; $("sh-msg").textContent = t("sh.looking");
   let r; try { r = await api("/api/shopping", { items: SH.items }); } catch (e) { r = null; }
   $("sh-go").disabled = false;
   if (!r) { $("sh-msg").textContent = t("sh.failed"); return; }
-  SH.trip = r; shShow();
+  SH.trip = r.trip; SH.got = r.got || []; shShow();
 };
+// The trip is kept by the app, and the panels show it (TRADE, My list): what's ticked there shows here.
+async function shLoad() { let r; try { r = await api("/api/shopping"); } catch (e) { return; } if (!r.trip || !r.trip.stops || !r.trip.stops.length) return; SH.trip = r.trip; SH.got = r.got || []; shShow(); }
+$("sh-res").addEventListener("change", async (e) => { const i = e.target.dataset.shGot; if (i === undefined) return; let r; try { r = await api("/api/shopping", { tick: i }); } catch (x) { return; } SH.got = r.got || []; shShow(); });
 function shShow() {
   const r = SH.trip; if (!r) return;
   $("sh-msg").textContent = r.stops.length ? tn("sh.stops", r.stops.length, { n: r.stops.length, total: crNum(r.total) }) : "";
-  $("sh-res").innerHTML = r.stops.map((s, i) => `<div style="border-top:1px solid var(--line);padding:10px 0"><div class="row"><b class="grow">${i + 1}. ${esc(s.place)} <span class="dim" style="font-weight:400">${esc(s.system)}</span></b><b>${crNum(s.total)} aUEC</b></div>${s.buys.map((b) => `<div class="row dim" style="font-size:14px"><span class="grow">${esc(b.item)}${b.shop ? " · " + esc(b.shop) : ""}</span><span>${crNum(b.price)}</span></div>`).join("")}</div>`).join("")
+  $("sh-res").innerHTML = r.stops.map((s, i) => `<div style="border-top:1px solid var(--line);padding:10px 0"><div class="row"><b class="grow">${i + 1}. ${esc(s.place)} <span class="dim" style="font-weight:400">${esc(s.system)}</span></b><b>${crNum(s.total)} aUEC</b></div>${s.buys.map((b) => `<div class="row dim" style="font-size:14px"><label class="grow row" style="gap:8px"><input type="checkbox" data-sh-got="${esc(b.item)}"${SH.got.includes(b.item) ? " checked" : ""}> <span${SH.got.includes(b.item) ? ' style="text-decoration:line-through"' : ""}>${esc(b.item)}${b.shop ? " · " + esc(b.shop) : ""}</span></label><span>${crNum(b.price)}</span></div>`).join("")}</div>`).join("")
     + (r.missing.length ? `<p class="warn">${esc(t("sh.missing", { list: r.missing.join(", ") }))}</p>` : "") + (r.stops.length ? `<button class="btn ghost" id="sh-plan">${esc(t("sh.to_plan"))}</button>` : "");
   if ($("sh-plan")) $("sh-plan").onclick = async () => {
     const st = planStops();
@@ -3384,7 +3413,7 @@ function shShow() {
   };
 }
 lcDraw(); shDraw();
-document.querySelector('nav button[data-tab="loadout"]').addEventListener("click", () => { if (!LO.ships.length) loShips(); });
+document.querySelector('nav button[data-tab="loadout"]').addEventListener("click", () => { if (!LO.ships.length) loShips(); shLoad(); });
 
 // ---- Tonight's plan ------------------------------------------------------------------------------
 let PLAN = { rows: [] };

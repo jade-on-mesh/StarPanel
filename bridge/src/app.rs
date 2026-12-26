@@ -1261,11 +1261,21 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
                 Err(e) => json_ok(&stream, &json!({"ok": false, "msg": e.to_string()})),
             }
         }
+        ("GET", "/api/shopping") => json_ok(&stream, &json!(crate::sheets::shopping(&data_dir()))),
         ("POST", "/api/shopping") => {
+            // {clear: true} forgets it; {tick: item} ticks something off, or back on.
+            if body["clear"].as_bool() == Some(true) {
+                crate::sheets::clear(&data_dir());
+                return json_ok(&stream, &json!({"ok": true}));
+            }
+            if let Some(i) = body["tick"].as_str() {
+                return json_ok(&stream, &json!(crate::sheets::tick(&data_dir(), i)));
+            }
             // Several things to buy, and the fewest stops that sell them all.
             let names: Vec<String> = body["items"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect()).unwrap_or_default();
             let here = crate::navigator::VIEW.lock().expect("nav view").system.clone();
-            json_ok(&stream, &json!(crate::shoplist::look_up(&data_dir(), &names, &here)))
+            let trip = crate::shoplist::look_up(&data_dir(), &names, &here);
+            json_ok(&stream, &json!(crate::sheets::set_trip(&data_dir(), trip)))
         }
         ("GET", "/api/inventory") => json_ok(&stream, &crate::inventory::report(crate::gamedata::current().as_deref())),
         ("GET", "/api/timers") => json_ok(&stream, &crate::timers::status(&data_dir())),

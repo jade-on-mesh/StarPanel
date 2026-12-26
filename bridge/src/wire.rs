@@ -474,6 +474,8 @@ pub enum PanelCmd {
     View { lat: f32, lon: f32, span_km: f32 },
     /// A location map (roommap.rs).
     Plan(crate::roommap::Ask),
+    /// A list (sheets.rs): op 0 show it, 1 tick a row.
+    List { list: u8, op: u8, arg: i16 },
 }
 
 pub mod cmd {
@@ -493,6 +495,7 @@ pub mod cmd {
     pub const SPEAK: u8 = 13;
     pub const VIEW: u8 = 15;
     pub const PLAN: u8 = 16;
+    pub const LIST: u8 = 17;
 }
 
 /// A setting the app changed for one panel: key 1 = its place in a panel wall (value as PLACE),
@@ -564,6 +567,7 @@ pub fn parse_from_panel(payload: &[u8]) -> Option<FromPanel> {
                     let (a, b) = (r.u16()? as i16, r.u16()? as i16);
                     PanelCmd::Plan(crate::roommap::Ask { map, deck, a, b, have: r.u32()? as i32 })
                 }
+                cmd::LIST => PanelCmd::List { list: r.u8()?, op: r.u8()?, arg: r.u16()? as i16 },
                 cmd::UPDATE => PanelCmd::Update(r.u8()?),
                 cmd::RESEND_MODELS => PanelCmd::ResendModels,
                 cmd::REFINERY => PanelCmd::Refinery(r.u8()?),
@@ -596,6 +600,7 @@ mod tests {
         let p = [0x0B, 16, 0xFF, 0xFF, 2, 5, 0, 4, 1, 4, 3, 2, 1];
         let ask = crate::roommap::Ask { map: -1, deck: 2, a: 5, b: 260, have: 0x0102_0304 };
         assert_eq!(parse_from_panel(&p), Some(FromPanel::Cmd(PanelCmd::Plan(ask))));
+        assert_eq!(parse_from_panel(&[0x0B, 17, 2, 0, 0xFF, 0xFF]), Some(FromPanel::Cmd(PanelCmd::List { list: 2, op: 0, arg: -1 })));
     }
 
     #[test]

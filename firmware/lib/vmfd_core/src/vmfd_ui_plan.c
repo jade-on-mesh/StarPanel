@@ -6,6 +6,7 @@
 //   T map deck title | Z height (a line a deck, from the top) | D revision of the deck picture
 //   S spot mark level x y deck name | K door card(-1) door's name, where the card is
 //   R a b from to how | P x y deck (the way, point by point) | L map here group title | W a message
+//   Y x y deck age (where you are, and how many seconds ago that was)
 //
 // Tap a mark, then another: the way between them on foot. Find lists everything, and which card
 // opens which door.
@@ -39,7 +40,12 @@ typedef struct {
     pkey_t k[MAX_KEYS];
     way_t p[MAX_PATH];
     place_t m[MAX_MAPS];
+    bool you;
+    way_t me;
+    int32_t me_age;                // when the lines came
+    uint32_t me_at;
 } info_t;
+#define YOU (-2)                   // in place of a spot: where you are
 
 static info_t *P;                  // what's on the map
 static uint32_t s_gen;             // the lines' picture it's from
@@ -50,6 +56,9 @@ static float s_cx, s_cy, s_ppm;    // the middle of the view (m) and pixels a me
 static int s_fit_map = -2, s_fit_deck = -2;
 static bool s_to_way;              // show the whole way once it's here
 static int s_moved;
+static bool s_find_me;             // Me was pressed: the next position picks the map and the middle of the view
+static uint32_t s_find_at;
+static int32_t s_fix_age = -1;
 static uint16_t *s_px;             // the drawn plan
 static size_t s_px_cap;
 static lv_image_dsc_t s_img;
@@ -119,6 +128,13 @@ static void parse(const vmfd_planet_t *pt) {
             m->here = *field(&c) == '1';
             m->group = field(&c);
             m->title = field(&c);
+        } else if (k == 'Y') {
+            P->you = true;
+            P->me.x = (float)atof(field(&c));
+            P->me.y = (float)atof(field(&c));
+            P->me.deck = (int8_t)atoi(field(&c));
+            P->me_age = atoi(field(&c));
+            P->me_at = vmfd_millis();
         } else if (k == 'W') P->msg = field(&c);
     }
 }
@@ -364,6 +380,37 @@ static void draw_cb(lv_event_t *e) {
         lv_draw_label(layer, &ld, &ta);
         if (nu < 96) used[nu++] = ca;
     }
+    // You: a ring with a dot, in the way's colour, and how old the position is.
+    if (P->you) {
+        int x = SX(P->me.x), y = SY(P->me.y), q = g_compact ? 9 : 13;
+        if (x > a.x1 && x < a.x2 && y > a.y1 && y < a.y2) {
+            lv_draw_rect_dsc_t c;
+            lv_draw_rect_dsc_init(&c);
+            c.radius = LV_RADIUS_CIRCLE;
+            c.bg_color = C(T->bg);
+            c.bg_opa = P->me.deck == P->deck ? LV_OPA_COVER : LV_OPA_50;
+            c.border_width = g_compact ? 3 : 4;
+            c.border_color = C(way);
+            lv_area_t ca = {x - q, y - q, x + q, y + q};
+            lv_draw_rect(layer, &c, &ca);
+            c.border_width = 0;
+            c.bg_color = C(T->text);
+            c.bg_opa = LV_OPA_COVER;
+            lv_area_t cd = {x - q / 3, y - q / 3, x + q / 3, y + q / 3};
+            lv_draw_rect(layer, &c, &cd);
+            int32_t age = P->me_age + (int32_t)((vmfd_millis() - P->me_at) / 1000);
+            char yt[40];
+            if (age < 60) snprintf(yt, sizeof yt, "You");
+            else if (age < 5400) snprintf(yt, sizeof yt, "You, %d min ago", (int)(age / 60));
+            else snprintf(yt, sizeof yt, "You, %d h ago", (int)((age + 1800) / 3600));
+            const lv_font_t *yf = g_compact ? &lv_font_montserrat_12 : &lv_font_montserrat_14;
+            int tw = lv_text_get_width(yt, (uint32_t)strlen(yt), yf, 0), th = lv_font_get_line_height(yf);
+            lv_area_t t = {x - tw / 2 - 2, y + q + 2, x + tw / 2 + 2, y + q + 2 + th};
+            if (t.y2 > a.y2) lv_area_move(&t, 0, -(2 * q + 4 + th));
+            words(layer, &t, yt, yf, T->text);
+            if (nu < 95) { used[nu++] = ca; used[nu++] = t; }
+        }
+    }
     const lv_font_t *rf = g_compact ? &lv_font_montserrat_12 : &lv_font_montserrat_14;
     int rh = lv_font_get_line_height(rf);
     for (int i = 0; i < P->ns; i++) {
@@ -386,7 +433,8 @@ static void draw_cb(lv_event_t *e) {
     // What's chosen, on top.
     char t[220] = "";
     const spot_t *sa = spot(s_a), *sb = spot(s_b);
-    if (sa && sb && P->a == s_a && P->b == s_b) snprintf(t, sizeof t, "%s  >  %s\n%s", P->from, P->to, P->how);
+    if (s_a == YOU && !sb && P->you) snprintf(t, sizeof t, "You are here.\nNow tap where you want to go.");
+    else if ((sa || s_a == YOU) && sb && P->a == s_a && P->b == s_b) snprintf(t, sizeof t, "%s  >  %s\n%s", P->from, P->to, P->how);
     else if (sa && sb) snprintf(t, sizeof t, "%s  >  %s", sa->name, sb->name);
     else if (sa) snprintf(t, sizeof t, "%s\nNow tap where you want to go.", sa->name);
     else snprintf(t, sizeof t, "%s", P->title);
@@ -417,7 +465,7 @@ static void draw_cb(lv_event_t *e) {
 }
 
 static void pick(int id) {
-    if (s_a < 0 || s_b >= 0 || s_a == id) { s_a = id; s_b = -1; }
+    if (s_a == -1 || s_b >= 0 || s_a == id) { s_a = id; s_b = -1; }
     else { s_b = id; s_to_way = true; }
     if (s_b >= 0) ask();
 }
@@ -447,6 +495,10 @@ static void touch_cb(lv_event_t *e) {
     lv_area_t a;
     lv_obj_get_coords(o, &a);
     int mx = (a.x1 + a.x2) / 2, my = (a.y1 + a.y2) / 2, best = g_compact ? 26 : 34, id = -1;
+    if (P->you) {
+        int dx = SX(P->me.x) - p.x, dy = SY(P->me.y) - p.y, q = (int)sqrtf((float)(dx * dx + dy * dy));
+        if (q < best / 2) { s_a = YOU; s_b = -1; lv_obj_invalidate(o); return; }
+    }
     for (int i = 0; i < P->ns; i++) {
         if (P->s[i].deck != P->deck) continue;
         int dx = SX(P->s[i].x) - p.x, dy = SY(P->s[i].y) - p.y, q = (int)sqrtf((float)(dx * dx + dy * dy));
@@ -477,6 +529,16 @@ void ui_plan_update(lv_obj_t *o) {
         // Its message is only on the way to an answer, which can take a while the first time.
         s_ask_at = vmfd_millis();
         if (P && !P->msg) {
+            if (s_find_me && P->map >= 0) {
+                s_find_me = false;
+                if (P->you) {
+                    s_cx = P->me.x;
+                    s_cy = P->me.y;
+                    if (s_ppm < 3) s_ppm = 3;
+                    s_fit_map = P->map;
+                    if (s_b < 0) s_a = YOU;
+                }
+            }
             s_asked = P->map >= 0 && !(vmfd_planet(12, &d) && d.rev == P->deck_rev);
             if (P->map >= 0) { s_want_map = P->map; s_want_deck = P->deck; }
         } else if (P && P->msg && !strncmp(P->msg, "No map", 6)) s_asked = false;
@@ -495,6 +557,19 @@ void ui_plan_update(lv_obj_t *o) {
     bool moved = strncmp(h, s_here, sizeof s_here - 1) != 0;
     if (moved) snprintf(s_here, sizeof s_here, "%s", h);
     uint32_t now = vmfd_millis();
+    // A new position (Me, Locate on NAV, or /showlocation typed by hand): the map moves with you.
+    int32_t age = vmfd_i(VF_NAV_FIX_AGE, -1);
+    bool fresh = age >= 0 && (s_fix_age < 0 || age < s_fix_age) && P;
+    s_fix_age = age;
+    if (fresh) {
+        if (s_find_me) s_want_map = s_want_deck = -1;
+        ask();
+        return;
+    }
+    if (s_find_me && now - s_find_at > 12000 && !s_asked) {
+        s_find_me = false;
+        ui_toast("No position came back from the game", SEV_NONE);
+    }
     // (The panel lets go of its pictures when it's short of memory.)
     deck_t dk;
     bool lost = P && P->map >= 0 && !s_asked && !deck(&dk);
@@ -516,6 +591,18 @@ int ui_plan_decks(int *at, char *height, size_t n) {
     if (at) *at = P->deck;
     if (height) snprintf(height, n, "%s%d m", P->z[P->deck] > 0 ? "+" : "", P->z[P->deck]);
     return P->nd;
+}
+
+// Where am I: types /showlocation, and shows the map you're on with you in the middle.
+void ui_plan_me_cb(lv_event_t *e) {
+    (void)e;
+    if (vmfd_i(VF_NAV_LOCATE, 0) == 0) ui_toast("Type /showlocation in the game's chat", SEV_NONE);
+    else {
+        vmfd_send_nav(1, 0);
+        ui_toast("Locating", SEV_NONE);
+    }
+    s_find_me = true;
+    s_find_at = vmfd_millis();
 }
 
 void ui_plan_deck(int step) {   // down the list of decks is down the building
@@ -585,6 +672,7 @@ static void find_cb(lv_event_t *e) {
     s_cy = s->y;
     if (s_ppm < 2.5f) s_ppm = 2.5f;
     int dk = s->deck, id = s->id;
+    if (P->you && s_a == -1) s_a = YOU;   // from where you are, unless you've picked a start
     pick(id);
     if (dk != P->deck && s_b < 0) { s_want_deck = dk; ask(); }
 }
@@ -603,7 +691,7 @@ static void door_cb(lv_event_t *e) {
 void ui_plan_find_cb(lv_event_t *e) {
     (void)e;
     if (!P || P->map < 0) { ui_plan_places_cb(NULL); return; }
-    lv_obj_t *b = sheet_list(s_a >= 0 && s_b < 0 ? "Where to?" : "Find on this map");
+    lv_obj_t *b = sheet_list(s_a != -1 && s_b < 0 ? "Where to?" : "Find on this map");
     if (P->nk) ui_label(b, F.small, T->text, ui_up("Which card opens which door"));
     for (int i = 0; i < P->nk; i++) sheet_row(b, P->k[i].name, P->k[i].where, door_cb, i, false);
     ui_label(b, F.small, T->text, ui_up("Everything on the map"));
@@ -627,6 +715,7 @@ int ui_plan_decks(int *at, char *height, size_t n) { (void)at; if (n) height[0] 
 void ui_plan_deck(int step) { (void)step; }
 void ui_plan_places_cb(lv_event_t *e) { (void)e; }
 void ui_plan_find_cb(lv_event_t *e) { (void)e; }
+void ui_plan_me_cb(lv_event_t *e) { (void)e; }
 void ui_plan_show(int a, int b) { (void)a; (void)b; }
 
 #endif

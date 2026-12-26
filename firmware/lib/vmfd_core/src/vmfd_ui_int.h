@@ -123,12 +123,16 @@ int ui_plan_decks(int *at, char *height, size_t n);   // how many, the one shown
 void ui_plan_deck(int step);
 void ui_plan_places_cb(lv_event_t *e);       // the list of maps
 void ui_plan_find_cb(lv_event_t *e);         // what's on this one, and which card opens which door
+void ui_plan_me_cb(lv_event_t *e);           // locate, and show where you are on it
 void ui_plan_show(int a, int b);             // for the simulator: these two chosen
 void shipmap_show_plan(void);
 bool shipmap_plan_on(void);                  // the star map's page shows a location map
 void ui_content_taller(void);                // this page has no buttons: it takes their strip too
 lv_obj_t *ui_sheet_open(const char *title);  // a pop-up over the page; returns its body
 void ui_sheet_close(void);
+enum { LIST_SHOPPING = 1, LIST_THINGS = 2, LIST_RECORD = 3 };
+void ui_list_open(int list);                 // one of the bridge's lists, over the page
+void ui_list_cb(lv_event_t *e);              // the same from a button (user data: which)
 void ui_body_colors(const char *body, uint32_t out[3]);   // dark, mid, light of a body's look
 void ui_view_buttons(lv_obj_t *o, lv_event_cb_t cb);   // +, - and reset; cb gets 1, -1 or 0
 lv_obj_t *ui_view_btn(lv_obj_t *parent, const char *sym, lv_event_cb_t cb, int v);  // one more button in their style

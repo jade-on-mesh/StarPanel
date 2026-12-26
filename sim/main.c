@@ -343,6 +343,7 @@ static void ptr_read(lv_indev_t *in, lv_indev_data_t *d) {
 // A PLANET message (0x0D) as the bridge sends it: kind, rev 1, 480-byte chunks of a 20-byte
 // header and w×h 16-bit values.
 void ui_plan_show(int a, int b);
+void ui_list_open(int list);
 static void send_planet_n(uint8_t kind, uint16_t w16, uint16_t h16, const uint16_t *px, size_t nwords);
 static void send_planet(uint8_t kind, uint16_t w16, uint16_t h16, const uint16_t *px) { send_planet_n(kind, w16, h16, px, (size_t)w16 * h16); }
 static float s_pic_f[4];   // the picture header's four numbers, for the next one sent
@@ -508,6 +509,7 @@ int main(int argc, char **argv) {
     int drag[4] = {0}, dragging = 0;
     double rig_deg = -999;
     const char *rig_file = NULL;
+    int list_n = 0; const char *list_file = NULL;
     const char *place_pic = NULL; int pic_w = 0, pic_h = 0, npts = 0, extra_frames = 0, after_frames = 0, seq_frames = 0, trip_mirror = 0, tap_x = -1, tap_y = -1, a11y = 0, hold_x = -1, hold_y = -1, scan_steps = 0; const char *holo_file = NULL;
     const char *station_file = NULL;
     int taps = 1, npics = 0;
@@ -575,6 +577,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--lap") && i + 1 < argc) s_lap = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--bridge-page") && i + 1 < argc) bridge_page = argv[++i];
         else if (!strcmp(argv[i], "--vgqr")) vgqr = 1;
+        else if (!strcmp(argv[i], "--list") && i + 2 < argc) { list_n = atoi(argv[++i]); list_file = argv[++i]; }   // a list open over the page (1 shopping, 2 things, 3 records), with these lines
         else if (!strcmp(argv[i], "--plan") && i + 2 < argc) { int a = atoi(argv[++i]); ui_plan_show(a, atoi(argv[++i])); }   // two things chosen on the location map (with --map-view 2 and --pic 12 and 13)
         else if (!strcmp(argv[i], "--perf") && i + 1 < argc) perf = atof(argv[++i]);
         else if (!strcmp(argv[i], "--gauge") && i + 1 < argc) gauge_sel = atoi(argv[++i]);
@@ -922,6 +925,17 @@ int main(int argc, char **argv) {
                 s_ptr_down = 0;
                 for (int k = 0; k < 3; k++) { s_now += 20; lv_indev_read(hp); lv_timer_handler(); }
                 settle(4);
+            }
+            if (list_n) {
+                ui_list_open(list_n);
+                settle(3);
+                FILE *f = fopen(list_file, "rb");
+                static uint16_t t[16384];
+                memset(t, 0, sizeof t);
+                size_t n = f ? fread(t, 1, sizeof t - 2, f) : 0;
+                if (f) fclose(f);
+                send_planet_n(14, (uint16_t)((n + 1) / 2), 1, t, (n + 1) / 2);
+                settle(8);
             }
             if (tap_x >= 0) {
                 // A real tap through a touch screen (so the panel's own touch hooks see it).

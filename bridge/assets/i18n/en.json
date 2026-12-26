@@ -907,7 +907,7 @@
   "ls.help": "Point at a slot to see it on the ship. Drag to turn; click a dot to go to its slot.",
   "ls.unknown": "its place isn't in the ship's model",
   "rm.title": "Location maps",
-  "rm.note": "The insides of contested zones, the Executive Hangar, Pyro's and Nyx's stations, the ASD facilities and Levski, drawn from your game's own files: rooms by the game's names, and where the cards, fuses, relays and locked doors are. Pick two things to see the way between them. A map takes about fifteen seconds the first time.",
+  "rm.note": "The insides of contested zones, the Executive Hangar, Pyro's and Nyx's stations, the ASD facilities and Levski, drawn from your game's own files: rooms by the game's names, and where the cards, fuses, relays and locked doors are. Pick two things to see the way between them. <i>Where am I?</i> types /showlocation in the game and marks you on the map. A map takes about fifteen seconds the first time.",
   "rm.aria": "Floor plan",
   "rm.finding": "Looking through the game's files for places with maps…",
   "rm.notyet": "StarScreen hasn't read the game's files yet. Try again in a minute.",
@@ -943,5 +943,11 @@
   "rm.walk": "{m} m on foot, about {min} min at a run",
   "rm.past": "On the way:",
   "rm.noway": "No way on foot was found: it may go by a lift, a vent or outside.",
-  "rm.height": "Height"
+  "rm.height": "Height",
+  "rm.me": "Where am I?",
+  "rm.you": "You",
+  "rm.ago": "{min} min ago",
+  "rm.locating": "Asking the game where you are…",
+  "rm.notonmap": "You're not in a place with a map.",
+  "rm.nofix": "No position came back. Type /showlocation in the game's chat, then try again."
 }
