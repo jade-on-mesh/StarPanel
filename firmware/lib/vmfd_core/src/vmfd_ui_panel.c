@@ -1,4 +1,9 @@
 // StarScreen side panel (portrait 320x480): master caution, the ten caution lamps and switches.
+// A 4 MB board has just 3 MB for all of this: the code that lays pages out is built small there
+// (the drawing in vmfd_ui.c and vmfd_ui_planet.c stays fast).
+#ifdef VMFD_TIGHT_FLASH
+#pragma GCC optimize("Os")
+#endif
 #include <stdio.h>
 #include <string.h>
 

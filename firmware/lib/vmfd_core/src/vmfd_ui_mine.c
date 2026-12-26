@@ -6,6 +6,11 @@
 //   is on or not zero), K a button (presses `action`; lit from the field when one is given).
 // `warn` (optional) turns a number's colour to warning at or above it. A last part "%" shows a
 // 0..1 value as a percentage.
+// A 4 MB board has just 3 MB for all of this: the code that lays pages out is built small there
+// (the drawing in vmfd_ui.c and vmfd_ui_planet.c stays fast).
+#ifdef VMFD_TIGHT_FLASH
+#pragma GCC optimize("Os")
+#endif
 #include "vmfd_ui_int.h"
 
 #include <math.h>

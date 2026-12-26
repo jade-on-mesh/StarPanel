@@ -1,6 +1,11 @@
 // StarScreen round instrument (480x480 round screens): one reading at a time on a dial, in the
 // theme's colours. Tap for the next instrument, hold for the previous one; the choice is kept.
 // The outer ring flashes when a caution or warning lamp comes on.
+// A 4 MB board has just 3 MB for all of this: the code that lays pages out is built small there
+// (the drawing in vmfd_ui.c and vmfd_ui_planet.c stays fast).
+#ifdef VMFD_TIGHT_FLASH
+#pragma GCC optimize("Os")
+#endif
 #include <math.h>
 #include <stdio.h>
 #include <string.h>

@@ -1,4 +1,9 @@
 // Pages for combat, the tracked mission, trade, the wing and the flight recorder.
+// A 4 MB board has just 3 MB for all of this: the code that lays pages out is built small there
+// (the drawing in vmfd_ui.c and vmfd_ui_planet.c stays fast).
+#ifdef VMFD_TIGHT_FLASH
+#pragma GCC optimize("Os")
+#endif
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
