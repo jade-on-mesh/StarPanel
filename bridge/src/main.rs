@@ -22,6 +22,7 @@ mod datacore;
 mod p4k;
 mod scfiles;
 mod rig;
+mod roommap;
 mod station;
 mod gamedata;
 mod flightcalc;

@@ -1249,6 +1249,10 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
             Ok(v) => json_ok(&stream, &v),
             Err(e) => json_ok(&stream, &json!({"ok": false, "msg": e.to_string()})),
         },
+        ("GET", "/api/maps") => match crate::roommap::for_app(&data_dir(), req.param("id").map(|i| url_decode(&i)).as_deref()) {
+            Ok(v) => json_ok(&stream, &v),
+            Err(e) => json_ok(&stream, &json!({"ok": false, "msg": e.to_string()})),
+        },
         ("GET", "/api/loadout/buy") => {
             // Where a component is sold: Cornerstone's item finder (only its name is sent).
             let name = url_decode(&req.param("name").unwrap_or_default());
@@ -1985,7 +1989,7 @@ fn handle(stream: TcpStream, ctx: &Ctx) -> Result<()> {
     }
 }
 
-fn png_uri(png: &[u8]) -> String {
+pub(crate) fn png_uri(png: &[u8]) -> String {
     const A: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::from("data:image/png;base64,");
     for c in png.chunks(3) {

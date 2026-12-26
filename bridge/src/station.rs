@@ -30,10 +30,10 @@ const MAX_TRIS: usize = 700_000;
 const ROCK_LINES: usize = 700;
 
 /// Rotation and scale (rows), then the position.
-type M34 = [f64; 12];
-const ID: M34 = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0];
+pub(crate) type M34 = [f64; 12];
+pub(crate) const ID: M34 = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0];
 
-fn mul(a: &M34, b: &M34) -> M34 {
+pub(crate) fn mul(a: &M34, b: &M34) -> M34 {
     let mut o = [0.0; 12];
     for r in 0..3 {
         for c in 0..4 {
@@ -42,11 +42,11 @@ fn mul(a: &M34, b: &M34) -> M34 {
     }
     o
 }
-fn at(m: &M34, p: [f64; 3]) -> [f64; 3] {
+pub(crate) fn at(m: &M34, p: [f64; 3]) -> [f64; 3] {
     [0, 1, 2].map(|r| m[r * 4] * p[0] + m[r * 4 + 1] * p[1] + m[r * 4 + 2] * p[2] + m[r * 4 + 3])
 }
 /// A quaternion (w x y z) and a position.
-fn placed(q: [f64; 4], p: [f64; 3]) -> M34 {
+pub(crate) fn placed(q: [f64; 4], p: [f64; 3]) -> M34 {
     let n = q.iter().map(|x| x * x).sum::<f64>().sqrt().max(1e-12);
     let [w, x, y, z] = q.map(|v| v / n);
     [
@@ -55,7 +55,7 @@ fn placed(q: [f64; 4], p: [f64; 3]) -> M34 {
         2.0 * (x * z - w * y), 2.0 * (y * z + w * x), 1.0 - 2.0 * (x * x + y * y), p[2],
     ]
 }
-fn numbers<const N: usize>(s: &str) -> Option<[f64; N]> {
+pub(crate) fn numbers<const N: usize>(s: &str) -> Option<[f64; N]> {
     let v: Vec<f64> = s.split(',').filter_map(|x| x.trim().parse().ok()).collect();
     v.try_into().ok()
 }
@@ -70,36 +70,39 @@ pub struct Files {
 impl Files {
     pub fn open(p4k: &Path) -> Result<Files> {
         let index = crate::p4k::index(p4k, |n| {
-            n.starts_with("data/objectcontainers/pu/") && n.ends_with(".socpak") || n.starts_with("data/objects/") && (n[13..].starts_with("spaceships/derelicts/") || !["spaceships/", "characters/", "vehicles/", "animals/", "fps_weapons/", "planet/"].iter().any(|w| n[13..].starts_with(w))) && (n.ends_with(".cgf") || n.ends_with(".cgfm") || n.ends_with(".cga") || n.ends_with(".cgam"))
+            (n.starts_with("data/objectcontainers/pu/") || n.starts_with("data/objectcontainers/setup/")) && n.ends_with(".socpak") || n.starts_with("data/objects/") && (n[13..].starts_with("spaceships/derelicts/") || !["spaceships/", "characters/", "vehicles/", "animals/", "fps_weapons/", "planet/"].iter().any(|w| n[13..].starts_with(w))) && (n.ends_with(".cgf") || n.ends_with(".cgfm") || n.ends_with(".cga") || n.ends_with(".cgam"))
         })?;
         Ok(Files { p4k: p4k.to_path_buf(), index })
     }
     fn get(&self, path: &str) -> Option<Vec<u8>> {
         crate::p4k::read(&self.p4k, self.index.get(path)?).ok()
     }
-    fn pak(&self, path: &str) -> Option<Pak> {
+    pub(crate) fn paths(&self) -> impl Iterator<Item = &String> {
+        self.index.keys()
+    }
+    pub(crate) fn pak(&self, path: &str) -> Option<Pak> {
         Pak::open(self.get(path)?).ok()
     }
 }
 
 /// "Data\Objects\x.cgf" and "objects/x.cgf" to the archive's own spelling.
-fn norm(p: &str) -> String {
+pub(crate) fn norm(p: &str) -> String {
     let p = p.replace('\\', "/").replace("//", "/").to_lowercase();
     if p.starts_with("data/") { p } else { format!("data/{p}") }
 }
 /// "data/…/rs_ext_x.socpak" -> "rs_ext_x".
-fn stem(path: &str) -> &str {
+pub(crate) fn stem(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path).trim_end_matches(".socpak")
 }
 
-struct Child {
-    path: String,
+pub(crate) struct Child {
+    pub path: String,
     record: String,
-    xf: M34,
+    pub xf: M34,
 }
 
 /// The containers a container is put together from.
-fn children(pak: &Pak, path: &str) -> Vec<Child> {
+pub(crate) fn children(pak: &Pak, path: &str) -> Vec<Child> {
     let Some(x) = pak.get(&format!("{}.xml", stem(path))) else { return Vec::new() };
     let x = String::from_utf8_lossy(&x);
     x.split("<Child ")
@@ -132,7 +135,7 @@ fn f64_at(b: &[u8], o: usize) -> f64 {
 }
 
 /// A .soc's chunks of one kind.
-fn chunks(soc: &[u8], kind: u16) -> Vec<&[u8]> {
+pub(crate) fn chunks(soc: &[u8], kind: u16) -> Vec<&[u8]> {
     if soc.get(..4) != Some(b"CrCh") {
         return Vec::new();
     }
@@ -147,18 +150,18 @@ fn chunks(soc: &[u8], kind: u16) -> Vec<&[u8]> {
 }
 
 /// A model placed in a container: which, where, and the longest side of the box it fills.
-struct Brush {
-    model: String,
-    xf: M34,
+pub(crate) struct Brush {
+    pub model: String,
+    pub xf: M34,
     /// The middle of that box, and half its sides.
     mid: [f64; 3],
     half: [f64; 3],
-    size: f64,
+    pub size: f64,
 }
 
 /// The models placed in a .soc: a table of names (256 bytes each), then an entry per object. Only
 /// the brushes (type 1) are wanted; other kinds have lengths of their own and are stepped over.
-fn brushes(soc: &[u8]) -> Vec<Brush> {
+pub(crate) fn brushes(soc: &[u8]) -> Vec<Brush> {
     let mut out = Vec::new();
     for b in chunks(soc, 0x10) {
         let n = u32_at(b, 4) as usize;
@@ -291,7 +294,7 @@ fn inside(path: &str) -> bool {
 fn is_rock(model: &str) -> bool {
     model.contains("/asteroid") || model.contains("rockcover")
 }
-fn is_clutter(model: &str) -> bool {
+pub(crate) fn is_clutter(model: &str) -> bool {
     ["/light/", "_light_", "decal", "/signage/", "/debris/", "railing", "fog", "nebula", "volume", "_proxy"].iter().any(|w| model.contains(w))
 }
 
@@ -303,7 +306,7 @@ struct Parts {
 
 /// How far a container's boxes are from its pieces. The boxes were written where the artist had the
 /// container open, which can be 100 km from where its pieces are placed: measured on the biggest few.
-fn box_shift(list: &[Brush], models: &mut Models) -> [f64; 3] {
+pub(crate) fn box_shift(list: &[Brush], models: &mut Models) -> [f64; 3] {
     let mut by_size: Vec<&Brush> = list.iter().filter(|b| !is_clutter(&b.model)).collect();
     by_size.sort_by(|a, b| b.size.total_cmp(&a.size));
     let mut off: Vec<[f64; 3]> = Vec::new();
@@ -365,12 +368,15 @@ fn gather(models: &mut Models, path: &str, xf: &M34, depth: u32, out: &mut Parts
 }
 
 /// A model's triangles in its own space, from the level of detail wanted (0 the finest).
-struct Models<'a> {
-    f: &'a Files,
+pub(crate) struct Models<'a> {
+    pub f: &'a Files,
     got: HashMap<(String, u8), Arc<Vec<[V3; 3]>>>,
 }
-impl Models<'_> {
-    fn get(&mut self, model: &str, lod: u8) -> Arc<Vec<[V3; 3]>> {
+impl<'a> Models<'a> {
+    pub fn new(f: &'a Files) -> Models<'a> {
+        Models { f, got: HashMap::new() }
+    }
+    pub fn get(&mut self, model: &str, lod: u8) -> Arc<Vec<[V3; 3]>> {
         if let Some(m) = self.got.get(&(model.to_owned(), lod)) {
             return Arc::clone(m);
         }
