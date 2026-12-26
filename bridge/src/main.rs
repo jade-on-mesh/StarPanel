@@ -1218,7 +1218,7 @@ async fn main() -> Result<()> {
                         a11y_say = Some(a11y::spoken(&t));
                     }
                 }
-                wire::PanelCmd::PageShown(_) | wire::PanelCmd::ResendModels | wire::PanelCmd::Place(_) | wire::PanelCmd::Theme(_) | wire::PanelCmd::Sound { .. } | wire::PanelCmd::View { .. } => {}
+                wire::PanelCmd::PageShown(_) | wire::PanelCmd::ResendModels | wire::PanelCmd::Place(_) | wire::PanelCmd::Theme(_) | wire::PanelCmd::Sound { .. } | wire::PanelCmd::View { .. } | wire::PanelCmd::Plan(_) => {}
             }
         }
 

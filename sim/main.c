@@ -342,6 +342,7 @@ static void ptr_read(lv_indev_t *in, lv_indev_data_t *d) {
 
 // A PLANET message (0x0D) as the bridge sends it: kind, rev 1, 480-byte chunks of a 20-byte
 // header and w×h 16-bit values.
+void ui_plan_show(int a, int b);
 static void send_planet_n(uint8_t kind, uint16_t w16, uint16_t h16, const uint16_t *px, size_t nwords);
 static void send_planet(uint8_t kind, uint16_t w16, uint16_t h16, const uint16_t *px) { send_planet_n(kind, w16, h16, px, (size_t)w16 * h16); }
 static float s_pic_f[4];   // the picture header's four numbers, for the next one sent
@@ -574,6 +575,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--lap") && i + 1 < argc) s_lap = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--bridge-page") && i + 1 < argc) bridge_page = argv[++i];
         else if (!strcmp(argv[i], "--vgqr")) vgqr = 1;
+        else if (!strcmp(argv[i], "--plan") && i + 2 < argc) { int a = atoi(argv[++i]); ui_plan_show(a, atoi(argv[++i])); }   // two things chosen on the location map (with --map-view 2 and --pic 12 and 13)
         else if (!strcmp(argv[i], "--perf") && i + 1 < argc) perf = atof(argv[++i]);
         else if (!strcmp(argv[i], "--gauge") && i + 1 < argc) gauge_sel = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--tab") && i + 1 < argc) panel_tab = atoi(argv[++i]);

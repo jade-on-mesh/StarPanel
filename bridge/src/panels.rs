@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 /// Picture kinds: 0 globe, 1 close-up, 2 where you are, 3 places, 4 hologram, 5 body, 6 cover,
 /// 7 an item, 8 your theme's boot logo.
-pub const PICS: usize = 12;
+pub const PICS: usize = 14;
 
 use tokio::sync::{mpsc, watch};
 
@@ -302,6 +302,8 @@ fn run_session_inner(
     // Planet pictures go out a few chunks per pass, so state messages keep flowing meanwhile.
     let mut planet_sent: [i32; PICS] = [0; PICS];
     let mut planet_queue: [std::collections::VecDeque<Vec<u8>>; PICS] = Default::default();
+    let (plan_tx, plan_rx) = std::sync::mpsc::channel::<(u32, crate::planet::PlanetTex)>();
+    let mut plan_seq = 0u32;
     // Models and pictures, framed, waiting to go out at a pace the panel can take (see BULK_PER_TICK).
     let mut bulk: std::collections::VecDeque<Vec<u8>> = std::collections::VecDeque::new();
     let mut last_bulk = Instant::now();
@@ -415,6 +417,21 @@ fn run_session_inner(
                     if let Some(t) = crate::planet::view(f64::from(lat), f64::from(lon), f64::from(span_km)) {
                         planet_queue[10] = crate::planet::payloads(&t).into();
                     }
+                }
+                // A location map, for this panel alone: on its own thread, as the first look at one
+                // is drawn from the game's files.
+                Some(FromPanel::Cmd(wire::PanelCmd::Plan(ask))) => {
+                    use crate::fields_gen::id;
+                    let snap = Arc::clone(&published.borrow().snap);
+                    let here: Vec<String> = [id::NAV_STATION, id::LOC_PLACE, id::LOC_BODY]
+                        .iter()
+                        .filter_map(|f| match snap.get(*f) { Value::Str(s) => Some(s.clone()), _ => None })
+                        .collect();
+                    plan_seq += 1;
+                    let (seq, tx) = (plan_seq, plan_tx.clone());
+                    std::thread::spawn(move || crate::roommap::for_panel(&crate::paths::data_dir(), ask, &here, |t| {
+                        let _ = tx.send((seq, t));
+                    }));
                 }
                 Some(FromPanel::Cmd(wire::PanelCmd::Sound { snd, pack })) => crate::sounds::on_pc(snd, pack),
                 Some(FromPanel::Cmd(wire::PanelCmd::Theme(t))) => {
@@ -581,6 +598,12 @@ fn run_session_inner(
                     parts_at = Instant::now();
                     out.extend(wire::frame(&wire::parts_payload(p.0, &p.1)));
                     parts_sent = Some(Arc::clone(p));
+                }
+            }
+            // Location maps asked for: only the newest ask's.
+            for (seq, t) in plan_rx.try_iter() {
+                if seq == plan_seq {
+                    planet_queue[usize::from(t.kind)] = crate::planet::payloads(&t).into();
                 }
             }
             if wants_models {

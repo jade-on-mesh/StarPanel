@@ -472,6 +472,8 @@ pub enum PanelCmd {
     Sound { snd: u8, pack: u8 },
     /// Its globe is zoomed in: the ground round (lat, lon), `span_km` across.
     View { lat: f32, lon: f32, span_km: f32 },
+    /// A location map (roommap.rs).
+    Plan(crate::roommap::Ask),
 }
 
 pub mod cmd {
@@ -490,6 +492,7 @@ pub mod cmd {
     pub const SOUND: u8 = 14;
     pub const SPEAK: u8 = 13;
     pub const VIEW: u8 = 15;
+    pub const PLAN: u8 = 16;
 }
 
 /// A setting the app changed for one panel: key 1 = its place in a panel wall (value as PLACE),
@@ -555,6 +558,12 @@ pub fn parse_from_panel(payload: &[u8]) -> Option<FromPanel> {
                 cmd::SPEAK => PanelCmd::Speak(r.str()?),
                 cmd::SOUND => PanelCmd::Sound { snd: r.u8()?, pack: r.u8()? },
                 cmd::VIEW => PanelCmd::View { lat: r.f32()?, lon: r.f32()?, span_km: r.f32()? },
+                cmd::PLAN => {
+                    let map = r.u16()? as i16;
+                    let deck = r.u8()? as i8;
+                    let (a, b) = (r.u16()? as i16, r.u16()? as i16);
+                    PanelCmd::Plan(crate::roommap::Ask { map, deck, a, b, have: r.u32()? as i32 })
+                }
                 cmd::UPDATE => PanelCmd::Update(r.u8()?),
                 cmd::RESEND_MODELS => PanelCmd::ResendModels,
                 cmd::REFINERY => PanelCmd::Refinery(r.u8()?),
@@ -580,6 +589,14 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn a_panel_asks_for_a_location_map() {
+        // As vmfd_send_plan packs it: where you are, deck 2, from 5 to 260, holding revision 0x01020304.
+        let p = [0x0B, 16, 0xFF, 0xFF, 2, 5, 0, 4, 1, 4, 3, 2, 1];
+        let ask = crate::roommap::Ask { map: -1, deck: 2, a: 5, b: 260, have: 0x0102_0304 };
+        assert_eq!(parse_from_panel(&p), Some(FromPanel::Cmd(PanelCmd::Plan(ask))));
+    }
 
     #[test]
     fn crc_matches_the_ccitt_false_check_value() {

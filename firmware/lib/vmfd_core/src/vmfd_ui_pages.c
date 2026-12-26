@@ -2109,6 +2109,9 @@ static lv_obj_t *sheet_open(const char *title, uint32_t edge) {
     return body;
 }
 
+lv_obj_t *ui_sheet_open(const char *title) { return sheet_open(title, T->accent); }
+void ui_sheet_close(void) { sheet_close(); }
+
 // The game's emotes, as its telemetry names them. (One it won't take: the bridge presses your key
 // for it, or types its chat command.)
 static const char *const EMOTES[] = {"wave", "salute", "greet", "agree", "disagree", "dance", "cheer", "clap", "laugh", "bow", "point", "come",

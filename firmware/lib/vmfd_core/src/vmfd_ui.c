@@ -802,6 +802,7 @@ const char *ui_page_title(int page) {
         const char *c = vmfd_get_s(VF_VEH_CLASS);
         return c && strstr(c, "ATLS") ? "ATLS" : "Drive";
     }
+    if (page == PG_MAP && page == s_page && shipmap_plan_on()) return "Location map";
     if (page == PG_MINE) return ui_mine_title();
     return PAGE_TITLES[page];
 }
@@ -4244,6 +4245,16 @@ static lv_obj_t *s_root;
 
 static lv_obj_t *s_caps, *s_origin_title, *s_origin_hdg, *s_origin_spd, *s_picker;
 static void origin_after_page(void);
+// A page with no buttons of its own takes the strip under it where they'd be (until the next page).
+static int s_content_h0;
+void ui_content_taller(void) {
+    if (T->chrome != VT_CHROME_ORIGIN && T->chrome != VT_CHROME_STD) return;
+    lv_obj_update_layout(s_actions);
+    int more = lv_obj_get_y(s_actions) + lv_obj_get_height(s_actions) - lv_obj_get_y(s_content) - lv_obj_get_height(s_content);
+    if (more <= 0 || lv_obj_get_y(s_actions) < lv_obj_get_y(s_content) + lv_obj_get_height(s_content) - 8) return;
+    s_content_h0 = lv_obj_get_height(s_content);
+    lv_obj_set_height(s_content, s_content_h0 + more);
+}
 static void fit_hdg_spd(void);
 
 // StarTrip reversed (Settings): the elbow on the right, page rail on the right, the page's buttons
@@ -4414,6 +4425,7 @@ static void build_page(void) {
     s_trip_panel = 1;  // the first panel takes periwinkle
     lv_obj_clean(s_content);
     lv_obj_clean(s_actions);
+    if (s_content_h0) { lv_obj_set_height(s_content, s_content_h0); s_content_h0 = 0; }
     if (s_content_w0) { lv_obj_set_pos(s_content, s_content_x0, lv_obj_get_y(s_content)); lv_obj_set_width(s_content, s_content_w0); lv_obj_remove_flag(s_actions, LV_OBJ_FLAG_HIDDEN); }
     if (s_content_w0 && s_act_x0 >= 0) { lv_obj_set_x(s_actions, s_act_x0); lv_obj_set_width(s_actions, s_act_w0); }
     if (slim_buttons()) {
@@ -7139,6 +7151,7 @@ void ui_rebuild(void) {
     lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
     lv_obj_set_style_text_color(scr, C(T->text), 0);
     s_root = scr;
+    s_content_h0 = 0;
     s_content = s_rail = s_actions = s_top_name = s_top_badge = s_top_page = s_top_link = s_top_clock = NULL;
     // StarTrip's big page title belongs to the screen just cleared: a theme without it must not
     // write to it (the 7" crashed going from StarTrip on foot to the ship maker's theme).
@@ -7688,6 +7701,15 @@ void vmfd_ui_show_page(int page) {
 int ui_current_page(void) { return s_page; }
 
 void vmfd_ui_on_page(const char *name) {
+#ifndef VMFD_LV_BUILTIN_MEM
+    // The location maps are a view of the star map's page ("show the location map").
+    if (!strcmp(name, "PLAN")) {
+        shipmap_show_plan();
+        if (s_page != PG_MAP || !s_content) vmfd_ui_show_page(PG_MAP);
+        else { ui_rebuild_soon(); vmfd_send_page_shown("MAP"); }
+        return;
+    }
+#endif
     for (int i = 0; i < PG_COUNT; i++)
         if (!strcmp(PAGE_NAMES[i], name)) {
             if (i != s_page || !s_content) vmfd_ui_show_page(i);

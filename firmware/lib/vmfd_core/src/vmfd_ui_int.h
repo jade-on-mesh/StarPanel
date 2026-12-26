@@ -114,6 +114,21 @@ lv_obj_t *ui_station(lv_obj_t *parent);      // the station you're at or heading
 void ui_station_update(lv_obj_t *o);
 bool ui_station_has(void);
 void ui_station_zoom(lv_obj_t *o, int dir);
+lv_obj_t *ui_plan(lv_obj_t *parent);         // a location map: its floor plan, what's on it, the way there
+void ui_plan_update(lv_obj_t *o);
+void ui_plan_zoom(lv_obj_t *o, int dir);
+void ui_plan_reset(void);                    // the page is going away
+const char *ui_plan_title(void);
+int ui_plan_decks(int *at, char *height, size_t n);   // how many, the one shown and its height
+void ui_plan_deck(int step);
+void ui_plan_places_cb(lv_event_t *e);       // the list of maps
+void ui_plan_find_cb(lv_event_t *e);         // what's on this one, and which card opens which door
+void ui_plan_show(int a, int b);             // for the simulator: these two chosen
+void shipmap_show_plan(void);
+bool shipmap_plan_on(void);                  // the star map's page shows a location map
+void ui_content_taller(void);                // this page has no buttons: it takes their strip too
+lv_obj_t *ui_sheet_open(const char *title);  // a pop-up over the page; returns its body
+void ui_sheet_close(void);
 void ui_body_colors(const char *body, uint32_t out[3]);   // dark, mid, light of a body's look
 void ui_view_buttons(lv_obj_t *o, lv_event_cb_t cb);   // +, - and reset; cb gets 1, -1 or 0
 lv_obj_t *ui_view_btn(lv_obj_t *parent, const char *sym, lv_event_cb_t cb, int v);  // one more button in their style

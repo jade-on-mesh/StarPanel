@@ -169,6 +169,7 @@ static lv_obj_t *s_globe;   // the body you're on, when VerseGuide knows where y
 static bool s_globe_on;
 static lv_obj_t *s_station;   // the station you're at, in the same place
 static bool s_station_on;
+static lv_obj_t *s_plan, *s_plan_bar, *s_plan_z, *s_keybox, *s_focus_btn;   // the location map, its buttons, the deck's height; the keys it takes the place of
 static uint8_t s_map_view;
 
 // The chart's camera: orbits seen from above at an angle, as the mobiGlas shows them. Drag across
@@ -659,6 +660,7 @@ static void map_drag_cb(lv_event_t *e) {
 
 static void map_zoom_cb(lv_event_t *e) {
     int dir = (int)(intptr_t)lv_event_get_user_data(e);
+    if (s_map_view == 2) { ui_plan_zoom(s_plan, dir); return; }
     if (s_station_on) { ui_station_zoom(s_station, dir); return; }
     if (s_globe_on) { ui_planet_zoom(s_globe, dir); return; }
     if (dir == 0) { s_map_rot = 0; TILT = 0.42f; s_map_zoom = 1.0f; }
@@ -732,7 +734,10 @@ static uint32_t map_key(void) {
 }
 
 static void key_cb(lv_event_t *e) {
-    s_map_view = (uint8_t)(intptr_t)lv_event_get_user_data(e);
+    int v = (int)(intptr_t)lv_event_get_user_data(e);
+    bool swap = (v == 2) != (s_map_view == 2);
+    s_map_view = (uint8_t)v;
+    if (swap) { ui_rebuild_soon(); return; }   // the location map has the page laid out its own way
     if (s_map) lv_obj_invalidate(s_map);
 }
 
@@ -858,9 +863,39 @@ static void vg_open_cb(lv_event_t *e) {
     ui_label(o, F.small, T->dim, ui_up("Scan with your phone. Tap anywhere to close."));
 }
 
+#ifndef VMFD_LV_BUILTIN_MEM
+static void plan_deck_cb(lv_event_t *e) { ui_plan_deck((int)(intptr_t)lv_event_get_user_data(e)); }
+#endif
+
+// Swaps the star map for the location map and back. True while the location map shows.
+static bool plan_step(void) {
+    if (!s_plan) return false;
+    bool on = s_map_view == 2;
+    if (on == lv_obj_has_flag(s_plan, LV_OBJ_FLAG_HIDDEN)) {
+        lv_obj_t *show[] = {s_plan, s_plan_bar}, *hide[] = {s_map, s_keybox, s_focus_btn};
+        for (int i = 0; i < 2; i++) if (on) lv_obj_remove_flag(show[i], LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(show[i], LV_OBJ_FLAG_HIDDEN);
+        for (int i = 0; i < 3; i++) if (on) lv_obj_add_flag(hide[i], LV_OBJ_FLAG_HIDDEN); else lv_obj_remove_flag(hide[i], LV_OBJ_FLAG_HIDDEN);
+        if (on) {
+            lv_obj_add_flag(s_globe, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(s_station, LV_OBJ_FLAG_HIDDEN);
+            s_globe_on = s_station_on = false;
+        }
+    }
+    if (!on) return false;
+    ui_plan_update(s_plan);
+    int at = 0;
+    char h[16] = "";
+    ui_plan_decks(&at, h, sizeof h);
+    ui_set_text(s_plan_z, h);
+    return true;
+}
+
 void shipmap_open_verseguide(void) { vg_open_cb(NULL); }
 
 void shipmap_build_map(lv_obj_t *content, lv_obj_t *rail) {
+#ifndef VMFD_LV_BUILTIN_MEM
+    if (s_map_view == 2) ui_content_taller();
+#endif
     lv_obj_update_layout(content);
     int cw = lv_obj_get_width(content), ch = lv_obj_get_height(content);
     lv_obj_t *col = ui_col(content, 2);
@@ -901,6 +936,9 @@ void shipmap_build_map(lv_obj_t *content, lv_obj_t *rail) {
     lv_obj_t *svk = map_key_row(keys, "Services", 'S', 0);
     lv_obj_remove_event_cb(svk, key_cb);
     lv_obj_add_event_cb(svk, services_cb, LV_EVENT_CLICKED, NULL);
+#ifndef VMFD_LV_BUILTIN_MEM
+    map_key_row(keys, "Location maps", 'M', 2);
+#endif
     lv_obj_t *vgk = map_key_row(keys, "VerseGuide", 'Q', 0);
     lv_obj_remove_event_cb(vgk, key_cb);
     lv_obj_add_event_cb(vgk, vg_open_cb, LV_EVENT_CLICKED, NULL);
@@ -917,8 +955,39 @@ void shipmap_build_map(lv_obj_t *content, lv_obj_t *rail) {
     lv_obj_align(lv_obj_get_child(zoombox, 1), LV_ALIGN_TOP_RIGHT, 0, zs + 4);
     lv_obj_align(fb, LV_ALIGN_TOP_RIGHT, 0, 2 * (zs + 4));
     lv_obj_align(lv_obj_get_child(zoombox, 2), LV_ALIGN_TOP_RIGHT, 0, 3 * (zs + 4));
+#ifndef VMFD_LV_BUILTIN_MEM
+    // The location map: the whole width, with its buttons in a row of their own underneath.
+    s_keybox = keys;
+    s_focus_btn = fb;
+    s_plan = ui_plan(mid);
+    lv_obj_set_size(s_plan, cw - zs - 6, LV_PCT(100));
+    lv_obj_align(s_plan, LV_ALIGN_LEFT_MID, 0, 0);
+    lv_obj_add_flag(s_plan, LV_OBJ_FLAG_HIDDEN);
+    int bgap = g_compact ? 4 : 8;
+    s_plan_bar = ui_col(col, bgap);
+    lv_obj_set_width(s_plan_bar, cw);
+    lv_obj_t *r1 = ui_row(s_plan_bar, bgap), *r2 = cw < 360 ? ui_row(s_plan_bar, bgap) : r1;   // narrow: the decks in a row of their own
+    static const struct { const char *t; int grow, row; lv_event_cb_t cb; int v; } PB[] = {
+        {"Places", 3, 1, ui_plan_places_cb, 0}, {"Find", 3, 1, ui_plan_find_cb, 0}, {LV_SYMBOL_DOWN, 2, 2, plan_deck_cb, 1}, {"", 0, 2, NULL, 0}, {LV_SYMBOL_UP, 2, 2, plan_deck_cb, -1}, {"Star map", 3, 1, key_cb, 1}};
+    for (int i = 0; i < 6; i++) {
+        lv_obj_t *row = PB[i].row == 1 ? r1 : r2;
+        if (!PB[i].cb) {
+            s_plan_z = ui_label(row, F.body, T->text, "");
+            lv_obj_set_width(s_plan_z, g_compact ? 56 : 80);
+            lv_obj_set_style_text_align(s_plan_z, LV_TEXT_ALIGN_CENTER, 0);
+            continue;
+        }
+        lv_obj_t *b = ui_nav_btn(row, PB[i].t, PB[i].cb, (void *)(intptr_t)PB[i].v, false);
+        lv_obj_set_flex_grow(b, PB[i].grow);
+        lv_obj_set_width(b, 1);
+        lv_obj_set_height(b, g_compact ? 28 : 38);
+        if (PB[i].grow == 2) lv_obj_set_style_text_font(lv_obj_get_child(b, 0), &lv_font_montserrat_14, 0);
+    }
+    lv_obj_add_flag(s_plan_bar, LV_OBJ_FLAG_HIDDEN);
+#endif
     // Breadcrumb: system > planet > place.
     lv_obj_t *crumb = ui_row(col, 6);
+    if (s_map_view == 2 && s_plan) lv_obj_add_flag(crumb, LV_OBJ_FLAG_HIDDEN);   // its name is on the map
     lv_obj_set_width(crumb, cw);
     lv_obj_set_flex_align(crumb, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     ui_label(crumb, &lv_font_montserrat_14, T->text, LV_SYMBOL_GPS);
@@ -927,6 +996,8 @@ void shipmap_build_map(lv_obj_t *content, lv_obj_t *rail) {
     lv_obj_set_flex_grow(s_crumb, 1);
     lv_obj_set_height(s_crumb, lv_font_get_line_height(F.body));
     s_map_note = NULL;
+    lv_obj_set_user_data(s_map, (void *)(uintptr_t)0);
+    if (s_map_view == 2 && s_plan) return;   // on foot: no ship's buttons, and all the room for the map
     ui_action_btn(rail, "Quantum", "v_toggle_qdrive_engagement", st_qt, BTN_HOLD);
     ui_action_btn(rail, "Lights", "v_lights", st_lights, BTN_TAP);
     ui_action_btn(rail, "Gear", "v_toggle_landing_system", st_gear, BTN_TAP);
@@ -936,7 +1007,7 @@ void shipmap_build_map(lv_obj_t *content, lv_obj_t *rail) {
 }
 
 void shipmap_update_map(void) {
-    if (!s_map) return;
+    if (!s_map || plan_step()) return;
     where_t W;
     locate(&W);
     char b[160];
@@ -980,6 +1051,8 @@ void shipmap_update_map(void) {
 void shipmap_reset(void) {
     s_map = s_crumb = s_keys[0] = s_keys[1] = NULL;
     s_globe = s_station = NULL;
+    s_plan = s_plan_bar = s_plan_z = s_keybox = s_focus_btn = NULL;
+    ui_plan_reset();
     s_globe_on = s_station_on = false;
     if (s_vg_layer) lv_obj_delete(s_vg_layer);
     s_vg_layer = NULL;
@@ -1150,6 +1223,8 @@ void shipmap_update_ship(void) {
 
 void shipmap_reset_ship(void) { s_holo = s_gimbal_v = s_group_v = s_shield_v = s_hull_v = s_wpn_row = s_ship_name = NULL; }
 
-void vmfd_ui_map_view(int view) { s_map_view = view ? 1 : 0; if (s_map) lv_obj_invalidate(s_map); }
+void shipmap_show_plan(void) { s_map_view = 2; }
+bool shipmap_plan_on(void) { return s_map_view == 2; }
+void vmfd_ui_map_view(int view) { s_map_view = (uint8_t)(view < 0 || view > 2 ? 0 : view); if (s_map) lv_obj_invalidate(s_map); }
 
 void vmfd_ui_map_camera(float rot, float tilt, float zoom) { s_map_rot = rot; TILT = tilt; s_map_zoom = zoom; }

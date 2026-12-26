@@ -13,7 +13,7 @@
 //! by themselves. A map is worked out once (seconds) and kept with the other game models.
 
 use crate::scfiles::{cryxml, V3};
-use crate::station::{at, brushes, children, chunks, is_clutter, mul, norm, numbers, placed, stem, Files, Models, ID, M34};
+use crate::station::{at, brushes, children, chunks, is_clutter, mul, norm, numbers, stem, Files, Models, ID, M34};
 use anyhow::{anyhow, Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -674,26 +674,282 @@ fn index(dir: &Path, p4k: &Path, names: &HashMap<String, (String, String)>) -> R
     Ok(i.maps)
 }
 
-/// For the app: the list, or one map.
-pub fn for_app(data_dir: &Path, id: Option<&str>) -> Result<serde_json::Value> {
+/// The maps there are.
+fn listed(data_dir: &Path) -> Result<(std::path::PathBuf, Vec<Entry>)> {
     let p4k = crate::gamedata::p4k_path().ok_or_else(|| anyhow!("the game folder isn't known"))?;
     let gd = crate::gamedata::current().filter(|g| !g.places.is_empty()).ok_or_else(|| anyhow!("the game's files are still being read"))?;
-    let dir = data_dir.join("roommaps");
+    let maps = index(&data_dir.join("roommaps"), &p4k, &gd.places)?;
+    Ok((p4k, maps))
+}
+
+/// One of them: kept from before, or worked out now (seconds).
+fn one(data_dir: &Path, p4k: &Path, e: &Entry) -> Result<Map> {
+    let key = format!("{}:{VERSION}", crate::rig::p4k_key(p4k));
+    let file = data_dir.join("roommaps").join(format!("{}.json", e.id));
+    if let Some(m) = read::<Map>(&file).filter(|m| m.version == VERSION && m.key == key) {
+        return Ok(m);
+    }
+    let m = build(&Files::open(p4k)?, &norm(&e.path), &texts(p4k)?, &key).with_context(|| format!("mapping {}", e.id))?;
+    write(&file, &m);
+    Ok(m)
+}
+
+/// For the app: the list, or one map.
+pub fn for_app(data_dir: &Path, id: Option<&str>) -> Result<serde_json::Value> {
     let _one = WORK.lock().unwrap_or_else(|e| e.into_inner());
-    let maps = index(&dir, &p4k, &gd.places)?;
+    let (p4k, maps) = listed(data_dir)?;
     let Some(id) = id else { return Ok(json!({"ok": true, "maps": maps})) };
     let e = maps.iter().find(|m| m.id == id).ok_or_else(|| anyhow!("no such map"))?;
-    let key = format!("{}:{VERSION}", crate::rig::p4k_key(&p4k));
-    let file = dir.join(format!("{}.json", e.id));
-    let map = match read::<Map>(&file).filter(|m| m.version == VERSION && m.key == key) {
-        Some(m) => m,
-        None => {
-            let m = build(&Files::open(&p4k)?, &norm(&e.path), &texts(&p4k)?, &key).with_context(|| format!("mapping {}", e.id))?;
-            write(&file, &m);
-            m
+    let map = one(data_dir, &p4k, e)?;
+    Ok(json!({"ok": true, "map": e, "decks": map.decks, "spots": map.spots, "routes": map.routes}))
+}
+
+// ---------------------------------------------------------------- for the panels
+
+/// What a panel wants to see (PANEL command 16). -1 throughout: nothing chosen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Ask {
+    /// Its place in the list.
+    pub map: i16,
+    pub deck: i8,
+    /// The way from one spot to another.
+    pub a: i16,
+    pub b: i16,
+    /// The revision of the deck the panel has: it isn't sent twice.
+    pub have: i32,
+}
+
+/// The most a deck's picture may take on its way to a panel (bytes).
+const DECK_MAX: usize = 120_000;
+
+fn rev_of(b: &[u8]) -> i32 {
+    let h = b.iter().fold(0x811c_9dc5u32, |h, b| (h ^ u32::from(*b)).wrapping_mul(16_777_619));
+    ((h & 0x7fff_ffff) as i32).max(1)
+}
+
+fn words(kind: u8, rev: i32, mut b: Vec<u8>) -> crate::planet::PlanetTex {
+    if b.len() % 2 == 1 {
+        b.push(0);
+    }
+    let px: Vec<u16> = b.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+    crate::planet::PlanetTex { kind, rev, w: px.len() as u16, h: 1, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: px.into() }
+}
+
+/// A deck for a panel (picture kind 12): w, h, where its top left corner is, metres a pixel, then
+/// where each row starts, then the rows as runs: two bits what (0 nothing, 1 floor, 2 wall), six
+/// bits how many. Made smaller until it fits.
+fn deck_bytes(d: &Deck) -> Option<Vec<u8>> {
+    let raw = crate::companion::b64(d.png.split(',').nth(1)?).ok()?;
+    let mut r = png::Decoder::new(std::io::Cursor::new(raw)).read_info().ok()?;
+    let mut img = vec![0u8; r.output_buffer_size()];
+    r.next_frame(&mut img).ok()?;
+    let (w, h) = (d.w as usize, d.h as usize);
+    for n in 1..=6usize {
+        let (nw, nh) = (w.div_ceil(n), h.div_ceil(n));
+        let mut out = Vec::new();
+        out.extend((nw as u16).to_le_bytes());
+        out.extend((nh as u16).to_le_bytes());
+        for f in [d.x0, d.y0 + d.h as f32 * d.mpp, d.mpp * n as f32] {
+            out.extend(f.to_le_bytes());
+        }
+        let mut rows: Vec<u8> = Vec::new();
+        for y in 0..nh {
+            out.extend((rows.len() as u32).to_le_bytes());
+            let start = rows.len();
+            let mut run = (0u8, 0u8);
+            for x in 0..nw {
+                let mut v = 0;
+                for yy in y * n..((y + 1) * n).min(h) {
+                    for xx in x * n..((x + 1) * n).min(w) {
+                        v = v.max(img[yy * w + xx]);
+                    }
+                }
+                let v = if v > 200 { 2 } else { u8::from(v > 40) };
+                if run.1 == 63 || (run.1 > 0 && run.0 != v) {
+                    rows.push(run.0 << 6 | run.1);
+                    run.1 = 0;
+                }
+                run = (v, run.1 + 1);
+            }
+            rows.push(run.0 << 6 | run.1);
+            // (A row's end needs no runs of nothing.)
+            while rows.len() > start && rows[rows.len() - 1] >> 6 == 0 {
+                rows.pop();
+            }
+        }
+        out.extend((rows.len() as u32).to_le_bytes());
+        out.extend(rows);
+        if out.len() <= DECK_MAX {
+            return Some(out);
+        }
+    }
+    None
+}
+
+fn kind_name(s: &Spot) -> String {
+    match s.kind.as_str() {
+        "room" => s.name.clone(),
+        "lift" => if s.name.is_empty() { "Lift".into() } else { format!("Lift: {}", s.name) },
+        "carddoor" => format!("Card door, level {}", s.level),
+        "card" => format!("Card printer, level {}", s.level),
+        "printer" => "Blade printer".into(),
+        "fuse" => "Fuse".into(),
+        "relaydoor" => "Relay door".into(),
+        "relay" => "Relay".into(),
+        "reward" => "Reward terminal".into(),
+        "control" => "Hangar control".into(),
+        "boards" => "Compboard slots".into(),
+        "safe" => "Safe".into(),
+        "shop" => "Shop".into(),
+        _ => String::new(),
+    }
+}
+fn mark(kind: &str) -> char {
+    match kind {
+        "carddoor" => 'D',
+        "card" => 'C',
+        "relaydoor" => 'P',
+        "relay" => 'R',
+        "fuse" => 'F',
+        "lift" => 'L',
+        "printer" | "boards" => 'B',
+        "reward" => '$',
+        "control" => 'H',
+        "safe" => 'S',
+        "shop" => 'K',
+        _ => '-',
+    }
+}
+/// The named room a thing is in or by.
+fn room_by(spots: &[Spot], s: &Spot) -> String {
+    let far = |r: &Spot| (r.pos[0] - s.pos[0]).hypot(r.pos[1] - s.pos[1]).hypot(2.0 * (r.pos[2] - s.pos[2]));
+    spots.iter().filter(|r| r.kind == "room").min_by(|a, b| far(a).total_cmp(&far(b))).filter(|r| far(r) < 70.0).map(|r| r.name.clone()).unwrap_or_default()
+}
+fn full_name(spots: &[Spot], s: &Spot) -> String {
+    let by = if s.kind == "room" { String::new() } else { room_by(spots, s) };
+    if by.is_empty() { kind_name(s) } else { format!("{} - {by}", kind_name(s)) }
+}
+/// Only what the panels' fonts can draw, and no more than fits.
+fn plain(s: &str) -> String {
+    s.chars().map(|c| match c { '\t' | '\n' => ' ', '\u{2019}' => '\'', c if c.is_ascii() => c, _ => '?' }).take(60).collect()
+}
+fn title(e: &Entry) -> String {
+    [e.place.as_str(), e.part.as_str()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" - ")
+}
+
+/// The list as lines for a panel, the ones where you are first.
+fn list_lines(maps: &[Entry], here: &[String]) -> (String, Vec<usize>) {
+    let is_here = |e: &Entry| here.iter().any(|h| !h.is_empty() && (h.eq_ignore_ascii_case(&e.place) || h.eq_ignore_ascii_case(&e.part)));
+    let near: Vec<usize> = (0..maps.len()).filter(|&i| is_here(&maps[i])).collect();
+    let mut seen: HashMap<String, u32> = HashMap::new();
+    let mut out = String::new();
+    let order = |g: &str| ["cz", "exec", "pyro", "nyx", "levski", "asd"].iter().position(|x| *x == g).unwrap_or(9);
+    let mut all: Vec<usize> = (0..maps.len()).collect();
+    all.sort_by_key(|&i| (!near.contains(&i), order(&maps[i].group), i));
+    for i in all {
+        let group = match maps[i].group.as_str() { "cz" => "Contested zones", "exec" => "Executive Hangar", "pyro" => "Pyro", "nyx" => "Nyx", "levski" => "Levski", _ => "ASD facilities" };
+        let t = title(&maps[i]);
+        let n = seen.entry(format!("{group}{t}")).or_default();
+        *n += 1;
+        let t = if *n > 1 { format!("{t} ({n})") } else { t };
+        out += &format!("L\t{i}\t{}\t{}\t{}\n", u8::from(near.contains(&i)), if near.contains(&i) { "Where you are" } else { group }, plain(&t));
+    }
+    (out, near)
+}
+
+/// A map's lines for a panel (picture kind 13): see vmfd_ui_plan.c, which reads them.
+fn map_lines(i: usize, e: &Entry, m: &Map, deck: usize, a: i16, b: i16) -> String {
+    let mut o = format!("T\t{i}\t{deck}\t{}\n", plain(&title(e)));
+    for d in &m.decks {
+        o += &format!("Z\t{:.0}\n", d.z);
+    }
+    let s = &m.spots;
+    for (k, x) in s.iter().enumerate().filter(|(_, x)| x.kind != "ladder") {
+        o += &format!("S\t{k}\t{}\t{}\t{:.0}\t{:.0}\t{}\t{}\n", mark(&x.kind), x.level, x.pos[0], x.pos[1], x.deck, plain(&if x.kind == "room" { x.name.clone() } else { full_name(s, x) }));
+    }
+    let way = |a: usize, b: usize| m.routes.iter().find(|r| (r.a, r.b) == (a, b) || (r.a, r.b) == (b, a));
+    for (k, d) in s.iter().enumerate().filter(|(_, x)| x.kind == "carddoor") {
+        let cards: Vec<usize> = (0..s.len()).filter(|&c| s[c].kind == "card" && s[c].level == d.level).collect();
+        let best = cards.iter().filter_map(|&c| way(c, k).map(|r| (c, r))).min_by(|x, y| x.1.m.total_cmp(&y.1.m));
+        let (c, t) = match best {
+            Some((c, r)) => (c as i32, format!("Nearest card: {}, {:.0} m", room_by(s, &s[c]), r.m)),
+            None if cards.is_empty() => (-1, format!("No level {} card printer here", d.level)),
+            None => (-1, "No way on foot found from a card".to_owned()),
+        };
+        o += &format!("K\t{k}\t{c}\t{}\t{}\n", plain(&full_name(s, d)), plain(&t));
+    }
+    if let (Ok(a), Ok(b)) = (usize::try_from(a), usize::try_from(b)) {
+        if a < s.len() && b < s.len() && a != b {
+            let (from, to) = (plain(&full_name(s, &s[a])), plain(&full_name(s, &s[b])));
+            match way(a, b) {
+                Some(r) => {
+                    let mut gates: Vec<String> = r.gates.iter().map(|&g| kind_name(&s[g])).collect();
+                    let mut path = r.path.clone();
+                    if r.a != a {
+                        gates.reverse();
+                        path.reverse();
+                    }
+                    o += &format!("R\t{a}\t{b}\t{from}\t{to}\t{:.0} m on foot{}\n", r.m, if gates.is_empty() { String::new() } else { format!(", past: {}", gates.join("; ")) });
+                    for p in path {
+                        let d = m.decks.iter().enumerate().min_by(|x, y| (x.1.z - p[2]).abs().total_cmp(&(y.1.z - p[2]).abs())).map_or(0, |x| x.0);
+                        o += &format!("P\t{:.1}\t{:.1}\t{d}\n", p[0], p[1]);
+                    }
+                }
+                None => o += &format!("R\t{a}\t{b}\t{from}\t{to}\tNo way on foot found: a lift or a vent may join them\n"),
+            }
+        }
+    }
+    o
+}
+
+/// Answers a panel: `send` gets the pictures (13 the lines, 12 the deck). It can take seconds the
+/// first time, so it's called on a thread of its own, and says so first.
+pub fn for_panel(data_dir: &Path, ask: Ask, here: &[String], send: impl Fn(crate::planet::PlanetTex)) {
+    let say = |t: &str| send(words(13, rev_of(t.as_bytes()), t.as_bytes().to_vec()));
+    let guard = match WORK.try_lock() {
+        Ok(g) => g,
+        Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner(),
+        Err(std::sync::TryLockError::WouldBlock) => {
+            say("W\tDrawing the map from the game's files...\n");
+            WORK.lock().unwrap_or_else(|e| e.into_inner())
         }
     };
-    Ok(json!({"ok": true, "map": e, "decks": map.decks, "spots": map.spots, "routes": map.routes}))
+    let _guard = guard;
+    let done = || -> Result<()> {
+        if !data_dir.join("roommaps").join("index.json").exists() {
+            say("W\tLooking through the game's files for maps...\n");
+        }
+        let (p4k, maps) = listed(data_dir)?;
+        let (list, near) = list_lines(&maps, here);
+        let i = match usize::try_from(ask.map) {
+            Ok(i) if i < maps.len() => i,
+            _ if near.len() == 1 => near[0],
+            _ => {
+                say(&list);
+                return Ok(());
+            }
+        };
+        let e = &maps[i];
+        if !data_dir.join("roommaps").join(format!("{}.json", e.id)).exists() {
+            say(&format!("W\tDrawing the map from the game's files...\n{list}"));
+        }
+        let m = one(data_dir, &p4k, e)?;
+        // The deck asked for, or the one with the most on it.
+        let deck = usize::try_from(ask.deck).ok().filter(|d| *d < m.decks.len()).unwrap_or_else(|| {
+            (0..m.decks.len()).max_by_key(|&d| (m.spots.iter().filter(|s| s.deck == d && s.kind != "ladder").count(), std::cmp::Reverse(d))).unwrap_or(0)
+        });
+        let pic = m.decks.get(deck).and_then(deck_bytes).ok_or_else(|| anyhow!("no deck {deck}"))?;
+        let rev = rev_of(&pic);
+        say(&format!("D\t{rev}\n{}{list}", map_lines(i, e, &m, deck, ask.a, ask.b)));
+        if rev != ask.have {
+            send(words(12, rev, pic));
+        }
+        Ok(())
+    };
+    if let Err(e) = done() {
+        tracing::warn!("a location map for a panel: {e:#}");
+        say(&format!("W\tNo map: {}\n", plain(&e.to_string())));
+    }
 }
 
 #[cfg(test)]
@@ -732,6 +988,51 @@ mod tests {
         assert_eq!(r.gates, vec![2]);
     }
 
+    #[test]
+    fn a_deck_and_its_lines_reach_a_panel() {
+        let q = |a: [f32; 3], b: [f32; 3], c: [f32; 3], d: [f32; 3]| [[a, b, c], [a, c, d]];
+        let mut tris = q([0.0, 0.0, 4.0], [10.0, 0.0, 4.0], [10.0, 10.0, 4.0], [0.0, 10.0, 4.0]).to_vec();
+        tris.extend(q([5.0, 0.0, 4.0], [5.0, 10.0, 4.0], [5.0, 10.0, 7.0], [5.0, 0.0, 7.0]));
+        let d = draw(&tris, 4.0).unwrap();
+        let b = deck_bytes(&d).unwrap();
+        let (w, h) = (u16::from_le_bytes([b[0], b[1]]) as usize, u16::from_le_bytes([b[2], b[3]]) as usize);
+        assert_eq!((w, h), (160, 160));
+        let at = |y: usize| u32::from_le_bytes(b[16 + y * 4..20 + y * 4].try_into().unwrap()) as usize;
+        let row = |y: usize| b[16 + (h + 1) * 4..][at(y)..at(y + 1)].iter().flat_map(|r| std::iter::repeat_n(r >> 6, (r & 63) as usize)).collect::<Vec<u8>>();
+        assert!(row(0).is_empty());
+        assert_eq!((row(80)[20], row(80)[40], row(80).iter().filter(|v| **v == 2).count()), (0, 1, 1));
+        let spot = |kind: &str, level, name: &str, x| Spot { kind: kind.into(), level, name: name.into(), pos: [x, 1.0, 4.0], deck: 0 };
+        let m = Map { version: 1, key: String::new(), decks: vec![d], spots: vec![spot("card", 1, "", 1.0), spot("carddoor", 1, "", 9.0), spot("room", 0, "Hub", 2.0)], routes: vec![Route { a: 0, b: 1, m: 8.0, path: vec![[1.0, 1.0, 4.0], [9.0, 1.0, 4.0]], gates: vec![] }] };
+        let e = Entry { place: "Checkmate".into(), part: "Contested Zone".into(), group: "cz".into(), ..Default::default() };
+        let t = map_lines(3, &e, &m, 0, 1, 0);
+        assert!(t.starts_with("T\t3\t0\tCheckmate - Contested Zone\nZ\t4\nS\t0\tC\t1\t1\t1\t0\tCard printer, level 1 - Hub\n"), "{t}");
+        assert!(t.contains("K\t1\t0\tCard door, level 1 - Hub\tNearest card: Hub, 8 m\n"), "{t}");
+        assert!(t.ends_with("8 m on foot\nP\t9.0\t1.0\t0\nP\t1.0\t1.0\t0\n"), "{t}");
+        let (l, near) = list_lines(&[Entry { place: "Orbituary".into(), group: "cz".into(), ..Default::default() }, e], &["checkmate".into()]);
+        assert_eq!(near, vec![1]);
+        assert!(l.starts_with("L\t1\t1\tWhere you are\tCheckmate"), "{l}");
+    }
+
+    /// Development: MAPJSON=a map, OUT=folder [A=, B=]: the two pictures a panel gets, for the simulator's --pic.
+    #[test]
+    #[ignore]
+    fn panel_pictures() {
+        let env = |k: &str| std::env::var(k).ok();
+        let m: Map = read(Path::new(&env("MAPJSON").unwrap())).unwrap();
+        let n = |k| env(k).and_then(|v| v.parse().ok()).unwrap_or(-1i16);
+        let deck = usize::try_from(n("DECK")).unwrap_or(0);
+        let e = |place: &str, part: &str, group: &str| Entry { place: place.into(), part: part.into(), group: group.into(), ..Default::default() };
+        let maps = [e("Checkmate", "Contested Zone", "cz"), e("Orbituary", "Contested Zone", "cz"), e("Ruin Station", "Ghost Arena", "cz"), e("", "Executive Hangar", "exec"), e("", "Checkmate", "pyro"), e("", "Starlight Service Station", "pyro"), e("", "QV Breaker Station", "nyx"), e("", "Sub-Level 02", "levski")];
+        let pic = deck_bytes(&m.decks[deck]).unwrap();
+        let t = format!("D\t1\n{}{}", map_lines(0, &maps[0], &m, deck, n("A"), n("B")), list_lines(&maps, &["Checkmate".into()]).0);
+        println!("deck {} bytes, lines {}", pic.len(), t.len());
+        for (k, b) in [(12, pic), (13, t.into_bytes())] {
+            let rev = rev_of(&b);
+            let x: Vec<u8> = crate::planet::payloads(&words(k, rev, b)).iter().flat_map(|p| p[10..].to_vec()).collect();
+            std::fs::write(Path::new(&env("OUT").unwrap()).join(format!("plan{k}.bin")), x).unwrap();
+        }
+    }
+
     /// Development: P4K=path GD=gamedata.json MAP=id|list
     #[test]
     #[ignore]
@@ -768,6 +1069,11 @@ mod tests {
             }
             let size = serde_json::to_vec(&m).unwrap().len();
             println!("  {size} bytes");
+            for (i, d) in m.decks.iter().enumerate() {
+                let b = deck_bytes(d).unwrap();
+                println!("  deck {i} for a panel: {} bytes, {} x {}", b.len(), u16::from_le_bytes([b[0], b[1]]), u16::from_le_bytes([b[2], b[3]]));
+            }
+            println!("  lines for a panel: {} bytes", map_lines(0, &Entry::default(), &m, 0, -1, -1).len());
             write(Path::new(&format!("{id}.map.json")), &m);
         }
     }

@@ -416,6 +416,7 @@ static void apply_model(const uint8_t *p, size_t len) {
 #define VMFD_ART_MAXPX (200 * 200)     // kind 6: the radio's cover art; kind 7: an item's picture; kind 8: your theme's logo
 #define VMFD_STATION_MAX (8000 * 15)   // kind 9: a station's lines, 15 values each, then its pads
 #define VMFD_NAMES_MAX (16 * 1024)     // kind 11: the names of kind 3's places, in its order, a line each (w = 16-bit words)
+#define VMFD_PLAN_MAX (62 * 1024)     // kind 12: a deck of the location map this panel asked for; kind 13: what's on it, in lines (vmfd_ui_plan.c)
 // Kind 10: the ground this panel asked to see closer (vmfd_send_view), only for it: 200 x 200.
 // The bridge cuts every picture into parts of this many bytes (the last one shorter).
 #define VMFD_PLANET_CHUNK 480
@@ -436,7 +437,7 @@ typedef struct {
     size_t ready_cap;  // the ready picture's buffer size (reused for the next one)
     int32_t refused;   // a picture with no room for it
 } planet_slot_t;
-static planet_slot_t s_planet[12];   // the globe, the close-up, the picture of where you are, the places, the hologram, the body
+static planet_slot_t s_planet[14];   // the globe, the close-up, the picture of where you are, the places, the hologram, the body
 static uint16_t planet_rev_field(int kind) {
     return kind == 0 ? VF_PLANET_GLOBE_REV : kind == 1 ? VF_PLANET_CLOSE_REV : kind == 2 ? VF_PLACE_PIC_REV : kind == 3 ? VF_NAV_PTS_REV : kind == 4 ? VF_HOLO_REV : kind == 5 ? VF_BODY_REV : kind == 6 ? VF_RADIO_ART_REV : kind == 7 ? VF_ITEM_PIC_REV : kind == 9 ? VF_NAV_STATION_REV : kind == 11 ? VF_NAV_PTS_REV : VF_UTHEME_LOGO_REV;
 }
@@ -445,14 +446,14 @@ static void apply_planet(const uint8_t *p, size_t len) {
 #ifdef VMFD_LV_BUILTIN_MEM
     (void)p; (void)len;  // no room for pictures: the panel draws the bodies itself
 #else
-    if (len < 11 || p[1] > 11) return;
+    if (len < 11 || p[1] > 13) return;
     planet_slot_t *s = &s_planet[p[1]];
     int32_t rev = (int32_t)(p[2] | (p[3] << 8) | (p[4] << 16) | ((uint32_t)p[5] << 24));
     uint16_t chunk = (uint16_t)(p[6] | (p[7] << 8)), chunks = (uint16_t)(p[8] | (p[9] << 8));
     const uint8_t *d = p + 10;
     size_t n = len - 10;
     int kind = p[1];
-    size_t maxpx = kind == 2 ? VMFD_PLACE_MAXPX : kind == 3 ? VMFD_PTS_MAX : kind == 4 ? VMFD_HOLO_MAX : kind == 5 ? VMFD_BODY_MAX : kind == 9 ? VMFD_STATION_MAX : kind == 11 ? VMFD_NAMES_MAX : kind >= 6 ? VMFD_ART_MAXPX : VMFD_PLANET_MAXPX;
+    size_t maxpx = kind == 2 ? VMFD_PLACE_MAXPX : kind == 3 ? VMFD_PTS_MAX : kind == 4 ? VMFD_HOLO_MAX : kind == 5 ? VMFD_BODY_MAX : kind == 9 ? VMFD_STATION_MAX : kind == 11 || kind == 13 ? VMFD_NAMES_MAX : kind == 12 ? VMFD_PLAN_MAX : kind >= 6 ? VMFD_ART_MAXPX : VMFD_PLANET_MAXPX;
     if (chunks == 0 || chunks > VMFD_PLANET_PARTS || chunk >= chunks || n > VMFD_PLANET_CHUNK) return;
     // Kind 8 (the boot logo) carries an opacity byte a pixel after its colours: RGB565A8.
     size_t bpp = kind == 8 ? 3 : 2;
@@ -513,16 +514,16 @@ static void apply_planet(const uint8_t *p, size_t len) {
 }
 
 bool vmfd_planet(int kind, vmfd_planet_t *out) {
-    if (kind < 0 || kind > 11 || !s_planet[kind].ready_buf) return false;
+    if (kind < 0 || kind > 13 || !s_planet[kind].ready_buf) return false;
     // Only the picture the bridge says is current (another body's must never show).
     int32_t want;
-    if (kind != 10 && (!vmfd_get_i(planet_rev_field(kind), &want) || want != s_planet[kind].ready.rev)) return false;
+    if (kind != 10 && kind < 12 && (!vmfd_get_i(planet_rev_field(kind), &want) || want != s_planet[kind].ready.rev)) return false;
     if (out) *out = s_planet[kind].ready;
     return true;
 }
 
 void vmfd_planet_forget(void) {
-    for (int k = 0; k < 12; k++) {
+    for (int k = 0; k < 14; k++) {
         free(s_planet[k].ready_buf);
         s_planet[k].ready_buf = NULL;
         s_planet[k].ready.gen++;
@@ -726,6 +727,15 @@ void vmfd_send_view(float lat, float lon, float span_km) {
     float f[3] = {lat, lon, span_km};
     memcpy(p + 2, f, 12);
     send_payload(p, 14);
+}
+
+// A location map: its place in the bridge's list (-1: where you are), the deck, the way from spot a
+// to spot b (-1: none), and the revision of the deck picture already here.
+void vmfd_send_plan(int16_t map, int8_t deck, int16_t a, int16_t b, int32_t have) {
+    uint32_t h = (uint32_t)have;
+    uint8_t p[13] = {0x0B, 16, (uint8_t)map, (uint8_t)((uint16_t)map >> 8), (uint8_t)deck, (uint8_t)a, (uint8_t)((uint16_t)a >> 8), (uint8_t)b, (uint8_t)((uint16_t)b >> 8),
+                     (uint8_t)h, (uint8_t)(h >> 8), (uint8_t)(h >> 16), (uint8_t)(h >> 24)};
+    send_payload(p, 13);
 }
 
 void vmfd_send_refinery(uint8_t op) {
