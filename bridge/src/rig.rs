@@ -862,7 +862,7 @@ fn cache_file(data_dir: &Path, class: &str) -> PathBuf {
     data_dir.join("gamemodels").join(format!("{safe}.json"))
 }
 
-fn p4k_key(p4k: &Path) -> String {
+pub(crate) fn p4k_key(p4k: &Path) -> String {
     std::fs::metadata(p4k)
         .ok()
         .and_then(|m| Some(format!("{}:{}", m.len(), m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs())))

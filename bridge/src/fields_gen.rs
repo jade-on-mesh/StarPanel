@@ -801,6 +801,10 @@ pub mod id {
     pub const NAV_TRACK: u16 = 0x1629;
     /// The next sunrise or sunset where you stand: "Sunset in 3 h 05 min"; absent off a planet or moon
     pub const NAV_SUN_NEXT: u16 = 0x162A;
+    /// Revision of the station's lines sent (picture kind 9); absent: none
+    pub const NAV_STATION_REV: u16 = 0x162B;
+    /// The station those lines show: "Port Tressler"
+    pub const NAV_STATION: u16 = 0x162C;
     /// Newest message: kind letter, age, '|', text: "A3m|Hangar ready". Kinds: A hangar/ATC, P party, F friend, C contract giver, L law, M medical
     pub const COMMS_1: u16 = 0x1630;
     /// The message before it (same form)
@@ -1602,6 +1606,8 @@ pub const FIELDS: &[(u16, &str, Ty)] = &[
     (0x1628, "nav_sun_lon", Ty::F32),
     (0x1629, "nav_track", Ty::Str),
     (0x162A, "nav_sun_next", Ty::Str),
+    (0x162B, "nav_station_rev", Ty::I32),
+    (0x162C, "nav_station", Ty::Str),
     (0x1630, "comms_1", Ty::Str),
     (0x1631, "comms_2", Ty::Str),
     (0x1632, "comms_3", Ty::Str),

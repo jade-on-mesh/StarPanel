@@ -157,6 +157,7 @@ void vmfd_send_place(uint8_t place);   // place in a panel wall: 0 none, 1 left,
 void vmfd_ui_setting(uint8_t key, uint8_t value);   // a setting the app changed (bridge message 0x0E)   // crew mode: 1 mark a target, 2 a quick call, 3 take a seat
 void vmfd_send_trade_refresh(void);
 void vmfd_send_nav(uint8_t op, int16_t arg);   // navigation: see vmfd_proto.c
+void vmfd_send_view(float lat, float lon, float span_km);   // the ground there, closer (picture kind 10)
 void vmfd_send_refinery(uint8_t op);   // 1: take away the ready orders
 void vmfd_send_mine(int32_t rs);       // what could a rock with this scan signature be
 // Asks the bridge to send the ship, target and planet models again if one came in incomplete.

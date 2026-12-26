@@ -507,7 +507,10 @@ int main(int argc, char **argv) {
     int drag[4] = {0}, dragging = 0;
     double rig_deg = -999;
     const char *rig_file = NULL;
-    const char *place_pic = NULL; int pic_w = 0, pic_h = 0, npts = 0, extra_frames = 0, after_frames = 0, seq_frames = 0, trip_mirror = 0, tap_x = -1, tap_y = -1, a11y = 0, hold_x = -1, hold_y = -1, scan_steps = 0; const char *holo_file = NULL; const char *body_file = NULL; const char *logo_file = NULL;
+    const char *place_pic = NULL; int pic_w = 0, pic_h = 0, npts = 0, extra_frames = 0, after_frames = 0, seq_frames = 0, trip_mirror = 0, tap_x = -1, tap_y = -1, a11y = 0, hold_x = -1, hold_y = -1, scan_steps = 0; const char *holo_file = NULL;
+    const char *station_file = NULL;
+    int taps = 1, npics = 0;
+    struct { int kind; const char *file; } pics[8]; const char *body_file = NULL; const char *logo_file = NULL;
     int fx_which = 0, effects = 0;
     const char *bridge_page = NULL;
     int vgqr = 0;
@@ -557,6 +560,9 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--logo") && i + 1 < argc) logo_file = argv[++i];   // the boot logo as the bridge packs it (orglogo dump_for_the_simulator); add --set 0x1B65=i:1 --set 0x1B66=i:3
         else if (!strcmp(argv[i], "--holo-points") && i + 1 < argc) holo_file = argv[++i];   // a ship's hologram points (the bridge's .holoN.bin); add --set 0x01F1=i:1   // StarTrip with the elbow on the right
         else if (!strcmp(argv[i], "--place-pic") && i + 3 < argc) { place_pic = argv[++i]; pic_w = atoi(argv[++i]); pic_h = atoi(argv[++i]); }
+        else if (!strcmp(argv[i], "--station") && i + 1 < argc) station_file = argv[++i];   // a station's lines: any file of 15-word lines with its ship's points before them (.holoN.bin); add --set 0x162B=i:1
+        else if (!strcmp(argv[i], "--taps") && i + 1 < argc) taps = atoi(argv[++i]);   // that tap, this many times
+        else if (!strcmp(argv[i], "--pic") && i + 2 < argc && npics < 8) { pics[npics].kind = atoi(argv[++i]); pics[npics++].file = argv[++i]; }   // a picture as the bridge sends it: w h (u16), four floats, 16-bit words
         else if (!strcmp(argv[i], "--check")) check_only = 1;
         else if (!strcmp(argv[i], "--rig-test") && i + 1 < argc) rig_deg = atof(argv[++i]);
         else if (!strcmp(argv[i], "--rig-file") && i + 1 < argc) rig_file = argv[++i];   // a ship from the game's files: counts, outline, faces, part maps, parts, points (rev 777; add --set 0x01F0=i:777 --set 0x01F1=i:1)   // a made-up ship whose wing turns this far (moving parts)
@@ -643,6 +649,33 @@ int main(int argc, char **argv) {
             size_t got = fread(px, 2, 300000, f);
             if (got > (size_t)w * 5 && !getenv("SIM_NO_LINES")) { s_pic_f[2] = (float)((got - (size_t)w * 5) / 15); s_pic_f[3] = 1; }
             send_planet_n(4, (uint16_t)w, 5, px, got);
+            free(px);
+        }
+        if (f) fclose(f);
+    }
+    for (int i = 0; i < npics; i++) {
+        FILE *f = fopen(pics[i].file, "rb");
+        uint16_t wh[2];
+        if (f && fread(wh, 2, 2, f) == 2 && fread(s_pic_f, 4, 4, f) == 4) {
+            uint16_t *px = calloc(300000, 2);
+            size_t got = fread(px, 2, 300000, f);
+            send_planet_n((uint8_t)pics[i].kind, wh[0], wh[1], px, got);
+            free(px);
+        }
+        if (f) fclose(f);
+    }
+    if (station_file) {
+        FILE *f = fopen(station_file, "rb");
+        uint32_t w = 0;
+        if (f && fread(&w, 4, 1, f) == 1) {
+            uint16_t *px = calloc(300000, 2);
+            size_t got = fread(px, 2, 300000, f), n = (got - (size_t)w * 5) / 15;
+            memmove(px, px + (size_t)w * 5, n * 30);
+            static const int pads[7][5] = {{-30, 4, -60, 1, 3}, {-20, 4, -60, 2, 3}, {40, 4, 10, 3, 4}, {50, 4, 60, 4, 5}, {-50, 4, 60, 5, 5}, {0, 20, 80, 0, 4}, {4, 20, 80, 0, 3}};
+            uint16_t *p = px + n * 15;
+            for (int i = 0; i < 7; i++) { for (int k = 0; k < 3; k++) *p++ = (uint16_t)(int16_t)(pads[i][k] * 64); *p++ = (uint16_t)(pads[i][3] | pads[i][4] << 8); *p++ = 0; }
+            s_pic_f[0] = 15.7f; s_pic_f[1] = 3997; s_pic_f[2] = 7; s_pic_f[3] = 1;
+            send_planet_n(9, (uint16_t)n, 15, px, n * 15 + 35);
             free(px);
         }
         if (f) fclose(f);
@@ -892,12 +925,16 @@ int main(int argc, char **argv) {
                 // A real tap through a touch screen (so the panel's own touch hooks see it).
                 static lv_indev_t *tp;
                 if (!tp) { tp = lv_indev_create(); lv_indev_set_type(tp, LV_INDEV_TYPE_POINTER); lv_indev_set_read_cb(tp, ptr_read); }
+                static const char *up[] = {"0x0200=f:11"};   // keeps the link up
+                if (taps > 1) apply_sets(up, 1, 0);
                 s_now += 2100; vmfd_core_tick(); lv_timer_handler();
+                for (int tn = 0; tn < taps; tn++) {
                 s_ptr_x = tap_x; s_ptr_y = tap_y; s_ptr_down = 1;
                 for (int k = 0; k < 3; k++) { s_now += 20; lv_indev_read(tp); lv_timer_handler(); }
                 s_ptr_down = 0;
                 for (int k = 0; k < 3; k++) { s_now += 20; lv_indev_read(tp); lv_timer_handler(); }
-                settle(4);
+                for (int q = 0; q < (tn + 1 < taps || taps == 1 ? 1 : 10); q++) { if (taps > 1) apply_sets(up, 1, 0); settle(4); }
+                }
             }
             snprintf(path, sizeof path, "%s/%s%s_%s.ppm", out, prefix, strcmp(theme, "auto") ? vmfd_theme_code(ti) : "AUTO", gauge ? "GAUGE" : panel ? "PANEL" : pi >= 0 ? vmfd_ui_page_name(pi) : "CURRENT");
             write_ppm(path);

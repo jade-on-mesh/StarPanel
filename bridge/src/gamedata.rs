@@ -21,7 +21,7 @@ use serde_json::Value;
 
 use crate::datacore::{ref_id, DataCore};
 
-const VERSION: u32 = 20;
+const VERSION: u32 = 21;
 const CONTRACT_TYPES: [&str; 3] = ["CareerContract", "Contract", "ContractLegacy"];
 
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -73,6 +73,9 @@ pub struct GameData {
     /// Vehicle class (lowercase) -> its model and animation files, for the hologram.
     #[serde(default)]
     pub vehicles: HashMap<String, VehicleFiles>,
+    /// Star map record id (lowercase) -> (its record name, its name in the game).
+    #[serde(default)]
+    pub places: HashMap<String, (String, String)>,
     /// Ship components (power plants, coolers, shields, quantum drives, radars, guns, missile racks):
     /// class (lowercase) -> what the game's files say about each, for the loadout lab.
     #[serde(default)]
@@ -1157,6 +1160,15 @@ pub fn extract(dcb: Vec<u8>, ini: &str, key: &str) -> Result<GameData> {
     let mut dc = DataCore::new(dcb)?;
     let mut rd = Reader { dc: &mut dc, labels: &labels, items: HashMap::new(), pools: HashMap::new(), names: HashMap::new() };
     let mut gd = GameData { version: VERSION, key: key.to_owned(), ..Default::default() };
+
+    // The star map's places, by record.
+    for i in rd.dc.records_of("StarMapObject") {
+        let rec = rd.dc.record(i, 1);
+        let label = rd.text(&rec["name"]);
+        if !label.is_empty() {
+            gd.places.insert(rd.dc.record_id(i).to_lowercase(), (rd.dc.record_name(i), label));
+        }
+    }
 
     // Contracts and the blueprints they pay.
     let mut seen = HashSet::new();

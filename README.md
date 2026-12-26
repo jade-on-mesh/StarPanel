@@ -95,6 +95,8 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
 
 ## Coming next (on main, not in a release yet)
 
+- **3D space stations.** At a station, NAV and the star map show the station itself, drawn in lines like the ships: turn it with a finger, zoom with + and −. Its landing pads are marked with their size, and with the number painted on them where the game's data gives one (Pyro and Nyx; Stanton's pads have none). 105 stations and bases are in, from Port Tressler and the rest stops to Grim HEX and Levski, each worked out on your PC from your own game files the first time you're there (up to a minute), then kept.
+- **Fly down to the ground.** + on the star map's globe now takes you closer and closer, down to 8 km across, with the names of the places round you coming up as you go and a scale bar. With a PlanetFab map of the body, the ground gets sharper on the way; without one it's StarScreen's own drawing. Drag to look round, and the reset button brings you back.
 - **Your companion answers when you ask where you are.** She'd say "On it." and then nothing: "where are we" only opened the NAV page, and an answer waiting its turn could be cleared away with old listening requests. Now "where are we" is answered out loud, waiting answers are kept, she no longer says "Done." before one, and if her brain or voice can't be reached she still gives you the place's name.
 - **"Scan area"** sends the ship's radar ping: contacts show on your radar.
 - **The destination list scrolls.** Drag it on NAV's *Destination* screen, or flick it; the bar at its edge shows where you are in the list.

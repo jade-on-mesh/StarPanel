@@ -449,6 +449,8 @@
 0x1628  nav_sun_lon          f32     Subsolar point, longitude, deg (the same longitudes as vg_lon)
 0x1629  nav_track            str     Your track on this body this flight, oldest first: "lat,lon;lat,lon;..." (deg, 2 decimals, at most 40 points)
 0x162A  nav_sun_next         str     The next sunrise or sunset where you stand: "Sunset in 3 h 05 min"; absent off a planet or moon
+0x162B  nav_station_rev      i32     Revision of the station's lines sent (picture kind 9); absent: none
+0x162C  nav_station          str     The station those lines show: "Port Tressler"
 # --- comms page (2.0): messages from Game.log, newest first -------------------------------------
 0x1630  comms_1              str     Newest message: kind letter, age, '|', text: "A3m|Hangar ready". Kinds: A hangar/ATC, P party, F friend, C contract giver, L law, M medical
 0x1631  comms_2              str     The message before it (same form)

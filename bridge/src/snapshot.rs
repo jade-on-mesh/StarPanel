@@ -137,6 +137,10 @@ pub fn out_of_bed(s: &mut Snapshot) {
     }
 }
 
+/// The game's own record names (the same in every language) of where you are, innermost first, and
+/// of where a jump goes. The panels get the names; these find a place in the game's files.
+pub static PLACE_IDS: std::sync::Mutex<(Vec<String>, String)> = std::sync::Mutex::new((Vec::new(), String::new()));
+
 /// Builds the snapshot. `contract` is the latched tracked contract (details arrive once per revision).
 pub fn build(frame: &TelemetryStreamResponse, contract: Option<&TrackedContract>) -> Snapshot {
     let mut b = Builder { snap: Snapshot::empty() };
@@ -272,6 +276,7 @@ pub fn build(frame: &TelemetryStreamResponse, contract: Option<&TrackedContract>
             b.e(id::QT_STATE, q.state);
             b.f(id::QT_SPOOL, q.spool_ratio);
             b.f(id::QT_CALIB, q.calibration_ratio);
+            PLACE_IDS.lock().expect("place ids").1 = q.destination.as_ref().map_or(String::new(), |d| d.id.clone());
             b.s(id::QT_DEST, q.destination.as_ref().map_or("", |d| d.display_name.as_str()));
             b.of(id::QT_ETA, q.eta_seconds);
             b.of(id::QT_REMAINING, q.remaining_distance_m.map(|m| m as f32));
@@ -327,6 +332,8 @@ pub fn build(frame: &TelemetryStreamResponse, contract: Option<&TrackedContract>
             b.s(id::PLAYER, &s.player_name);
             if let Some(loc) = &s.location {
                 let h = &loc.hierarchy;
+                // From the place outwards; not the system or star.
+                PLACE_IDS.lock().expect("place ids").0 = h.iter().skip(2).rev().map(|l| l.id.clone()).collect();
                 // Outermost first: system, its star, planet, moon, place (CIG's SDK comment, and
                 // the star level seen in 5.0 captures). Deep space has the system alone.
                 if let Some(first) = h.first() {

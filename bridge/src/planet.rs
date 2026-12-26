@@ -39,6 +39,8 @@ pub struct PlanetTex {
 pub const GLOBE_W: usize = 256;
 pub const GLOBE_H: usize = 128;
 pub const CLOSE: usize = 160;
+/// A panel's closer view: with its header, within what the panels take (256 × 160).
+const VIEW: usize = 200;
 const CHUNK: usize = 480;
 
 /// PLANET messages: `kind:u8 ‖ rev:i32 ‖ chunk:u16 ‖ chunks:u16 ‖ data`, where the data of all
@@ -327,18 +329,23 @@ impl Surface {
         PlanetTex { kind: 0, rev, w: GLOBE_W as u16, h: GLOBE_H as u16, lat0: 90.0, lon0: -180.0, dlat: 180.0, dlon: 360.0, px: Arc::new(out) }
     }
 
-    /// The ground around (lat, lon), `span_km` across, 160 × 160, sampled bilinearly.
+    /// The ground around (lat, lon), `span_km` across, 160 × 160.
     pub fn close_up(&self, rev: i32, lat: f64, lon: f64, span_km: f64, radius_km: f64) -> PlanetTex {
+        self.ground(1, CLOSE, rev, lat, lon, span_km, radius_km)
+    }
+
+    /// The same, `n` × `n`, sampled bilinearly.
+    fn ground(&self, kind: u8, n: usize, rev: i32, lat: f64, lon: f64, span_km: f64, radius_km: f64) -> PlanetTex {
         let dlat = (span_km / (radius_km * std::f64::consts::PI / 180.0)).min(170.0);
         let dlon = (dlat / lat.to_radians().cos().max(0.15)).min(360.0);
         let (lat0, lon0) = (lat + dlat / 2.0, lon - dlon / 2.0);
-        let mut out = vec![0u16; CLOSE * CLOSE];
-        for oy in 0..CLOSE {
-            let la = lat0 - dlat * (oy as f64 + 0.5) / CLOSE as f64;
+        let mut out = vec![0u16; n * n];
+        for oy in 0..n {
+            let la = lat0 - dlat * (oy as f64 + 0.5) / n as f64;
             let fy = ((90.0 - la) / 180.0 * self.h as f64 - 0.5).clamp(0.0, (self.h - 1) as f64);
             let (y0, ty) = (fy.floor() as usize, fy - fy.floor());
-            for ox in 0..CLOSE {
-                let lo = lon0 + dlon * (ox as f64 + 0.5) / CLOSE as f64;
+            for ox in 0..n {
+                let lo = lon0 + dlon * (ox as f64 + 0.5) / n as f64;
                 let fx = ((lo + 180.0).rem_euclid(360.0)) / 360.0 * self.w as f64 - 0.5;
                 let fx = fx.rem_euclid(self.w as f64);
                 let (x0, tx) = (fx.floor() as usize, fx - fx.floor());
@@ -348,10 +355,10 @@ impl Surface {
                     let bot = r as f64 * (1.0 - tx) + s as f64 * tx;
                     (top * (1.0 - ty) + bot * ty).round().clamp(0.0, 255.0) as u8
                 };
-                out[oy * CLOSE + ox] = rgb565(mix(a.0, b.0, c.0, d.0), mix(a.1, b.1, c.1, d.1), mix(a.2, b.2, c.2, d.2));
+                out[oy * n + ox] = rgb565(mix(a.0, b.0, c.0, d.0), mix(a.1, b.1, c.1, d.1), mix(a.2, b.2, c.2, d.2));
             }
         }
-        PlanetTex { kind: 1, rev, w: CLOSE as u16, h: CLOSE as u16, lat0: lat0 as f32, lon0: lon0 as f32, dlat: dlat as f32, dlon: dlon as f32, px: Arc::new(out) }
+        PlanetTex { kind, rev, w: n as u16, h: n as u16, lat0: lat0 as f32, lon0: lon0 as f32, dlat: dlat as f32, dlon: dlon as f32, px: Arc::new(out) }
     }
 }
 
@@ -469,6 +476,20 @@ pub struct Maps {
     pub biome_here: Option<String>,
 }
 
+/// The map in use and its body's radius, for the closer views panels ask for.
+static SURFACE: std::sync::Mutex<Option<(Arc<Surface>, f64)>> = std::sync::Mutex::new(None);
+
+/// The ground a panel's globe has been flown down to (picture kind 10); None without a map of it.
+pub fn view(lat: f64, lon: f64, span_km: f64) -> Option<PlanetTex> {
+    static REV: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(1);
+    if ![lat, lon, span_km].iter().all(|v| v.is_finite()) || lat.abs() > 90.0 || span_km <= 0.0 {
+        return None;
+    }
+    let (s, radius) = SURFACE.lock().expect("surface").clone()?;
+    let rev = REV.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    Some(s.ground(10, VIEW, rev, lat, lon.rem_euclid(360.0) - if lon.rem_euclid(360.0) > 180.0 { 360.0 } else { 0.0 }, span_km.min(radius * 2.5), radius))
+}
+
 /// Starts the worker that loads the current body's PlanetFab map and makes the panels' pictures
 /// from it. `dir` overrides where PlanetFab's exports are looked for.
 pub fn start(dir: Option<PathBuf>) -> (std::sync::mpsc::Sender<Want>, Arc<std::sync::Mutex<Maps>>) {
@@ -482,7 +503,7 @@ pub fn start(dir: Option<PathBuf>) -> (std::sync::mpsc::Sender<Want>, Arc<std::s
         };
         let mut body = String::new();
         let mut layer = 0u8;
-        let mut surface: Option<Surface> = None;
+        let mut surface: Option<Arc<Surface>> = None;
         let mut biomes: Option<BiomeMap> = None;
         let mut biome_at: Option<(f64, f64)> = None;
         let mut rev = 0i32;
@@ -509,6 +530,7 @@ pub fn start(dir: Option<PathBuf>) -> (std::sync::mpsc::Sender<Want>, Arc<std::s
                 body = want.body.clone();
                 layer = want.layer;
                 surface = None;
+                *SURFACE.lock().expect("surface") = None;
                 last_close = None;
                 let has_surface = dirs.iter().any(|d| find_layer(d, &body, 0).is_some());
                 let has_biomes = dirs.iter().any(|d| find_layer(d, &body, 1).is_some());
@@ -522,6 +544,10 @@ pub fn start(dir: Option<PathBuf>) -> (std::sync::mpsc::Sender<Want>, Arc<std::s
                             let mut m = out.lock().expect("maps");
                             m.globe = Some(Arc::new(s.globe(rev)));
                             m.radius_km = s.radius_km;
+                            let s = Arc::new(s);
+                            if let Some(km) = s.radius_km.or_else(|| known_radius_km(&body)) {
+                                *SURFACE.lock().expect("surface") = Some((Arc::clone(&s), km));
+                            }
                             surface = Some(s);
                         }
                         Err(e) => tracing::warn!("couldn't read the PlanetFab map for {body}: {e:#}"),

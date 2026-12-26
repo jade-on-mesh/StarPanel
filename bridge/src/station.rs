@@ -19,7 +19,7 @@ use anyhow::{anyhow, bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, Mutex};
 
 const VERSION: u32 = 1;
 pub const PAD: usize = 5;
@@ -70,7 +70,7 @@ pub struct Files {
 impl Files {
     pub fn open(p4k: &Path) -> Result<Files> {
         let index = crate::p4k::index(p4k, |n| {
-            n.starts_with("data/objectcontainers/pu/") && n.ends_with(".socpak") || n.starts_with("data/objects/") && (n.ends_with(".cgf") || n.ends_with(".cgfm") || n.ends_with(".cga") || n.ends_with(".cgam"))
+            n.starts_with("data/objectcontainers/pu/") && n.ends_with(".socpak") || n.starts_with("data/objects/") && (n[13..].starts_with("spaceships/derelicts/") || !["spaceships/", "characters/", "vehicles/", "animals/", "fps_weapons/", "planet/"].iter().any(|w| n[13..].starts_with(w))) && (n.ends_with(".cgf") || n.ends_with(".cgfm") || n.ends_with(".cga") || n.ends_with(".cgam"))
         })?;
         Ok(Files { p4k: p4k.to_path_buf(), index })
     }
@@ -168,9 +168,9 @@ fn brushes(soc: &[u8]) -> Vec<Brush> {
         let mut p = 8 + n * 256;
         p += 4 + 256 * (u16_at(b, p) as usize + u16_at(b, p + 2) as usize) + 32;
         let is_brush = |p: usize| {
-            u32_at(b, p) == 1 && u32_at(b, p + 52) == 0 && (0..3).all(|k| {
+            u32_at(b, p) == 1 && (u16_at(b, p + 60) as usize) < n && (0..3).all(|k| {
                 let (lo, hi) = (f64_at(b, p + 4 + k * 8), f64_at(b, p + 28 + k * 8));
-                lo <= hi && lo.abs() < 1e7 && hi.abs() < 1e7
+                lo <= hi && lo.abs() < 1e7 && hi.abs() < 1e7 && (0..12).all(|i| f64_at(b, p + 64 + i * 8).abs() < 1e7)
             })
         };
         while p + 208 <= b.len() {
@@ -268,7 +268,8 @@ pub fn list(f: &Files) -> Vec<Place> {
         for c in children(&pak, &path) {
             if is_station(&c.path) {
                 if !c.record.is_empty() && f.index.contains_key(&c.path) {
-                    out.push(Place { record: c.record, path: c.path });
+                    // (Written byte-swapped here, as contract ids are in the log.)
+                    out.push(Place { record: crate::gamedata::contract_key(&c.record), path: c.path });
                 }
             } else if depth < 4 && c.path.contains("/pu/system/") && !["/outpost/", "/derelict/", "gascloud", "childcloud", "/cave"].iter().any(|w| c.path.contains(w)) {
                 todo.push((c.path, depth + 1));
@@ -285,13 +286,13 @@ pub fn list(f: &Files) -> Vec<Place> {
 /// Pieces of a station you don't see from outside, or that aren't part of it.
 fn inside(path: &str) -> bool {
     let p = path.split("objectcontainers/").nth(1).unwrap_or(path);
-    ["/int/", "_int_", "/rooms/", "interior", "/shop", "/setup/", "elev", "/hab/", "visarea", "/props/", "lightgroup", "/medical", "transit", "/flair", "wpn_pltfrm", "secdock", "gascloud", "spawncloset"].iter().any(|w| p.contains(w))
+    ["/int/", "_int_", "/reststop_entry/", "/reststop_habs/", "/reststop_comm/", "/reststop_refin/", "/reststop_cargo/", "/reststop_opendungeon/", "/reststop_int/", "/rooms/", "interior", "/shop", "/setup/", "elev", "/hab/", "visarea", "/props/", "lightgroup", "/medical", "transit", "/flair", "wpn_pltfrm", "secdock", "gascloud", "spawncloset"].iter().any(|w| p.contains(w))
 }
 fn is_rock(model: &str) -> bool {
     model.contains("/asteroid") || model.contains("rockcover")
 }
 fn is_clutter(model: &str) -> bool {
-    ["/light/", "_light_", "decal", "/signage/", "/debris/", "railing", "fog", "volume", "_proxy"].iter().any(|w| model.contains(w))
+    ["/light/", "_light_", "decal", "/signage/", "/debris/", "railing", "fog", "nebula", "volume", "_proxy"].iter().any(|w| model.contains(w))
 }
 
 #[derive(Default)]
@@ -300,10 +301,50 @@ struct Parts {
     pads: Vec<Pad>,
 }
 
-fn gather(f: &Files, path: &str, xf: &M34, depth: u32, out: &mut Parts) {
+/// How far a container's boxes are from its pieces. The boxes were written where the artist had the
+/// container open, which can be 100 km from where its pieces are placed: measured on the biggest few.
+fn box_shift(list: &[Brush], models: &mut Models) -> [f64; 3] {
+    let mut by_size: Vec<&Brush> = list.iter().filter(|b| !is_clutter(&b.model)).collect();
+    by_size.sort_by(|a, b| b.size.total_cmp(&a.size));
+    let mut off: Vec<[f64; 3]> = Vec::new();
+    for b in by_size.into_iter().take(12) {
+        let m = models.get(&b.model, 4);
+        if m.is_empty() {
+            continue;
+        }
+        let (mut lo, mut hi) = ([f64::MAX; 3], [f64::MIN; 3]);
+        for v in m.iter().flatten() {
+            let q = at(&b.xf, v.map(f64::from));
+            for k in 0..3 {
+                lo[k] = lo[k].min(q[k]);
+                hi[k] = hi[k].max(q[k]);
+            }
+        }
+        off.push(std::array::from_fn(|k| b.mid[k] - (lo[k] + hi[k]) / 2.0));
+        if off.len() == 5 {
+            break;
+        }
+    }
+    if off.is_empty() {
+        return [0.0; 3];
+    }
+    std::array::from_fn(|k| {
+        let mut v: Vec<f64> = off.iter().map(|o| o[k]).collect();
+        v.sort_by(f64::total_cmp);
+        v[v.len() / 2]
+    })
+}
+
+fn gather(models: &mut Models, path: &str, xf: &M34, depth: u32, out: &mut Parts) {
+    let f = models.f;
     let Some(pak) = f.pak(path) else { return };
     if let Some(soc) = pak.get(&format!("{}.soc", stem(path))) {
-        for b in brushes(&soc) {
+        let mut list = brushes(&soc);
+        let shift = box_shift(&list, models);
+        for b in &mut list {
+            b.mid = std::array::from_fn(|k| b.mid[k] - shift[k]);
+        }
+        for b in list {
             if b.size < 3.0 || is_clutter(&b.model) {
                 continue;
             }
@@ -317,7 +358,7 @@ fn gather(f: &Files, path: &str, xf: &M34, depth: u32, out: &mut Parts) {
     if depth < 8 {
         for c in children(&pak, path) {
             if !inside(&c.path) {
-                gather(f, &c.path, &mul(xf, &c.xf), depth + 1, out);
+                gather(models, &c.path, &mul(xf, &c.xf), depth + 1, out);
             }
         }
     }
@@ -389,6 +430,9 @@ pub struct Station {
     pub size_m: f32,
 }
 
+/// The trim that means "just round the pads".
+const CLOSE: f64 = 0.3;
+
 /// The box round the station itself: where nearly all that's built is, near its pads. A mast can be
 /// several times as long as the station is wide (it runs off the picture), and asteroids, buoys and
 /// gun platforms can lie many km off.
@@ -446,12 +490,19 @@ fn extent(p: &Parts, trim: f64) -> Option<([f64; 3], [f64; 3])> {
         lo[k] = at(trim);
         hi[k] = at(1.0 - trim);
     }
+    // The closest look of all: the kilometre or so round the pads (else round the middle).
+    if trim >= CLOSE {
+        let mid: [f64; 3] = std::array::from_fn(|k| if p.pads.is_empty() { (lo[k] + hi[k]) / 2.0 } else { p.pads.iter().map(|q| q.pos[k]).sum::<f64>() / p.pads.len() as f64 });
+        (lo, hi) = (mid.map(|x| x - 900.0), mid.map(|x| x + 900.0));
+    }
     let room = (0..3).map(|k| hi[k] - lo[k]).fold(80.0, f64::max);
     for k in 0..3 {
         lo[k] -= room * 0.08;
         hi[k] += room * 0.08;
     }
-    for q in &p.pads {
+    // (Pads kilometres off belong to something else.)
+    let (l0, h0, reach) = (lo, hi, room.max(1500.0));
+    for q in p.pads.iter().filter(|q| (0..3).all(|k| q.pos[k] > l0[k] - reach && q.pos[k] < h0[k] + reach)) {
         for k in 0..3 {
             lo[k] = lo[k].min(q.pos[k] - 40.0);
             hi[k] = hi[k].max(q.pos[k] + 40.0);
@@ -462,12 +513,12 @@ fn extent(p: &Parts, trim: f64) -> Option<([f64; 3], [f64; 3])> {
 
 pub fn build(f: &Files, path: &str, key: &str) -> Result<Station> {
     let mut parts = Parts::default();
-    gather(f, path, &ID, 0, &mut parts);
     let mut models = Models { f, got: HashMap::new() };
+    gather(&mut models, path, &ID, 0, &mut parts);
     let mut best: Option<Station> = None;
     // Some stations trail long bare arms and arcs: with too little to see, a closer look.
-    for trim in [0.05, 0.13, 0.22] {
-        let s = frame(&parts, &mut models, trim, path, key)?;
+    for trim in [0.05, 0.13, 0.22, CLOSE] {
+        let Ok(s) = frame(&parts, &mut models, trim, path, key) else { continue };
         let enough = s.lines.len() / REC >= 2500;
         if best.as_ref().is_none_or(|b| s.lines.len() > b.lines.len()) {
             best = Some(s);
@@ -495,6 +546,13 @@ fn frame(parts: &Parts, models: &mut Models, trim: f64, path: &str, key: &str) -
         let share = b.size / room;
         let lod = if *rock { 4 } else if share > 0.3 { 1 } else if share > 0.06 { 2 } else if share > 0.02 { 3 } else { 4 };
         let m = models.get(&b.model, lod);
+        #[cfg(test)]
+        if m.is_empty() && std::env::var("WHY").is_ok() {
+            let raw = models.f.get(&b.model);
+            let (st, ext) = b.model.rsplit_once('.').unwrap_or_default();
+            let m = models.f.get(&format!("{st}.{ext}m"));
+            println!("EMPTY {:.0} m {} in index {} raw {:?} m {:?} mesh {:?}", b.size, b.model, models.f.index.contains_key(&b.model), raw.as_ref().map(Vec::len), m.as_ref().map(Vec::len), m.or(raw).map(|x| crate::scfiles::mesh(&x).map(|m| m.tri.len()).map_err(|e| e.to_string())));
+        }
         if metres.len() + m.len() > MAX_TRIS {
             continue;
         }
@@ -589,9 +647,170 @@ pub fn picture(s: &Station, rev: i32) -> PlanetTex {
     PlanetTex { kind: 9, rev, w: n as u16, h: REC as u16, lat0: s.unit_m, lon0: s.size_m, dlat: pads.len() as f32, dlon: LAYOUT, px: Arc::new(px) }
 }
 
+// ---------------------------------------------------------------- the one to show
+
+/// Where the player is or is going, as the game names it: record names and display names.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Ask {
+    pub ids: Vec<String>,
+    pub names: Vec<String>,
+}
+
+/// The station's name and its picture.
+type Shown = Arc<Mutex<Option<(String, Arc<PlanetTex>)>>>;
+
+pub struct Service {
+    tx: std::sync::mpsc::Sender<Ask>,
+    pub shown: Shown,
+    asked: Ask,
+}
+
+/// "StarMapObject.Stanton4_Tressler" -> "stanton4tressler".
+fn plain(s: &str) -> String {
+    s.rsplit('.').next().unwrap_or(s).chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+}
+
+/// Which of the stations is meant, and what the game calls it.
+fn pick<'a>(ask: &Ask, all: &'a [Place], names: &HashMap<String, (String, String)>) -> Option<(&'a Place, String)> {
+    let ids: Vec<String> = ask.ids.iter().map(|i| plain(i)).filter(|i| !i.is_empty()).collect();
+    let said: Vec<String> = ask.names.iter().map(|n| plain(n)).filter(|n| !n.is_empty()).collect();
+    let find = |by: &dyn Fn(&(String, String)) -> bool| all.iter().find_map(|p| names.get(&p.record).filter(|n| by(n)).map(|n| (p, n.1.clone())));
+    find(&|n| ids.contains(&plain(&n.0))).or_else(|| find(&|n| said.contains(&plain(&n.1))))
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Index {
+    version: u32,
+    key: String,
+    places: Vec<Place>,
+}
+
+fn read<T: serde::de::DeserializeOwned>(p: &Path) -> Option<T> {
+    serde_json::from_slice(&std::fs::read(p).ok()?).ok()
+}
+fn write<T: Serialize>(p: &Path, v: &T) {
+    if let Some(d) = p.parent() {
+        let _ = std::fs::create_dir_all(d);
+    }
+    if let Ok(b) = serde_json::to_vec(v) {
+        let _ = std::fs::write(p, b);
+    }
+}
+
+/// Finds and, the first time, builds the station asked for. None: it isn't one.
+fn fetch(dir: &Path, p4k: &Path, names: &HashMap<String, (String, String)>, ask: &Ask) -> Result<Option<(String, Station)>> {
+    let key = format!("{}:{VERSION}", crate::rig::p4k_key(p4k));
+    let mut files: Option<Files> = None;
+    let list_file = dir.join("index.json");
+    let index = match read::<Index>(&list_file).filter(|i| i.key == key && i.version == VERSION) {
+        Some(i) => i,
+        None => {
+            let f = Files::open(p4k)?;
+            let i = Index { version: VERSION, key: key.clone(), places: list(&f) };
+            tracing::info!("{} stations in the game's files", i.places.len());
+            write(&list_file, &i);
+            files = Some(f);
+            i
+        }
+    };
+    let Some((place, label)) = pick(ask, &index.places, names) else { return Ok(None) };
+    let file = dir.join(format!("{}.json", stem(&place.path)));
+    if let Some(s) = read::<Station>(&file).filter(|s| s.key == key && s.version == VERSION && s.path == place.path) {
+        return Ok(Some((label, s)));
+    }
+    let t = std::time::Instant::now();
+    let f = match files {
+        Some(f) => f,
+        None => Files::open(p4k)?,
+    };
+    let s = build(&f, &place.path, &key).with_context(|| format!("drawing {label}"))?;
+    tracing::info!("station ready in {:.1} s: {label}, {} lines, {} pads", t.elapsed().as_secs_f32(), s.lines.len() / REC, s.pads.len());
+    write(&file, &s);
+    Ok(Some((label, s)))
+}
+
+impl Service {
+    pub fn start(data_dir: &Path) -> Service {
+        let (tx, rx) = std::sync::mpsc::channel::<Ask>();
+        let shown: Shown = Arc::default();
+        let (out, dir) = (Arc::clone(&shown), data_dir.join("stations"));
+        std::thread::spawn(move || {
+            let mut rev = 0i32;
+            while let Ok(mut ask) = rx.recv() {
+                loop {
+                    // Only where you are now matters.
+                    while let Ok(a) = rx.try_recv() {
+                        ask = a;
+                    }
+                    let (Some(gd), Some(p4k)) = (crate::gamedata::current().filter(|g| !g.places.is_empty()), crate::gamedata::p4k_path()) else {
+                        // The game's data is still being read: again in a while.
+                        match rx.recv_timeout(std::time::Duration::from_secs(5)) {
+                            Ok(a) => ask = a,
+                            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
+                            Err(_) => {}
+                        }
+                        continue;
+                    };
+                    let got = fetch(&dir, &p4k, &gd.places, &ask).unwrap_or_else(|e| {
+                        tracing::warn!("stations: {e:#}");
+                        None
+                    });
+                    rev = rev.wrapping_add(1).max(1);
+                    *out.lock().expect("station") = got.map(|(label, s)| (label, Arc::new(picture(&s, rev))));
+                    break;
+                }
+            }
+        });
+        Service { tx, shown, asked: Ask::default() }
+    }
+
+    /// Call each time round with where you are (or are travelling to).
+    pub fn ask(&mut self, ask: Ask) {
+        if ask == self.asked {
+            return;
+        }
+        // Another place: the old station goes at once, not when the new one's ready.
+        *self.shown.lock().expect("station") = None;
+        self.asked = ask.clone();
+        if !(ask.ids.is_empty() && ask.names.is_empty()) {
+            let _ = self.tx.send(ask);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_station_you_are_at_is_found_by_record_or_name() {
+        let all = [Place { record: "aa".into(), path: "data/x/rs_ext_mic-leo1.socpak".into() }, Place { record: "bb".into(), path: "data/x/rs_asmbl_keeger_02.socpak".into() }];
+        let names = HashMap::from([("aa".to_owned(), ("StarMapObject.RR_MIC_LEO".to_owned(), "Port Tressler".to_owned())), ("bb".to_owned(), ("StarMapObject.PSS_Delta".to_owned(), "People's Service Station Delta".to_owned()))]);
+        let by = |id: &str, name: &str| pick(&Ask { ids: vec![id.into()], names: vec![name.into()] }, &all, &names).map(|x| x.1);
+        assert_eq!(by("RR_MIC_LEO", "Hafen Tressler").as_deref(), Some("Port Tressler"), "any language");
+        assert_eq!(by("", "People's Service Station Delta").as_deref(), Some("People's Service Station Delta"));
+        assert_eq!(by("Stanton4", "microTech"), None);
+        assert_eq!(by("", ""), None);
+    }
+
+    #[test]
+    fn placing_pieces() {
+        // A quarter turn about the vertical, then moved.
+        let m = placed([std::f64::consts::FRAC_1_SQRT_2, 0.0, 0.0, std::f64::consts::FRAC_1_SQRT_2], [10.0, 0.0, 5.0]);
+        let p = at(&m, [1.0, 0.0, 0.0]);
+        assert!((p[0] - 10.0).abs() < 1e-9 && (p[1] - 1.0).abs() < 1e-9 && (p[2] - 5.0).abs() < 1e-9, "{p:?}");
+        let q = at(&mul(&m, &m), [1.0, 0.0, 0.0]);
+        assert!(q.iter().zip(at(&m, p)).all(|(a, b)| (a - b).abs() < 1e-9));
+        assert_eq!((pad_number("LandingArea_006"), pad_number("[PROC]LandingArea_Pad_MedB-001"), size_letter(3), size_letter(5)), (6, 0, "S", "L"));
+    }
+
+    #[test]
+    fn a_picture_carries_the_pads_after_the_lines() {
+        let s = Station { lines: vec![7; REC * 3], pads: vec![Pad { pos: [1.0, -2.0, 3.0], number: 4, class: 5 }], unit_m: 15.0, size_m: 3997.0, ..Default::default() };
+        let t = picture(&s, 9);
+        assert_eq!((t.kind, t.w as usize, t.h as usize, t.dlat, t.px.len()), (9, 3, REC, 1.0, REC * 3 + PAD));
+        assert_eq!(&t.px[REC * 3..], &[64, (-128i16) as u16, 192, 4 | 5 << 8, 0]);
+    }
 
     /// Development: a real station. P4K=path STATION=part of its container's name OUT=file
     #[test]
@@ -601,6 +820,16 @@ mod tests {
         let f = Files::open(Path::new(&std::env::var("P4K").unwrap())).unwrap();
         println!("index {:?}", t.elapsed());
         let want = std::env::var("STATION").unwrap();
+        if want == "names" {
+            // Which stations have a name in the game's data (about a minute).
+            let p4k = std::path::PathBuf::from(std::env::var("P4K").unwrap());
+            let gd = crate::gamedata::read_and_cache(&std::env::temp_dir(), &p4k).unwrap();
+            println!("{} places", gd.places.len());
+            for p in list(&f) {
+                println!("  {:?} {}", gd.places.get(&p.record), stem(&p.path));
+            }
+            return;
+        }
         if want == "list" {
             let l = list(&f);
             println!("{} stations {:?}", l.len(), t.elapsed());
@@ -611,6 +840,7 @@ mod tests {
         }
         let mut paths: Vec<&String> = f.index.keys().filter(|k| k.ends_with(&format!("/{want}.socpak"))).collect();
         paths.sort();
+        println!("{paths:?}");
         let s = build(&f, paths[0], "k").unwrap();
         let (l1, l2) = crate::hololines::levels(&s.lines);
         println!("{} lines ({l1}, {l2}) {} pads {:.0} m {:?}", s.lines.len() / REC, s.pads.len(), s.size_m, t.elapsed());

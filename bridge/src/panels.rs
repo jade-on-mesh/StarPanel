@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 /// Picture kinds: 0 globe, 1 close-up, 2 where you are, 3 places, 4 hologram, 5 body, 6 cover,
 /// 7 an item, 8 your theme's boot logo.
-pub const PICS: usize = 9;
+pub const PICS: usize = 12;
 
 use tokio::sync::{mpsc, watch};
 
@@ -409,6 +409,12 @@ fn run_session_inner(
                     target_sent = 0;
                     planet_sent = [0; PICS];
                     planet_queue.iter_mut().for_each(|q| q.clear());
+                }
+                // Its globe flown down to somewhere: that ground, for this panel alone.
+                Some(FromPanel::Cmd(wire::PanelCmd::View { lat, lon, span_km })) => {
+                    if let Some(t) = crate::planet::view(f64::from(lat), f64::from(lon), f64::from(span_km)) {
+                        planet_queue[10] = crate::planet::payloads(&t).into();
+                    }
                 }
                 Some(FromPanel::Cmd(wire::PanelCmd::Sound { snd, pack })) => crate::sounds::on_pc(snd, pack),
                 Some(FromPanel::Cmd(wire::PanelCmd::Theme(t))) => {

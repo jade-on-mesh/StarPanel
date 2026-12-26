@@ -170,6 +170,8 @@ pub struct Navigator {
     pts: Option<Arc<PlanetTex>>,
     pts_for: Option<(String, usize, usize)>,
     pts_rev: i32,
+    /// Their names, a line each, in the same order.
+    pts_names: Option<Arc<PlanetTex>>,
     values: HashMap<&'static str, Value>,
     /// Your track on this body this flight (lat, lon), and which body it's on.
     track: Vec<(f64, f64)>,
@@ -210,6 +212,7 @@ impl Navigator {
             pts: None,
             pts_for: None,
             pts_rev: 0,
+            pts_names: None,
             values: HashMap::new(),
             track: Vec::new(),
             track_body: String::new(),
@@ -219,6 +222,9 @@ impl Navigator {
     }
 
     /// The locations on the current body for the globe (PLANET message of kind 3), if any.
+    pub fn names(&self) -> Option<Arc<PlanetTex>> {
+        self.pts.as_ref().and(self.pts_names.clone())
+    }
     pub fn points(&self) -> Option<Arc<PlanetTex>> {
         if self.pois_on { self.pts.clone() } else { None }
     }
@@ -941,7 +947,9 @@ impl Navigator {
             self.pts_for = None;
             return;
         };
-        let on: Vec<&Poi> = data.pois_on(&b).collect();
+        // In order of note: a panel names the first ones first, and has room for 1000.
+        let mut on: Vec<&Poi> = data.pois_on(&b).collect();
+        on.sort_by_key(|p| p.note());
         let key = (b.to_lowercase(), on.len(), self.mine.visited.len());
         if self.pts_for.as_ref() == Some(&key) {
             return;
@@ -960,6 +968,13 @@ impl Navigator {
             px[2 * n + i] = p.category() as u16 | if visited.contains(&p.id) { 8 } else { 0 };
         }
         self.pts_rev = self.pts_rev.wrapping_add(1).max(1);
+        let mut names: Vec<u8> = on.iter().take(n).flat_map(|p| truncate_utf8(&p.name.replace('\n', " "), 34).bytes().chain([b'\n']).collect::<Vec<u8>>()).collect();
+        names.truncate(32_000);
+        if names.len() % 2 == 1 {
+            names.push(0);
+        }
+        let words: Vec<u16> = names.chunks(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        self.pts_names = Some(Arc::new(PlanetTex { kind: 11, rev: self.pts_rev, w: words.len() as u16, h: 1, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: Arc::new(words) }));
         self.pts = Some(Arc::new(PlanetTex { kind: 3, rev: self.pts_rev, w: n as u16, h: 3, lat0: 0.0, lon0: 0.0, dlat: 0.0, dlon: 0.0, px: Arc::new(px) }));
     }
 
@@ -1509,6 +1524,7 @@ mod tests {
                 pts: None,
                 pts_for: None,
                 pts_rev: 0,
+            pts_names: None,
                 values: HashMap::new(),
                 track: Vec::new(),
                 track_body: String::new(),

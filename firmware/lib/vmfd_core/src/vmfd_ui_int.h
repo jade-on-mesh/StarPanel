@@ -109,6 +109,11 @@ void ui_holo_buttons_under(lv_obj_t *holo, lv_obj_t *anchor);
 lv_obj_t *ui_planet(lv_obj_t *parent, int size, int mode);   // the body you're on: 0 globe, 1 close-up first
 void ui_planet_update(lv_obj_t *o);
 bool ui_planet_has_map(void);
+void ui_planet_zoom(lv_obj_t *o, int dir);
+lv_obj_t *ui_station(lv_obj_t *parent);      // the station you're at or heading for, in lines, with its pads
+void ui_station_update(lv_obj_t *o);
+bool ui_station_has(void);
+void ui_station_zoom(lv_obj_t *o, int dir);
 void ui_body_colors(const char *body, uint32_t out[3]);   // dark, mid, light of a body's look
 void ui_view_buttons(lv_obj_t *o, lv_event_cb_t cb);   // +, - and reset; cb gets 1, -1 or 0
 lv_obj_t *ui_view_btn(lv_obj_t *parent, const char *sym, lv_event_cb_t cb, int v);  // one more button in their style

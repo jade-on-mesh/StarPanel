@@ -173,6 +173,32 @@ static inline uint32_t tex_color(const vmfd_planet_t *t, float lat, float lon) {
     return (uint32_t)((((p >> 11) & 31) << 19) | (((p >> 5) & 63) << 10) | ((p & 31) << 3));
 }
 
+// Between its pixels too, for a picture shown larger than it is.
+static uint32_t tex_smooth(const vmfd_planet_t *t, float lat, float lon) {
+    float u = (lon - t->lon0) / t->dlon, v = (t->lat0 - lat) / t->dlat;
+    bool wrap = t->dlon >= 359.0f;
+    if (wrap) u -= floorf(u);
+    float fx = u * t->w - 0.5f, fy = v * t->h - 0.5f;
+    int x0 = (int)floorf(fx), y0 = (int)floorf(fy);
+    int tx = (int)((fx - x0) * 256), ty = (int)((fy - y0) * 256);
+    uint32_t c[4];
+    for (int i = 0; i < 4; i++) {
+        int x = x0 + (i & 1), y = y0 + (i >> 1);
+        if (wrap) x = (x + t->w) % t->w;
+        x = x < 0 ? 0 : x >= t->w ? t->w - 1 : x;
+        y = y < 0 ? 0 : y >= t->h ? t->h - 1 : y;
+        uint16_t p = t->px[y * t->w + x];
+        c[i] = (uint32_t)((((p >> 11) & 31) << 19) | (((p >> 5) & 63) << 10) | ((p & 31) << 3));
+    }
+    uint32_t out = 0;
+    for (int s = 0; s <= 16; s += 8) {
+        int a = (c[0] >> s) & 255, b = (c[1] >> s) & 255, d = (c[2] >> s) & 255, e = (c[3] >> s) & 255;
+        int top = a * 256 + (b - a) * tx, bot = d * 256 + (e - d) * tx;
+        out |= (uint32_t)((top * 256 + (bot - top) * ty) >> 16) << s;
+    }
+    return out;
+}
+
 static inline uint16_t to565(uint32_t c, float k) {
     if (k < 0) k = 0;
     if (k > 1.25f) k = 1.25f;
@@ -210,6 +236,11 @@ typedef struct {
     bool turned, dragged, pressed;
     float vlat, vlon;
     uint32_t drawn_at;        // when it was last drawn while dragging
+    // Flying down: how many times closer than the whole globe, where that's heading, and the
+    // ground asked for so far.
+    float zoom, zto;
+    uint32_t view_gen, stale, settled;   // stale: a closer view of the body before this one
+    float ask[3];
     uint32_t pts_gen;         // the known places drawn (StarMap's), and whether they're shown
     bool pts_on;
 } planet_t;
@@ -223,7 +254,7 @@ static void planet_del_cb(lv_event_t *e) {
 // Projects (lat, lon) into the picture; false when it's on the far side or off the close-up.
 static bool project(const planet_t *st, float lat, float lon, float *px, float *py) {
     if (isnan(lat) || isnan(lon)) return false;
-    float r = st->size / 2.0f;
+    float r = st->size / 2.0f, R = (r - 1) * st->zoom;
     if (st->closeup) {
         float u = (lon - st->box.lon0) / st->box.dlon, v = (st->box.lat0 - lat) / st->box.dlat;
         *px = u * st->size;
@@ -234,9 +265,9 @@ static bool project(const planet_t *st, float lat, float lon, float *px, float *
     float x = cosf(p) * sinf(l);
     float y = cosf(p0) * sinf(p) - sinf(p0) * cosf(p) * cosf(l);
     float z = sinf(p0) * sinf(p) + cosf(p0) * cosf(p) * cosf(l);
-    *px = r + x * (r - 1);
-    *py = r - y * (r - 1);
-    return z > 0;
+    *px = r + x * R;
+    *py = r - y * R;
+    return z > 0 && *px >= 0 && *py >= 0 && *px < st->size && *py < st->size;
 }
 
 static void render(planet_t *st, const vmfd_planet_t *tex, bool have_tex, int step) {
@@ -245,6 +276,10 @@ static void render(planet_t *st, const vmfd_planet_t *tex, bool have_tex, int st
     uint8_t *alpha = st->buf + (size_t)S * S * 2;
     const body_look_t *L = look_for(st->body);
     int oct = S > 200 ? 4 : 3;
+    // Closer, the drawn ground gets finer (and a closer picture of the real one, when it has come).
+    for (float z = st->zoom; z >= 2 && oct < 9; z /= 2) oct++;
+    vmfd_planet_t near = {0};
+    bool hn = have_tex && st->zoom > 1.3f && vmfd_planet(10, &near) && near.gen != st->stale;
     if (st->closeup) {
         // The ground around you, as the close-up picture has it: a square, lit evenly.
         for (int y = 0; y < S; y++)
@@ -273,10 +308,13 @@ static void render(planet_t *st, const vmfd_planet_t *tex, bool have_tex, int st
     }
     // step > 1 while the globe is being turned: one colour per step×step block, so it keeps up.
     if (step < 1) step = 1;
+    float R = r * st->zoom;
+    // The night side close up: dim, not black, so there's ground to see.
+    float dark = st->zoom > 2 ? 0.42f : 0.13f;
     for (int y = 0; y < S; y += step) {
-        float Y = (r - (y + step * 0.5f)) / r;
+        float Y = (r - (y + step * 0.5f)) / R;
         for (int x = 0; x < S; x += step) {
-            float X = (x + step * 0.5f - r) / r;
+            float X = (x + step * 0.5f - r) / R;
             float rho2 = X * X + Y * Y;
             int i = y * S + x;
             if (rho2 >= 1.0f) {
@@ -290,7 +328,13 @@ static void render(planet_t *st, const vmfd_planet_t *tex, bool have_tex, int st
             float t = Z * cp0 - Y * sp0;                  // cos(lat)·cos(dlon)
             float bx = t * cl0 - X * sl0, bz = t * sl0 + X * cl0;
             uint32_t c;
-            if (have_tex) c = tex_color(tex, asinf(by) / DEG, atan2f(bz, bx) / DEG);
+            if (have_tex) {
+                float la = asinf(by) / DEG, lo = atan2f(bz, bx) / DEG;
+                float nl = lo;
+                if (hn) { while (nl < near.lon0) nl += 360; while (nl >= near.lon0 + 360) nl -= 360; }
+                if (hn && la <= near.lat0 && la > near.lat0 - near.dlat && nl < near.lon0 + near.dlon) c = tex_smooth(&near, la, nl);
+                else c = st->zoom > 1.3f ? tex_smooth(tex, la, lo) : tex_color(tex, la, lo);
+            }
             else c = drawn_color(L, bx, bz, by, oct);
             float k;
             if (real_sun) {
@@ -298,7 +342,7 @@ static void render(planet_t *st, const vmfd_planet_t *tex, bool have_tex, int st
                 float d = (sun + 0.05f) / 0.18f;                  // dusk and dawn over a few degrees
                 if (d < 0) d = 0;
                 if (d > 1) d = 1;
-                k = 0.13f + 0.87f * d * (0.62f + 0.38f * (sun > 0 ? sun : 0)) * (0.8f + 0.2f * Z);
+                k = dark + (1 - dark) * d * (0.62f + 0.38f * (sun > 0 ? sun : 0)) * (0.8f + 0.2f * Z);
             } else {
                 float lit = X * lx + Y * ly + Z * lz;
                 k = 0.12f + 0.98f * (lit > 0 ? lit : 0) * (0.75f + 0.25f * Z);
@@ -306,13 +350,13 @@ static void render(planet_t *st, const vmfd_planet_t *tex, bool have_tex, int st
             uint16_t px = to565(c, k);
             if (step == 1) {
                 rgb[i] = px;
-                float edge = (1.0f - sqrtf(rho2)) * r;
+                float edge = (1.0f - sqrtf(rho2)) * R;
                 alpha[i] = edge >= 1.0f ? 255 : (uint8_t)(edge * 255);
                 continue;
             }
             for (int yy = y; yy < y + step && yy < S; yy++)
                 for (int xx = x; xx < x + step && xx < S; xx++) {
-                    float XX = (xx + 0.5f - r) / r, YY = (r - (yy + 0.5f)) / r, q = XX * XX + YY * YY;
+                    float XX = (xx + 0.5f - r) / R, YY = (r - (yy + 0.5f)) / R, q = XX * XX + YY * YY;
                     rgb[yy * S + xx] = px;
                     alpha[yy * S + xx] = q < 1.0f ? 255 : 0;
                 }
@@ -424,21 +468,72 @@ static void planet_draw_cb_(lv_event_t *e) {
     vmfd_planet_t pts;
     if (st->pts_on && vmfd_planet(3, &pts) && pts.h == 3) {
         int n = pts.w, ps = S > 200 ? 2 : 1;
+        if (st->zoom > 6) ps++;
+        // Their names, on a big view: as many as fit without running into each other, more as you
+        // get closer. They come in order of note.
+        vmfd_planet_t nm;
+        const char *name = NULL, *nend = NULL;
+        if (S >= 200 && !st->closeup && vmfd_planet(11, &nm)) { name = (const char *)nm.px; nend = name + (size_t)nm.w * 2; }
+        static lv_area_t used[40];
+        int nu = 0, most = st->zoom < 1.5f ? 10 : st->zoom < 4 ? 18 : 40;
+        // Kept clear for you, the destination and the scale bar.
+        int bh = lv_font_get_line_height(F.body) / 2 + 2;
+        for (int k = 0; k < 2; k++) {
+            if (!(k == 0 ? yv : dv)) continue;
+            int mx = a.x1 + (int)(k == 0 ? yx : dx), my = a.y1 + (int)(k == 0 ? yy : dy);
+            const char *w = k == 0 ? ui_up("You") : ui_up(st->dest);
+            int ww = 18 + lv_text_get_width(w, (uint32_t)strlen(w), F.body, 2);
+            bool right = mx - a.x1 <= S / 2;
+            used[nu++] = (lv_area_t){right ? mx - 8 : mx - ww, my - bh, right ? mx + ww : mx + 8, my + bh};
+        }
+        used[nu++] = (lv_area_t){a.x1 + S - S / 5 - 10, a.y1 + S - 26, a.x1 + S, a.y1 + S};
+        lv_draw_label_dsc_t ld;
+        lv_draw_label_dsc_init(&ld);
+        ld.font = &lv_font_montserrat_12;
+        ld.text_local = 1;
+        int th = lv_font_get_line_height(ld.font);
         lv_draw_rect_dsc_t r;
         lv_draw_rect_dsc_init(&r);
         r.border_color = lv_color_hex(0x000000);
         r.border_width = 1;
+        // The squares first, then the names over them.
+        const char *first = name;
+        for (int pass = 0; pass < (first ? 2 : 1); pass++) {
+        name = first;
         for (int i = 0; i < n; i++) {
             float la = (int16_t)pts.px[i] / 100.0f, lo = (int16_t)pts.px[n + i] / 100.0f;
             int kind = pts.px[2 * n + i];
             float qx, qy;
+            const char *me = name;
+            int len = 0;
+            if (name) {
+                while (name + len < nend && name[len] != '\n' && name[len]) len++;
+                name += len + 1;
+                if (name >= nend) name = NULL;
+            }
             if (!project(st, la, lo, &qx, &qy)) continue;
             int cat = kind & 7;
             r.bg_color = C(cat == 2 ? T->accent2 : cat == 3 ? T->caution : cat == 4 ? T->text : T->dim);
             r.bg_opa = (kind & 8) ? LV_OPA_40 : LV_OPA_COVER;
             r.border_opa = (kind & 8) ? LV_OPA_30 : LV_OPA_70;
             lv_area_t m = {a.x1 + (int)qx - ps, a.y1 + (int)qy - ps, a.x1 + (int)qx + ps, a.y1 + (int)qy + ps};
-            lv_draw_rect(layer, &r, &m);
+            if (!pass) { lv_draw_rect(layer, &r, &m); continue; }
+            if (!len || nu >= most) continue;
+            char t[40];
+            snprintf(t, sizeof t, "%.*s", len, me);
+            int tw = lv_text_get_width(t, (uint32_t)strlen(t), ld.font, 0);
+            lv_area_t ta = {m.x2 + 4, m.y1 + ps - th / 2, m.x2 + 4 + tw, m.y1 + ps + th / 2};
+            if (ta.x2 > a.x1 + S) { ta.x2 = m.x1 - 4; ta.x1 = ta.x2 - tw; }
+            bool hit = ta.y1 < a.y1 || ta.y2 > a.y1 + S || ta.x1 < a.x1;
+            for (int u = 0; u < nu && !hit; u++) hit = ta.x1 <= used[u].x2 + 4 && ta.x2 >= used[u].x1 - 4 && ta.y1 <= used[u].y2 && ta.y2 >= used[u].y1;
+            if (hit) continue;
+            used[nu++] = ta;
+            ld.text = t;
+            ld.color = lv_color_hex(0x000000);
+            for (int o = -1; o <= 1; o += 2) { lv_area_t sh = ta; lv_area_move(&sh, o, 1); lv_draw_label(layer, &ld, &sh); }
+            ld.color = lv_color_hex(0xFFFFFF);
+            lv_draw_label(layer, &ld, &ta);
+        }
         }
     }
     int mr = S > 200 ? 7 : 5;
@@ -460,6 +555,32 @@ static void planet_draw_cb_(lv_event_t *e) {
         r.border_width = 2;
         lv_area_t m = {a.x1 + (int)yx - mr, a.y1 + (int)yy - mr, a.x1 + (int)yx + mr, a.y1 + (int)yy + mr};
         lv_draw_rect(layer, &r, &m);
+    }
+    // How far across: a bar of a round length, bottom right.
+    float rkm = vmfd_f(VF_VG_RADIUS_KM, NAN);
+    if (S >= 200 && !st->closeup && rkm > 0) {
+        float kmpx = rkm / (S / 2.0f * st->zoom), want = kmpx * S / 5, unit = powf(10, floorf(log10f(want)));
+        float len = want / unit >= 5 ? 5 * unit : want / unit >= 2 ? 2 * unit : unit;
+        int px = (int)(len / kmpx);
+        lv_draw_rect_dsc_t r;
+        lv_draw_rect_dsc_init(&r);
+        r.bg_color = C(T->text);
+        lv_area_t b = {a.x1 + S - px, a.y1 + S - 3, a.x1 + S - 1, a.y1 + S - 2};
+        lv_draw_rect(layer, &r, &b);
+        lv_area_t e1 = {b.x1, b.y1 - 4, b.x1 + 1, b.y2}, e2 = {b.x2 - 1, b.y1 - 4, b.x2, b.y2};
+        lv_draw_rect(layer, &r, &e1);
+        lv_draw_rect(layer, &r, &e2);
+        char t[20];
+        if (len < 1) snprintf(t, sizeof t, "%.0f m", len * 1000); else snprintf(t, sizeof t, "%.0f km", len);
+        lv_draw_label_dsc_t ld;
+        lv_draw_label_dsc_init(&ld);
+        ld.font = &lv_font_montserrat_12;
+        ld.text_local = 1;
+        ld.text = t;
+        ld.color = C(T->text);
+        ld.align = LV_TEXT_ALIGN_RIGHT;
+        lv_area_t ta = {a.x1 + S - 90, b.y1 - 6 - lv_font_get_line_height(ld.font), a.x1 + S - 1, b.y1 - 6};
+        lv_draw_label(layer, &ld, &ta);
     }
     // Names beside the markers on a big view: dark-edged so they read on any ground,
     // kept inside the disc and shortened to fit.
@@ -519,7 +640,7 @@ static void planet_click_cb(lv_event_t *e) {
     planet_t *st = lv_event_get_user_data(e);
     if (st->dragged) return;   // the end of a drag, not a tap
     if (st->turned) st->turned = false;
-    else st->mode ^= 1;
+    else if (st->zto <= 1.01f) st->mode ^= 1;
     st->drawn = false;
     ui_planet_update(lv_event_get_target(e));
 }
@@ -552,7 +673,7 @@ static void planet_drag_cb(lv_event_t *e) {
         st->vlon = isnan(st->clon) ? 0 : st->clon;
     }
     st->dragged = true;
-    float r = st->size / 2.0f, k = 1.0f / (r * DEG);   // degrees per pixel at the middle
+    float r = st->size / 2.0f * st->zoom, k = 1.0f / (r * DEG);   // degrees per pixel at the middle
     st->vlon -= v.x * k / fmaxf(0.2f, cosf(st->vlat * DEG));
     st->vlat += v.y * k;
     if (st->vlat > 89.0f) st->vlat = 89.0f;
@@ -577,6 +698,7 @@ lv_obj_t *ui_planet(lv_obj_t *parent, int size, int mode) {
     memset(st, 0, sizeof *st);
     st->mode = mode;
     st->size = size;
+    st->zoom = st->zto = 1;
     st->clat = st->clon = NAN;
     st->ylat = st->ylon = st->dlat = st->dlon = NAN;
     st->day = -1;
@@ -649,13 +771,41 @@ void ui_planet_update(lv_obj_t *o) {
     bool sun_moved = isnan(slat) != isnan(st->slat) || (!isnan(slat) && (fabsf(slat - st->slat) > 2.0f || fabsf(remainderf(slon - st->slon, 360.0f)) > 2.0f));
     bool redraw = !st->drawn || strncmp(st->body, body ? body : "", sizeof st->body) || st->day != day || st->tex_gen != gen || sun_moved ||
                   st->closeup != (int)hc ||
-                  (!hc && (st->turned ? (clat != st->clat || clon != st->clon) : (fabsf(clat - st->clat) > 1.0f || fabsf(clon - st->clon) > 1.0f)));
+                  (!hc && (st->turned ? (clat != st->clat || clon != st->clon) : (fabsf(clat - st->clat) > 1.0f / st->zoom || fabsf(clon - st->clon) > 1.0f / st->zoom)));
     bool moved = !(st->ylat == ylat || (isnan(st->ylat) && isnan(ylat))) || !(st->ylon == ylon || (isnan(st->ylon) && isnan(ylon))) ||
                  !(st->dlat == dlat || (isnan(st->dlat) && isnan(dlat))) || !(st->dlon == dlon || (isnan(st->dlon) && isnan(dlon)));
     st->ylat = ylat; st->ylon = ylon; st->dlat = dlat; st->dlon = dlon;
     snprintf(st->dest, sizeof st->dest, "%s", to ? to : "");
     // While a finger turns it, the drag draws it (coarsely); in full once it lets go.
     if (st->pressed && st->turned) redraw = false;
+    // On the way down (or up): a few quick frames, then in full.
+    bool moving = fabsf(st->zoom - st->zto) > st->zto * 0.01f;
+    if (moving) {
+        float f = st->zto / st->zoom;
+        st->zoom = fabsf(f - 1) < 0.12f ? st->zto : st->zoom * powf(f, 0.45f);
+        redraw = true;
+    }
+    // There a moment: the real ground, closer, if there's a map of it and it isn't here yet.
+    vmfd_planet_t near = {0};
+    if (vmfd_planet(10, &near) && near.gen != st->view_gen) { st->view_gen = near.gen; if (st->zoom > 1.3f) redraw = true; }
+    float rkm = vmfd_f(VF_VG_RADIUS_KM, NAN);
+    uint32_t now = vmfd_millis();
+    if (moving || st->pressed || redraw) st->settled = now;
+    else if (hg && !hc && st->zoom > 1.3f && rkm > 0 && now - st->settled > 250) {
+        float span = 2 * rkm / st->zoom, deg = rkm * DEG;
+        float off = hypotf((clat - st->ask[0]) * deg, remainderf(clon - st->ask[1], 360) * deg * cosf(clat * DEG));
+        if (st->ask[2] <= 0 || off > span * 0.2f || span * 1.5f < st->ask[2] * 0.7f || span * 1.5f > st->ask[2] * 1.3f) {
+            st->ask[0] = clat; st->ask[1] = clon; st->ask[2] = span * 1.5f;
+            vmfd_send_view(clat, clon, st->ask[2]);
+        }
+    }
+    if (strncmp(st->body, body ? body : "", sizeof st->body)) {
+        vmfd_planet_t old;
+        st->stale = vmfd_planet(10, &old) ? old.gen : 0;
+        st->ask[2] = 0;
+        st->zoom = st->zto = 1;
+        st->turned = false;
+    }
     if (redraw && st->buf) {
         snprintf(st->body, sizeof st->body, "%s", body ? body : "");
         st->day = day;
@@ -666,7 +816,7 @@ void ui_planet_update(lv_obj_t *o) {
         st->clat = clat;
         st->clon = clon;
         if (hc) st->box = close;
-        render(st, hc ? &close : &globe, hc || hg, 1);
+        render(st, hc ? &close : &globe, hc || hg, moving && st->size > 160 ? 3 : 1);
     } else if (redraw) {
         snprintf(st->body, sizeof st->body, "%s", body ? body : "");
     }
@@ -680,6 +830,19 @@ void ui_planet_update(lv_obj_t *o) {
         moved = true;
     }
     if (redraw || moved || track_changed) lv_obj_invalidate(o);
+}
+
+// Closer to, or further from, the ground in the middle of the view; 0: the whole globe, over you.
+void ui_planet_zoom(lv_obj_t *o, int dir) {
+    planet_t *st = o ? lv_obj_get_user_data(o) : NULL;
+    if (!st) return;
+    float km = vmfd_f(VF_VG_RADIUS_KM, 500), most = km * 2 / 8;   // down to 8 km across
+    if (dir == 0) { st->zto = 1; st->turned = false; }
+    else st->zto *= dir > 0 ? 1.8f : 1 / 1.8f;
+    if (st->zto < 1) st->zto = 1;
+    if (st->zto > most) st->zto = most;
+    st->mode = 0;
+    ui_planet_update(o);
 }
 
 bool ui_planet_has_map(void) {

@@ -470,6 +470,8 @@ pub enum PanelCmd {
     /// The panel is making a sound: its number (vmfd_audio.h) and the sound pack in use (top bit:
     /// the pack's own alarm is on).
     Sound { snd: u8, pack: u8 },
+    /// Its globe is zoomed in: the ground round (lat, lon), `span_km` across.
+    View { lat: f32, lon: f32, span_km: f32 },
 }
 
 pub mod cmd {
@@ -487,6 +489,7 @@ pub mod cmd {
     pub const THEME: u8 = 12;
     pub const SOUND: u8 = 14;
     pub const SPEAK: u8 = 13;
+    pub const VIEW: u8 = 15;
 }
 
 /// A setting the app changed for one panel: key 1 = its place in a panel wall (value as PLACE),
@@ -551,6 +554,7 @@ pub fn parse_from_panel(payload: &[u8]) -> Option<FromPanel> {
                 cmd::THEME => PanelCmd::Theme(r.u8()?),
                 cmd::SPEAK => PanelCmd::Speak(r.str()?),
                 cmd::SOUND => PanelCmd::Sound { snd: r.u8()?, pack: r.u8()? },
+                cmd::VIEW => PanelCmd::View { lat: r.f32()?, lon: r.f32()?, span_km: r.f32()? },
                 cmd::UPDATE => PanelCmd::Update(r.u8()?),
                 cmd::RESEND_MODELS => PanelCmd::ResendModels,
                 cmd::REFINERY => PanelCmd::Refinery(r.u8()?),

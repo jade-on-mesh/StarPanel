@@ -400,6 +400,8 @@ const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT] = {
     {0x1628, "nav_sun_lon", 4},
     {0x1629, "nav_track", 6},
     {0x162A, "nav_sun_next", 6},
+    {0x162B, "nav_station_rev", 3},
+    {0x162C, "nav_station", 6},
     {0x1630, "comms_1", 6},
     {0x1631, "comms_2", 6},
     {0x1632, "comms_3", 6},

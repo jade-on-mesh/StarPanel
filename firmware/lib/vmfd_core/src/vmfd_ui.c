@@ -1605,6 +1605,17 @@ static holo_pts_t s_hp;
 static uint8_t s_tone[1024];   // light added up -> brightness (light adds without washing out)
 static uint8_t s_white[1024];  // and how far the brightest folds go towards white
 
+static void holo_tones(void) {
+    if (!s_tone[1023]) {
+        for (int i = 0; i < 1024; i++) {
+            float lum = i / 128.0f;   // the buffer holds light × 128
+            s_tone[i] = (uint8_t)(255 * (1 - expf(-lum * 1.5f)));
+            float w = powf(1 - expf(-lum * 0.5f), 3) * 0.3f;
+            s_white[i] = (uint8_t)(255 * (w > 1 ? 1 : w));
+        }
+    }
+}
+
 static void holo_pts_prepare(const vmfd_planet_t *pt) {
     if (s_hp.gen == pt->gen && s_hp.nrm) return;
     lv_free(s_hp.nrm); lv_free(s_hp.light); lv_free(s_hp.flags);
@@ -1640,14 +1651,7 @@ static void holo_pts_prepare(const vmfd_planet_t *pt) {
     s_hp.ex = ex; s_hp.ey = ey; s_hp.ez = ez;
     s_hp.n = n;
     s_hp.gen = pt->gen;
-    if (!s_tone[1023]) {
-        for (int i = 0; i < 1024; i++) {
-            float lum = i / 128.0f;   // the buffer holds light × 128
-            s_tone[i] = (uint8_t)(255 * (1 - expf(-lum * 1.5f)));
-            float w = powf(1 - expf(-lum * 0.5f), 3) * 0.3f;
-            s_white[i] = (uint8_t)(255 * (w > 1 ? 1 : w));
-        }
-    }
+    holo_tones();
 }
 
 static bool holo_pts_buffers(int size) {
@@ -1824,10 +1828,7 @@ static void holo_stroke(int size, float x0, float y0, float x1, float y1, int li
 }
 
 // Draws the ship's lines, the ones behind the ship left out. m turns the model to the view.
-static bool holo_draw_lines(const vmfd_planet_t *pt, float m[3][3], float k, int size, const uint8_t *zsev) {
-    const uint16_t *r;
-    int n = holo_lines(pt, &r);
-    if (!n) return false;
+static bool holo_draw_lines(const uint16_t *r, int n, int parts, float rad, float m[3][3], float k, int size, const uint8_t *zsev) {
     if (!s_hdir) {
         s_hdir = lv_malloc(sizeof(float) * 3 * HOLO_DIRS);
         if (!s_hdir) return false;
@@ -1837,7 +1838,6 @@ static bool holo_draw_lines(const vmfd_planet_t *pt, float m[3][3], float k, int
         }
     }
     static holo_look_t look[VMFD_PARTS_MAX + 1];
-    int parts = s_pm ? s_pn : 0;
     if (parts > VMFD_PARTS_MAX) parts = VMFD_PARTS_MAX;
     holo_look(&look[0], m[2][0], m[2][1], m[2][2]);
     // A moving part is looked at from its own side: the view, turned back by how far it has turned.
@@ -1846,7 +1846,7 @@ static bool holo_draw_lines(const vmfd_planet_t *pt, float m[3][3], float k, int
         holo_look(&look[i + 1], q[0] * m[2][0] + q[3] * m[2][1] + q[6] * m[2][2], q[1] * m[2][0] + q[4] * m[2][1] + q[7] * m[2][2],
                   q[2] * m[2][0] + q[5] * m[2][1] + q[8] * m[2][2]);
     }
-    float half = size / 2.0f, inv_rad = 1.0f / s_hp.rad;
+    float half = size / 2.0f, inv_rad = 1.0f / rad;
     // Three levels of detail, in order: the finer lines come up as the ship gets bigger on the
     // screen (k: pixels a model unit), before they'd run together.
     float lvl[4] = {1, (k - 0.75f) / 0.5f, (k - 1.5f) / 0.8f, 0};
@@ -1875,6 +1875,70 @@ static bool holo_draw_lines(const vmfd_planet_t *pt, float m[3][3], float k, int
         holo_stroke(size, s[0][0], s[0][1], s[1][0], s[1][1], (int)((r[6] & 0xFC) * see * depth * fine), zsev[zone_of(zx, zz) & 7]);
     }
     return true;
+}
+
+// The light gathered in the buffer, drawn over the page: each line crisp, with a glow round it.
+static void holo_glow(lv_layer_t *layer, int size, int cx, int cy, uint32_t hull, bool lined, bool pulse, float fade, int shown) {
+    // A soft glow: the light spread over its neighbours (two passes, across then down).
+    uint16_t *acc = s_hp.acc, *tmp = s_hp.tmp;
+    for (int y = 0; y < size; y++) {
+        const uint16_t *row = acc + y * size;
+        uint16_t *t = tmp + y * size;
+        for (int x = 0; x < size; x++) {
+            uint32_t v = row[x] * 4u;
+            if (x > 0) v += row[x - 1] * 2u;
+            if (x < size - 1) v += row[x + 1] * 2u;
+            if (x > 1) v += row[x - 2];
+            if (x < size - 2) v += row[x + 2];
+            t[x] = (uint16_t)(v / 10 > 65535 ? 65535 : v / 10);
+        }
+    }
+    uint32_t cols[3] = {hull, T->caution, T->warning};
+    if (pulse) cols[2] = mix_rgb(T->warning, 0xFFFFFF, 60);
+    uint8_t *img = s_hp.img;
+    for (int y = 0; y < size; y++) {
+        bool scan = (y % 3) == 0;
+        for (int x = 0; x < size; x++) {
+            int idx = y * size + x;
+            uint32_t v = tmp[idx] * 4u;
+            if (y > 0) v += tmp[idx - size] * 2u;
+            if (y < size - 1) v += tmp[idx + size] * 2u;
+            if (y > 1) v += tmp[idx - 2 * size];
+            if (y < size - 2) v += tmp[idx + 2 * size];
+            v = v / 10;
+            // The point itself stays crisp, the spread is a glow around it.
+            uint32_t lum = acc[idx] + (lined ? v / 5 : v / 2);
+            if (lum > 1023) lum = 1023;
+            uint8_t a = s_tone[lum], wh = s_white[lum];
+            if (scan) a = (uint8_t)(a * 220 / 256);
+            a = (uint8_t)(a * fade);
+            uint32_t c = cols[s_hp.sev[idx]];
+            if (!acc[idx] && s_hp.sev[idx] == 0 && x > 0 && x < size - 1) {
+                // A glow pixel takes the colour of its brightest neighbour's area.
+                uint8_t sv = s_hp.sev[idx - 1] > s_hp.sev[idx + 1] ? s_hp.sev[idx - 1] : s_hp.sev[idx + 1];
+                c = cols[sv];
+            }
+            c = mix_rgb(c, 0xFFFFFF, wh);
+            uint8_t *o = img + idx * 4;
+            o[0] = c & 0xFF; o[1] = (c >> 8) & 0xFF; o[2] = (c >> 16) & 0xFF; o[3] = a;
+        }
+    }
+    static lv_image_dsc_t dsc;
+    memset(&dsc, 0, sizeof dsc);
+    dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
+    dsc.header.cf = LV_COLOR_FORMAT_ARGB8888;
+    dsc.header.w = (uint32_t)size;
+    dsc.header.h = (uint32_t)size;
+    dsc.header.stride = (uint32_t)size * 4;
+    dsc.data = img;
+    dsc.data_size = (uint32_t)size * size * 4;
+    lv_image_cache_drop(&dsc);
+    lv_draw_image_dsc_t d;
+    lv_draw_image_dsc_init(&d);
+    d.src = &dsc;
+    if (shown > size) { d.scale_x = d.scale_y = shown * 256 / size; d.pivot.x = d.pivot.y = size / 2; }   // a big screen: drawn larger
+    lv_area_t area = {cx - size / 2, cy - size / 2, cx - size / 2 + size - 1, cy - size / 2 + size - 1};
+    lv_draw_image(layer, &d, &area);
 }
 
 static bool holo_points(lv_layer_t *layer, const holo_t *h, int cx, int cy, int r, float cy_, float sy_, float cp, float sp,
@@ -1908,8 +1972,9 @@ static bool holo_points(lv_layer_t *layer, const holo_t *h, int cx, int cy, int 
     for (int z = 0; z < 5; z++) zsev[z] = h->zones[z] >= 5 ? 2 : h->zones[z] >= 3 ? 1 : 0;
     const uint16_t *prow = (pt.h == 6 && s_pn) ? px + 5 * n : NULL;
     // With lines, the points are a faint skin under them (and the pieces of an explosion).
-    const uint16_t *lrec;
-    bool lined = boom <= 0 && holo_lines(&pt, &lrec) > 0;
+    const uint16_t *lrec = NULL;
+    int nlines = holo_lines(&pt, &lrec);
+    bool lined = boom <= 0 && nlines > 0;
     // The ship's width and height as posed (for the view), from its own extent: the model's origin
     // is often at the wheels, so measuring from it counted the whole height as half (the Zeus got
     // the upright ships' level view).
@@ -1969,74 +2034,171 @@ static bool holo_points(lv_layer_t *layer, const holo_t *h, int cx, int cy, int 
             if (!s_holo_touched) s_holo_pitch = t ? HOLO_PITCH_TALL : HOLO_PITCH_FLAT;   // from the next frame
         }
     }
-    if (lined) holo_draw_lines(&pt, m, k, size, zsev);
-    // A soft glow: the light spread over its neighbours (two passes, across then down).
-    uint16_t *acc = s_hp.acc, *tmp = s_hp.tmp;
-    for (int y = 0; y < size; y++) {
-        const uint16_t *row = acc + y * size;
-        uint16_t *t = tmp + y * size;
-        for (int x = 0; x < size; x++) {
-            uint32_t v = row[x] * 4u;
-            if (x > 0) v += row[x - 1] * 2u;
-            if (x < size - 1) v += row[x + 1] * 2u;
-            if (x > 1) v += row[x - 2];
-            if (x < size - 2) v += row[x + 2];
-            t[x] = (uint16_t)(v / 10 > 65535 ? 65535 : v / 10);
-        }
-    }
-    uint32_t cols[3] = {hull, T->caution, T->warning};
-    if (pulse) cols[2] = mix_rgb(T->warning, 0xFFFFFF, 60);
-    uint8_t *img = s_hp.img;
-    float fade = boom > 0 ? 1 - boom : 1;
-    for (int y = 0; y < size; y++) {
-        bool scan = (y % 3) == 0;
-        for (int x = 0; x < size; x++) {
-            int idx = y * size + x;
-            uint32_t v = tmp[idx] * 4u;
-            if (y > 0) v += tmp[idx - size] * 2u;
-            if (y < size - 1) v += tmp[idx + size] * 2u;
-            if (y > 1) v += tmp[idx - 2 * size];
-            if (y < size - 2) v += tmp[idx + 2 * size];
-            v = v / 10;
-            // The point itself stays crisp, the spread is a glow around it.
-            uint32_t lum = acc[idx] + (lined ? v / 5 : v / 2);
-            if (lum > 1023) lum = 1023;
-            uint8_t a = s_tone[lum], wh = s_white[lum];
-            if (scan) a = (uint8_t)(a * 220 / 256);
-            a = (uint8_t)(a * fade);
-            uint32_t c = cols[s_hp.sev[idx]];
-            if (!acc[idx] && s_hp.sev[idx] == 0 && x > 0 && x < size - 1) {
-                // A glow pixel takes the colour of its brightest neighbour's area.
-                uint8_t sv = s_hp.sev[idx - 1] > s_hp.sev[idx + 1] ? s_hp.sev[idx - 1] : s_hp.sev[idx + 1];
-                c = cols[sv];
-            }
-            c = mix_rgb(c, 0xFFFFFF, wh);
-            uint8_t *o = img + idx * 4;
-            o[0] = c & 0xFF; o[1] = (c >> 8) & 0xFF; o[2] = (c >> 16) & 0xFF; o[3] = a;
-        }
-    }
-    static lv_image_dsc_t dsc;
-    memset(&dsc, 0, sizeof dsc);
-    dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
-    dsc.header.cf = LV_COLOR_FORMAT_ARGB8888;
-    dsc.header.w = (uint32_t)size;
-    dsc.header.h = (uint32_t)size;
-    dsc.header.stride = (uint32_t)size * 4;
-    dsc.data = img;
-    dsc.data_size = (uint32_t)size * size * 4;
-    lv_image_cache_drop(&dsc);
-    lv_draw_image_dsc_t d;
-    lv_draw_image_dsc_init(&d);
-    d.src = &dsc;
-    lv_area_t area = {cx - size / 2, cy - size / 2, cx - size / 2 + size - 1, cy - size / 2 + size - 1};
-    lv_draw_image(layer, &d, &area);
+    if (lined) holo_draw_lines(lrec, nlines, s_pm ? s_pn : 0, s_hp.rad, m, k, size, zsev);
+    holo_glow(layer, size, cx, cy, hull, lined, pulse, boom > 0 ? 1 - boom : 1, size);
     if (boom <= 0) {
         holo_scorch(layer, m, k, cx, cy);
         holo_bubble(layer, h, m, k, cx, cy);
     }
     return true;
 }
+
+// ---- The station you're at or heading for, in lines -------------------------------------------------
+// Picture kind 9 (the bridge's station.rs), from the player's own game files: its lines as a ship's
+// are, then its landing pads. It turns slowly until a finger takes hold of it.
+static float s_st_yaw = 30, s_st_pitch = 24, s_st_zoom = 1;
+static bool s_st_held;
+static uint32_t s_st_gen;
+
+static void station_draw_cb(lv_event_t *e) {
+    lv_obj_t *o = lv_event_get_target(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    vmfd_planet_t pt;
+    if (!vmfd_planet(9, &pt) || pt.h != HOLO_REC || pt.dlon != 1.0f) return;
+    g_vmfd_step = "station";
+    lv_area_t a;
+    lv_obj_get_coords(o, &a);
+    int w = lv_area_get_width(&a), h = lv_area_get_height(&a), size = w < h ? w : h;
+    // A wide panel shows more than a square of it: as wide as there's memory for.
+    if (w > h) size = w < h * 3 / 2 ? w : h * 3 / 2;
+    int want = size;
+    if (size > 480) size = 480;
+    if (size < 40 || !holo_pts_buffers(size)) return;
+    holo_tones();
+    memset(s_hp.acc, 0, (size_t)size * size * 2);
+    memset(s_hp.sev, 0, (size_t)size * size);
+    float cy = cosf(s_st_yaw * 0.0174533f), sy = sinf(s_st_yaw * 0.0174533f), cp = cosf(s_st_pitch * 0.0174533f), sp = sinf(s_st_pitch * 0.0174533f);
+    float m[3][3] = {{cy, 0, sy}, {sy * sp, cp, -cy * sp}, {-sy * cp, sp, cy * cp}};
+    float k = (w < h ? w : h) / 200.0f * s_st_zoom;
+    static const uint8_t calm[8];
+    holo_draw_lines(pt.px, pt.w, 0, 150, m, k * size / want, size, calm);
+    int cx = (a.x1 + a.x2) / 2, cyy = (a.y1 + a.y2) / 2;
+    holo_glow(layer, size, cx, cyy, (T->flags & VT_FLAG_LIGHT) || T->frame == VT_FRAME_GLASS ? T->text : T->accent2, true, false, 1, want);
+    // The pads: a mark each, and its number and size where there's room for the words.
+    int np = (int)pt.dlat;
+    if (np > 40) np = 40;
+    const uint16_t *pd = pt.px + (size_t)pt.w * pt.h;
+    lv_area_t used[40];
+    int nu = 0;
+    lv_draw_rect_dsc_t mk;
+    lv_draw_rect_dsc_init(&mk);
+    mk.bg_color = C(T->ok);
+    mk.border_width = 1;
+    mk.border_color = lv_color_hex(0x000000);
+    lv_draw_label_dsc_t ld;
+    lv_draw_label_dsc_init(&ld);
+    ld.font = &lv_font_montserrat_12;
+    ld.text_local = 1;
+    for (int i = 0; i < np; i++, pd += 5) {
+        float x = (int16_t)pd[0] / 64.0f, y = (int16_t)pd[1] / 64.0f, z = (int16_t)pd[2] / 64.0f;
+        float D = m[2][0] * x + m[2][1] * y + m[2][2] * z, ps = k / (1.0f - D * 0.0012f);
+        int px = cx + (int)((m[0][0] * x + m[0][1] * y + m[0][2] * z) * ps), py = cyy - (int)((m[1][0] * x + m[1][1] * y + m[1][2] * z) * ps);
+        if (px < a.x1 + 3 || px > a.x2 - 3 || py < a.y1 + 3 || py > a.y2 - 3) continue;
+        lv_area_t q = {px - 3, py - 3, px + 3, py + 3};
+        lv_draw_rect(layer, &mk, &q);
+        static const char *const sz[] = {"XXS", "XXS", "XS", "S", "M", "L", "XL"};
+        int num = pd[3] & 0xFF, cl = pd[3] >> 8;
+        char t[12];
+        if (num) snprintf(t, sizeof t, "%02d %s", num, sz[cl > 6 ? 6 : cl]);
+        else snprintf(t, sizeof t, "%s", sz[cl > 6 ? 6 : cl]);
+        int tw = lv_text_get_width(t, (uint32_t)strlen(t), ld.font, 0), th = lv_font_get_line_height(ld.font);
+        lv_area_t ta = {px + 6, py - th / 2, px + 6 + tw, py + th / 2};
+        if (ta.x2 > a.x2) { ta.x1 = px - 6 - tw; ta.x2 = px - 6; }
+        bool hit = ta.y1 < a.y1 || ta.y2 > a.y2;
+        for (int u = 0; u < nu && !hit; u++) hit = ta.x1 <= used[u].x2 + 2 && ta.x2 >= used[u].x1 - 2 && ta.y1 <= used[u].y2 && ta.y2 >= used[u].y1;
+        if (hit) continue;
+        used[nu++] = ta;
+        ld.text = t;
+        ld.color = lv_color_hex(0x000000);
+        lv_area_t sh = ta;
+        lv_area_move(&sh, 1, 1);
+        lv_draw_label(layer, &ld, &sh);
+        ld.color = C(T->text);
+        lv_draw_label(layer, &ld, &ta);
+    }
+    // How big it is.
+    char t[24];
+    if (pt.lon0 >= 1000) snprintf(t, sizeof t, "%.1f km", pt.lon0 / 1000); else snprintf(t, sizeof t, "%.0f m", pt.lon0);
+    ld.text = t;
+    ld.color = C(T->dim);
+    ld.align = LV_TEXT_ALIGN_RIGHT;
+    lv_area_t ta = {a.x2 - 90, a.y1 + 8, a.x2 - 2, a.y1 + 8 + lv_font_get_line_height(ld.font)};
+    lv_draw_label(layer, &ld, &ta);
+    g_vmfd_step = "";
+}
+static void station_drag_cb(lv_event_t *e) {
+    lv_point_t v;
+    lv_indev_get_vect(lv_indev_active(), &v);
+    if (!v.x && !v.y) return;
+    s_st_held = true;
+    s_st_yaw += v.x * 0.6f / s_st_zoom;
+    s_st_pitch += v.y * 0.5f / s_st_zoom;
+    if (s_st_pitch > 89) s_st_pitch = 89;
+    if (s_st_pitch < -89) s_st_pitch = -89;
+    lv_obj_invalidate(lv_event_get_target(e));
+}
+static void station_zoom(int d) {
+    if (!d) { s_st_zoom = 1; s_st_yaw = 30; s_st_pitch = 24; s_st_held = false; }
+    else s_st_zoom *= d > 0 ? 1.35f : 1 / 1.35f;
+    if (s_st_zoom > 8) s_st_zoom = 8;
+    if (s_st_zoom < 0.6f) s_st_zoom = 0.6f;
+}
+static void station_zoom_cb(lv_event_t *e) {
+    station_zoom((int)(intptr_t)lv_event_get_user_data(e));
+    lv_obj_invalidate(lv_obj_get_parent(lv_event_get_target(e)));
+}
 #endif
+
+void ui_station_zoom(lv_obj_t *o, int dir) {   // from buttons elsewhere (the star map's)
+#ifndef VMFD_LV_BUILTIN_MEM
+    station_zoom(dir);
+    lv_obj_invalidate(o);
+#else
+    (void)o; (void)dir;
+#endif
+}
+
+bool ui_station_has(void) {
+#ifdef VMFD_LV_BUILTIN_MEM
+    return false;
+#else
+    return vmfd_planet(9, NULL);
+#endif
+}
+
+lv_obj_t *ui_station(lv_obj_t *parent) {
+    lv_obj_t *o = ui_box(parent);
+#ifndef VMFD_LV_BUILTIN_MEM
+    lv_obj_add_event_cb(o, station_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
+    lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_SCROLL_CHAIN | LV_OBJ_FLAG_GESTURE_BUBBLE);
+    lv_obj_add_event_cb(o, station_drag_cb, LV_EVENT_PRESSING, NULL);
+    ui_view_buttons(o, station_zoom_cb);
+#endif
+    return o;
+}
+
+// Turns it, a little at a time, while nobody holds it.
+void ui_station_update(lv_obj_t *o) {
+#ifndef VMFD_LV_BUILTIN_MEM
+    static uint32_t at;
+    vmfd_planet_t pt;
+    if (!o || !vmfd_planet(9, &pt)) return;
+    // Its buttons only where they fit.
+    for (uint32_t i = 0; i < lv_obj_get_child_count(o); i++) {
+        if (lv_obj_get_height(o) < (g_compact ? 78 : 102)) lv_obj_add_flag(lv_obj_get_child(o, i), LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_remove_flag(lv_obj_get_child(o, i), LV_OBJ_FLAG_HIDDEN);
+    }
+    if (pt.gen != s_st_gen) { s_st_gen = pt.gen; s_st_held = false; s_st_zoom = 1; lv_obj_invalidate(o); }
+    if (s_st_held || vmfd_millis() - at < 100) return;
+    s_st_yaw += at ? (vmfd_millis() - at > 500 ? 0.4f : (vmfd_millis() - at) * 0.004f) : 0;
+    if (s_st_yaw > 360) s_st_yaw -= 360;
+    at = vmfd_millis();
+    lv_obj_invalidate(o);
+#else
+    (void)o;
+#endif
+}
 
 static void holo_draw_cb_(lv_event_t *e);
 static void holo_draw_cb(lv_event_t *e) {

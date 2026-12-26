@@ -404,6 +404,8 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_NAV_SUN_LON            0x1628  /* f32: Subsolar point, longitude, deg (the same longitudes as vg_lon) */
 #define VF_NAV_TRACK              0x1629  /* str: Your track on this body this flight, oldest first: "lat,lon;lat,lon;..." (deg, 2 decimals, at most 40 points) */
 #define VF_NAV_SUN_NEXT           0x162A  /* str: The next sunrise or sunset where you stand: "Sunset in 3 h 05 min"; absent off a planet or moon */
+#define VF_NAV_STATION_REV        0x162B  /* i32: Revision of the station's lines sent (picture kind 9); absent: none */
+#define VF_NAV_STATION            0x162C  /* str: The station those lines show: "Port Tressler" */
 #define VF_COMMS_1                0x1630  /* str: Newest message: kind letter, age, '|', text: "A3m|Hangar ready". Kinds: A hangar/ATC, P party, F friend, C contract giver, L law, M medical */
 #define VF_COMMS_2                0x1631  /* str: The message before it (same form) */
 #define VF_COMMS_3                0x1632  /* str: Older message */
@@ -605,5 +607,5 @@ typedef struct { uint16_t id; const char *name; uint8_t type; } vmfd_field_def_t
 #define VF_UTHEME_BOOT            0x1B66  /* i32: The logo (or the words below) fades in at power-up: bit 0 on your theme, bit 1 on every theme */
 #define VF_UTHEME_BOOT_TEXT       0x1B67  /* str: Shown under the logo, or alone on panels that take no pictures (your org's name) */
 
-#define VMFD_FIELD_COUNT 598
+#define VMFD_FIELD_COUNT 600
 extern const vmfd_field_def_t VMFD_FIELDS[VMFD_FIELD_COUNT];

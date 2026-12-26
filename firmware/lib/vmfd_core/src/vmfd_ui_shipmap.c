@@ -167,6 +167,8 @@ typedef struct {
 static lv_obj_t *s_map, *s_crumb, *s_keys[2], *s_map_note;
 static lv_obj_t *s_globe;   // the body you're on, when VerseGuide knows where you are on it
 static bool s_globe_on;
+static lv_obj_t *s_station;   // the station you're at, in the same place
+static bool s_station_on;
 static uint8_t s_map_view;
 
 // The chart's camera: orbits seen from above at an angle, as the mobiGlas shows them. Drag across
@@ -462,7 +464,8 @@ static void map_draw_cb(lv_event_t *e) {
     }
     const chart_t *c = W.chart;
 
-    if (s_map_view == 0 || W.planet < 0) {
+    bool close_up = s_map_view == 1 && (s_globe_on || s_station_on);   // the body or station has its own object
+    if (!close_up && (s_map_view == 0 || W.planet < 0)) {
         // System view: star, orbits, planets, belts, gateways.
         int mx = g_compact ? 50 : 64;   // room for labels at the ends of the widest orbit
         float rmax = (w / 2 - mx) < (h / 2 - 14) / TILT ? (w / 2 - mx) : (h / 2 - 14) / TILT;
@@ -588,10 +591,10 @@ static void map_draw_cb(lv_event_t *e) {
         if (!c) draw_text(layer, cx, a.y2 - 12, "No chart for this system", tiny, faint, LV_OPA_COVER, true);
         pos_ctx_t pc = {c, cx, cy, step, -1};
         draw_markers(layer, c, sys_pos, &pc, tiny);
-    } else if (s_globe_on) {
+    } else if (close_up) {
         // VerseGuide knows where you are on a body: the globe (its own object) shows it; here only
         // its name.
-        const char *vb = vmfd_get_s(VF_VG_BODY);
+        const char *vb = vmfd_get_s(s_station_on ? VF_NAV_STATION : VF_VG_BODY);
         if (!vb || !*vb) vb = vmfd_get_s(VF_LOC_BODY);
         draw_text(layer, a.x1 + 6, a.y1 + (g_compact ? 10 : 16), vb ? vb : "", g_compact ? F.body : F.value, label, LV_OPA_COVER, false);
     } else {
@@ -656,6 +659,8 @@ static void map_drag_cb(lv_event_t *e) {
 
 static void map_zoom_cb(lv_event_t *e) {
     int dir = (int)(intptr_t)lv_event_get_user_data(e);
+    if (s_station_on) { ui_station_zoom(s_station, dir); return; }
+    if (s_globe_on) { ui_planet_zoom(s_globe, dir); return; }
     if (dir == 0) { s_map_rot = 0; TILT = 0.42f; s_map_zoom = 1.0f; }
     else s_map_zoom *= dir > 0 ? 1.25f : 0.8f;
     if (s_map_zoom < 0.5f) s_map_zoom = 0.5f;
@@ -877,6 +882,12 @@ void shipmap_build_map(lv_obj_t *content, lv_obj_t *rail) {
         lv_obj_align(s_globe, LV_ALIGN_CENTER, 0, g_compact ? 6 : 12);
         lv_obj_add_flag(s_globe, LV_OBJ_FLAG_HIDDEN);
         s_globe_on = false;
+        // At a station: the station, as wide as there's room for left of the keys.
+        s_station = ui_station(mid);
+        lv_obj_set_size(s_station, lv_obj_get_width(mid) - (g_compact ? 60 : 100), lv_obj_get_height(mid) - (g_compact ? 4 : 8));
+        lv_obj_align(s_station, LV_ALIGN_LEFT_MID, 0, 0);
+        lv_obj_clean(s_station);   // the map's own buttons zoom it
+        lv_obj_add_flag(s_station, LV_OBJ_FLAG_HIDDEN);
     }
     // View keys on the right, as the mobiGlas lists its shortcuts.
     lv_obj_t *keys = ui_col(mid, 0);
@@ -945,6 +956,13 @@ void shipmap_update_map(void) {
         lv_obj_invalidate(s_map);
     }
     if (on) ui_planet_update(s_globe);
+    bool st = s_station && s_map_view == 1 && !on && ui_station_has();
+    if (st != s_station_on) {
+        s_station_on = st;
+        if (st) lv_obj_remove_flag(s_station, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(s_station, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_invalidate(s_map);
+    }
+    if (st) ui_station_update(s_station);
     uint32_t key = map_key();
     uintptr_t old = (uintptr_t)lv_obj_get_user_data(s_map);
     if (msn_fresh()) lv_obj_invalidate(s_map);   // the rings spread
@@ -956,8 +974,8 @@ void shipmap_update_map(void) {
 
 void shipmap_reset(void) {
     s_map = s_crumb = s_keys[0] = s_keys[1] = NULL;
-    s_globe = NULL;
-    s_globe_on = false;
+    s_globe = s_station = NULL;
+    s_globe_on = s_station_on = false;
     if (s_vg_layer) lv_obj_delete(s_vg_layer);
     s_vg_layer = NULL;
 }

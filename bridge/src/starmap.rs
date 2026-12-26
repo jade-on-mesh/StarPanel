@@ -103,6 +103,24 @@ impl Poi {
             5
         }
     }
+    /// How notable it is on a map of its body, 0 the most: cities, then places with a name of their
+    /// own, then the ones that come in hundreds.
+    pub fn note(&self) -> u8 {
+        let k = self.kind.to_lowercase();
+        let numbered = self.name.contains('#') || self.name.eq_ignore_ascii_case(&self.kind) || self.name.contains('_');
+        let n = match k.as_str() {
+            "landing zone" | "orbital station" | "prison" => 0,
+            "reststop" | "distribution center" | "derelict settlement" | "scrapyard" => 1,
+            "underground facility" | "onyx facility" | "racetrack" | "forward operating base" | "drug lab" | "druglab" | "event" => 2,
+            "outpost" | "mining base" | "colonial outpost" | "planetary alignment facility" | "orbital laser platform" => 3,
+            "security outpost" | "comm array" | "colonial bunker" => 4,
+            "wreck" | "derelict outpost" | "abandoned outpost" | "outlaw supply cache" => 5,
+            "cave" | "animal area" | "river" | "misc" | "easteregg" => 6,
+            "survey site" | "asteroidbase" | "mission area" => 7,
+            _ => 8,
+        };
+        if numbered && n > 0 { n + 9 } else { n }
+    }
     /// The finds, for search and the card.
     pub fn finds(&self) -> String {
         [("", &self.minerals), ("", &self.harvestables), ("", &self.animals), ("", &self.loot)]

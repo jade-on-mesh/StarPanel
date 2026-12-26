@@ -22,7 +22,6 @@ mod datacore;
 mod p4k;
 mod scfiles;
 mod rig;
-#[allow(dead_code)] // not shown on the panels yet
 mod station;
 mod gamedata;
 mod flightcalc;
@@ -1019,6 +1018,7 @@ async fn main() -> Result<()> {
     };
     // The voice companion (ElevenLabs voice, your choice of brain); settings from the app.
     let data_dir = paths::data_dir();
+    let mut stations = station::Service::start(&data_dir);
     let _ = radio::load(&data_dir);   // the panels' waveform style, the volume
     companion::load_settings(&data_dir).start_builtin(&data_dir);
     let mut companion = companion::load_settings(&data_dir).config().map(|c| companion::Companion::start(c, data_dir.clone()));
@@ -1200,7 +1200,7 @@ async fn main() -> Result<()> {
                         a11y_say = Some(a11y::spoken(&t));
                     }
                 }
-                wire::PanelCmd::PageShown(_) | wire::PanelCmd::ResendModels | wire::PanelCmd::Place(_) | wire::PanelCmd::Theme(_) | wire::PanelCmd::Sound { .. } => {}
+                wire::PanelCmd::PageShown(_) | wire::PanelCmd::ResendModels | wire::PanelCmd::Place(_) | wire::PanelCmd::Theme(_) | wire::PanelCmd::Sound { .. } | wire::PanelCmd::View { .. } => {}
             }
         }
 
@@ -2052,6 +2052,7 @@ async fn main() -> Result<()> {
         }
         ticker.apply(&mut snap, now);
         published.planet[3] = nav.points();
+        published.planet[11] = nav.names();
         // The evening planner: learns quantum jumps, and moves a running route on at each stop.
         if let Some(next) = plan::tick(&data_dir, &live, &snap, nav.arrived_at().as_deref()) {
             if let Some(t) = navigator::Target::parse(&next) {
@@ -2306,6 +2307,21 @@ async fn main() -> Result<()> {
         match &model {
             Some(m) => snap.put(fields_gen::id::SHAPE_REV, wire::Value::I32(m.outline.rev)),
             None => snap.put(fields_gen::id::SHAPE_REV, wire::Value::Absent),
+        }
+        // The station you're at, or in quantum the one you're heading for: its lines and pads.
+        {
+            use fields_gen::id;
+            let g = |i| match snap.get(i) { wire::Value::Str(v) if !v.is_empty() => Some(v.clone()), _ => None };
+            let going = matches!(snap.get(id::QT_STATE), wire::Value::U8(3 | 4)).then(|| g(id::QT_DEST)).flatten();
+            let ids = snapshot::PLACE_IDS.lock().expect("place ids").clone();
+            stations.ask(match going {
+                Some(d) => station::Ask { ids: vec![ids.1], names: vec![d] },
+                None => station::Ask { ids: ids.0, names: [id::LOC_PLACE, id::LOC_BODY].into_iter().filter_map(g).collect() },
+            });
+            let shown = stations.shown.lock().expect("station").clone();
+            snap.put(id::NAV_STATION_REV, shown.as_ref().map_or(wire::Value::Absent, |s| wire::Value::I32(s.1.rev)));
+            snap.put(id::NAV_STATION, shown.as_ref().map_or(wire::Value::Absent, |s| wire::Value::Str(wire::truncate_utf8(&s.0, 62).to_owned())));
+            published.planet[9] = shown.map(|s| s.1);
         }
         // The hologram's points go with the model, as picture kind 4.
         published.planet[4] = model.as_ref().and_then(|m| m.points.clone());

@@ -38,7 +38,7 @@ static struct {
     lv_obj_t *n_sys, *n_body, *n_place, *n_juris, *n_arm, *n_cs, *n_uec, *c_title, *c_giver, *c_obj, *c_prog, *c_time, *c_none;
     lv_obj_t *g_tape, *g_arrow, *g_instr, *g_to, *g_dist, *g_eta, *g_hdg, *g_msg, *g_steer, *g_st_title, *g_planet, *g_surf, *g_lat, *g_lon, *g_alt, *g_ltime, *g_sun,
         *g_route, *g_src, *g_cs, *g_compass, *g_pic, *g_credit, *g_card, *g_zone, *g_here, *g_layer, *g_pois, *g_rd;
-    lv_obj_t *pk, *pk_list, *pk_title, *pk_cats[8], *pk_rows[8], *pk_name[8], *pk_dist[8], *pk_fav, *pk_layer, *pk_pois;
+    lv_obj_t *pk, *g_stat, *g_stat_p, *pk_list, *pk_title, *pk_cats[8], *pk_rows[8], *pk_name[8], *pk_dist[8], *pk_fav, *pk_layer, *pk_pois;
     lv_obj_t *p_fps, *p_frame, *p_gpu, *p_main, *p_render, *p_ping, *p_loss, *p_srv, *p_vram, *p_shard, *p_off, *p_region, *p_up, *p_cig;
     lv_obj_t *v_body, *v_inj, *qt_spare;
     lv_obj_t *h_mode1, *h_mode2, *h_spd_bar, *h_spd, *h_g, *h_ab, *h_h, *h_ab_bar, *h_decoy, *h_noise, *h_dsq, *h_nsq;
@@ -2733,7 +2733,7 @@ static void build_nav(void) {
     lv_obj_set_style_pad_column(bp, gap, 0);
     lv_obj_set_flex_align(bp, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_update_layout(col);
-    int ps = lv_obj_get_content_height(bp) - 2;
+    int ps = lv_obj_get_content_height(bp) - 2, stat_h = ps;
     // Measured before the location card joins the row: this card gets two thirds of it then.
     int bw = lv_obj_get_content_width(bp) * 2 / 3;
     int pw = bw / 2;
@@ -2776,6 +2776,14 @@ static void build_nav(void) {
         W.g_layer = small_btn(lb, "Biomes", layer_cb, NULL, 48);
         W.g_pois = small_btn(lb, "Places on", pois_cb, NULL, 48);
     }
+    // At a station: the station itself, where the planet was.
+    lv_obj_t *sp2 = grow_panel(row, "station", 2);
+    W.g_stat_p = sp2;
+    while (lv_obj_get_parent(W.g_stat_p) && lv_obj_get_parent(W.g_stat_p) != row) W.g_stat_p = lv_obj_get_parent(W.g_stat_p);
+    W.g_stat = ui_station(sp2);
+    lv_obj_set_width(W.g_stat, LV_PCT(100));
+    lv_obj_set_height(W.g_stat, stat_h < 40 ? 40 : stat_h);
+    lv_obj_add_flag(W.g_stat_p, LV_OBJ_FLAG_HIDDEN);
     lv_obj_t *lp = grow_panel(row, "location", 1);
     lv_obj_set_flex_flow(lp, LV_FLEX_FLOW_COLUMN);
     W.n_sys = ui_label(lp, F.small, T->dim, "--");
@@ -2921,7 +2929,10 @@ static void update_nav(void) {
     lv_obj_invalidate(W.g_arrow);
 
     // At a station or in a belt there's no planet to draw: the place card takes the row.
+    bool at_st = vmfd_b(VF_NAV_NO_BODY) && ui_station_has();
     if (W.g_surf) show(W.g_surf, !vmfd_b(VF_NAV_NO_BODY));
+    if (W.g_stat_p) show(W.g_stat_p, at_st);
+    if (at_st) ui_station_update(W.g_stat);
     ui_planet_update(W.g_planet);
     float lat = vmfd_f(VF_VG_LAT, NAN), lon = vmfd_f(VF_VG_LON, NAN), alt = vmfd_f(VF_VG_ALT, NAN);
     fmt_latlon(b, sizeof b, lat, 'N', 'S');
