@@ -93,7 +93,7 @@ From a 2.8″ CYD to 7″ ESP32-S3 and P4 panels, a phone over Wi-Fi, or a windo
 app flashes panels, sets themes, roles and the wall layout, and updates the app and every panel from
 one button. *Pictures from the StarScreen simulator with demo flight data.*
 
-## Coming next (on main, not in a release yet)
+## New in 2.0.5
 
 - **More radio stations.** HCN's five stations join The People's Radio, with HCN's permission ([hcnradio.com](https://www.hcnradio.com/)): HCN Radio One and Two, Investigative, Beats and Classical. Touch a logo along the bottom of the RADIO page (swipe for more), or say "play HCN 1" or "play TPR", to *computer* or your companion. "Play the radio" is still The People's Radio. StarScreen now plays AAC streams as well as MP3, so more stations of your own work too.
 - **The song's cover first.** The RADIO page shows the song's cover whenever there is one, and the station's logo only when there isn't. Covers are sharper too, and the song's name is bigger.
@@ -101,7 +101,7 @@ one button. *Pictures from the StarScreen simulator with demo flight data.*
 - **Plan a route through a location map.** *Route* on the location map: tick the cards and fuses you have, where you come in and up to five places to go, and get the shortest run that opens every door on it, step by step, with a stop at a card printer or for fuses where you'll need them. It says so when something's in the way that nothing there gets you past. *Show it on the map* draws it. (Not on the small CYD panels.) Ruin Station's three vault doors and their own cards are on the map now too.
 - **Timers, a page of its own.** *TIMERS* has everything you're waiting on, soonest first: your contract's clock, refinery orders and your timers (they were on Mission, OPS and PERF). *New timer* starts one from the panel; tap one twice to end it. Say "show timers".
 - **The Executive Hangar on a screen.** On the same page: its five lights as they are now, how long until it opens or closes, and its next openings by your clock. The game doesn't say where the hangar is in its cycle, so set it once by its lights, there on the panel.
-- **Update the Android app from inside it.** *Update app* in Settings, right above *Update bridge*, downloads the newest version and hands it to Android to install. Releases up to 2.0.4 were each signed with a throwaway key, which Android won't update, so the next one has to be installed fresh once (uninstall, then install); after that the button does it.
+- **Update the Android app from inside it.** *Update app* in Settings, right above *Update bridge*, downloads the newest version and hands it to Android to install. Releases up to 2.0.4 were each signed with a throwaway key, which Android won't update, so this one has to be installed fresh once (uninstall, then install); after that the button does it.
 - **She hears you on the microphone you picked.** After her name, your companion listened on Windows' default microphone whatever you'd chosen, so "Nova… play the radio" could go unheard. Now it's the one you picked, from your first word. Say it in one breath ("Nova, play the radio") and she doesn't talk over you, and if she catches sound but no words, she says so. "Play radio" and "put on the radio" work as commands too.
 
 ## New in 2.0.4
